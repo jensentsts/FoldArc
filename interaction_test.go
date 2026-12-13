@@ -58,7 +58,7 @@ func TestContextMenuCommands(t *testing.T) {
 				}
 				ops[item.Op] = true
 			}
-			if !ops["extract"] || !ops["smart"] || ops["photo"] != (kind == "photosMenu") ||
+			if !ops["extract"] || ops["smart"] != (kind != "galleryMenu") || ops["photo"] != (kind == "photosMenu") ||
 				ops["copyFiles"] != (kind != "emptyMenu") ||
 				ops["copyPaths"] != (kind != "emptyMenu") {
 				t.Fatal(kind, browser, ops)
@@ -124,5 +124,37 @@ func TestWidePreviewKeepsColumnNames(t *testing.T) {
 	empty.table([]string{"一", "二", "三", "四"}, true)
 	if len(empty.Lines) != 1 || !strings.Contains(empty.Lines[0].Text, "四") {
 		t.Fatal(empty.Lines)
+	}
+}
+func TestGalleryContextFollowsImage(t *testing.T) {
+	a := demoBook(t, "first.png", "second.png", "note.txt")
+	if len(a.b.photos) == 0 {
+		// Lightweight fixtures only populate the tree.
+		a.b.photos = []int{0, 1}
+	}
+	a.selection = map[int]bool{a.b.photos[0]: true}
+	a.pos = 1
+	a.v.Screen = "gallery"
+	if !a.actionSelection()[a.b.photos[1]] || a.selectedPaths() != "second.png" || a.present().Current.ID != a.b.photos[1] {
+		t.Fatal("gallery used an old selection", a.selectedPaths())
+	}
+	a.v.Screen = "list"
+	if a.selectedPaths() != "first.png" {
+		t.Fatal("changed list selection")
+	}
+}
+func TestParentIsNavigationOnly(t *testing.T) {
+	a := demoBook(t, "dir/one.txt", "dir/two.txt")
+	if a.v.CanUp {
+		t.Fatal("parent shown at root")
+	}
+	a.act(command{Op: "dir", Index: a.v.Rows[0].ID})
+	a.act(command{Op: "all"})
+	if !a.v.CanUp || len(a.selectedIDs()) != 2 || len(a.v.Rows) != 2 || strings.Contains(a.copyText(true), "..") {
+		t.Fatal(a.v.Rows, a.selectedPaths())
+	}
+	a.act(command{Op: "up"})
+	if a.v.CanUp || a.v.Selected != 0 || len(a.v.Rows) != 1 {
+		t.Fatal("up navigation", a.v.Rows)
 	}
 }

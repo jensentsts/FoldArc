@@ -38,6 +38,9 @@ type entry struct {
 type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
+	mountOnly  bool
+	mounted    disc
+	parts      *volumeSet
 	source     *zipSource
 	snapshot   os.FileInfo
 	rawZIP     *zip.Reader
@@ -53,6 +56,9 @@ type book struct {
 }
 
 func (b *book) Close() {
+	if b != nil && b.parts != nil {
+		b.parts.Close()
+	}
 	if b != nil && b.close != nil {
 		b.close()
 	}
@@ -155,8 +161,19 @@ func openBook(ctx context.Context, file, pw string) (*book, error) {
 		if !fi.Mode().IsRegular() {
 			return nil, errors.New("请选择普通文件")
 		}
+		parts, x := openVolumes(ctx, file)
+		if x != nil {
+			return nil, x
+		}
+		if parts != nil {
+			b.parts = parts
+			b.file = parts.names[0]
+			b.snapshot = parts.info[0]
+			base, _ := volumeNumber(b.file)
+			b.kind = formatOf(base)
+		}
 		if b.kind == "" {
-			b.kind = detectKind(file)
+			b.kind = detectKind(b.file)
 		}
 		// Freeze Windows' lazy file ID before a path can be replaced.
 		if !os.SameFile(fi, fi) {
@@ -179,25 +196,17 @@ func (b *book) index(ctx context.Context, pw string) error {
 	kind := archiveKinds[b.kind]
 	switch kind {
 	case "zip":
-		src, err := openArchiveFile(b.file)
+		src, length, err := b.sourceAt()
 		if err != nil {
 			return err
 		}
-		info, err := src.Stat()
-		if err != nil || !sameVersion(info, b.snapshot) {
-			src.Close()
-			return errors.New("原压缩包已被替换或修改，请重新打开")
-		}
-		b.snapshot = info
-		b.source = &zipSource{src}
-		b.close = func() error { return b.source.Close() }
-		z, err := zip.NewReader(b.source, b.snapshot.Size())
+		z, err := zip.NewReader(src, length)
 		if err != nil {
 			return err
 		}
 		b.rawZIP = z
 		registerZIPReaders(z)
-		var encrypted *securezip.ReadCloser
+		var encrypted *securezip.Reader
 		for i, f := range z.File {
 			if err = ctx.Err(); err != nil {
 				return err
@@ -215,11 +224,11 @@ func (b *book) index(ctx context.Context, pw string) error {
 					return errors.New("需要密码，请在「设置 → 密码与缓存」中打开")
 				}
 				if encrypted == nil {
-					encrypted, err = securezip.OpenReader(b.file)
+					encrypted, err = securezip.NewReader(src, length)
 					if err != nil {
 						return err
 					}
-					b.close = func() error { return errors.Join(src.Close(), encrypted.Close()) }
+
 					if len(z.File) != len(encrypted.File) {
 						return errors.New("ZIP 目录不一致")
 					}
@@ -239,11 +248,15 @@ func (b *book) index(ctx context.Context, pw string) error {
 			}
 		}
 	case "7z":
-		z, err := sevenzip.OpenReaderWithPassword(b.file, pw)
+		src, length, err := b.sourceAt()
 		if err != nil {
 			return err
 		}
-		b.close = z.Close
+		z, err := sevenzip.NewReaderWithPassword(src, length, pw)
+		if err != nil {
+			return err
+		}
+
 		for _, f := range z.File {
 			if err = ctx.Err(); err != nil {
 				return err
@@ -255,14 +268,14 @@ func (b *book) index(ctx context.Context, pw string) error {
 				return err
 			}
 		}
+	case "ar", "cpio", "iso":
+		return b.indexContainer(ctx, kind)
 	case "rar":
 		b.stream = func(ctx context.Context, v visitor) error {
-			f, err := os.Open(b.file)
-			if err != nil {
-				return err
+			r, err := rardecode.OpenReader(b.file, rardecode.Password(pw))
+			if err == nil {
+				defer r.Close()
 			}
-			defer f.Close()
-			r, err := rardecode.NewReader(cancelReader{ctx, f}, rardecode.Password(pw))
 			if err != nil {
 				return err
 			}
@@ -312,7 +325,7 @@ func (b *book) tarStream(ctx context.Context, v visitor) error {
 	return b.readTar(ctx, func(i int, e entry, r io.Reader, _ *tar.Header) error { return v(i, e, r) })
 }
 func (b *book) readTar(ctx context.Context, v func(int, entry, io.Reader, *tar.Header) error) error {
-	f, err := os.Open(b.file)
+	f, err := b.streamSource()
 	if err != nil {
 		return err
 	}

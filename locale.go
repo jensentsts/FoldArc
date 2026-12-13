@@ -40,6 +40,17 @@ func (a *app) translate(s string) string {
 }
 func (a *app) present() view {
 	v := a.v
+	if a.b != nil && (v.Screen == "list" || v.Screen == "gallery") {
+		if sel := a.actionSelection(); len(sel) == 1 {
+			for id := range sel {
+				e := a.b.items[id]
+				v.Current = &row{ID: id, Mark: "✓", Picture: e.picture, CanOpen: !e.dir && editorAllowed(e.name)}
+				if e.dir {
+					v.Current.Icon = "dir"
+				}
+			}
+		}
+	}
 	v.Editing = len(a.edit.copies)
 	v.CanEdit = a.b.formatForUpdate() != ""
 	v.Exit = a.edit.exit
@@ -384,4 +395,47 @@ const catalog = `
 幻灯片|Slide|スライド
 正在准备|Preparing|準備中
 压缩包|Archive|アーカイブ
+返回上一级目录|Go to parent folder|親フォルダーに戻る
+分卷大小|Volume size|分割サイズ
+不分卷|No split|分割しない
+自定义|Custom|カスタム
+文件关联|File associations|ファイルの関連付け
+用叠卷打开压缩包|Open archives with FoldArc|FoldArc でアーカイブを開く
+设为默认程序？|Set FoldArc as the default app?|既定のアプリにしますか？
+设为默认程序|Set as default|既定に設定
+在系统设置中选择 FoldArc 和要关联的格式|Choose FoldArc and the formats in System Settings|システム設定で FoldArc と対象の形式を選択
+使用叠卷打开常见压缩包，不更改文档、图片和镜像的关联。|Open common archives in FoldArc. Document, image and disc associations stay unchanged.|主なアーカイブを FoldArc で開きます。文書、画像、ディスクイメージの関連付けは変更しません。
+正在设置文件关联…|Updating file associations…|関連付けを更新中…
+已更新文件关联|File associations updated|関連付けを更新しました
+请在访达的显示简介中选择打开方式并点击全部更改|In Finder, use Get Info → Open with → Change All.|Finder の「情報を見る」→「このアプリケーションで開く」→「すべてを変更」を選択してください。
+使用 %s 打开|Open with %s|%s で開く
+复制文件名|Copy file names|ファイル名をコピー
+已复制文件名|File names copied|ファイル名をコピーしました
+复制文本|Copy as text|テキストとしてコピー
+选择项目|Select items|項目を選択
+实际大小|Actual size|実際のサイズ
+挂载镜像|Mount ISO|マウント
+弹出镜像|Eject ISO|取り出す
+正在挂载镜像…|Mounting disc image…|マウント中…
+正在弹出镜像…|Ejecting disc image…|取り出し中…
+已挂载镜像|Disc image mounted|マウントしました
+已弹出镜像|Disc image ejected|取り出しました
+此镜像请挂载后浏览|Mount this image to browse its contents|マウントして内容を表示
+无法识别镜像设备|Could not identify the mounted device|デバイスを確認できません
+镜像设备已更改|The mounted device changed|マウント先が変わりました
+无法识别 ISO 镜像|Unrecognized ISO image|認識できない ISO イメージです
+分卷大小应为 64 KiB 至 1 TiB，如 100M 或 2G|Choose a volume size from 64 KiB to 1 TiB, e.g. 100M or 2G.|分割サイズは 64 KiB から 1 TiB までです（例 100M、2G）。
+分卷过多，请增大分卷大小|Too many volumes. Use a larger volume size.|分割サイズを大きくしてください。
+分卷大小超出范围|Volume size out of range|分割サイズが範囲外です
+缺少分卷|Missing volume|不足している分割ファイル
+目标分卷已存在，请换一个名称|Volumes already exist. Choose another name.|分割ファイルが存在します。別の名前を指定してください。
+分卷已更改，请重新打开|Volumes changed. Reopen the archive.|分割ファイルが変更されました。開き直してください。
+分卷大小或类型异常|Invalid volume size or type|分割ファイルのサイズまたは種類が無効です
+ 卷| volumes| 巻
+CPIO 校验失败|CPIO checksum mismatch|CPIO チェックサムが一致しません
+仅支持 CPIO newc 和 crc|Only newc and crc CPIO are supported|CPIO は newc と crc のみ対応
+ISO 目录异常|Invalid ISO directory|ISO ディレクトリが不正です
+ISO 多段文件不完整|Incomplete ISO extent chain|ISO のファイルが不完全です
+无效的 AR 文件|Invalid AR archive|無効な AR アーカイブ
+AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 `

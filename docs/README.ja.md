@@ -6,19 +6,19 @@
 
 **アーカイブをフォルダーのように開けます。** クリックで中身を確認し、ダブルクリックで写真や文書を開けます。必要なファイルだけをコピーしたり展開したりできます。
 
-## 1.0.1 をダウンロード
+## 1.1.0 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe` と `core-ui.dll` を同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.0.1-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.1.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -42,14 +42,21 @@ macOS と Linux では `127.0.0.1` の空きポートを使い、既定のブラ
 
 Markdown、コード、JSON、表、画像、文書やスライドのテキストをプレビューできます。PDF には任意の Poppler ツールを使います。音声と動画の再生はコーデックに依存します。検索にはサブフォルダーも含まれます。画面下部に選択サイズと展開後の合計サイズが表示されます。
 
+## 分割圧縮、ディスクイメージ、関連付け
+
+- 新規作成で分割サイズを選ぶか、MiB 単位で整数を指定します。全巻を同じフォルダーに置き、`.001` を開きます。圧縮データを最大 9,999 個に分割できます。従来の `.z01` 形式の作成には対応していません。編集内容は新しい ZIP に保存できます。
+- ISO 9660、Joliet、AR（DEB を含む）、CPIO（newc / crc）を閲覧できます。単一の ISO は読み取り専用でマウントし、使用後に取り出せます。UDF はマウントして開きます。Linux では UDisks 2 が必要です。
+- 「設定 → 圧縮と展開 → 既定に設定」を選びます。Windows ではシステム設定で FoldArc と対象の形式を選択してください。
+- 一覧上部の `..` で親フォルダーに戻ります。プレビュー画像や拡大画像の右クリックでコピーと展開ができます。関連付けられたアプリの名前とアイコンも取得できる場合に表示します。確認画面の背後には一覧とプレビューが残ります。
+
 ## アーカイブの編集
 
 ファイルやフォルダーの追加、名前の変更（`F2`）、置換、削除（`Delete`）に対応します。保存前に元のファイルを更新するか、別名で保存するか、操作を取り消すかを選べます。一時ファイルを作って項目を確認してから置き換えるため、十分な空き容量が必要です。
 
 | 形式 | 対応する操作 |
 | --- | --- |
-| 暗号化されていない ZIP、CBZ、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BR | 作成、閲覧、更新 |
-| GZ、XZ、ZST、LZ4、BR | 単一ファイルの圧縮、展開 |
+| 暗号化されていない ZIP、CBZ、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BR、TAR.BZ2、TAR.LZMA、TAR.ZLIB、TAR.SZ | 作成、閲覧、更新 |
+| GZ、XZ、ZST、LZ4、BR、BZ2、LZMA、ZLIB、SZ | 単一ファイルの圧縮、展開 |
 | 読み込み可能な 7Z、RAR、暗号化されたアーカイブ、その他の読み取り専用形式 | 展開または**暗号化されていない新しい ZIP** に保存 |
 
 [対応する拡張子](../formats.go)には別名も含まれます。ZIP と CBZ の新規作成では AES-256 を選択できます。ファイル名は暗号化されません。
@@ -66,6 +73,8 @@ Markdown、コード、JSON、表、画像、文書やスライドのテキス�
 
 ```sh
 foldarc pack photos.zip pictures notes.txt
+foldarc pack --volume 100M photos.zip pictures
+foldarc test photos.zip.001
 foldarc list photos.zip
 foldarc test photos.zip
 foldarc smart photos.zip

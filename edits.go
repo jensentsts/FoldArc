@@ -247,7 +247,7 @@ func (a *app) editAction(c command) {
 }
 func editorAllowed(name string) bool {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
-	return oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex rtf doc docx xls xlsx ppt pptx odt ods odp pdf epub png jpg jpeg webp bmp tif tiff gif mp3 wav m4a flac mp4 mkv mov avi")
+	return oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex rtf doc docx xls xlsx ppt pptx odt ods odp pdf epub png jpg jpeg webp bmp tif tiff gif mp3 wav m4a flac mp4 mkv mov avi jfif jpe apng heic avif jxl ogg opus aac wma webm m4v mpeg mpg wmv srt ass vtt flv mka mdwn text jsonl ndjson properties cfg diff patch css less scss go rs java c cpp cc h hpp cs tsx jsx vue kt swift lock ipynb vsdx xps")
 }
 
 const editorLimit = 512 << 20

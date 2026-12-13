@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path"
 	"strings"
 )
 
@@ -29,24 +30,56 @@ var menuActions = map[string]menuAction{
 	"all":       {"all", "全选", "select", "Ctrl+A"},
 	"invert":    {"invert", "反选", "", "Ctrl+I"},
 	"none":      {"none", "取消选择", "", "Esc"},
+	"copyNames": {"copyNames", "复制文件名", "file", ""},
+	"fit":       {"fit", "适应窗口", "fit", ""},
+	"actual":    {"actual", "实际大小", "actual", ""},
+	"rotate":    {"rotate", "顺时针旋转", "rotate", ""},
+	"list":      {"list", "返回文件列表", "back", "Esc"},
 	"up":        {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu"}
 
-func contextActions(kind string, portable bool) []menuAction {
-	var actions []menuAction
-	add := func(items ...string) {
-		for _, k := range items {
-			if portable && k == "paste" {
-				continue
-			}
-			action := menuActions[k]
-			if portable && action.Op == "extract" {
-				action.Key = "" // Ctrl+E is reserved by the browser.
-			}
-			actions = append(actions, action)
+type menuNode struct {
+	menuAction
+	ID       int
+	Children []menuNode
+}
+
+func menuTree(kind string, portable bool) []menuNode {
+	var items []menuNode
+	group := 0
+	for i, k := range menuTypes {
+		if k == kind {
+			group = i
+			break
 		}
 	}
+	index := 0
+	entry := func(key string) menuNode {
+		act := menuActions[key]
+		if portable && act.Op == "extract" {
+			act.Key = ""
+		}
+		id := menuID(group, index)
+		index++
+		return menuNode{menuAction: act, ID: id}
+	}
+	appendTo := func(out *[]menuNode, keys ...string) {
+		for _, key := range keys {
+			if portable && key == "paste" {
+				continue
+			}
+			*out = append(*out, entry(key))
+		}
+	}
+	add := func(keys ...string) { appendTo(&items, keys...) }
+	sub := func(name, icon string, keys ...string) {
+		n := menuNode{menuAction: menuAction{Label: name, Icon: icon}}
+		appendTo(&n.Children, keys...)
+		items = append(items, n)
+	}
+	selectMenu := func() { sub("选择项目", "select", "all", "invert", "none") }
+	copyMenu := func() { add("copyFiles"); sub("复制文本", "text", "copyNames", "copyPaths") }
 	switch kind {
 	case "foldersMenu":
 		add("enter", "")
@@ -55,34 +88,72 @@ func contextActions(kind string, portable bool) []menuAction {
 	case "filesMenu":
 		add("editFile", "peek", "")
 	case "emptyMenu":
-		add("up", "", "insert", "insertDir", "paste", "", "unpackAll", "smart", "test", "", "all", "invert")
-		return actions
+		add("up", "", "insert", "insertDir", "paste", "", "unpackAll", "smart", "test", "")
+		selectMenu()
+		return items
+	case "galleryMenu":
+		add("external", "extract", "")
+		copyMenu()
+		add("", "fit", "actual", "rotate", "", "list")
+		return items
 	}
-	add("extract", "smart", "", "copyFiles", "copyPaths", "")
+	add("extract", "smart", "")
+	copyMenu()
+	add("")
 	if kind != "batchMenu" {
 		add("rename")
 	}
 	if kind == "filesMenu" || kind == "photosMenu" {
 		add("replace")
 	}
-	add("delete", "", "all", "invert", "none")
+	add("delete", "")
+	selectMenu()
+	return items
+}
+func contextActions(kind string, portable bool) []menuAction {
+	var actions []menuAction
+	for _, n := range menuTree(kind, portable) {
+		if len(n.Children) == 0 {
+			actions = append(actions, n.menuAction)
+			continue
+		}
+		for _, c := range n.Children {
+			actions = append(actions, c.menuAction)
+		}
+	}
 	return actions
 }
 func menuID(group, item int) int { return 100*(group+1) + item + 1 }
 func nativeMenus() string {
 	var out strings.Builder
-	for g, name := range menuTypes {
-		fmt.Fprintf(&out, "<menu id=\"%s\">\n", name)
-		for i, item := range contextActions(name, false) {
-			if item.Op == "" {
-				out.WriteString("<separator/>\n")
-				continue
+	var render func(menuNode)
+	render = func(n menuNode) {
+		icon := `<div style="width:20px;height:20px;"/>`
+		if n.Icon != "" {
+			icon = "<!--@" + n.Icon + "-->"
+		}
+		if len(n.Children) > 0 {
+			fmt.Fprintf(&out, "<menu>%s<label>%s</label>\n", icon, n.Label)
+			for _, child := range n.Children {
+				render(child)
 			}
-			icon := `<div style="width:18px;height:18px;"/>`
-			if item.Icon != "" {
-				icon = "<!--@" + item.Icon + "-->"
-			}
-			fmt.Fprintf(&out, "<menuitem id=\"%d\" @click=\"doIt('%s')\" shortcut=\"%s\">%s<label>%s</label></menuitem>\n", menuID(g, i), item.Op, item.Key, icon, item.Label)
+			out.WriteString("</menu>\n")
+			return
+		}
+		if n.Op == "" {
+			out.WriteString("<separator/>\n")
+			return
+		}
+		if n.Op == "editFile" || n.Op == "external" {
+			icon = `<img :src="openerIcon" width="20" height="20" object-fit="contain"/>`
+			n.Label = "{{openerLabel}}"
+		}
+		fmt.Fprintf(&out, `<menuitem id="%d" @click="doIt('%s')" shortcut="%s">%s<label>%s</label></menuitem>`+"\n", n.ID, n.Op, n.Key, icon, n.Label)
+	}
+	for _, kind := range menuTypes {
+		fmt.Fprintf(&out, "<menu id=\"%s\">\n", kind)
+		for _, n := range menuTree(kind, false) {
+			render(n)
 		}
 		out.WriteString("</menu>\n")
 	}
@@ -111,12 +182,44 @@ func (a *app) menuFor(id int) string {
 	}
 	return "filesMenu"
 }
-func (a *app) selectedPaths() string {
+func (a *app) actionSelection() map[int]bool {
+	if a.v.Screen == "gallery" && a.b != nil && a.pos >= 0 && a.pos < len(a.b.photos) {
+		return map[int]bool{a.b.photos[a.pos]: true}
+	}
+	return a.selection
+}
+func (a *app) selectedPaths() string { return a.copyText(false) }
+func (a *app) copyText(base bool) string {
+	selected := a.actionSelection()
+	order := a.order
+	if a.v.Screen == "gallery" {
+		order = []int{a.b.photos[a.pos]}
+	}
 	var names []string
-	for _, i := range a.order {
-		if a.selection[i] {
-			names = append(names, a.b.items[i].name)
+	for _, id := range order {
+		if selected[id] {
+			name := a.b.items[id].name
+			if base {
+				name = path.Base(name)
+			}
+			names = append(names, name)
 		}
 	}
 	return strings.Join(names, "\r\n")
+}
+
+type application struct {
+	Name string
+	Icon []byte
+}
+
+func (a *app) openerLabel(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "" {
+		return a.translate("用默认程序打开")
+	}
+	if r := []rune(name); len(r) > 25 {
+		name = string(r[:24]) + "…"
+	}
+	return fmt.Sprintf(a.translate("使用 %s 打开"), name)
 }

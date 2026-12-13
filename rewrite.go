@@ -31,7 +31,7 @@ type changes struct {
 }
 
 func (b *book) formatForUpdate() string {
-	if b == nil || b.kind == "folder" || b.encrypted {
+	if b == nil || b.kind == "folder" || b.encrypted || b.parts != nil {
 		return ""
 	}
 	if b.kind == "zip" || b.kind == "cbz" {

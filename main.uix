@@ -2,13 +2,13 @@
 <script>
 export default {
  data(){return {
-   newName:"",treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   openerLabel:'用默认程序打开',openerIcon:'',modalW:1180,modalH:690,volume:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
    doIt(op,index,text){
     this.action={Request:this.v.Dialog?this.v.Dialog.ID:0,Op:op, Index:index==null?-1:index,Text:text||'',
-      Mode:['normal','fast','max','store'][(this.fmt==0||this.fmt==4)?this.level:this.streamLevel],Format:/*@createFormats*/[][this.fmt],
+      Volume:op=="save"?(this.volume==6?this.volumeSize+"M":["","10M","100M","500M","1G","4095M"][this.volume]):"",Mode:['normal','fast','max','store'][(this.fmt==0||this.fmt==4)?this.level:this.streamLevel],Format:/*@createFormats*/[][this.fmt],
       Password:op=='open'?this.password:(op=='save'&&(this.fmt==0||this.fmt==4)?this.secret:''),serial:++this.serial};
     if(op=='save'||op=='home'||op=='new')this.secret='';
     if(op=='open'){this.password='';this.settings=false;this.q='';}
@@ -231,14 +231,18 @@ button.flat:hover{background:var(--btn-hover);}
 .bytes{width:76px;}.type{width:48px;}.date{width:127px;}
 .pager{gap:8px;height:32px;}
 .actions .active{background:#d5eee5;}.night .actions .active{background:#19483e;}
-.confirmPage{flex:1;align-items:center;justify-content:center;}
+ .confirmPage{position:absolute;left:0;top:36px;align-items:center;justify-content:center;background:#10151c52;}
+.night .confirmPage{background:#00000070;}
 .confirmBox{width:624px;padding:26px;gap:17px;background:var(--card-bg);border:1px solid var(--border-subtle);border-radius:15px;}
 .confirmDetail{font-size:14px;color:var(--fg);}
 .confirmNote{font-size:13px;color:var(--fg-3);}
 .confirmActions{flex-direction:row;align-items:center;justify-content:flex-end;gap:10px;}
 .confirmActions button{height:35px;white-space:nowrap;}
 .confirmActions .flat{background:var(--bg-2);}
-.menuitem-row{max-width:204px;}
+.menuitem-row{max-width:290px;}
+.parentRow{height:30px;flex-direction:row;align-items:center;padding:0 14px 0 42px;gap:9px;cursor:pointer;}
+.parentRow:hover{background:var(--btn-hover);}
+.parentRow .glyph{width:18px;height:18px;color:var(--fg-2);}
 .langRow{flex-direction:row;align-items:center;gap:10px;height:38px;}
 </style>
 <template>
@@ -254,7 +258,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.0.1</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.1.0</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -278,6 +282,8 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="line" v-show="cfg.Format!=3"/>
     <div class="option" v-show="cfg.Format!=3"><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==4" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
    </div>
+   <label class="caption">文件关联</label>
+   <div class="panel"><div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><div id="defaults" class="seg" @click="doIt('defaults')"><label class="sub">设为默认程序</label><!--@external--></div></div></div>
    <label class="caption">解压</label>
    <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
   </div>
@@ -298,7 +304,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="panel"><div class="option"><!--@picture--><label class="sub flex">外部相册与拖出文件 · 未加密副本</label><div id="clear" class="tool" @click="doIt('clean')"><!--@trash--></div></div></div>
   </div>
  </div>
- <div v-show="v.Screen=='home' && !settings && !v.Dialog" class="home">
+ <div v-show="v.Screen=='home' && !settings" class="home">
   <div class="hero">
    <div class="text">
     <label class="green">ZIP   /   7Z   /   RAR   /   TAR   /   ZST   /   XZ</label>
@@ -338,21 +344,22 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
   </div>
  </div>
- <div class="body" v-show="(v.Screen=='list'||v.Screen=='create') && !settings && !v.Dialog">
+ <div class="body" v-show="(v.Screen=='list'||v.Screen=='create') && !settings">
   <div class="actions" v-show="v.Screen=='list'">
    <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
    <div class="rule"/>
+   <div class="primary" id="mount" v-show="v.IsISO" @click="doIt(v.Mounted?'eject':'mount')"><!--@disc--><label>{{v.Mounted?'弹出镜像':'挂载镜像'}}</label></div>
    <div class="primary " id="extract" v-show="v.HasArchive" @click="doIt('extract')"><!--@extract--><label>{{v.Selected?'解压所选':'解压到…'}}</label></div>
    <div class="seg" id="smart" v-show="v.HasArchive" @click="doIt('smart')"><!--@smart--><label class="sub">智能解压</label></div>
    <div id="test" class="tool" v-show="v.HasArchive" @click="doIt('test')"><!--@verify--></div>
    <div class="rule" v-show="v.HasArchive"/>
-   <div class="tool" id="insert" v-show="v.HasArchive" @click="doIt('insert')"><!--@plus--></div>
-   <div class="tool" id="insertDir" v-show="v.HasArchive" @click="doIt('insertDir')"><!--@adddir--></div>
-   <div class="tool" id="delete" v-show="v.HasArchive" :enabled="v.Selected>0" @click="doIt('delete')"><!--@trash--></div>
+   <div class="tool" id="insert" v-show="v.HasArchive && !v.IsISO" @click="doIt('insert')"><!--@plus--></div>
+   <div class="tool" id="insertDir" v-show="v.HasArchive && !v.IsISO" @click="doIt('insertDir')"><!--@adddir--></div>
+   <div class="tool" id="delete" v-show="v.HasArchive && !v.IsISO" :enabled="v.Selected>0" @click="doIt('delete')"><!--@trash--></div>
    <div id="externalList" class="tool" v-show="v.HasPics" @click="doIt('external')"><!--@external--></div>
    <div class="rule"/>
    <div id="copyFiles" class="tool" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
-   <div class="tool" id="paste" v-show="v.HasArchive" @click="doIt('paste')"><!--@paste--></div>
+   <div class="tool" id="paste" v-show="v.HasArchive && !v.IsISO" @click="doIt('paste')"><!--@paste--></div>
    <div id="invert" class="tool" @click="doIt('invert')"><!--@invert--></div>
    <div id="dense" class="tool" :class="cfg.Compact?'active':''" @click="doIt('pref',0,'compact')"><!--@density--></div>
    <div class="flex"/>
@@ -363,17 +370,21 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
   <div class="actions" v-show="v.Screen=='create'">
    <div id="add" class="seg" @click="doIt('add')"><!--@plus--><label class="sub">添加文件</label></div>
-   <div id="adddir" class="tool" @click="doIt('adddir')"><!--@adddir--></div><div class="flex"/>
+   <div id="adddir" class="tool" v-show="!(/*@singleFormats*/false)" @click="doIt('adddir')"><!--@adddir--></div><div class="flex"/>
    <select class="dropdown" v-model="fmt"><!--@formats--></select>
    <select class="dropdown" v-model="streamLevel" v-show="fmt!=0 && fmt!=3 && fmt!=4"><option>均衡</option><option>快速</option><option>高压缩</option></select>
    <select class="dropdown" v-model="level" v-show="(fmt==0||fmt==4) && !secret"><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
-   <button :enabled="v.CanAdd" @click="doIt('save')">开始压缩</button>
+   <div class="primary" id="save" v-show="v.CanAdd" @click="doIt('save')"><!--@box--><label>开始压缩</label></div>
+   <button v-show="!v.CanAdd" enabled="false">开始压缩</button>
   </div>
-  <div class="actions" v-show="v.Screen=='create' && (fmt==0||fmt==4)">
-   <!--@lock--><input id="secret" v-model="secret" placeholder="可选密码" class="search"/>
-   <label class="small" v-show="secret!=''">AES-256   ·   文件名可见   ·   单文件 ≤ 120 MiB</label>
+  <div class="actions" v-show="v.Screen=='create'">
+   <label class="sub">分卷大小</label><select id="volume" class="dropdown" v-model="volume"><option>不分卷</option><option>10 MiB</option><option>100 MiB</option><option>500 MiB</option><option>1 GiB</option><option>4095 MiB</option><option>自定义</option></select>
+   <input id="volumeSize" v-model="volumeSize" v-show="volume==6" style="width:84px;height:32px;"/><label class="small" v-show="volume==6">MiB</label>
+   <label class="small" v-show="volume>0">.001 · .002 · …</label>
+   <div class="flex"/><div class="row" v-show="fmt==0||fmt==4"><!--@lock--><input id="secret" v-model="secret" placeholder="可选密码" class="search"/>
+   <label class="small" v-show="secret!=''">AES-256 · 文件名可见 · ≤ 120 MiB</label></div>
   </div>
-  <div class="noSpace" v-show="v.Screen=='create' && fmt>=8"><!--@file--><label class="small">单文件压缩</label></div>
+  <div class="noSpace" v-show="v.Screen=='create' && /*@singleFormats*/false"><!--@file--><label class="small">单文件压缩</label></div>
   <div class="pathbar" v-show="v.Screen=='list'">
    <div class="tool" id="backDir" :enabled="v.CanBack" @click="doIt('backDir')"><!--@left--></div>
    <div class="tool" id="forwardDir" :enabled="v.CanForward" @click="doIt('forwardDir')"><!--@right--></div>
@@ -410,6 +421,7 @@ button.flat:hover{background:var(--btn-hover);}
     <label class="bytes" @click="doIt('sort',0,'size')">大小{{v.SortSize}}</label>
     <label class="bytes" v-show="!cfg.HidePacked && wideTable" @click="doIt('sort',0,'packed')">压缩后{{v.SortPacked}}</label><label class="date" v-show="showDate" @click="doIt('sort',0,'date')">修改时间{{v.SortDate}}</label>
    </div>
+   <div class="parentRow" id="parentRow" v-show="v.Screen=='list' && v.CanUp" @click="doIt('up')"><!--@up--><label class="name">..</label><label class="small">返回上一级目录</label></div>
    <div class="cols" v-show="v.Screen=='create'"><label class="col">待压缩的文件与目录</label></div>
    <ScrollView class="scroll" id="scroll" v-show="v.Rows.length>0">
     <div style="gap:0;">
@@ -439,7 +451,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div id="endGap" style="height:0;"/>
     </div>
    </ScrollView>
-   <div class="empty" v-show="!v.Rows.length"><div v-show="v.Screen=='create'"><!--@adddir--></div><div v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.Query?'没有匹配的条目':'空文件夹')}}</label></div>
+   <div class="empty" v-show="!v.Rows.length"><div v-show="v.Screen=='create'"><!--@adddir--></div><div v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
   </div>
    <div id="previewGrip" class="grip" v-show="v.Screen=='list' && !cfg.HidePreview"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="peekWidth" v-show="v.Screen=='list' && !cfg.HidePreview">
@@ -481,7 +493,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="nextPage" class="tool" v-show="v.Screen=='create' && v.Next" @click="doIt('page' ,1)"><!--@right--></div>
   </div>
  </div>
- <div class="gallery" v-show="v.Screen=='gallery' && !settings && !v.Dialog">
+ <div class="gallery" v-show="v.Screen=='gallery' && !settings">
   <div class="controls">
    <div id="back" class="tool" @click="doIt('list')"><!--@back--></div><label class="light flex">{{v.Caption}}</label><label class="dim">{{v.Dimensions}}</label>
    <div id="fit" class="tool" @click="doIt('fit')"><!--@fit--></div><div id="actual" class="tool" @click="doIt('actual')"><!--@actual--></div><div id="rotate" class="tool" @click="doIt('rotate')"><!--@rotate--></div>
@@ -494,7 +506,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="next" class="tool" :class="v.Next?'':'off'" @click="doIt('step',1)"><!--@right--></div><div class="flex"/>
   </div>
  </div>
- <div class="foot" v-show="!v.Dialog && (settings||v.Busy||v.Failed||v.Result!=''||(v.Status!='就绪' && v.Status!='已保存' && v.Screen!='gallery'))">
+ <div class="foot" v-show="(settings||v.Busy||v.Failed||v.Result!=''||(v.Status!='就绪' && v.Status!='已保存' && v.Screen!='gallery'))">
   <label class="note" :class="v.Failed?'error':''">{{v.Status=='就绪'?'':v.Status}}</label>
   <label class="small" v-show="v.Busy">{{v.Progress}}%</label>
   <progressbar class="track" min="0" max="100" :value="v.Progress" v-show="v.Busy"/>
@@ -502,8 +514,8 @@ button.flat:hover{background:var(--btn-hover);}
   <div id="reveal" class="tool" v-show="v.Result!='' && !settings" @click="doIt('reveal')"><!--@folder--></div>
   <button class="flat" v-show="v.Result!='' && v.Screen=='create' && !settings" @click="doIt('inspect')">查看压缩包</button>
  </div>
- <div class="confirmPage" v-show="!!v.Dialog">
-  <div class="confirmBox">
+ <div id="modal" :width="modalW" :height="modalH" class="confirmPage" v-show="!!v.Dialog">
+  <div id="modalBox" class="confirmBox">
    <div class="row"><!--@box--><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
    <label class="confirmDetail" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Detail:''}}</label>
    <input id="editInput" v-model="newName" v-show="v.Dialog&&v.Dialog.Input" @submit="doIt('answer',1,newName)"/>

@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	bz "github.com/dsnet/compress/bzip2"
+	"github.com/klauspost/compress/snappy"
 	"io"
 	"os"
 	"path"
@@ -23,11 +25,18 @@ import (
 )
 
 // Indices are persisted. Append new formats without reordering.
-var createFormats = []string{"zip", "tar.zst", "tar.gz", "tar", "cbz", "tar.xz", "tar.lz4", "tar.br", "gz", "xz", "zst", "lz4", "br"}
+var createFormats = []string{"zip", "tar.zst", "tar.gz", "tar", "cbz", "tar.xz", "tar.lz4", "tar.br", "gz", "xz", "zst", "lz4", "br", "tar.bz2", "bz2", "tar.lzma", "lzma", "tar.zlib", "zlib", "tar.sz", "sz"}
+
+func singleFormat(kind string) bool {
+	return kind != "zip" && kind != "cbz" && kind != "tar" && !strings.HasPrefix(kind, "tar.")
+}
 
 // Preserve the actual extension in the list, including compound suffixes.
 // The value determines the parser; ZIP-based document packages are read only.
 var archiveKinds = map[string]string{
+	"iso": "iso", "ar": "ar", "a": "ar", "lib": "ar", "deb": "ar", "udeb": "ar", "ipk": "ar", "cpio": "cpio",
+	"tar.zlib": "tar.zlib", "tar.sz": "tar.sz", "sz": "sz", "snappy": "sz", "tar.snappy": "tar.sz",
+	"tbr": "tar.br", "tlzma": "tar.lzma", "tzstd": "tar.zst", "bz": "bz2", "tar.bz": "tar.bz2",
 	"zip": "zip", "cbz": "zip", "zipx": "zip",
 	"jar": "zip", "war": "zip", "ear": "zip", "apk": "zip", "aab": "zip", "apks": "zip", "xapk": "zip", "ipa": "zip",
 	"epub": "zip", "xpi": "zip", "vsix": "zip", "nupkg": "zip", "whl": "zip", "kmz": "zip", "3mf": "zip",
@@ -43,8 +52,20 @@ var archiveKinds = map[string]string{
 	"gz": "gz", "gzip": "gz", "bz2": "bz2", "bzip2": "bz2", "xz": "xz", "lzma": "lzma",
 	"lz4": "lz4", "br": "br", "zst": "zst", "zstd": "zst", "zlib": "zlib", "zz": "zlib",
 }
-var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "png", "apng", "gif", "bmp", "webp", "tiff", "tif", "ico", "cur", "qoi"}
 
+func init() {
+	// Packages with a standard ZIP central directory, never rewritten in place.
+	for _, ext := range strings.Fields("aar apkm appx appxbundle msix msixbundle xap oxt snupkg egg pyz pyzw jmod omnijar hwt mtz mcpack mcaddon mcworld xmind dorico musx mscz sb2 sb3 oxps xps dwfx idml hwpx dotx dotm xltx xltm xlam xlsb potx potm ppsx ppsm ppam sldx sldm thmx vsdx vsdm vstx vstm vssx vssm odf odb odm otg otp ots ott oth odc pages numbers key pk3 pk4 usdz zxp ggb") {
+		archiveKinds[ext] = "zip"
+	}
+}
+
+var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "jfi", "jifp", "png", "apng", "gif", "bmp", "webp", "tiff", "tif", "ico", "cur", "qoi"}
+
+func archivePath(name string) bool {
+	base, n := volumeNumber(name)
+	return formatOf(base) != "" || n == 1
+}
 func picture(name string) bool {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
 	for _, known := range pictureExts {
@@ -76,7 +97,7 @@ func archiveFilters() string {
 		}
 	}
 	sort.Strings(exts)
-	packages := "*." + strings.Join(exts, ";*.")
+	packages := "*.001;*." + strings.Join(exts, ";*.")
 	photos := "*." + strings.Join(pictureExts, ";*.")
 	return "压缩包和图片|" + packages + ";" + photos + "|压缩包和文档包|" + packages + "|图片|" + photos + "|"
 }
@@ -93,6 +114,10 @@ func detectKind(file string) string {
 	n, _ := io.ReadFull(f, header[:])
 	h := string(header[:n])
 	switch {
+	case strings.HasPrefix(h, "!<arch>\n"):
+		return "ar"
+	case strings.HasPrefix(h, "070701"), strings.HasPrefix(h, "070702"):
+		return "cpio"
 	case strings.HasPrefix(h, "PK\x03\x04"), strings.HasPrefix(h, "PK\x05\x06"):
 		return "zip"
 	case strings.HasPrefix(h, "7z\xbc\xaf\x27\x1c"):
@@ -123,6 +148,8 @@ func streamReader(src io.Reader, kind string) (io.ReadCloser, error) {
 		return io.NopCloser(src), nil
 	case "gz":
 		return gzip.NewReader(src)
+	case "sz":
+		return io.NopCloser(snappy.NewReader(src)), nil
 	case "bz2":
 		return io.NopCloser(bzip2.NewReader(src)), nil
 	case "lz4":
@@ -174,19 +201,14 @@ type decoderError struct{ err error }
 func (d decoderError) Read([]byte) (int, error) { return 0, d.err }
 
 func (b *book) indexSingle(ctx context.Context, kind string) error {
-	f, err := os.Open(b.file)
+	f, length, err := b.sourceAt()
 	if err != nil {
 		return err
 	}
-	b.close = f.Close
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if fi.Size() == 0 {
+	if length == 0 {
 		return io.ErrUnexpectedEOF
 	}
-	open := func() (io.ReadCloser, error) { return streamReader(io.NewSectionReader(f, 0, fi.Size()), kind) }
+	open := func() (io.ReadCloser, error) { return streamReader(io.NewSectionReader(f, 0, length), kind) }
 	r, err := open()
 	if err != nil {
 		return err
@@ -202,10 +224,10 @@ func (b *book) indexSingle(ctx context.Context, kind string) error {
 		return errors.New("文件超过 64 GiB 展开上限")
 	}
 	name := stem(b.file)
-	if formatOf(b.file) == "" {
+	if base, _ := volumeNumber(b.file); formatOf(base) == "" {
 		name += ".out"
 	}
-	return b.add(entry{name: name, size: n, packed: fi.Size(), mod: fi.ModTime(), open: open})
+	return b.add(entry{name: name, size: n, packed: length, mod: b.snapshot.ModTime(), open: open})
 }
 
 func streamWriter(dst io.Writer, kind, mode string) (io.WriteCloser, error) {
@@ -214,6 +236,20 @@ func streamWriter(dst io.Writer, kind, mode string) (io.WriteCloser, error) {
 		return nil, nil
 	case "gz":
 		return gzip.NewWriterLevel(dst, zipLevel(mode))
+	case "sz":
+		return snappy.NewBufferedWriter(dst), nil
+	case "zlib":
+		return zlib.NewWriterLevel(dst, zipLevel(mode))
+	case "lzma":
+		return lzma.NewWriter(dst)
+	case "bz2":
+		lvl := 5
+		if mode == "fast" {
+			lvl = 1
+		} else if mode == "max" {
+			lvl = 9
+		}
+		return bz.NewWriter(dst, &bz.WriterConfig{Level: lvl})
 	case "zst":
 		level := zstd.SpeedDefault
 		if mode == "fast" {

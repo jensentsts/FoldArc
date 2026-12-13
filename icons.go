@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"disc":   "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 10a7 7 0 0 1 4-4M18 14a7 7 0 0 1-4 4",
 	"rename": "M4 16l-1 5 5-1L21 7l-4-4z M14 6l4 4 M12 21h9",
 	"paste":  "M8 5H5v16h14V5h-3 M8 3h8v4H8z M9 12h6 M9 16h5",
 	"path":   "M10 14l4-4M8 11l-2 2a4 4 0 0 0 6 6l2-2M16 13l2-2a4 4 0 0 0-6-6l-2 2",
@@ -61,11 +63,15 @@ var paths = map[string]string{
 func nativeMarkup(s string) string {
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var opts strings.Builder
-	for _, ext := range createFormats {
+	var singles []string
+	for i, ext := range createFormats {
+		if singleFormat(ext) {
+			singles = append(singles, "fmt=="+strconv.Itoa(i))
+		}
 		opts.WriteString("<option>" + strings.ToUpper(ext) + "</option>")
 	}
 	encoded, _ := json.Marshal(createFormats)
-	repl := []string{"<!--@formats-->", opts.String(), "/*@createFormats*/[]", string(encoded)}
+	repl := []string{"/*@singleFormats*/false", "(" + strings.Join(singles, "||") + ")", "<!--@formats-->", opts.String(), "/*@createFormats*/[]", string(encoded)}
 	for name, d := range paths {
 		repl = append(repl, "<!--@"+name+"-->", "<svg class=\"glyph\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\""+d+"\"/></svg>")
 	}

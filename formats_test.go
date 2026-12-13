@@ -21,7 +21,7 @@ import (
 func TestExtendedArchives(t *testing.T) {
 	ctx := context.Background()
 	folder := images(t)
-	for _, ext := range []string{"tar.xz", "tar.lz4", "tar.br", "txz", "tlz4", "tzst", "cbt"} {
+	for _, ext := range []string{"tar.xz", "tar.lz4", "tar.br", "tar.lzma", "tar.zlib", "tar.bz2", "tar.sz", "txz", "tlz4", "tzst", "cbt"} {
 		t.Run(ext, func(t *testing.T) {
 			dst := filepath.Join(t.TempDir(), "图片包."+ext)
 			must(t, pack(ctx, []string{folder}, dst, "fast", nil))
@@ -50,7 +50,7 @@ func checkBytes(t *testing.T, file string, want []byte) {
 }
 func TestSingleStreams(t *testing.T) {
 	ctx := context.Background()
-	for _, ext := range []string{"gz", "xz", "zst", "br", "lz4"} {
+	for _, ext := range []string{"gz", "xz", "zst", "br", "lz4", "sz", "lzma", "bz2", "zlib"} {
 		t.Run(ext, func(t *testing.T) {
 			base := t.TempDir()
 			file := filepath.Join(base, "压缩测试.txt")

@@ -90,6 +90,7 @@ func desktop(a *app) error {
 		set("fmt", a.cfg.Format)
 		setLevel()
 		set("secret", "")
+		set("volume", 0)
 	}
 	var prevCfg preferences
 	lastMode := time.Now()
@@ -159,6 +160,7 @@ func desktop(a *app) error {
 		return mouseErr
 	}
 	mouse.setField = set
+	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
 	for _, name := range menuTypes {
 		menuName := cstr(name)
@@ -299,6 +301,7 @@ func desktop(a *app) error {
 		}
 		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
 	}
+	var lastModal bounds
 	tick := syscall.NewCallback(func(_, _, _, _ uintptr) uintptr {
 		if ticking {
 			return 0
@@ -399,16 +402,20 @@ func desktop(a *app) error {
 			case "peek":
 				a.act(c)
 				ui("debug_scroll_set", find("previewScroll"), 0)
-			case "copyPaths":
-				if !a.v.Busy && a.v.Screen == "list" && len(a.selection) > 0 {
-					if err := copyPathText(a.selectedPaths()); err != nil {
+			case "copyPaths", "copyNames":
+				if !a.v.Busy && (a.v.Screen == "list" || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
+					if err := copyPathText(a.copyText(c.Op == "copyNames")); err != nil {
 						a.status(err.Error(), true)
 					} else {
-						a.status("已复制包内路径", false)
+						if c.Op == "copyNames" {
+							a.status("已复制文件名", false)
+						} else {
+							a.status("已复制包内路径", false)
+						}
 					}
 				}
 			case "dragFiles", "copyFiles":
-				if !a.v.Busy && a.v.Screen == "list" && len(a.selection) > 0 {
+				if !a.v.Busy && (a.v.Screen == "list" || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
 					a.transfer(c.Op == "copyFiles", func() {
 						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
 							user.NewProc("ReleaseCapture").Call()
@@ -465,6 +472,15 @@ func desktop(a *app) error {
 			}
 		}
 		syncCaption(a, dark, inSettings)
+		if a.v.Dialog != nil {
+			area := mouse.rect(root)
+			if area != lastModal && area.r > area.l && area.b > area.t+36 {
+				lastModal = area
+				set("modalW", area.r-area.l)
+				set("modalH", area.b-area.t-36)
+				ui("window_relayout", win)
+			}
+		}
 		if inSettings || a.v.Dialog != nil || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
 			if player.player != nil {
 				player.close()

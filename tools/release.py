@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.0.1'
+VER='1.1.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -108,11 +108,11 @@ Type=Application
 Name=FoldArc
 Name[zh_CN]=叠卷
 GenericName=Archive Manager
-Exec=foldarc %F
+Exec=foldarc %f
 Icon=foldarc
 Terminal=false
 Categories=Utility;Archiving;
-MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar;application/gzip;application/x-compressed-tar;
+MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;application/x-rar;application/x-tar;application/gzip;application/x-compressed-tar;application/x-bzip;application/x-bzip-compressed-tar;application/x-xz;application/x-xz-compressed-tar;application/zstd;application/x-zstd-compressed-tar;application/x-lzma;application/x-lz4;application/x-cpio;application/vnd.comicbook+zip;application/vnd.comicbook-rar;
 """
     files = [
         ('usr/bin/foldarc', binary.read_bytes(), 0o755),
@@ -177,7 +177,9 @@ def package(platform,notices):
             plist=dict(CFBundleDisplayName='叠卷',CFBundleExecutable='foldarc',CFBundleName='FoldArc',
                        CFBundleIdentifier='local.foldarc.desktop',CFBundleShortVersionString=VER,
                        CFBundleVersion=VER,CFBundlePackageType='APPL',CFBundleIconFile='foldarc.icns',
-                       LSUIElement=True,NSHighResolutionCapable=True)
+                       LSUIElement=True,NSHighResolutionCapable=True,
+                       CFBundleDocumentTypes=[dict(CFBundleTypeName="Archive",CFBundleTypeRole="Viewer",
+                            LSHandlerRank="Alternate",CFBundleTypeExtensions="zip zipx 7z rar tar gz tgz gzip bz2 bzip2 tbz tbz2 xz txz lzma tlz zst zstd tzst lz4 tlz4 br tbr zlib sz cpio cbz cbr cb7 cbt".split())])
             zipfile_with_mode(z,app+'Info.plist',plistlib.dumps(plist))
             zipfile_with_mode(z,app+'MacOS/foldarc',(d/'foldarc').read_bytes(),0o755)
             zipfile_with_mode(z,app+'Resources/foldarc.icns',(ROOT/'assets/foldarc.icns').read_bytes())
@@ -191,7 +193,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "tools/*.m", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}

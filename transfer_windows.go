@@ -84,23 +84,23 @@ func watchDrag(ctx context.Context, cancel context.CancelCauseFunc) {
 }
 
 func (a *app) transfer(copyOnly bool, ready func()) {
-	if a.v.Busy || a.b == nil || a.v.Screen != "list" {
+	if a.v.Busy || a.b == nil || (a.v.Screen != "list" && (!copyOnly || a.v.Screen != "gallery")) {
 		return
 	}
 	if ready == nil {
 		ready = func() {}
 	}
-	if len(a.selection) == 0 {
+	if len(a.actionSelection()) == 0 {
 		ready()
 		a.status("请先选择文件或目录", true)
 		return
 	}
-	if len(a.selection) > maxTransferItems {
+	if len(a.actionSelection()) > maxTransferItems {
 		ready()
 		a.status("一次最多传送 10 万项，请分批选择", true)
 		return
 	}
-	snapshot := &app{b: a.b, selection: maps.Clone(a.selection)}
+	snapshot := &app{b: a.b, selection: maps.Clone(a.actionSelection())}
 	title := "准备拖出，请按住鼠标…"
 	if copyOnly {
 		title = "正在复制…"

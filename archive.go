@@ -192,7 +192,7 @@ func unused(p string) string {
 	return p
 }
 func stem(file string) string {
-	n := filepath.Base(file)
+	n, _ := volumeNumber(filepath.Base(file))
 	if ext := formatOf(n); ext != "" {
 		n = n[:len(n)-len(ext)-1]
 	}
@@ -214,6 +214,9 @@ func pack(ctx context.Context, files []string, out, mode string, notify progress
 	return packWithPassword(ctx, files, out, mode, "", notify)
 }
 func packWithPassword(ctx context.Context, files []string, out, mode, pw string, notify progress) (err error) {
+	return packVolumes(ctx, files, out, mode, pw, 0, notify)
+}
+func packVolumes(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) (err error) {
 	if len(files) == 0 {
 		return errors.New("请添加文件或目录")
 	}
@@ -230,7 +233,7 @@ func packWithPassword(ctx context.Context, files []string, out, mode, pw string,
 	if !slices.Contains(createFormats, kind) {
 		return errors.New("无法新建此格式，请选择支持的扩展名")
 	}
-	single := kind != "zip" && kind != "cbz" && kind != "tar" && !strings.HasPrefix(kind, "tar.")
+	single := singleFormat(kind)
 	if single {
 		if len(files) != 1 {
 			return errors.New("此格式只能压缩一个普通文件，多文件请选 TAR 或 ZIP")
@@ -305,19 +308,11 @@ func packWithPassword(ctx context.Context, files []string, out, mode, pw string,
 			return err
 		}
 	}
-	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, finish, err := archiveOutput(ctx, out, limit)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		x := f.Close()
-		if err == nil {
-			err = x
-		}
-		if err != nil {
-			os.Remove(out)
-		}
-	}()
+	defer func() { err = finish(err) }()
 	var az *securezip.Writer
 	var zw *zip.Writer
 	var tw *tar.Writer
@@ -339,6 +334,11 @@ func packWithPassword(ctx context.Context, files []string, out, mode, pw string,
 			})
 		}
 	} else {
+		if kind == "sz" && list[0].info.Size() == 0 {
+			// The buffered Snappy writer emits no header for an empty input.
+			_, err = io.WriteString(f, "\xff\x06\x00\x00sNaPpY")
+			return err
+		}
 		enc, err = streamWriter(f, strings.TrimPrefix(kind, "tar."), mode)
 		if err != nil {
 			return err

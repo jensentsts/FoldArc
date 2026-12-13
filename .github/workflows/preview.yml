@@ -35,6 +35,39 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - run: go test -count=1 ./...
       - run: go vet ./...
+      - name: Make a test ISO and verify read-only mount and eject
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p sample
+          printf FoldArc > sample/readme.txt
+          hdiutil makehybrid -o sample.iso -iso -joliet -default-volume-name FoldArcTest sample
+          FOLDARC_TEST_ISO="$PWD/sample.iso" go test -count=1 -v -run '^TestSystemDisc$' .
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: sample-disc
+          path: sample.iso
+          retention-days: 1
+
+  disc:
+    needs: portable
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-disc
+      - name: Verify Windows ISO mount and eject
+        shell: pwsh
+        run: |
+          $env:FOLDARC_TEST_ISO = (Resolve-Path -LiteralPath 'sample.iso').Path
+          go test -count=1 -v -run '^TestSystemDisc$' .
 
   build:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
@@ -102,11 +135,19 @@ jobs:
             $proc = Start-Process -FilePath "dist\FoldArc-$version-windows-x64-setup.exe" -ArgumentList $argsSetup -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw "Install failed ($lang)" }
             if ((Get-Item "$target\FoldArc.exe").VersionInfo.ProductVersion -ne $version) { throw "Wrong file version" }
+            $associations = Get-Item -LiteralPath 'HKCU:\Software\FoldArc\Capabilities\FileAssociations' -ErrorAction Stop
+            foreach ($ext in '.zip','.rar','.7z','.tar','.tgz') {
+              if ($associations.GetValue($ext) -ne 'FoldArc.Archive') { throw "Missing association $ext" }
+            }
+            if ($associations.GetValue('.docx') -or $associations.GetValue('.iso')) { throw 'Unexpected document association' }
+            $associations.Close()
+            if ((Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\RegisteredApplications' -Name FoldArc) -ne 'Software\FoldArc\Capabilities') { throw 'Default apps registration missing' }
             foreach ($file in 'core-ui.dll','LICENSE','THIRD_PARTY.txt','README.md') {
               if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
             }
             $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$removeLog""" -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed ($lang)" }
+            if (Test-Path -LiteralPath 'HKCU:\Software\Classes\FoldArc.Archive') { throw "Archive class not removed" }
             # A missing /LANG can silently fall back. Verify the text loaded by the built executables.
             foreach ($i in 0,1) {
               $logFile = @($setupLog, $removeLog)[$i]
@@ -130,6 +171,9 @@ jobs:
     env:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: packages
@@ -145,8 +189,16 @@ jobs:
             app="$arch/root/FoldArc.app"
             cp "$arch/unpacked/"{README.md,LICENSE,THIRD_PARTY.txt} "$app/Contents/Resources/"
             chmod +x "$app/Contents/MacOS/foldarc"
+            cpu="$arch"
+            if [[ "$arch" == x64 ]]; then cpu=x86_64; fi
+            xcrun clang -arch "$cpu" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices tools/finder.m -o "$app/Contents/MacOS/FoldArcLauncher"
+            plutil -replace CFBundleExecutable -string FoldArcLauncher "$app/Contents/Info.plist"
+            codesign --force --sign - "$app/Contents/MacOS/foldarc"
             codesign --force --sign - "$app"
             codesign --verify --strict "$app"
+            mkdir -p dist/finder
+            ditto -c -k --norsrc --keepParent "$app" "dist/finder/$file.zip"
+            test -x "$app/Contents/MacOS/FoldArcLauncher"
             pkgbuild --root "$arch/root" --install-location /Applications --identifier local.foldarc.desktop --version "$VERSION" "dist/$file.pkg"
             pkgutil --expand-full "dist/$file.pkg" "$arch/check"
             test -x "$arch/check/Payload/FoldArc.app/Contents/MacOS/foldarc"
@@ -155,12 +207,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installers
-          path: dist/*.pkg
+          path: |
+            dist/*.pkg
+            dist/finder/*.zip
           if-no-files-found: error
           retention-days: 5
 
   publish:
-    needs: [portable, build, mac]
+    needs: [portable, build, mac, disc]
     if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release v{0}', needs.build.outputs.version)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -184,6 +238,8 @@ jobs:
             test -x "$arch/usr/bin/foldarc"
             test -s "$arch/usr/share/doc/foldarc/copyright"
             test -s "dist/FoldArc-$VERSION-macOS-$arch.pkg"
+            cp "dist/finder/FoldArc-$VERSION-macOS-$arch.zip" dist/
+            unzip -tq "dist/FoldArc-$VERSION-macOS-$arch.zip"
           done
           ./x64/usr/bin/foldarc pack sample.zip x64/usr/share/applications
           ./x64/usr/bin/foldarc test sample.zip
@@ -191,8 +247,8 @@ jobs:
           test "${#files[@]}" -eq 10
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest --title "叠卷 · FoldArc $VERSION" \
-            --notes '修复 Windows 安装向导缺少简体中文的问题。安装和升级时可选择简体中文、English 或日本語，卸载程序沿用安装语言。修复前已经安装的用户可以直接覆盖安装。Windows 安装程序未签名，macOS 版未公证。
+            --notes '新增分卷压缩与读取、ISO 浏览与只读挂载、AR 和 CPIO 支持、默认程序设置。右键可显示关联程序图标，图片预览和大图支持右键。新增上级目录行，确认操作时保留文件列表和预览。Windows 安装程序未签名，macOS 应用未经公证。
 
-          The Windows installer now includes Simplified Chinese, English and Japanese. The uninstaller uses the selected language.
+          Split archives, read-only ISO mounting, file associations, nested context menus with app icons, parent-folder navigation and in-place confirmations.
 
-          Windows 版のインストーラで簡体字中国語、英語、日本語を選択できるようになりました。'
+          分割圧縮、ISO の読み取り専用マウント、ファイルの関連付け、画像の右クリックメニュー、親フォルダーへの移動に対応しました。'

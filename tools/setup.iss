@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.0.1"
+  #define Version "1.1.0"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
@@ -48,7 +48,10 @@ Name: "{userdesktop}\FoldArc"; Filename: "{app}\FoldArc.exe"; Tasks: desktopicon
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\Applications\FoldArc.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "FoldArc"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\FoldArc.exe\shell\open\command"; ValueType: string; ValueData: """{app}\FoldArc.exe"" ""%1"""
+[UninstallRun]
+Filename: "{app}\FoldArc.exe"; Parameters: "--unregister-archives"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "FoldArc.Archive"
 [Run]
+Filename: "{app}\FoldArc.exe"; Parameters: "--register-archives"; Flags: runhidden waituntilterminated
 Filename: "{app}\FoldArc.exe"; Description: "{cm:LaunchProgram,FoldArc}"; Flags: nowait postinstall skipifsilent
 
 [Code]

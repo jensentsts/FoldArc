@@ -28,9 +28,9 @@ const useBGRA = false
 var html string
 
 func init() {
-	menus := map[string][]menuAction{}
+	menus := map[string][]menuNode{}
 	for _, name := range menuTypes {
-		menus[name] = contextActions(name, true)
+		menus[name] = menuTree(name, true)
 	}
 	menuJSON, _ := json.Marshal(menus)
 	html = strings.Replace(html, "/*MENUS*/{}", string(menuJSON), 1)
@@ -208,7 +208,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("Referrer-Policy", "no-referrer")
 	if r.Host != s.host {
 		w.WriteHeader(403)
@@ -231,10 +231,40 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.last = time.Now()
 	a := s.app
 	a.drain()
-	if r.URL.Path == "/paths" {
+	if r.URL.Path == "/opener" {
+		var c struct{ Index int }
+		ext := ""
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&c) == nil && a.b != nil && !a.v.Busy && a.v.Dialog == nil && c.Index >= 0 && c.Index < len(a.b.items) {
+			allowed := a.actionSelection()[c.Index]
+			if a.v.Screen == "list" {
+				for _, row := range a.v.Rows {
+					if row.ID == c.Index {
+						allowed = true
+						break
+					}
+				}
+			}
+			e := a.b.items[c.Index]
+			if allowed && (e.picture || editorAllowed(e.name)) {
+				ext = strings.ToLower(filepath.Ext(e.name))
+			}
+		}
+		tr := app{lang: a.lang}
+		s.mu.Unlock()
+		if ext == "" {
+			w.WriteHeader(204)
+			return
+		}
+		program := applicationFor(ext, "")
+		program.Name = tr.openerLabel(program.Name)
+		h.Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(program)
+		return
+	}
+	if r.URL.Path == "/paths" || r.URL.Path == "/names" {
 		content := ""
-		if a.v.Screen == "list" && a.b != nil && !a.v.Busy {
-			content = a.selectedPaths()
+		if (a.v.Screen == "list" || a.v.Screen == "gallery") && a.b != nil && !a.v.Busy {
+			content = a.copyText(r.URL.Path == "/names")
 		}
 		s.mu.Unlock()
 		h.Set("Content-Type", "text/plain; charset=utf-8")

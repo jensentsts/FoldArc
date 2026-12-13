@@ -6,19 +6,19 @@
 
 **Browse an archive like a folder.** Preview a file with one click, open a photo or document with two, then copy or extract just what you need.
 
-## Download 1.0.1
+## Download 1.1.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.1/FoldArc-1.0.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.0.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.1.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -42,14 +42,21 @@ Select the gear → first tab (外观) → **English**, then restart FoldArc. Yo
 
 Single-click to preview Markdown, code, JSON, tables, images and document or slide text. PDF support uses optional Poppler tools. Media playback depends on available codecs. Search includes subfolders. The status bar shows the selection size and total unpacked size.
 
+## Volumes, images and file associations
+
+- In **New archive**, choose **Volume size** or enter a whole number of MiB. Keep all parts together and open `.001`. FoldArc splits the encoded stream into consecutive parts, up to 9,999 per archive. Legacy `.z01` creation is unsupported. Save edits to split archives as a new ZIP.
+- Browse ISO 9660 and Joliet, AR (including DEB) and newc / crc CPIO. Choose **Mount ISO** for a single image, including UDF, then **Eject ISO** when finished. Linux requires UDisks 2.
+- Open **Settings → Archives → Set as default**. On Windows, select FoldArc and confirm the formats in Default Apps. Document and photo associations stay unchanged.
+- Click `..` above the file list to go up. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
+
 ## Editing an archive
 
 Add files or folders, rename (`F2`), replace or delete (`Delete`) from the toolbar or context menu. Review the change before updating the original, saving a copy or cancelling. FoldArc writes a temporary archive and checks its directory before replacement. Leave enough free space and save a separate copy for important data.
 
 | Format | Available actions |
 | --- | --- |
-| Plain ZIP, CBZ, TAR, TAR.GZ, TAR.XZ, TAR.ZST, TAR.LZ4, TAR.BR | Create, read and update |
-| GZ, XZ, ZST, LZ4, BR | Create and read a single compressed file |
+| Plain ZIP, CBZ, TAR, TAR.GZ, TAR.XZ, TAR.ZST, TAR.LZ4, TAR.BR, TAR.BZ2, TAR.LZMA, TAR.ZLIB, TAR.SZ | Create, read and update |
+| GZ, XZ, ZST, LZ4, BR, BZ2, LZMA, ZLIB, SZ | Create and read a single compressed file |
 | Readable 7Z, RAR, encrypted archives and other read-only formats | Extract or save edits as a new **unencrypted ZIP** |
 
 See [supported formats](../formats.go) for extensions and aliases. ZIP and CBZ creation also support AES-256. File names remain visible.
@@ -66,6 +73,8 @@ Double-click a supported document (up to 512 MiB). Save and close it in your edi
 
 ```sh
 foldarc pack photos.zip pictures notes.txt
+foldarc pack --volume 100M photos.zip pictures
+foldarc test photos.zip.001
 foldarc list photos.zip
 foldarc test photos.zip
 foldarc smart photos.zip

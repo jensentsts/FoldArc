@@ -4,8 +4,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"hash/crc32"
 	"math"
+	"path"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -14,6 +18,29 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 	h := m.menus[kind]
 	if h == 0 {
 		return false
+	}
+	if kind == "filesMenu" || kind == "photosMenu" || kind == "galleryMenu" {
+		app := application{}
+		for id := range m.a.actionSelection() {
+			entry := m.a.b.items[id]
+			override := ""
+			if entry.picture {
+				override = viewerProgram
+			}
+			if entry.picture || editorAllowed(entry.name) {
+				app = applicationFor(strings.ToLower(path.Ext(entry.name)), override)
+			}
+		}
+		icon := ""
+		if len(app.Icon) > 0 {
+			icon = fmt.Sprintf("opener-%08x.png", crc32.ChecksumIEEE(app.Icon))
+			key := cstr(icon)
+			m.ui("asset_register_blob", uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&app.Icon[0])), uintptr(len(app.Icon)))
+			runtime.KeepAlive(key)
+			runtime.KeepAlive(app)
+		}
+		m.setField("openerIcon", icon)
+		m.setField("openerLabel", m.a.openerLabel(app.Name))
 	}
 	for g, name := range menuTypes {
 		if name != kind {
@@ -43,6 +70,10 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 	return true
 }
 func (m *listMouse) keyboardMenu() bool {
+	if m.gallery != nil && m.gallery() {
+		r := m.rect(m.find("canvas"))
+		return m.popup("galleryMenu", (r.l+r.r)/2, (r.t+r.b)/2)
+	}
 	if !m.enabled() || m.typing {
 		return false
 	}

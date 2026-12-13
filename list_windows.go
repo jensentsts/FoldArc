@@ -23,6 +23,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	gallery                     func() bool
 	menus                       map[string]uintptr
 	setField                    func(string, any)
 	lastTree, lastPeek          int
@@ -259,6 +260,10 @@ func (m *listMouse) release() {
 }
 
 func (m *listMouse) context(x, y float32) bool {
+	if m.gallery != nil && m.gallery() {
+		r := m.rect(m.find("canvas"))
+		return x >= r.l && y >= r.t && x < r.r && y < r.b && m.popup("galleryMenu", x, y)
+	}
 	if !m.enabled() || m.splitter != nil || m.gesture != nil {
 		return false
 	}
@@ -271,6 +276,9 @@ func (m *listMouse) context(x, y float32) bool {
 		}
 	}
 	grid := m.rect(m.find("grid"))
+	if m.a.v.CanUp && y < m.rect(m.find("parentRow")).b {
+		return false
+	}
 	if x < grid.l || x >= grid.r || y < grid.t+34 || y >= grid.b {
 		return false
 	}
@@ -293,11 +301,19 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
-	if !m.enabled() {
-		return false
-	}
 	if k == 0x5d || k == 0x79 && keyDown(16) {
 		return m.keyboardMenu()
+	}
+	if m.gallery != nil && m.gallery() && ctrl && (k == 'C' || k == 'E') {
+		op := "copyFiles"
+		if k == 'E' {
+			op = "extract"
+		}
+		m.enqueue(command{Op: op})
+		return true
+	}
+	if !m.enabled() {
+		return false
 	}
 	op := ""
 	if ctrl {
@@ -394,6 +410,18 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	dpi := user.NewProc("GetDpiForWindow")
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if m.a.v.Dialog != nil && msg >= 0x201 && msg <= 0x20e {
+			if msg >= 0x20a {
+				return 0
+			}
+			d, _, _ := dpi.Call(hwnd)
+			scale := float32(96) / float32(max(96, d))
+			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+			b := m.rect(m.find("modalBox"))
+			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
+				return 0
+			}
+		}
 		if m.historyButton(msg, wp, lp) {
 			return 1
 		}

@@ -13,17 +13,19 @@ import (
 	"sync"
 )
 
-const version = "1.0.1"
+const version = "1.1.0"
 const pageSize = 48
 
 type row struct {
-	CanOpen                                                    bool
+	CanOpen, Picture                                           bool
 	ID                                                         int
 	Name, Display, Type, Size, Packed, Date, Mark, Class, Icon string
 }
 type view struct {
 	Dialog                               *decision
+	Current                              *row
 	Editing                              int
+	IsISO, Mounted, MountOnly            bool
 	CanEdit, Exit                        bool
 	Tree, Crumbs                         []nodeView
 	Dir, Offset                          int
@@ -40,6 +42,7 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
+	Volume                           string
 	Request                          int
 	IDs                              []int
 	Op, Text, Mode, Format, Password string
@@ -143,7 +146,10 @@ func (a *app) run(title string, fn job) {
 	if a.v.Busy {
 		return
 	}
-	a.stop()
+	// Keep a completed preview and its scroll position behind an edit prompt.
+	if a.v.Screen != "list" || a.v.Preview.Kind == "loading" {
+		a.stop()
+	}
 	a.savedPassword = ""
 	a.v.Busy = true
 	a.v.Result = ""
@@ -251,6 +257,16 @@ func (a *app) list() {
 	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, HasArchive: b.kind != "folder", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪",
 		Description: size(b.total)}
 	a.v.Description = fmt.Sprintf("全包 %d 项", b.tree.raw)
+	if b.parts != nil {
+		a.v.Kind += fmt.Sprintf(" · %d 卷", len(b.parts.names))
+	}
+	a.v.IsISO = b.kind == "iso" && b.parts == nil
+	a.v.Mounted = b.mounted.device != ""
+	a.v.MountOnly = b.mountOnly
+	if b.mountOnly {
+		a.v.HasArchive = false
+		a.v.Status = "此镜像请挂载后浏览"
+	}
 	if b.kind == "folder" {
 		a.v.Description = fmt.Sprintf("%d 张图片", len(b.photos))
 	}
@@ -328,6 +344,7 @@ func (a *app) rows() {
 			r.Date = e.mod.Format("2006-01-02 15:04")
 		}
 		r.Icon = fileIcon(r)
+		r.Picture = e.picture
 		r.CanOpen = !e.dir && editorAllowed(e.name)
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
@@ -478,6 +495,7 @@ func (a *app) show(pos int) {
 	}()
 }
 func (a *app) stage(files []string) {
+	a.revision++
 	a.stop()
 	if a.v.Screen != "create" {
 		a.files = nil
@@ -503,7 +521,7 @@ func (a *app) drop(paths []string) {
 		return
 	}
 	if a.v.Screen == "list" && a.v.HasArchive {
-		if len(paths) == 1 && (formatOf(paths[0]) != "" || picture(paths[0])) {
+		if len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
 			a.ask(decision{Title: "如何处理拖入的文件？", Detail: filepath.Base(paths[0]), Primary: "添加到压缩包", Secondary: "单独打开"}, func(choice int, _ string) {
 				if choice == 2 {
 					a.open(paths[0], "")
@@ -516,7 +534,7 @@ func (a *app) drop(paths []string) {
 		}
 		return
 	}
-	if a.v.Screen != "create" && len(paths) == 1 && (formatOf(paths[0]) != "" || picture(paths[0])) {
+	if a.v.Screen != "create" && len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
 		a.open(paths[0], "")
 	} else {
 		a.stage(paths)
@@ -556,6 +574,10 @@ func (a *app) act(c command) {
 	}
 	b := a.b
 	switch c.Op {
+	case "defaults":
+		a.defaults()
+	case "mount", "eject":
+		a.manageDisc(c.Op == "eject")
 	case "quit":
 		a.edit.exit = true
 	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "review":
@@ -591,7 +613,12 @@ func (a *app) act(c command) {
 			a.status("请选择支持的格式", true)
 			return
 		}
-		if slices.Index(createFormats, ext) >= 8 {
+		limit, err := volumeLimit(c.Volume)
+		if err != nil {
+			a.status(err.Error(), true)
+			return
+		}
+		if singleFormat(ext) {
 			if len(a.files) != 1 {
 				a.status("单文件格式只能添加一个文件，请改用 TAR 或 ZIP", true)
 				return
@@ -611,11 +638,18 @@ func (a *app) act(c command) {
 		}
 		files := a.files
 		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
-			err := packWithPassword(ctx, files, out, c.Mode, c.Password, fn)
+			err := packVolumes(ctx, files, out, c.Mode, c.Password, limit, fn)
 			if err != nil {
 				return nil, err
 			}
-			return func() { a.savedPassword = c.Password; a.v.Result = out; a.status("已创建  "+out, false) }, nil
+			return func() {
+				a.savedPassword = c.Password
+				a.v.Result = out
+				if limit > 0 {
+					a.v.Result = volumePath(out, 1)
+				}
+				a.status("已创建  "+a.v.Result, false)
+			}, nil
 		})
 	case "reveal":
 		if a.v.Result == "" {
@@ -721,7 +755,7 @@ func (a *app) act(c command) {
 				a.show(a.pos + c.Index)
 			}
 		case "test", "extract", "quick", "smart":
-			if b.kind == "folder" {
+			if b.kind == "folder" || b.mountOnly {
 				return
 			}
 			out := ""
@@ -738,7 +772,11 @@ func (a *app) act(c command) {
 					dest = p[0]
 				}
 				out = unused(filepath.Join(dest, stem(b.file)))
-				ids = a.selectedIDs()
+				if a.v.Screen == "gallery" {
+					ids = a.actionSelection()
+				} else {
+					ids = a.selectedIDs()
+				}
 				if c.Op == "smart" {
 					for id := range a.selection {
 						if id >= b.tree.raw {

@@ -15,13 +15,25 @@ func cli(args []string) error {
 	ctx := context.Background()
 	switch args[0] {
 	case "--help", "-h":
-		fmt.Println("FoldArc " + version + " [FILE] | pack OUT.zip INPUT... | list FILE | test FILE | extract FILE NEW_DIR | album FILE NEW_DIR | smart FILE [DEST]")
+		fmt.Println("FoldArc " + version + " [FILE] | pack [--volume 100M] OUT.zip INPUT... | list FILE | test FILE | extract FILE NEW_DIR | album FILE NEW_DIR | smart FILE [DEST]")
 		return nil
 	case "pack":
+		var limit int64
+		if len(args) > 1 && args[1] == "--volume" {
+			if len(args) < 5 {
+				return fmt.Errorf("pack --volume 100M OUT.zip INPUT...")
+			}
+			size, err := volumeLimit(args[2])
+			if err != nil || size <= 0 {
+				return fmt.Errorf("请指定有效的分卷大小")
+			}
+			limit = size
+			args = append([]string{"pack"}, args[3:]...)
+		}
 		if len(args) < 3 {
 			return fmt.Errorf("pack OUT.zip INPUT...")
 		}
-		return packWithPassword(ctx, args[2:], args[1], "normal", os.Getenv("FOLDARC_PASSWORD"), nil)
+		return packVolumes(ctx, args[2:], args[1], "normal", os.Getenv("FOLDARC_PASSWORD"), limit, nil)
 	}
 	if len(args) < 2 {
 		return fmt.Errorf("缺少输入路径")
@@ -31,6 +43,9 @@ func cli(args []string) error {
 		return err
 	}
 	defer b.Close()
+	if b.mountOnly {
+		return fmt.Errorf("此镜像请挂载后浏览")
+	}
 	switch args[0] {
 	case "list":
 		for _, e := range b.items {
@@ -61,6 +76,12 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "--register-archives", "--unregister-archives":
+			if err := registerArchives(args[0] == "--unregister-archives"); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "--help", "-h", "pack", "test", "extract", "album", "list", "smart":
 			if err := cli(args); err != nil {
 				fmt.Fprintln(os.Stderr, err)
