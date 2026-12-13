@@ -28,6 +28,12 @@ const useBGRA = false
 var html string
 
 func init() {
+	menus := map[string][]menuAction{}
+	for _, name := range menuTypes {
+		menus[name] = contextActions(name, true)
+	}
+	menuJSON, _ := json.Marshal(menus)
+	html = strings.Replace(html, "/*MENUS*/{}", string(menuJSON), 1)
 	data, _ := json.Marshal(paths)
 	html = strings.Replace(html, "/*ICONS*/{}", string(data), 1)
 	formats, _ := json.Marshal(createFormats)
@@ -225,6 +231,16 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.last = time.Now()
 	a := s.app
 	a.drain()
+	if r.URL.Path == "/paths" {
+		content := ""
+		if a.v.Screen == "list" && a.b != nil && !a.v.Busy {
+			content = a.selectedPaths()
+		}
+		s.mu.Unlock()
+		h.Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, content)
+		return
+	}
 	if r.URL.Path == "/preview" {
 		d := a.peek.data
 		ready := a.v.Screen == "list" && !a.cfg.HidePreview && d != nil && r.URL.Query().Get("id") == fmt.Sprint(d.Serial)

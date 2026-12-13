@@ -22,9 +22,10 @@ func systemDark() bool {
 func (p preferences) dark() bool { return p.Theme == 2 || p.Theme == 0 && systemDark() }
 
 var hints = map[string]string{
+	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",
 	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",
 	"treeSwitch": "显示 / 隐藏目录树", "previewSwitch": "显示 / 隐藏预览  Alt+P", "hidePreview": "收起预览", "collapse": "折叠全部",
-	"up": "上一级  Backspace", "backDir": "后退  Alt+←", "forwardDir": "前进  Alt+→",
+	"up": "上一级  Backspace", "backDir": "后退  Alt+← · 鼠标侧键 1", "forwardDir": "前进  Alt+→ · 鼠标侧键 2",
 	"playMedia": "播放 / 暂停", "restartMedia": "从头播放", "extract": "选择目标位置",
 
 	"copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",

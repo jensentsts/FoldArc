@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "0.4.1"
+const version = "0.4.2"
 const pageSize = 48
 
 type row struct {
@@ -619,6 +619,10 @@ func (a *app) act(c command) {
 			}
 		case "dir", "up", "backDir", "forwardDir", "enter", "expand", "moreDirs", "collapse":
 			a.navigate(c)
+		case "peek":
+			if a.v.Screen == "list" && len(a.selection) > 0 && a.cfg.HidePreview {
+				a.configure("preview", 0)
+			}
 		case "search":
 			if a.v.Screen != "list" {
 				return

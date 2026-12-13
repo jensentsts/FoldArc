@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -144,9 +144,8 @@ button.flat:hover{background:var(--btn-hover);}
 .mutedTool .glyph{color:var(--fg-3);}
 .readyTool .glyph{color:var(--fg);}
 .readyTool{opacity:1;}
-.tick{width:18px;height:18px;padding:0 0 0 2px;border-radius:4px;border:1px solid var(--border);align-items:center;justify-content:center;cursor:pointer;}
-.tick.on{background:#008368;border:1px solid #008368;}
-.tick .glyph{width:16px;height:16px;color:#ffffff;}
+.tick{width:18px;height:18px;flex-direction:row;align-items:center;justify-content:center;cursor:pointer;gap:0;}
+.tickMark{width:18px;height:18px;}
 .itemIcon{width:19px;align-items:center;justify-content:center;}
 .itemIcon .glyph{width:17px;height:17px;color:var(--fg-3);}
 .itemIcon.dir .glyph,.itemIcon.archive .glyph{color:#d39331;}
@@ -168,11 +167,24 @@ button.flat:hover{background:var(--btn-hover);}
 .pathbar .glyph,.columnHead .glyph{width:16px;height:16px;}
 .crumb{height:26px;padding:0 5px;align-items:center;flex-direction:row;gap:4px;cursor:pointer;border-radius:5px;}
 .crumb:hover,.branch:hover,.triangle:hover{background:var(--btn-hover);}
-.crumb .glyph{width:13px;height:13px;color:var(--fg-3);}
-.directory{width:212px;gap:0;background:var(--bg-2);border-right:1px solid var(--border);border-bottom:1px solid var(--border);}
+.crumbArrow{width:14px;height:14px;align-items:center;justify-content:center;}
+.crumbArrow .glyph{width:14px;height:14px;color:var(--fg-3);}
+.crumb label{height:24px;font-size:13px;white-space:nowrap;}
+.pathbar .itemIcon{height:18px;}
+.pathbar .tool:disabled .glyph{color:#929c9a;}
+.night .pathbar .tool:disabled .glyph{color:#707b78;}
+.directory{gap:0;background:var(--bg-2);border-bottom:1px solid var(--border);}
 .columnHead{height:32px;align-items:center;flex-direction:row;gap:6px;padding:0 10px 0 15px;background:var(--bg-3);}
+.cols,.columnHead{height:34px;background:#f1f5f4;border-bottom:1px solid #dde5e2;}
+.night .cols,.night .columnHead{background:#2a2d2e;border-bottom:1px solid #424848;}
+.cols label,.columnHead label{font-size:13px;font-weight:600;color:#445953;}
+.night .cols label,.night .columnHead label{color:#c1cdca;}
+.grip{width:5px;align-items:center;gap:0;background:var(--card-bg);cursor:ew-resize;}
+.gripLine{width:1px;flex:1;background:#cedad6;cursor:ew-resize;}
+.night .gripLine{background:#525b5a;}
+.grip:hover .gripLine,.night .grip:hover .gripLine{background:#12aa87;width:3px;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
-.columnHead label{font-size:13px;color:var(--fg-2);font-weight:600;}
+
 .treeList{gap:1px;padding:7px 6px;}
 .branch{height:30px;gap:0;flex-direction:row;align-items:center;cursor:pointer;border-radius:6px;padding:0 6px 0 2px;}
 .branch.indent1{padding-left:14px;}.branch.indent2{padding-left:26px;}.branch.indent3{padding-left:38px;}.branch.indent4{padding-left:50px;}.branch.indent5{padding-left:62px;}.branch.indent6{padding-left:74px;}
@@ -185,23 +197,29 @@ button.flat:hover{background:var(--btn-hover);}
 .night .branch.current{background:#16473d;}
 .current label{color:#00694e;font-weight:600;}
 .night .current label{color:#98f5d3;}
-.inspector{width:306px;background:var(--card-bg);border-left:1px solid var(--border);border-bottom:1px solid var(--border);gap:0;}
+.inspector{background:var(--card-bg);border-bottom:1px solid var(--border);gap:0;}
 .pInfo{padding:15px 15px 12px 15px;gap:6px;border-bottom:1px solid var(--border-subtle);}
 .pTitle{font-size:15px;font-weight:600;color:var(--fg);}
-.pBody{padding:10px 15px 15px 15px;gap:6px;}
-.pLine{gap:3px;flex-direction:row;align-items:center;padding:1px 0;}
+.pBody{padding:8px 15px 16px 15px;gap:5px;}
+.pLine{gap:0;min-width:0;}
 .pLine label{font-size:13px;color:var(--fg);min-width:0;}
-.pLine.pair{height:30px;border-bottom:1px solid var(--border-subtle);}
-.pair .key{color:var(--fg-3);}
-.pair .value{font-weight:600;}
-.pLine.section{padding:8px 0 4px;}
-.pLine.section label{font-size:16px;font-weight:600;color:#00765d;}
-.night .pLine.section label{color:#73dbbd;}
-.pLine.quote,.pLine.mono{padding:5px;background:var(--bg-3);border-left:2px solid #16a783;}
-.pLine.cell,.pLine.head{padding:5px 4px;border-bottom:1px solid var(--border-subtle);}
-.pLine.head{background:var(--bg-3);}
-.pLine.head label{font-weight:600;}
-.pLine.cell label,.pLine.head label{font-size:12px;}
+.pText{padding:2px 0;}
+.pRow{gap:5px;flex-direction:row;align-items:center;}
+.pvpair{height:30px;border-bottom:1px solid var(--border-subtle);}
+.pvpair .key{color:var(--fg-3);}
+.pvpair .value{font-weight:600;}
+.pvsection{padding:6px 0 2px;}
+.pvsection label{font-size:16px;font-weight:600;color:#00765d;}
+.night .pvsection label{color:#73dbbd;}
+.pvquote,.pvmono{padding:4px 7px;background:var(--bg-2);border-left:2px solid #16a783;}
+.pvhead,.pvcell{padding:6px 5px;border-bottom:1px solid var(--border-subtle);}
+.pvhead,.pvrecord{background:#e8f3ef;border-radius:5px;}
+.night .pvhead,.night .pvrecord{background:#263f39;}
+.pvrecord{padding:5px 8px;}
+.pvhead label,.pvrecord label{font-weight:600;color:#17664e;}
+.night .pvhead label,.night .pvrecord label{color:#9ce7cd;}
+.pvcell label,.pvhead label{font-size:12px;}
+.pvfield{padding:0 4px;}
 .previewPicture{flex:1;min-height:0;background:var(--bg-2);}
 .pMedia{height:178px;background:#10221e;align-items:center;justify-content:center;}
 .pMedia .glyph{color:#8cddc5;width:48px;height:48px;}
@@ -225,7 +243,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   0.4.1</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   0.4.2</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -347,12 +365,12 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="up" :enabled="v.CanUp" @click="doIt('up')"><!--@up--></div>
    <div class="rule"/><div class="itemIcon archive"><!--@zip--></div>
    <div class="crumb" v-for="crumb in v.Crumbs" :key="crumb.ID" @click="doIt('dir',crumb.ID)">
-    <div v-show="crumb.ID>=0"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name.length>20?crumb.Name.slice(0,17)+'…':crumb.Name}}</label>
+    <div class="crumbArrow" v-show="crumb.ID>=0"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name.length>20?crumb.Name.slice(0,17)+'…':crumb.Name}}</label>
    </div>
    <div class="flex"/><label class="small" v-show="v.Query!=''">包含子目录</label>
   </div>
-  <div class="browser">
-   <div class="directory" v-show="v.Screen=='list' && !cfg.HideTree">
+  <div class="browser" id="browser">
+   <div class="directory" id="directory" :width="treeWidth" v-show="v.Screen=='list' && !cfg.HideTree">
     <div class="columnHead"><label class="flex">目录</label><div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList">
@@ -368,10 +386,11 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </ScrollView>
    </div>
+   <div id="treeGrip" class="grip" v-show="v.Screen=='list' && !cfg.HideTree"><div class="gripLine"/></div>
   <div class="grid" id="grid">
    <div class="cols" v-show="v.Screen=='list'">
-    <div id="all" class="tick" :class="v.Selected?'on':''" @click="doIt(v.AllSelected?'none':'all')"><div v-show="v.AllSelected"><!--@check--></div><div v-show="v.Selected && !v.AllSelected"><!--@minus--></div></div>
-    <div class="filetext" style="padding:0 0 0 26px;" @click="doIt('sort',0,'name')"><label class="col flex">名称{{v.SortName}}</label></div>
+    <div id="all" class="tick" @click="doIt(v.AllSelected?'none':'all')"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!v.Selected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="v.AllSelected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#008368" stroke="#008368" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="v.Selected && !v.AllSelected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#008368" stroke="#008368" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 9h8"/></svg></div>
+    <div class="filetext" style="padding:0 0 0 27px;" @click="doIt('sort',0,'name')"><label class="col flex">名称{{v.SortName}}</label></div>
     <label class="type" v-show="showType">类型</label>
     <label class="bytes" @click="doIt('sort',0,'size')">大小{{v.SortSize}}</label>
     <label class="bytes" v-show="!cfg.HidePacked && wideTable" @click="doIt('sort',0,'packed')">压缩后{{v.SortPacked}}</label><label class="date" v-show="showDate" @click="doIt('sort',0,'date')">修改时间{{v.SortDate}}</label>
@@ -381,7 +400,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div style="gap:0;">
      <div id="topGap" style="height:0;"/>
      <div id="firstrow" v-for="r in v.Rows" :key="r.ID" class="entry" :class="(r.Mark=='✓'?'chosen ':'')+(cfg.Compact?'dense':'flatrow')" @click="v.Screen=='list' && doIt('select',r.ID)" @dblclick="v.Screen=='list' && doIt('enter',r.ID)">
-      <div class="tick" v-show="v.Screen=='list'" :class="r.Mark?'on':''"><div v-show="r.Mark=='✓'"><!--@check--></div></div>
+      <div class="tick" v-show="v.Screen=='list'"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#008368" stroke="#008368" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
       <div class="tool" style="width:22px;height:22px;" v-show="v.Screen=='create'" @click="doIt('remove',r.ID)"><!--@close--></div>
       <div class="filetext">
        <div class="itemIcon" :class="r.Icon" v-show="v.Screen=='list'">
@@ -407,9 +426,10 @@ button.flat:hover{background:var(--btn-hover);}
    </ScrollView>
    <div class="empty" v-show="!v.Rows.length"><div v-show="v.Screen=='create'"><!--@adddir--></div><div v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.Query?'没有匹配的条目':'空文件夹')}}</label></div>
   </div>
-   <div class="inspector" id="inspector" v-show="v.Screen=='list' && !cfg.HidePreview">
+   <div id="previewGrip" class="grip" v-show="v.Screen=='list' && !cfg.HidePreview"><div class="gripLine"/></div>
+   <div class="inspector" id="inspector" :width="peekWidth" v-show="v.Screen=='list' && !cfg.HidePreview">
     <div class="columnHead"><label class="flex">预览</label><div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
-    <div class="pInfo"><label class="pTitle">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label></div>
+    <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label></div>
     <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
     <div id="mediaHost" class="pMedia" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><!--@play--></div>
     <div class="pControls" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'">
@@ -419,11 +439,15 @@ button.flat:hover{background:var(--btn-hover);}
     <ScrollView id="previewScroll" class="scroll" v-show="v.Preview.Kind!='image'">
      <div class="pBody">
       <label class="small" v-show="v.Preview.Kind=='loading'">正在读取…</label>
-      <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="l.Kind">
-       <label class="key flex">{{l.Text}}</label>
-       <label class="value" v-show="l.Kind=='pair'">{{l.Right}}</label>
-       <label class="flex" v-show="l.Kind=='cell'||l.Kind=='head'">{{l.Right}}</label>
-       <label class="flex" v-show="l.Kind=='cell'||l.Kind=='head'">{{l.Third}}</label>
+      <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">
+       <label class="pText" :width="peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
+       <div class="pRow" v-show="l.Kind=='pair' || l.Kind=='cell' || l.Kind=='head'">
+        <label class="key flex" v-show="l.Kind=='pair'">{{l.Text}}</label>
+        <label :width="(peekWidth-54)/3" :wrap="true" v-show="l.Kind!='pair'">{{l.Text}}</label>
+        <label class="value" v-show="l.Kind=='pair'">{{l.Right}}</label>
+        <label :width="(peekWidth-54)/3" :wrap="true" v-show="l.Kind!='pair'">{{l.Right}}</label>
+        <label :width="(peekWidth-54)/3" :wrap="true" v-show="l.Kind!='pair'">{{l.Third}}</label>
+       </div>
       </div>
      </div>
     </ScrollView>
@@ -463,18 +487,7 @@ button.flat:hover{background:var(--btn-hover);}
   <div id="reveal" class="tool" v-show="v.Result!='' && !settings" @click="doIt('reveal')"><!--@folder--></div>
   <button class="flat" v-show="v.Result!='' && v.Screen=='create' && !settings" @click="doIt('inspect')">查看压缩包</button>
  </div>
- <menu id="filesMenu">
-  <menuitem id="1" @click="doIt('copyFiles')" shortcut="Ctrl+C"><!--@copy--><label>复制文件</label></menuitem>
-  <menuitem id="2" @click="doIt('extract')" shortcut="Ctrl+E"><!--@extract--><label>解压到…</label></menuitem>
-  <menuitem id="3" @click="doIt('smart')" shortcut=""><!--@smart--><label>智能解压</label></menuitem>
-  <separator/>
-  <menuitem id="4" @click="doIt('photo')" shortcut="Enter"><!--@picture--><label>连续看图</label></menuitem>
-  <menuitem id="5" @click="doIt('external')" shortcut=""><!--@external--><label>外部看图</label></menuitem>
-  <separator/>
-  <menuitem id="6" @click="doIt('all')" shortcut="Ctrl+A"><!--@select--><label>全选</label></menuitem>
-  <menuitem id="7" @click="doIt('invert')" shortcut="Ctrl+I"><!--@invert--><label>反选</label></menuitem>
-  <menuitem id="8" @click="doIt('none')" shortcut="Esc"><!--@close--><label>取消选择</label></menuitem>
- </menu>
+ <!--@contextMenus-->
  <div id="marquee" class="marquee"/>
 </div>
 </template>

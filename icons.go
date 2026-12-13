@@ -7,6 +7,7 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"path": "M10 14l4-4M8 11l-2 2a4 4 0 0 0 6 6l2-2M16 13l2-2a4 4 0 0 0-6-6l-2 2",
 	"tree": "M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1m-1 4h1",
 	"side": "M3 4h18v16H3zM14 4v16M17 8h1m-1 4h1",
 	"up":   "M5 10l7-7 7 7M12 3v18", "down": "M5 9l7 7 7-7", "fold": "M6 8l6-5 6 5M6 16l6 5 6-5",
@@ -56,6 +57,7 @@ var paths = map[string]string{
 }
 
 func nativeMarkup(s string) string {
+	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var opts strings.Builder
 	for _, ext := range createFormats {
 		opts.WriteString("<option>" + strings.ToUpper(ext) + "</option>")

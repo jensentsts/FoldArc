@@ -150,9 +150,13 @@ func desktop(a *app) error {
 	if mouseErr != nil {
 		return mouseErr
 	}
-	menuName := cstr("filesMenu")
-	mouse.menu = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
-	runtime.KeepAlive(menuName)
+	mouse.setField = set
+	mouse.menus = make(map[string]uintptr)
+	for _, name := range menuTypes {
+		menuName := cstr(name)
+		mouse.menus[name] = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
+		runtime.KeepAlive(menuName)
+	}
 	for id, tip := range hints {
 		if w := find(id); w != 0 {
 			t := wide(tip)
@@ -350,6 +354,17 @@ func desktop(a *app) error {
 						a.status("已清理外部相册与拖出缓存", false)
 					}
 				}
+			case "peek":
+				a.act(c)
+				ui("debug_scroll_set", find("previewScroll"), 0)
+			case "copyPaths":
+				if !a.v.Busy && a.v.Screen == "list" && len(a.selection) > 0 {
+					if err := copyPathText(a.selectedPaths()); err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.status("已复制包内路径", false)
+					}
+				}
 			case "dragFiles", "copyFiles":
 				if !a.v.Busy && a.v.Screen == "list" && len(a.selection) > 0 {
 					a.transfer(c.Op == "copyFiles", func() {
@@ -411,6 +426,7 @@ func desktop(a *app) error {
 			}
 		}
 		if !inSettings && a.v.Screen == "list" {
+			mouse.sizePanels()
 			rect := mouse.rect(find("grid"))
 			w := rect.r - rect.l
 			col := 1
@@ -675,8 +691,10 @@ func desktop(a *app) error {
 					smokeErr = errors.New("Ctrl/Shift 未响应")
 				}
 				snap("multi")
-				if mouse.menu == 0 {
-					smokeErr = errors.New("未加载右键菜单")
+				for _, kind := range menuTypes {
+					if mouse.menus[kind] == 0 {
+						smokeErr = errors.New("未加载右键菜单 " + kind)
+					}
 				}
 				r := mouse.rect(find("firstrow"))
 				mouse.press(r.l+90, r.t+10, 1, false)

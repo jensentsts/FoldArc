@@ -10,6 +10,7 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	TreeWidth, PreviewWidth                     int  `json:",omitempty"`
 	HideTree                                    bool `json:",omitempty"`
 	HidePreview                                 bool `json:",omitempty"`
 	Theme, Format, Level                        int
@@ -18,7 +19,8 @@ type preferences struct {
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
 func (p preferences) valid() bool {
-	return p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
+	return (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
+		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
 		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
 }
 func configPath() (string, error) {
@@ -93,6 +95,10 @@ func (a *app) configure(key string, index int) {
 		}
 	case "level":
 		p.Level = index
+	case "treeWidth":
+		p.TreeWidth = index
+	case "previewWidth":
+		p.PreviewWidth = index
 	case "tree":
 		p.HideTree = !p.HideTree
 	case "preview":
@@ -121,7 +127,7 @@ func (a *app) configure(key string, index int) {
 		return
 	}
 	a.cfg = p
-	if a.v.Screen == "list" {
+	if a.v.Screen == "list" && key != "treeWidth" && key != "previewWidth" {
 		a.treeRows()
 		a.refreshPreview()
 	}

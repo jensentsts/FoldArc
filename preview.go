@@ -27,6 +27,7 @@ import (
 
 type previewLine struct{ Kind, Text, Right, Third string }
 type preview struct {
+	columns                 []string
 	Title, Info, Kind, Note string
 	Lines                   []previewLine
 	Serial                  uint64
@@ -80,6 +81,45 @@ func (p *preview) table(c []string, header bool) {
 	}
 	if len(p.Lines) >= maxLines {
 		p.Note = "预览已截取"
+		return
+	}
+	if header {
+		p.columns = nil
+		if len(c) > 3 {
+			for _, h := range c[:min(32, len(c))] {
+				p.columns = append(p.columns, shorten(strings.TrimSpace(h), 28))
+			}
+			// Retain headings even if the sheet contains no data rows.
+			p.add("columns", strings.Join(p.columns, " · "))
+			return
+		}
+	}
+	if len(p.columns) > 0 {
+		// A narrow inspector cannot display a wide spreadsheet legibly. Keep
+		// each field beside its own heading, one record at a time.
+		first := true
+		for i, value := range c[:min(len(c), 32)] {
+			if strings.TrimSpace(value) == "" {
+				continue
+			}
+			key := fmt.Sprintf("列 %d", i+1)
+			if i < len(p.columns) && p.columns[i] != "" {
+				key = p.columns[i]
+			}
+			kind := "field"
+			if first {
+				if n := len(p.Lines); n > 0 && p.Lines[n-1].Kind == "columns" {
+					p.Lines = p.Lines[:n-1]
+				}
+				first = false
+				kind = "record"
+			}
+			p.add(kind, key+"   "+value)
+			if len(p.Lines) >= maxLines {
+				p.Note = "预览已截取"
+				break
+			}
+		}
 		return
 	}
 	l := previewLine{Kind: "cell", Text: shorten(c[0], 60)}
@@ -398,7 +438,7 @@ func (p *preview) plain(txt string, md bool) {
 					if strings.Trim(l, " |:-") == "" {
 						continue
 					}
-					cells := strings.Split(strings.Trim(l, "|"), "|")
+					cells := strings.Split(strings.TrimSuffix(strings.TrimPrefix(l, "|"), "|"), "|")
 					for i := range cells {
 						cells[i] = strings.TrimSpace(cells[i])
 					}

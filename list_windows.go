@@ -23,7 +23,10 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
-	menu                        uintptr
+	menus                       map[string]uintptr
+	setField                    func(string, any)
+	lastTree, lastPeek          int
+	splitter                    *splitterDrag
 	a                           *app
 	ui                          uiCall
 	win, overlay, scroll, query uintptr
@@ -42,6 +45,7 @@ func (m *listMouse) rect(w uintptr) bounds {
 	return b
 }
 func (m *listMouse) finish(cancel bool) {
+	m.endSplitter(cancel)
 	g := m.gesture
 	if g == nil {
 		return
@@ -63,6 +67,9 @@ func (m *listMouse) finish(cancel bool) {
 func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	if !m.enabled() {
 		return false
+	}
+	if m.beginSplitter(x, y, double) {
+		return true
 	}
 	a := m.a
 	clip := m.rect(m.scroll)
@@ -99,6 +106,10 @@ func abs32(v float32) float32 {
 }
 
 func (m *listMouse) move(x, y float32) {
+	if m.splitter != nil {
+		m.dragSplitter(x)
+		return
+	}
 	g := m.gesture
 	if g == nil {
 		return
@@ -207,6 +218,10 @@ func (m *listMouse) autoScroll() {
 }
 
 func (m *listMouse) release() {
+	if m.splitter != nil {
+		m.endSplitter(false)
+		return
+	}
 	g := m.gesture
 	if g == nil {
 		return
@@ -244,36 +259,32 @@ func (m *listMouse) release() {
 }
 
 func (m *listMouse) context(x, y float32) bool {
-	if m.menu == 0 || !m.enabled() {
+	if !m.enabled() || m.splitter != nil || m.gesture != nil {
 		return false
 	}
-	clip := m.rect(m.scroll)
-	if y < clip.t || y >= clip.b || x < clip.l || x >= clip.r-12 {
-		return false
-	}
-	first := m.rect(m.find("firstrow"))
-	if first.b <= first.t {
-		return false
-	}
-	i := int(math.Floor(float64((y - first.t) / (first.b - first.t))))
-	a := m.a
-	photo := false
-	if i >= 0 && i < len(a.v.Rows) {
-		id := a.v.Rows[i].ID
-		if !a.selection[id] {
-			a.act(command{Op: "select", Index: id})
+	if !m.a.cfg.HidePreview && len(m.a.selection) > 0 {
+		side := m.rect(m.find("inspector"))
+		if x >= side.l && x < side.r && y >= side.t+34 && y < side.b {
+			for id := range m.a.selection {
+				return m.popup(m.a.menuFor(id), x, y)
+			}
 		}
-		photo = a.b.items[id].picture
 	}
-	for j, allowed := range []bool{a.v.Selected > 0, a.v.HasArchive, a.v.HasArchive, photo, photo, len(a.order) > 0, len(a.order) > 0, a.v.Selected > 0} {
-		var on uintptr
-		if allowed {
-			on = 1
+	grid := m.rect(m.find("grid"))
+	if x < grid.l || x >= grid.r || y < grid.t+34 || y >= grid.b {
+		return false
+	}
+	id := -1
+	if len(m.a.v.Rows) > 0 {
+		first := m.rect(m.find("firstrow"))
+		if first.b > first.t {
+			i := int(math.Floor(float64((y - first.t) / (first.b - first.t))))
+			if i >= 0 && i < len(m.a.v.Rows) {
+				id = m.a.v.Rows[i].ID
+			}
 		}
-		m.ui("menu_set_enabled", m.menu, uintptr(j+1), on)
 	}
-	m.ui("menu_show", m.win, m.menu, uintptr(math.Float32bits(x)), uintptr(math.Float32bits(y)))
-	return true
+	return m.popup(m.a.menuFor(id), x, y)
 }
 
 func keyDown(k uintptr) bool {
@@ -284,6 +295,9 @@ func keyDown(k uintptr) bool {
 func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 	if !m.enabled() {
 		return false
+	}
+	if k == 0x5d || k == 0x79 && keyDown(16) {
+		return m.keyboardMenu()
 	}
 	op := ""
 	if ctrl {
@@ -318,7 +332,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 		}
 		switch k {
 		case 27:
-			if m.gesture != nil {
+			if m.gesture != nil || m.splitter != nil {
 				m.finish(true)
 				return true
 			}
@@ -370,7 +384,24 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	dpi := user.NewProc("GetDpiForWindow")
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if m.historyButton(msg, wp, lp) {
+			return 1
+		}
 		switch msg {
+		case 0x7b: // WM_CONTEXTMENU from a keyboard or touch driver
+			if int32(lp) == -1 {
+				if m.keyboardMenu() {
+					return 0
+				}
+			} else {
+				pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
+				user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&pt[0])))
+				d, _, _ := dpi.Call(hwnd)
+				scale := float32(96) / float32(max(96, d))
+				if m.context(float32(pt[0])*scale, float32(pt[1])*scale) {
+					return 0
+				}
+			}
 		case 0x82: // WM_NCDESTROY
 			comctl.NewProc("RemoveWindowSubclass").Call(hwnd, proc, id)
 		case 0x1f, 0x215, 5:
@@ -384,7 +415,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				return 0
 			}
 		case 0x201, 0x203, 0x200, 0x202, 0x205:
-			if m.gesture == nil && (msg == 0x200 || msg == 0x202) {
+			if m.gesture == nil && m.splitter == nil && (msg == 0x200 || msg == 0x202) {
 				break
 			}
 			d, _, _ := dpi.Call(hwnd)
