@@ -218,3 +218,47 @@ func TestArchiveTreeCoverage(t *testing.T) {
 		a.shutdown()
 	}
 }
+
+func TestRootHeaders(t *testing.T) {
+	a := demoBook(t, "/", "./", "相册/", "相册/", "相册/封面.txt")
+	if len(a.v.Rows) != 1 || a.v.Rows[0].Name != "相册" || a.b.tree.raw != 5 {
+		t.Fatal(a.v.Rows)
+	}
+	if a.b.tree.dirs[rootID].files != 1 || a.b.tree.dirs[rootID].folders != 1 {
+		t.Fatal("directory metadata counted as independent content")
+	}
+	dir := t.TempDir()
+	out, err := a.b.smartUnpack(context.Background(), dir, nil, nil)
+	must(t, err)
+	if out != filepath.Join(dir, "相册") {
+		t.Fatal(out)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "封面.txt"))
+	must(t, err)
+	if string(data) != "相册/封面.txt" {
+		t.Fatal("missing file")
+	}
+	must(t, a.b.unpack(context.Background(), filepath.Join(dir, "normal"), nil, false, nil))
+	if _, err = safeName("/absolute.txt"); err == nil {
+		t.Fatal("rooted file allowed")
+	}
+}
+
+func TestTreeBatches(t *testing.T) {
+	names := make([]string, 254)
+	for i := range names {
+		names[i] = fmt.Sprintf("dir%03d/", i)
+	}
+	a := demoBook(t, names...)
+	if !a.v.MoreDirs || len(a.v.Tree) != 120 || len(a.v.Rows) != pageSize {
+		t.Fatal("first batch")
+	}
+	a.act(command{Op: "moreDirs"})
+	if !a.v.MoreDirs || len(a.v.Tree) != 240 {
+		t.Fatal("second batch")
+	}
+	a.act(command{Op: "moreDirs"})
+	if a.v.MoreDirs || len(a.v.Tree) != 255 || a.v.Tree[254].Name != "dir253" {
+		t.Fatal("last batch")
+	}
+}

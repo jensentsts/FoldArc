@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "0.4.0"
+const version = "0.4.1"
 const pageSize = 48
 
 type row struct {
@@ -70,34 +70,27 @@ func newApp() *app {
 func (a *app) home() {
 	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
 }
-func diskSize(n int64) string {
-	if n >= 1<<30 {
-		return fmt.Sprintf("%.2f GiB", float64(n)/(1<<30))
-	}
-	if n >= 1<<20 {
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	}
-	if n >= 1<<10 {
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d B", n)
-}
 func size(n int64) string {
 	if n < 0 {
 		return "—"
 	}
-	f := float64(n)
-	for _, u := range []string{"B", "KB", "MB", "GB", "TB", "PB"} {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	f := float64(n) / 1024
+	for i, u := range []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"} {
 		if f < 1024 {
-			if u == "B" {
-				return fmt.Sprintf("%d B", n)
+			digits := 1
+			if i >= 2 {
+				digits = 2
 			}
-			return fmt.Sprintf("%.1f %s", f, u)
+			return fmt.Sprintf("%.*f %s", digits, f, u)
 		}
 		f /= 1024
 	}
-	return fmt.Sprintf("%.1f EB", f)
+	return "—"
 }
+
 func (a *app) status(s string, failed bool) {
 	a.settingsError = false
 	a.v.Status = s
@@ -363,9 +356,9 @@ func (a *app) rows() {
 		if a.query != "" {
 			v.Summary = fmt.Sprintf("匹配 %d 项", n)
 		}
-		v.Estimate = "预计解压后  " + diskSize(a.b.total)
+		v.Estimate = "预计解压后  " + size(a.b.total)
 		if v.Selected > 0 {
-			v.Estimate = "已选  " + diskSize(a.selectedSize()) + "    ·    " + v.Estimate
+			v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    " + v.Estimate
 		}
 		if !v.HasArchive {
 			v.Estimate = size(a.b.total)

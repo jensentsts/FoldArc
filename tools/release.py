@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='0.4.0'
+VER='0.4.1'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -135,7 +135,7 @@ def source():
         "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
         "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
-        "assets/*.rc", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
+        "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
     with zipfile.ZipFile(OUT / (BASE + "-source.zip"), "w", compression=zipfile.ZIP_DEFLATED,

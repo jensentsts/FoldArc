@@ -28,6 +28,9 @@ func (b *book) plan(dest string, ids map[int]bool) (extractionPlan, error) {
 		if ids == nil && b.tree != nil && i >= b.tree.raw {
 			continue
 		}
+		if rootMarker(e) {
+			continue
+		}
 		n, err := safeName(e.name)
 		if err != nil {
 			return p, err

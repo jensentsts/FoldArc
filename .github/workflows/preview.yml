@@ -109,4 +109,4 @@ jobs:
           test "${#files[@]}" -eq 5
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --title "叠卷 · FoldArc $VERSION 预览版" \
-            --notes '支持逐层浏览目录、连续滚动、智能解压、预计解压大小和可收起的预览栏。单击预览图文、表格、幻灯片或音视频。PDF 预览另需 Poppler，媒体播放取决于本机解码器。Windows x64 使用 Core UI 原生界面，解压整个文件夹后启动 FoldArc.exe。Linux 和 macOS 使用本机浏览器，macOS 版尚未签名或公证。操作、格式支持和第三方许可见仓库 README。'
+            --notes '修复特殊根目录标记导致的打开失败，减少大目录展开开销，统一容量单位并补全 Windows 文件属性。支持逐层浏览、智能解压和可收起的预览栏。单击预览图文、表格、幻灯片或音视频。PDF 预览另需 Poppler，媒体播放取决于本机解码器。Windows x64 使用 Core UI 原生界面，解压整个文件夹后启动 FoldArc.exe。Linux 和 macOS 使用本机浏览器，macOS 版尚未签名或公证。操作、格式支持和第三方许可见仓库 README。'

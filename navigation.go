@@ -44,13 +44,13 @@ func (b *book) buildTree(ctx context.Context) error {
 		return nil
 	}
 	t := &directoryIndex{raw: len(b.items), dirs: map[int]*branch{rootID: {}}, parents: make([]int, len(b.items))}
-	byPath := map[string]int{".": rootID}
+	byPath := map[string]int{".": rootID, "/": rootID}
 	for i, e := range b.items {
 		if !e.dir {
 			continue
 		}
 		n := path.Clean(e.name)
-		if _, exists := byPath[n]; !exists && n != "/" {
+		if _, exists := byPath[n]; !exists {
 			byPath[n] = i
 			t.dirs[i] = &branch{}
 		}
@@ -95,7 +95,8 @@ func (b *book) buildTree(ctx context.Context) error {
 			return err
 		}
 		t.parents[i] = parent
-		if e.dir && byPath[n] != i {
+		// Root markers and repeated directory headers have no separate tree row.
+		if e.dir && t.dirs[i] == nil {
 			continue
 		}
 		t.dirs[parent].children = append(t.dirs[parent].children, i)
@@ -263,7 +264,9 @@ func (a *app) treeRows() {
 		node.Branch = len(dirs) > 0
 		v.Tree = append(v.Tree, node)
 		if node.Open {
-			for j := len(dirs) - 1; j >= 0; j-- {
+			// At most one batch plus a lookahead item can be displayed.
+			limit := min(len(dirs), n.treeLimit-len(v.Tree)+1)
+			for j := limit - 1; j >= 0; j-- {
 				id := dirs[j]
 				stack = append(stack, nodeView{ID: id, Name: path.Base(a.b.items[id].name), Depth: node.Depth + 1})
 			}

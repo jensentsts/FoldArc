@@ -64,6 +64,13 @@ func (m *meter) copy(dst io.Writer, src io.Reader, e entry) error {
 		}
 	}
 }
+
+// Treat a separator-only directory header as the archive root. This applies
+// only to directory metadata, never to rooted file paths or parent segments.
+func rootMarker(e entry) bool {
+	return e.dir && strings.Trim(e.name, "/") == ""
+}
+
 func safeName(name string) (string, error) {
 	n := strings.ReplaceAll(name, "\\", "/")
 	if strings.HasPrefix(n, "/") || strings.ContainsAny(n, ":\x00") {
@@ -128,6 +135,9 @@ func (b *book) unpackTo(ctx context.Context, out string, ids map[int]bool, galle
 				return nil
 			}
 			return m.copy(io.Discard, r, e)
+		}
+		if rootMarker(e) {
+			return nil
 		}
 		name := e.name
 		if gallery {

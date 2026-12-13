@@ -1,6 +1,6 @@
 # 叠卷 · FoldArc
 
-**0.4.0 预览版**　｜　[下载](https://github.com/jensentsts/FoldArc/releases/tag/v0.4.0)　·　[操作](#操作)　·　[预览](#预览)　·　[格式](#格式)　·　[连续看图](#连续看图)　·　[构建](#构建)　·　[MIT](LICENSE)
+**0.4.1 预览版**　｜　[下载](https://github.com/jensentsts/FoldArc/releases/tag/v0.4.1)　·　[操作](#操作)　·　[预览](#预览)　·　[格式](#格式)　·　[连续看图](#连续看图)　·　[构建](#构建)　·　[MIT](LICENSE)
 
 轻量的本地压缩工具。按文件夹浏览，单击即可预览，支持连续看图、框选拖出和智能解压。
 
@@ -143,7 +143,7 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 ./build.ps1 -ReleaseAll
 ```
 
-脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五个平台构建及源码，刷新第三方声明。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
+脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五个平台构建及源码，刷新第三方声明。仓库包含已编译的 Windows x64 图标和版本资源。更新 assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in assets/winres.json --arch amd64 --out foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
 
 已在 Windows 11 验证原生界面、选择手势、拖放数据和压缩往返。便携界面在 Windows 上做过本地服务和页面交互测试。Windows 10、Linux 和 macOS 尚未做本机桌面验证，资源管理器和各浏览器的实际拖放落点仍需人工验收。
 
