@@ -1,0 +1,132 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// Only preferences go to disk. Passwords, open files and the viewer executable
+// stay in the current session.
+type preferences struct {
+	HideTree                                    bool `json:",omitempty"`
+	HidePreview                                 bool `json:",omitempty"`
+	Theme, Format, Level                        int
+	Compact, HidePacked, Loop, Prefetch, Reveal bool
+}
+
+func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
+func (p preferences) valid() bool {
+	return p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
+		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
+}
+func configPath() (string, error) {
+	base := os.Getenv("FOLDARC_CONFIG_DIR")
+	if base == "" {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(root, "FoldArc")
+	}
+	return filepath.Join(base, "settings.json"), nil
+}
+func (a *app) preferenceError(message string) {
+	a.status(message, true)
+	a.settingsError = true
+}
+
+func (a *app) loadPreferences() {
+	a.cfg = defaults()
+	file, err := configPath()
+	if err != nil {
+		a.preferenceError(err.Error())
+		return
+	}
+	buf, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
+		return
+	}
+	p := defaults()
+	if err != nil || json.Unmarshal(buf, &p) != nil || !p.valid() {
+		a.preferenceError("无法读取设置，已使用默认值")
+		return
+	}
+	a.cfg = p
+}
+func savePreferences(p preferences) error {
+	if !p.valid() {
+		return errors.New("设置无效")
+	}
+	file, err := configPath()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(file), "settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	err = json.NewEncoder(tmp).Encode(p)
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), file)
+}
+func (a *app) configure(key string, index int) {
+	p := a.cfg
+	switch key {
+	case "theme":
+		p.Theme = index
+	case "format":
+		p.Format = index
+		if p.Format != 0 && p.Format != 4 && p.Level == 3 {
+			p.Level = 0
+		}
+	case "level":
+		p.Level = index
+	case "tree":
+		p.HideTree = !p.HideTree
+	case "preview":
+		p.HidePreview = !p.HidePreview
+	case "compact":
+		p.Compact = !p.Compact
+	case "packed":
+		p.HidePacked = !p.HidePacked
+	case "loop":
+		p.Loop = !p.Loop
+	case "prefetch":
+		p.Prefetch = !p.Prefetch
+	case "reveal":
+		p.Reveal = !p.Reveal
+	case "reset":
+		p = defaults()
+	default:
+		return
+	}
+	if !p.valid() {
+		a.preferenceError("不支持的设置组合")
+		return
+	}
+	if err := savePreferences(p); err != nil {
+		a.preferenceError("设置未保存 · " + err.Error())
+		return
+	}
+	a.cfg = p
+	if a.v.Screen == "list" {
+		a.treeRows()
+		a.refreshPreview()
+	}
+	a.galleryArrows()
+	if !a.v.Busy && (a.settingsError || !a.v.Failed && a.v.Result == "") {
+		a.status("已保存", false)
+	}
+}

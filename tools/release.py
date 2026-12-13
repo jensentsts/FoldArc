@@ -1,0 +1,159 @@
+"""Build local release archives from the project root. No signing or publishing."""
+import json, os, plistlib, subprocess, sys, tarfile, zipfile
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT=Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+VER='0.4.0'
+OUT=ROOT.parent/'releases'
+BUILD=ROOT.parent/'build-foldarc'
+TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
+BASE='FoldArc-'+VER
+def build(platform):
+    system,arch=platform.split('-')
+    dest=BUILD/platform
+    dest.mkdir(exist_ok=True)
+    filename='FoldArc.exe' if system=='windows' else 'foldarc'
+    params='-s -w'+(' -H=windowsgui' if system=='windows' else '')
+    env=dict(os.environ,GOOS=system,GOARCH=arch,CGO_ENABLED='0',GOMAXPROCS='5')
+    subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags',params,'-o',dest/filename,'.'],check=True,env=env)
+    print(platform, (dest/filename).stat().st_size,flush=True)
+
+def license_text():
+    """Collect notices for all targets. Keep the source and binary distributions in sync."""
+    parts = [
+        "FoldArc | Third-party software\n"
+        "FoldArc is an independent project. Thanks to the Core UI contributors for\n"
+        "the Windows desktop framework, and to the authors of the components below.\n"
+        "Windows builds include Core UI. The other platforms use a local browser.\n"
+        "The original licenses of third-party code remain in effect.\n"
+    ]
+
+    def include(name, body):
+        body = "\n".join(line.rstrip() for line in body.splitlines())
+        parts.append(name + "\n" + "-" * 65 + "\n" + body.strip("\n") + "\n")
+
+    def read(path):
+        return path.read_text(encoding="utf-8")
+
+    ui = ROOT.parent / "core-ui"
+    qjs = Path(os.environ.get("QUICKJS_DIR", ROOT.parent / "build-release/_deps/quickjs-src"))
+    luna = ui / "third_party/lunasvg"
+    pluto = luna / "plutovg"
+    include("Core UI 1.9.0 | https://github.com/ghboke/core-ui/tree/v1.9.0", read(ui / "LICENSE"))
+    include("QuickJS-NG v0.14.0 | https://github.com/quickjs-ng/quickjs", read(qjs / "LICENSE"))
+    include("LunaSVG | https://github.com/sammycage/lunasvg", read(luna / "LICENSE"))
+    include("PlutoVG | https://github.com/sammycage/plutovg", read(pluto / "LICENSE"))
+    include("FreeType code in PlutoVG",
+            "Portions of this software are copyright © 1996-2020 The FreeType Project\n"
+            "(www.freetype.org). All rights reserved.\n\n" + read(pluto / "source/FTL.TXT").replace("�", "©"))
+    stb = read(pluto / "source/plutovg-stb-image.h")
+    mit = stb[stb.index("ALTERNATIVE A - MIT License"):stb.index("ALTERNATIVE B - Public Domain")]
+    include("stb_image, stb_image_write, stb_truetype in PlutoVG", mit.rstrip("\n- "))
+
+    def go(*args):
+        return subprocess.check_output(["go", *args], encoding="utf-8").strip()
+
+    include("Go | https://go.dev", read(Path(go("env", "GOROOT")) / "LICENSE"))
+    modules = json.loads(go("mod", "edit", "-json"))["Require"]
+    for module in sorted(modules, key=lambda m: m["Path"]):
+        path, version = module["Path"], module["Version"]
+        directory = go("list", "-m", "-f", "{{.Dir}}", path)
+        if not directory:
+            raise RuntimeError(f"Missing {path} module. Run go mod download first.")
+        root = Path(directory)
+        main = next((root / f for f in ("LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING")
+                     if (root / f).is_file()), None)
+        if not main:
+            raise RuntimeError(f"Missing license for {path}")
+        label = f"{path} {version}"
+        body = read(main)
+        if path == "github.com/hashicorp/golang-lru/v2":
+            body = (
+                "The unmodified MPL-2.0 source for this library is available at\n"
+                f"https://github.com/hashicorp/golang-lru/tree/{version}\n"
+                f"https://proxy.golang.org/{path}/@v/{version}.zip\n\n" + body
+            )
+        include(label, body)
+        for extra in ("NOTICE", "NOTICE.txt", "simplelru/LICENSE_list", "flate/LICENSE",
+                      "internal/snapref/LICENSE", "zstd/internal/xxhash/LICENSE.txt"):
+            if (root / extra).is_file():
+                include(f"{label} / {extra}", read(root / extra))
+    return "\n".join(parts).encode("utf-8")
+
+
+def write_notices():
+    content = license_text()
+    destination = ROOT / "THIRD_PARTY.txt"
+    if not destination.is_file() or content != destination.read_bytes():
+        destination.write_bytes(content)
+    return content
+
+
+def zipfile_with_mode(z,filename,data,mode=0o644):
+    item=zipfile.ZipInfo(filename)
+    item.create_system=3
+    item.external_attr=(0o100000|mode)<<16
+    z.writestr(item,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=7)
+def package(platform,notices):
+    tag=BASE+'-'+platform.replace('darwin','macOS').replace('amd64','x64')
+    d=BUILD/platform
+    (d/'THIRD_PARTY.txt').write_bytes(notices)
+    if platform.startswith('linux'):
+        with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=7) as tar:
+            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'assets/foldarc.png']:
+                info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
+                info.mode=0o755 if f.name=='foldarc' else 0o644
+                info.uid=info.gid=0
+                info.uname=info.gname=''
+                with f.open('rb') as s: tar.addfile(info,s)
+        return
+    with zipfile.ZipFile(OUT/(tag+'.zip'),'w',compression=zipfile.ZIP_DEFLATED,compresslevel=7) as z:
+        if platform.startswith('windows'):
+            ui=Path(os.environ.get('CORE_UI_DLL',ROOT.parent/'build-staticcrt/core-ui.dll'))
+            z.write(d/'FoldArc.exe','FoldArc/FoldArc.exe')
+            z.write(ui,'FoldArc/core-ui.dll')
+            prefix='FoldArc/'
+        else:
+            app='FoldArc.app/Contents/'
+            plist=dict(CFBundleDisplayName='叠卷',CFBundleExecutable='foldarc',CFBundleName='FoldArc',
+                       CFBundleIdentifier='local.foldarc.desktop',CFBundleShortVersionString=VER,
+                       CFBundleVersion='1',CFBundlePackageType='APPL',CFBundleIconFile='foldarc.icns',
+                       LSUIElement=True,NSHighResolutionCapable=True)
+            zipfile_with_mode(z,app+'Info.plist',plistlib.dumps(plist))
+            zipfile_with_mode(z,app+'MacOS/foldarc',(d/'foldarc').read_bytes(),0o755)
+            zipfile_with_mode(z,app+'Resources/foldarc.icns',(ROOT/'assets/foldarc.icns').read_bytes())
+            prefix=''
+        z.write(ROOT/'LICENSE',prefix+'LICENSE')
+        z.write(ROOT/'README.md',prefix+'README.md')
+        z.write(d/'THIRD_PARTY.txt',prefix+'THIRD_PARTY.txt')
+
+def source():
+    # Include only build inputs, project documents and assets.
+    patterns = (
+        "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
+        "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
+        "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "assets/*.rc", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
+    )
+    files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
+    with zipfile.ZipFile(OUT / (BASE + "-source.zip"), "w", compression=zipfile.ZIP_DEFLATED,
+                         compresslevel=7) as archive:
+        for path in sorted(files):
+            archive.write(path, "FoldArc/" + path.relative_to(ROOT).as_posix())
+
+
+if __name__ == "__main__":
+    if "--notices-only" in sys.argv:
+        write_notices()
+        sys.exit(0)
+    if "--package-only" not in sys.argv:
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(build, TARGETS))
+    if "--build-only" not in sys.argv:
+        OUT.mkdir(exist_ok=True)
+        notices = write_notices()
+        for target in TARGETS:
+            package(target, notices)
+        source()

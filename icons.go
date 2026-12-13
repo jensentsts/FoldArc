@@ -1,0 +1,69 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// Drawn on the same 24-unit grid in Core UI and the portable window.
+var paths = map[string]string{
+	"tree": "M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1m-1 4h1",
+	"side": "M3 4h18v16H3zM14 4v16M17 8h1m-1 4h1",
+	"up":   "M5 10l7-7 7 7M12 3v18", "down": "M5 9l7 7 7-7", "fold": "M6 8l6-5 6 5M6 16l6 5 6-5",
+	"smart": "M4 18l12-12 3 3L7 21zM13 9l3 3M6 3v6M3 6h6M18 14v6M15 17h6",
+	"start": "M6 4l13 8-13 8Z", "pause": "M8 5v14M16 5v14",
+	"sheet": "M3 4h18v16H3zM3 9h18M3 14h18M10 9v11",
+	"slide": "M3 4h18v13H3zM8 21l4-4 4 4M8 8h8M8 12h4",
+
+	"file":     "M5 2h9l5 5v15H5ZM14 2v6h5",
+	"text":     "M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h6",
+	"app":      "M3 4h18v16H3zM3 9h18M6 6.5h.5M9 6.5h.5M7 13h3v3H7z",
+	"play":     "M3 4h18v16H3zM10 8l6 4-6 4z",
+	"copy":     "M8 8h13v13H8zM4 16H3V3h13v1",
+	"invert":   "M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM4 20 20 4M9 20l11-11m-6 11 6-6",
+	"minus":    "M6 12h12",
+	"gear":     "M10 2h4l.7 2.8 2 .9 2.5-1.4 2.2 3.5-2.1 2V14l2.1 2.1-2.2 3.5-2.5-1.3-2 .9L14 22h-4l-.7-2.8-2-.9-2.5 1.3-2.2-3.5L4.7 14V9.8l-2.1-2 2.2-3.5 2.5 1.4 2-.9ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z",
+	"sun":      "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.8V4M12 20v2.2M1.8 12H4M20 12h2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6",
+	"moon":     "M21 13.2A9.3 9.3 0 1 1 10.8 3a7.1 7.1 0 0 0 10.2 10.2Z",
+	"display":  "M4 3.5h16q2 0 2 2V15q0 2-2 2H4q-2 0-2-2V5.5q0-2 2-2ZM12 17v4M8 21h8",
+	"home":     "M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9",
+	"folder":   "M2 18V5q0-1 1-1h6l2 3h8q1 0 1 1v2M2 19l3-8h17l-3 9H3q-1 0-1-1Z",
+	"zip":      "M3 7V3h18v4ZM5 8v13h14V8M12 8v2m0 2v1m-1.5 2h3v3h-3z",
+	"box":      "M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
+	"picture":  "M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 17l5-5 4 4 3-3 6 6M17 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z",
+	"fit":      "M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m4-7h10v8H7z",
+	"actual":   "M3 8l3-2v12M18 8l3-2v12M12 9v.5M12 15v.5",
+	"rotate":   "M19 7a9 9 0 1 0 1.5 8M19 2v5h-5M8 10h7v6H8Z",
+	"external": "M13 4h7v7M20 4 10 14M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4",
+	"list":     "M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12",
+	"search":   "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
+	"left":     "M15 5l-7 7 7 7", "right": "M9 5l7 7-7 7", "back": "M20 12H4m7-7-7 7 7 7",
+	"plus": "M12 4v16M4 12h16", "close": "M5 5l14 14M19 5 5 19",
+	"check": "M4 12l5 5L20 6", "verify": "M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5ZM8 12l3 3 5-6",
+	"extract": "M3 14v5q0 2 2 2h14q2 0 2-2v-5M12 3v12M7 10l5 5 5-5",
+	"quick":   "M14 2 4 14h7l-1 8L20 9h-7Z",
+	"restore": "M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6",
+	"trash":   "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+	"lock":    "M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM7 10V7a5 5 0 1 1 10 0v3M12 14v3",
+	"adddir":  "M3 19V5h6l2 3h10v11ZM9 14h6M12 11v6",
+	"select":  "M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM7 12l3 3 7-7",
+	"exit":    "M10 3H4v18h6M9 12h12m-5-5 5 5-5 5",
+	"sort":    "M8 20V4M4 8l4-4 4 4M16 4v16m-4-4 4 4 4-4",
+	"density": "M4 5h16M4 10h16M4 15h16M4 20h16",
+	"columns": "M3 4h18v16H3ZM3 9h18M10 9v11M16 9v11",
+	"loop":    "M4 11V8q0-2 2-2h14l-3-3m3 3-3 3m3 4v3q0 2-2 2H4l3 3m-3-3 3-3",
+	"tune":    "M3 7h9M17 7h4M3 17h4M12 17h9M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+}
+
+func nativeMarkup(s string) string {
+	var opts strings.Builder
+	for _, ext := range createFormats {
+		opts.WriteString("<option>" + strings.ToUpper(ext) + "</option>")
+	}
+	encoded, _ := json.Marshal(createFormats)
+	repl := []string{"<!--@formats-->", opts.String(), "/*@createFormats*/[]", string(encoded)}
+	for name, d := range paths {
+		repl = append(repl, "<!--@"+name+"-->", "<svg class=\"glyph\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\""+d+"\"/></svg>")
+	}
+	return strings.NewReplacer(repl...).Replace(s)
+}

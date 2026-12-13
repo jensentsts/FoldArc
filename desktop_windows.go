@@ -1,0 +1,722 @@
+//go:build !portable
+
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+const useBGRA = true
+
+//go:embed main.uix
+var markup string
+
+func cstr(s string) *byte { p, _ := syscall.BytePtrFromString(s); return p }
+func readC(p *byte) []byte {
+	if p == nil {
+		return nil
+	}
+	n := 0
+	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
+		n++
+	}
+	return unsafe.Slice(p, n)
+}
+func desktop(a *app) error {
+	dir, _ := os.Executable()
+	lib, err := syscall.LoadDLL(filepath.Join(filepath.Dir(dir), "core-ui.dll"))
+	if err != nil {
+		return err
+	}
+	calls := map[string]*syscall.Proc{}
+	ui := func(name string, args ...uintptr) uintptr {
+		p := calls[name]
+		if p == nil {
+			p = lib.MustFindProc("ui_" + name)
+			calls[name] = p
+		}
+		v, _, _ := p.Call(args...)
+		return v
+	}
+	dark := a.cfg.dark()
+	var mode uintptr = 1
+	if dark {
+		mode = 0
+	}
+	if int32(ui("init_with_theme", mode)) != 0 {
+		return errors.New("Core UI 初始化失败")
+	}
+	defer ui("shutdown")
+	accent := cstr("#008467")
+	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
+	runtime.KeepAlive(accent)
+	src := cstr(nativeMarkup(markup))
+	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
+	runtime.KeepAlive(src)
+	if page == 0 {
+		return errors.New("Core UI 页面加载失败")
+	}
+	defer ui("page_destroy", page)
+	set := func(field string, val any) {
+		key := cstr(field)
+		js, _ := json.Marshal(val)
+		js = append(js, 0)
+		ui("page_set_json", page, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&js[0])))
+		runtime.KeepAlive(js)
+		runtime.KeepAlive(key)
+	}
+	setLevel := func() {
+		set("level", a.cfg.Level)
+		// TAR.GZ and TAR.ZST do not provide ZIP's store-only option.
+		level := a.cfg.Level
+		if level == 3 {
+			level = 0
+		}
+		set("streamLevel", level)
+	}
+	resetCreation := func() {
+		set("fmt", a.cfg.Format)
+		setLevel()
+		set("secret", "")
+	}
+	var prevCfg preferences
+	lastMode := time.Now()
+	applyTheme := func(force bool) {
+		if isDark := a.cfg.dark(); force || isDark != dark {
+			dark = isDark
+			if dark {
+				mode = 0
+			} else {
+				mode = 1
+			}
+			ui("theme_set_mode", mode)
+			set("night", dark)
+		}
+	}
+	setup := func(force bool) {
+		if force || prevCfg != a.cfg {
+			if force || prevCfg.Theme != a.cfg.Theme {
+				applyTheme(force)
+			}
+			if force || prevCfg.Format != a.cfg.Format {
+				set("fmt", a.cfg.Format)
+				set("defaultFmt", a.cfg.Format)
+			}
+			if force || prevCfg.Level != a.cfg.Level {
+				setLevel()
+			}
+			set("cfg", a.cfg)
+			prevCfg = a.cfg
+		}
+	}
+	setup(true)
+	push := func() { set("v", a.v) }
+	push()
+	win := ui("page_prepare_window", page, 0)
+	if win == 0 {
+		return errors.New("无法创建窗口")
+	}
+	owner = ui("window_hwnd", win)
+	hinst, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	icon, _, _ := user.NewProc("LoadIconW").Call(hinst, 1)
+	if icon != 0 {
+		user.NewProc("SendMessageW").Call(owner, 128, 1, icon)
+		user.NewProc("SendMessageW").Call(owner, 128, 0, icon)
+	}
+	root := ui("page_root", page)
+	find := func(id string) uintptr {
+		p := cstr(id)
+		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
+		return w
+	}
+	var commands []command
+	enqueue := func(c command) { commands = append(commands, c) }
+	inSettings := false
+	syncCaption := installCaption(ui, win, find("caption"), enqueue)
+	syncCaption(a, dark, inSettings)
+	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Screen == "list" }, enqueue)
+	if mouseErr != nil {
+		return mouseErr
+	}
+	menuName := cstr("filesMenu")
+	mouse.menu = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
+	runtime.KeepAlive(menuName)
+	for id, tip := range hints {
+		if w := find(id); w != 0 {
+			t := wide(tip)
+			ui("widget_set_tooltip", w, uintptr(unsafe.Pointer(t)))
+			runtime.KeepAlive(t)
+		}
+	}
+	canvas := find("canvas")
+	peekCanvas := find("peekCanvas")
+	ui("gh_img_view_set_shadow", peekCanvas, 0)
+	var player mediaPlayer
+	defer player.close()
+	var previewSerial uint64
+	var playing bool
+	var columns int
+	resetScroll := false
+	ui("text_input_set_password", find("pwd"), 1)
+	ui("text_input_set_password", find("secret"), 1)
+	ui("gh_img_view_set_shadow", canvas, 0)
+	ui("gh_img_view_set_wheel_zoom_smooth_ms", canvas, 0x42b40000)
+
+	showSettings := func(on bool) {
+		inSettings = on
+		set("settings", on)
+		if on {
+			set("tab", 0)
+		} else {
+			set("password", "")
+		}
+		ui("window_relayout", win)
+	}
+	var drops []string
+	watch := syscall.NewCallback(func(_ uintptr, _ *byte, js *byte, _ uintptr) uintptr {
+		var c command
+		if json.Unmarshal(readC(js), &c) == nil && c.Op != "" {
+			commands = append(commands, c)
+		}
+		return 0
+	})
+	action := cstr("action")
+	ui("page_watch", page, uintptr(unsafe.Pointer(action)), watch, 0)
+	runtime.KeepAlive(action)
+	ui("combobox_on_changed", find("formatSelect"), syscall.NewCallback(func(_ uintptr, index int32, _ uintptr) uintptr {
+		if int(index) != a.cfg.Format {
+			enqueue(command{Op: "pref", Text: "format", Index: int(index)})
+		}
+		return 0
+	}), 0)
+	ui("window_on_drop", win, syscall.NewCallback(func(_ uintptr, s *uint16, _ uintptr) uintptr { drops = append(drops, readWide(s)); return 0 }), 0)
+	shell.NewProc("DragAcceptFiles").Call(owner, 1)
+	ui("window_on_key", win, syscall.NewCallback(func(_ uintptr, k uintptr, _ uintptr) uintptr {
+		if k == 188 {
+			down, _, _ := user.NewProc("GetKeyState").Call(17)
+			if down&0x8000 != 0 {
+				commands = append(commands, command{Op: "settings"})
+				return 0
+			}
+		}
+		if inSettings {
+			if k == 27 {
+				commands = append(commands, command{Op: "settings"})
+			}
+			return 0
+		}
+		if mouse.shortcut(k, keyDown(17)) {
+			return 0
+		}
+		if a.v.Screen == "gallery" {
+			switch k {
+			case 37, 33:
+				commands = append(commands, command{Op: "step", Index: -1})
+			case 39, 34, 32:
+				commands = append(commands, command{Op: "step", Index: 1})
+			case 27:
+				commands = append(commands, command{Op: "list"})
+			}
+		}
+		if k == 78 && a.v.Screen == "home" && keyDown(17) {
+			enqueue(command{Op: "new"})
+		}
+		if k == 79 {
+			down, _, _ := user.NewProc("GetKeyState").Call(17)
+			if down&0x8000 != 0 {
+				commands = append(commands, command{Op: "open"})
+			}
+		}
+		return 0
+	}), 0)
+	ui("window_on_close_request", win, syscall.NewCallback(func(_, _ uintptr) uintptr {
+		if a.v.Busy {
+			a.closing = true
+			a.cancel()
+			return 0
+		}
+		return 1
+	}), 0)
+	var lastBook *book
+	var last, frameID uint64
+	var ticking, fitNext bool
+	smoke := os.Getenv("FOLDARC_SMOKE")
+	stage := 0
+	expected := 0
+	now := time.Now()
+	next := now.Add(260 * time.Millisecond)
+	var smokeErr error
+	snap := func(name string) {
+		file := filepath.Join(smoke, name)
+		p := wide(file + ".png")
+		rc := ui("debug_screenshot", win, uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
+		data := ui("debug_dump_tree", win)
+		if data != 0 {
+			ptr := *(**byte)(unsafe.Pointer(&data))
+			_ = os.WriteFile(file+".json", readC(ptr), 0600)
+			ui("debug_free", data)
+		}
+		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
+	}
+	tick := syscall.NewCallback(func(_, _, _, _ uintptr) uintptr {
+		if ticking {
+			return 0
+		}
+		ticking = true
+		defer func() { ticking = false }()
+		if fitNext && !inSettings {
+			ui("gh_img_view_fit", canvas)
+			fitNext = false
+		}
+		a.drain()
+		mouse.autoScroll()
+		if a.v.Screen == "list" && !inSettings && last == a.revision {
+			mouse.updateWindow()
+		}
+		if a.cfg.Theme == 0 && time.Since(lastMode) > 1500*time.Millisecond {
+			applyTheme(false)
+			lastMode = time.Now()
+		}
+		if a.closing && !a.v.Busy {
+			user.NewProc("PostMessageW").Call(owner, 16, 0, 0)
+			return 0
+		}
+		if len(drops) > 0 {
+			if inSettings {
+				showSettings(false)
+			}
+			mouse.finish(true)
+			if a.v.Screen != "create" && !a.v.Busy {
+				resetCreation()
+				set("q", "")
+			}
+			a.drop(drops)
+			drops = nil
+		}
+		queue := commands
+		commands = nil
+		for _, c := range queue {
+			if mouse.gesture != nil {
+				mouse.finish(true)
+			}
+			switch c.Op {
+			case "page", "sort", "search", "dir", "up", "enter", "backDir", "forwardDir":
+				before := a.nav.dir
+				a.act(c)
+				if c.Op != "enter" || before != a.nav.dir {
+					resetScroll = true
+				}
+				if c.Op != "sort" && c.Op != "page" {
+					set("q", a.query)
+				}
+			case "playMedia", "restartMedia":
+				if !inSettings && a.v.Screen == "list" && !a.v.Busy {
+					if err := player.toggle(a.peek.data, mouse.rect(find("mediaHost")), c.Op == "restartMedia"); err != nil {
+						a.v.Preview.Note = err.Error()
+						a.revision++
+					}
+				}
+			case "settings":
+				showSettings(!inSettings)
+			case "new":
+				if !a.v.Busy {
+					resetCreation()
+				}
+				a.act(c)
+			case "open":
+				if inSettings {
+					showSettings(false)
+				}
+				a.act(c)
+			case "clean":
+				if !a.v.Busy {
+					a.act(c)
+					if err := cleanTransfers(); err != nil {
+						a.status(err.Error(), true)
+					} else if !a.v.Failed {
+						a.status("已清理外部相册与拖出缓存", false)
+					}
+				}
+			case "dragFiles", "copyFiles":
+				if !a.v.Busy && a.v.Screen == "list" && len(a.selection) > 0 {
+					a.transfer(c.Op == "copyFiles", func() {
+						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
+							user.NewProc("ReleaseCapture").Call()
+						}
+					})
+				}
+			case "actual":
+				ui("gh_img_view_reset", canvas)
+			case "viewer":
+				if paths := a.pick("viewer", ""); len(paths) > 0 {
+					if !strings.EqualFold(filepath.Ext(paths[0]), ".exe") || strings.EqualFold(paths[0], dir) {
+						a.status("请选择其他看图软件的可执行文件", true)
+						break
+					}
+					viewerProgram = paths[0]
+					a.status("本次外部看图使用 "+filepath.Base(viewerProgram), false)
+					ui("page_set_text", page, uintptr(unsafe.Pointer(cstr("player"))), uintptr(unsafe.Pointer(wide(filepath.Base(viewerProgram)))))
+				}
+			case "resetviewer":
+				viewerProgram = ""
+				a.status("已恢复系统默认看图程序", false)
+				ui("page_set_text", page, uintptr(unsafe.Pointer(cstr("player"))), uintptr(unsafe.Pointer(wide("系统默认"))))
+			case "fit":
+				ui("gh_img_view_fit", canvas)
+			case "rotate":
+				ui("gh_img_view_set_rotation", canvas, (ui("gh_img_view_get_rotation", canvas)+90)%360)
+				ui("gh_img_view_fit", canvas)
+			default:
+				a.act(c)
+			}
+		}
+		if last != a.revision {
+			if a.v.Screen == "list" && lastBook != a.b {
+				lastBook = a.b
+				set("q", a.query)
+				resetScroll = true
+			}
+			setup(false)
+			push()
+			if a.v.Screen == "list" || a.v.Screen == "create" {
+				mouse.setPadding()
+				if resetScroll {
+					ui("debug_scroll_set", mouse.scroll, 0)
+					resetScroll = false
+				}
+			}
+			last = a.revision
+			if a.v.Screen != "gallery" && frameID != 0 {
+				ui("gh_img_view_clear", canvas)
+				frameID = 0
+			}
+		}
+		syncCaption(a, dark, inSettings)
+		if inSettings || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
+			if player.player != nil {
+				player.close()
+			}
+		}
+		if !inSettings && a.v.Screen == "list" {
+			rect := mouse.rect(find("grid"))
+			w := rect.r - rect.l
+			col := 1
+			if w > 420 {
+				col = 2
+			}
+			if w > 555 {
+				col = 3
+			}
+			if w > 690 {
+				col = 4
+			}
+			if col != columns {
+				columns = col
+				set("showType", col >= 2)
+				set("showDate", col >= 3)
+				set("wideTable", col >= 4)
+				ui("window_relayout", win)
+			}
+			if player.player != nil {
+				player.resize(mouse.rect(find("mediaHost")))
+			}
+			if on := player.playing(); playing != on {
+				playing = on
+				set("playing", on)
+			}
+		}
+		if a.v.Screen != "list" || a.cfg.HidePreview || a.peek.data == nil {
+			if previewSerial != 0 {
+				ui("gh_img_view_clear", peekCanvas)
+				previewSerial = 0
+			}
+		} else if !inSettings && a.peek.serial != previewSerial {
+			ui("debug_scroll_set", find("previewScroll"), 0)
+			ui("gh_img_view_clear", peekCanvas)
+			if f := a.peek.data.frame; f != nil {
+				info := [8]uint32{uint32(f.w), uint32(f.h), 256, 1}
+				ui("window_relayout", win)
+				ui("gh_img_view_begin", peekCanvas, win, uintptr(unsafe.Pointer(&info)))
+				ui("gh_img_view_set_preview", peekCanvas, win, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4))
+				runtime.KeepAlive(f)
+				ui("gh_img_view_fit", peekCanvas)
+			}
+			previewSerial = a.peek.serial
+		}
+		if !inSettings && a.v.Screen == "gallery" && frameID != a.frameID {
+			f := a.current
+			if f != nil && f.pos == a.pos {
+				info := [8]uint32{uint32(f.w), uint32(f.h), 256, 1}
+				bgra := f.pixels
+				ui("window_relayout", win)
+				if frameID == 0 {
+					fitNext = true
+				}
+				ui("gh_img_view_begin", canvas, win, uintptr(unsafe.Pointer(&info)))
+				ui("gh_img_view_set_preview", canvas, win, uintptr(unsafe.Pointer(&bgra[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4))
+				runtime.KeepAlive(bgra)
+				ui("gh_img_view_fit", canvas)
+				frameID = a.frameID
+			} else if f == nil {
+				ui("gh_img_view_clear", canvas)
+				frameID = a.frameID
+			}
+		}
+		if smoke != "" && time.Now().After(next) && !a.v.Busy {
+			next = time.Now().Add(210 * time.Millisecond)
+			click := func(id string) {
+				ui("window_relayout", win)
+				w := find(id)
+				fmt.Println("click", id, w, int32(ui("debug_click", win, w)))
+			}
+			switch stage {
+			case 0:
+				snap("home")
+				click("new")
+			case 1:
+				snap("create")
+				if a.v.Screen != "create" {
+					smokeErr = errors.New("创建页未响应")
+				}
+				a.open(filepath.Join(smoke, "demo.zip"), "")
+			case 2:
+				snap("list")
+				click("firstrow")
+			case 3:
+				snap("selected")
+				if len(a.selection) != 1 {
+					smokeErr = errors.New("select")
+				}
+				click("photo")
+			case 4:
+				snap("photo")
+				if a.b != nil && len(a.b.photos) > 0 {
+					expected = (a.pos + 1) % len(a.b.photos)
+				}
+				if a.current == nil || a.v.Screen != "gallery" {
+					smokeErr = errors.New("未加载图片")
+				}
+				click("next")
+			case 5:
+				snap("next")
+				if a.current == nil || a.current.pos != expected {
+					smokeErr = errors.New("翻页未响应")
+				}
+				click("back")
+			case 6:
+				snap("back")
+				if a.v.Screen != "list" {
+					smokeErr = errors.New("未返回列表")
+				}
+				click("settings")
+			case 7:
+				snap("options")
+				click("backSettings")
+			case 8:
+				click("photo")
+			case 9:
+				if a.b != nil && len(a.b.photos) > 0 {
+					expected = (a.pos + 1) % len(a.b.photos)
+				}
+				ui("debug_key", win, 39)
+			case 10:
+				if a.current == nil || a.current.pos != expected {
+					smokeErr = errors.New("快捷键未响应")
+				}
+				ui("debug_key", win, 27)
+			case 11:
+				if a.v.Screen != "list" {
+					smokeErr = errors.New("Esc 未返回列表")
+				}
+				click("settings")
+			case 12:
+				click("theme1")
+			case 13:
+				snap("light")
+				if dark || a.cfg.Theme != 1 || ui("theme_get_mode") != 1 {
+					smokeErr = errors.New("light")
+				}
+				click("listDensity")
+			case 14:
+				click("hidePacked")
+			case 15:
+				if !a.cfg.Compact || !a.cfg.HidePacked {
+					smokeErr = errors.New("density")
+				}
+				click("backSettings")
+			case 16:
+				snap("compact")
+				click("settings")
+			case 17:
+				click("tab1")
+			case 18:
+				ui("window_relayout", win)
+				fmt.Println("combo", int32(ui("debug_combo_select", win, find("formatSelect"), 1)))
+			case 19:
+				click("level2")
+			case 20:
+				snap("compression")
+				if a.cfg.Format != 1 || a.cfg.Level != 2 {
+					smokeErr = errors.New("format")
+				}
+				click("tab2")
+			case 21:
+				snap("viewing")
+				click("loopPics")
+			case 22:
+				if a.cfg.Loop {
+					smokeErr = errors.New("loop")
+				}
+				click("tab3")
+			case 23:
+				snap("privacy")
+				click("tab0")
+			case 24:
+				click("theme2")
+			case 25:
+				snap("dark")
+				if !dark || a.cfg.Theme != 2 || ui("theme_get_mode") != 0 {
+					smokeErr = errors.New("dark")
+				}
+				ui("debug_key", win, 27)
+			case 26:
+				snap("darkList")
+				click("home")
+			case 27:
+				snap("darkHome")
+				click("toLight")
+			case 28:
+				snap("lightHome")
+				click("settings")
+			case 29:
+				click("restore")
+			case 30:
+				if a.cfg != defaults() {
+					smokeErr = errors.New("reset")
+				}
+				click("backSettings")
+			case 31:
+				click("resume")
+			case 32:
+				click("photo")
+			case 33:
+				click("settings")
+			case 34:
+				if !inSettings {
+					smokeErr = errors.New("看图设置未打开")
+				}
+				ui("debug_key", win, 27)
+			case 35:
+				if inSettings || a.v.Screen != "gallery" || a.current == nil {
+					smokeErr = errors.New("看图设置返回失败")
+				}
+				snap("photoBack")
+				click("back")
+			case 36:
+				click("all")
+			case 37:
+				if a.v.Selected != len(a.order) || !a.v.AllSelected {
+					smokeErr = errors.New("全选未覆盖全部结果")
+				}
+				snap("all")
+				click("all")
+			case 38:
+				if a.v.Selected != 0 {
+					smokeErr = errors.New("取消全选失败")
+				}
+				ui("window_relayout", win)
+				r := mouse.rect(find("firstrow"))
+				fmt.Println("row", r)
+				h := r.b - r.t
+				if h <= 0 || !mouse.press(501, r.t+4, 1, false) {
+					smokeErr = errors.New("列表命中失败")
+				} else {
+					mouse.move(190, r.t+2*h+10)
+				}
+			case 39:
+				snap("box")
+				if a.v.Selected != 3 {
+					smokeErr = fmt.Errorf("框选 %d 项", a.v.Selected)
+				}
+				mouse.release()
+				mouse.shortcut('A', true)
+			case 40:
+				if !a.v.AllSelected {
+					smokeErr = errors.New("Ctrl+A 未响应")
+				}
+				mouse.shortcut('I', true)
+			case 41:
+				if a.v.Selected != 0 {
+					smokeErr = errors.New("反选未响应")
+				}
+				r := mouse.rect(find("firstrow"))
+				for _, pt := range []struct {
+					index int
+					flags uintptr
+				}{{0, 1}, {3, 5}, {1, 9}} {
+					mouse.press(r.l+125, r.t+(r.b-r.t)*float32(pt.index)+10, pt.flags, false)
+					mouse.release()
+				}
+			case 42:
+				if a.v.Selected != 3 || a.selection[a.v.Rows[1].ID] {
+					smokeErr = errors.New("Ctrl/Shift 未响应")
+				}
+				snap("multi")
+				if mouse.menu == 0 {
+					smokeErr = errors.New("未加载右键菜单")
+				}
+				r := mouse.rect(find("firstrow"))
+				mouse.press(r.l+90, r.t+10, 1, false)
+				mouse.move(r.l+115, r.t+13)
+				if len(commands) != 1 || commands[0].Op != "dragFiles" || a.v.Selected != 3 {
+					smokeErr = errors.New("拖出手势未保留多选")
+				}
+				commands = nil
+				mouse.finish(false)
+				p := filepath.Join(smoke, "fixture.zip")
+				if _, err := os.Stat(p); err == nil {
+					a.open(p, "")
+				} else {
+					ui("window_destroy", win)
+				}
+			case 43:
+				snap("reference")
+				r := mouse.rect(find("firstrow"))
+				if mouse.press(510, r.t+211, 1, false) {
+					mouse.move(116, r.t+43)
+				}
+			case 44:
+				snap("referenceBox")
+				mouse.release()
+				ui("window_destroy", win)
+			}
+			stage++
+		}
+		return 0
+	})
+	if smoke == "" {
+		ui("window_show", win)
+	}
+	timer, _, ex := user.NewProc("SetTimer").Call(owner, 0x5af1, 20, tick)
+	if timer == 0 {
+		return ex
+	}
+	ui("run")
+	user.NewProc("KillTimer").Call(owner, timer)
+	return smokeErr
+}
+
+func hideHelper(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }

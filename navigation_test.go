@@ -1,0 +1,220 @@
+package main
+
+import (
+	"archive/zip"
+	"context"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func demoBook(t *testing.T, names ...string) *app {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("FOLDARC_CONFIG_DIR", root)
+	file := filepath.Join(root, "展览.zip")
+	f, err := os.Create(file)
+	must(t, err)
+	z := zip.NewWriter(f)
+	for _, n := range names {
+		w, err := z.Create(n)
+		must(t, err)
+		if !strings.HasSuffix(n, "/") {
+			_, err = w.Write([]byte(n))
+			must(t, err)
+		}
+	}
+	must(t, z.Close())
+	must(t, f.Close())
+	a := newApp()
+	t.Cleanup(a.shutdown)
+	a.open(file, "")
+	waitView(t, a, func() bool { return !a.v.Busy })
+	return a
+}
+func TestDirectoryNavigation(t *testing.T) {
+	a := demoBook(t, "纸张/a/1.md", "纸张/a/2.md", "纸张/b/b.json", "空目录/", "a.txt")
+	if len(a.v.Rows) != 3 || a.b.tree.raw != 5 {
+		t.Fatal(a.v.Rows)
+	}
+	for _, r := range a.v.Rows {
+		if strings.Contains(r.Name, "/") {
+			t.Fatal(r)
+		}
+		if r.Name == "纸张" {
+			a.act(command{Op: "enter", Index: r.ID})
+		}
+	}
+	if a.v.MatchCount != 2 || !a.v.CanUp || !a.v.CanBack {
+		t.Fatal(a.v)
+	}
+	sub := a.v.Rows[0].ID
+	a.act(command{Op: "dir", Index: sub})
+	if a.v.Rows[0].Name != "1.md" || len(a.v.Crumbs) != 3 {
+		t.Fatal(a.v)
+	}
+	a.act(command{Op: "up"})
+	a.act(command{Op: "backDir"})
+	if a.v.Dir != sub {
+		t.Fatal("back")
+	}
+	a.act(command{Op: "forwardDir"})
+	a.act(command{Op: "search", Text: ".md"})
+	if len(a.v.Rows) != 2 || !strings.HasPrefix(a.v.Rows[0].Name, "纸张/a/") {
+		t.Fatal(a.v.Rows)
+	}
+	a.act(command{Op: "up"})
+	if len(a.v.Rows) != 2 || a.v.Query != "" {
+		t.Fatal("clear search")
+	}
+	a.act(command{Op: "all"})
+	if a.selectedSize() != a.b.total-5 || len(a.selectedIDs()) != 3 || !strings.Contains(a.v.Estimate, "已选") {
+		t.Fatal(a.v.Estimate)
+	}
+	a.act(command{Op: "pref", Text: "preview"})
+	if !a.cfg.HidePreview || a.v.Preview.Kind != "" {
+		t.Fatal("hide")
+	}
+	a.act(command{Op: "pref", Text: "preview"})
+	if a.v.Preview.Kind != "summary" {
+		t.Fatal("restore")
+	}
+}
+func TestSmartLayout(t *testing.T) {
+	for _, c := range []struct {
+		names       []string
+		out, inside string
+	}{
+		{[]string{"顶层/", "顶层/目录/文件.txt"}, "顶层", "目录/文件.txt"},
+		{[]string{"顶层/目录/文件.txt"}, "顶层", "目录/文件.txt"},
+		{[]string{"单文件.txt"}, "单文件.txt", ""},
+		{[]string{"a.txt", "b/b.txt"}, "展览", "b/b.txt"},
+		{[]string{"留空/"}, "留空", "."},
+	} {
+		a := demoBook(t, c.names...)
+		d := t.TempDir()
+		out, err := a.b.smartUnpack(context.Background(), d, nil, nil)
+		must(t, err)
+		if filepath.Base(out) != c.out {
+			t.Fatal(c, out)
+		}
+		_, err = os.Stat(filepath.Join(out, c.inside))
+		must(t, err)
+		other, err := a.b.smartUnpack(context.Background(), d, nil, nil)
+		must(t, err)
+		if other == out {
+			t.Fatal("overwrote a previous result")
+		}
+	}
+	a := demoBook(t, "ok/../outside")
+	if _, x := a.b.smartUnpack(context.Background(), t.TempDir(), nil, nil); x == nil {
+		t.Fatal("unsafe path")
+	}
+}
+func TestStreamFolderSizes(t *testing.T) {
+	d := t.TempDir()
+	dir := filepath.Join(d, "folder")
+	must(t, os.Mkdir(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(dir, "sample"), []byte("123"), 0600))
+	file := filepath.Join(d, "data.tar.gz")
+	ctx := context.Background()
+	must(t, pack(ctx, []string{dir}, file, "normal", nil))
+	b, x := openBook(ctx, file, "")
+	must(t, x)
+	defer b.Close()
+	must(t, b.buildTree(ctx))
+	must(t, b.unpack(ctx, "", nil, false, nil))
+	out, x := b.smartUnpack(ctx, t.TempDir(), nil, nil)
+	must(t, x)
+	data, x := os.ReadFile(filepath.Join(out, "sample"))
+	must(t, x)
+	if string(data) != "123" {
+		t.Fatal(string(data))
+	}
+}
+func TestWindowContinuity(t *testing.T) {
+	a := newApp()
+	a.b = &book{file: "many.zip", kind: "zip"}
+	for i := 0; i < 400; i++ {
+		must(t, a.b.add(entry{name: fmt.Sprintf("页-%d", i)}))
+	}
+	a.list()
+	defer a.shutdown()
+	for i := 0; i < 400; i += 17 {
+		a.act(command{Op: "scroll", Index: i})
+		if a.v.Rows[i-a.v.Offset].ID != i {
+			t.Fatal(i)
+		}
+	}
+	a.act(command{Op: "all"})
+	if a.v.Selected != 400 {
+		t.Fatal(a.v.Selected)
+	}
+}
+
+// Optional local integration test. Check the tree and raw directory independently
+// without extracting the sample, printing its file list or copying it into Git.
+func TestArchiveTreeCoverage(t *testing.T) {
+	dir := os.Getenv("FOLDARC_SAMPLE_DIR")
+	if dir == "" {
+		t.Skip("no sample directory")
+	}
+	names, err := filepath.Glob(filepath.Join(dir, "*.zip"))
+	must(t, err)
+	if len(names) == 0 {
+		t.Fatal("no samples")
+	}
+	for _, file := range names {
+		start := time.Now()
+		z, x := zip.OpenReader(file)
+		must(t, x)
+		var sum int64
+		files := 0
+		for _, f := range z.File {
+			if !f.FileInfo().IsDir() && !strings.HasSuffix(f.Name, "\\") {
+				files++
+				sum += int64(f.UncompressedSize64)
+			}
+		}
+		must(t, z.Close())
+		a := newApp()
+		a.open(file, "")
+		waitView(t, a, func() bool { return !a.v.Busy })
+		root := a.b.tree.dirs[rootID]
+		if root.files != files || a.b.total != sum || root.bytes != sum || len(z.File) != a.b.tree.raw {
+			t.Fatal(sum, root.bytes, len(z.File), a.b.tree.raw)
+		}
+		t.Logf("raw %d, root %d, files %d, directories %d, %d bytes, indexed in %s", len(z.File), len(a.order), root.files, root.folders, sum, time.Since(start))
+		seen := make(map[int]bool)
+		plan, err := a.b.plan(t.TempDir(), nil)
+		must(t, err)
+		t.Logf("smart layout: wrapped=%v, direct=%v", plan.strip != "", plan.single >= 0)
+		if os.Getenv("FOLDARC_VERIFY_SAMPLE") != "" {
+			must(t, a.b.unpack(context.Background(), "", nil, false, nil))
+		}
+		a.cfg.HidePreview = true
+		a.cfg.HideTree = true
+		for id := range a.b.tree.dirs {
+			a.browse(id, false)
+			for next := 0; next < len(a.order); next += pageSize {
+				a.act(command{Op: "scroll", Index: next})
+				for _, r := range a.v.Rows {
+					if a.b.tree.parents[r.ID] != id || path.Base(r.Name) != r.Name {
+						t.Fatal("misplaced", id, r.ID)
+					}
+					seen[r.ID] = true
+				}
+			}
+		}
+		for i := range z.File {
+			if !seen[i] {
+				t.Fatal("missing", i)
+			}
+		}
+		a.shutdown()
+	}
+}

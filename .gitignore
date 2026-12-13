@@ -1,0 +1,25 @@
+# Local builds and test reports
+*.exe
+*.dll
+*.pdb
+*.test
+*.prof
+*.log
+/foldarc
+/build/
+/dist/
+/releases/
+/coverage.out
+__pycache__/
+*.pyc
+
+# Session data
+.FoldArc-cache/
+settings.json
+settings-*.tmp
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,739 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+)
+
+const version = "0.4.0"
+const pageSize = 48
+
+type row struct {
+	ID                                                         int
+	Name, Display, Type, Size, Packed, Date, Mark, Class, Icon string
+}
+type view struct {
+	Tree, Crumbs                         []nodeView
+	Dir, Offset                          int
+	CanUp, CanBack, CanForward, MoreDirs bool
+	Query, Estimate                      string
+	Preview                              preview
+
+	AllSelected                                                                                                    bool
+	MatchCount                                                                                                     int
+	SortName, SortSize, SortDate, SortPacked                                                                       string
+	Screen, Title, Kind, Description, Status, Summary, PageText, Caption, Number, Dimensions, Result, ProgressName string
+	Busy, Failed, Prev, Next, HasPics, HasArchive, HasBook, CanAdd                                                 bool
+	Progress, Pages, PhotoCount, Selected                                                                          int
+	Rows                                                                                                           []row
+}
+type command struct {
+	IDs                              []int
+	Op, Text, Mode, Format, Password string
+	Index                            int
+}
+type app struct {
+	nav                      navigator
+	peek                     previewState
+	cfg                      preferences
+	v                        view
+	b                        *book
+	files                    []string
+	selection                map[int]bool
+	order                    []int
+	page, pos, anchor        int
+	savedPassword            string
+	query, sortBy            string
+	descending               bool
+	revision, frameID, epoch uint64
+	current                  *frame
+	cache                    frames
+	update                   chan func()
+	worker                   sync.Mutex
+	cancel, stopImage        context.CancelFunc
+	closing, settingsError   bool
+}
+
+func newApp() *app {
+	a := &app{cfg: defaults(), update: make(chan func(), 128), revision: 1}
+	a.home()
+	return a
+}
+func (a *app) home() {
+	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
+}
+func diskSize(n int64) string {
+	if n >= 1<<30 {
+		return fmt.Sprintf("%.2f GiB", float64(n)/(1<<30))
+	}
+	if n >= 1<<20 {
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	}
+	if n >= 1<<10 {
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}
+func size(n int64) string {
+	if n < 0 {
+		return "—"
+	}
+	f := float64(n)
+	for _, u := range []string{"B", "KB", "MB", "GB", "TB", "PB"} {
+		if f < 1024 {
+			if u == "B" {
+				return fmt.Sprintf("%d B", n)
+			}
+			return fmt.Sprintf("%.1f %s", f, u)
+		}
+		f /= 1024
+	}
+	return fmt.Sprintf("%.1f EB", f)
+}
+func (a *app) status(s string, failed bool) {
+	a.settingsError = false
+	a.v.Status = s
+	a.v.Failed = failed
+	a.revision++
+}
+func (a *app) drain() {
+	for {
+		select {
+		case fn := <-a.update:
+			fn()
+			a.revision++
+		default:
+			return
+		}
+	}
+}
+func (a *app) stop() {
+	a.cancelPreview()
+	a.epoch++
+	if a.stopImage != nil {
+		a.stopImage()
+		a.stopImage = nil
+	}
+}
+func (a *app) shutdown() {
+	a.stop()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	for a.v.Busy {
+		(<-a.update)()
+	}
+	a.worker.Lock()
+	defer a.worker.Unlock()
+	a.b.Close()
+}
+
+type job func(context.Context, progress) (func(), error)
+
+// Only the UI thread mutates view state. Archive tasks and the decoder share one lock.
+func (a *app) run(title string, fn job) {
+	if a.v.Busy {
+		return
+	}
+	a.stop()
+	a.savedPassword = ""
+	a.v.Busy = true
+	a.v.Result = ""
+	a.v.Progress = 0
+	a.v.ProgressName = ""
+	a.status(title, false)
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	go func() {
+		a.worker.Lock()
+		defer a.worker.Unlock()
+		notify := func(done, total int64, name string) {
+			p := 0
+			if total > 0 {
+				p = int(100 * float64(done) / float64(total))
+			}
+			select {
+			case a.update <- func() { a.v.Progress = p; a.v.ProgressName = path.Base(name) }:
+			default:
+			}
+		}
+		after, err := fn(ctx, notify)
+		a.update <- func() {
+			cancel()
+			a.cancel = nil
+			a.v.Busy = false
+			a.v.ProgressName = ""
+			a.v.Progress = 0
+			if errors.Is(err, context.Canceled) {
+				a.status("已取消", false)
+			} else if err != nil {
+				a.status(err.Error(), true)
+			} else if after != nil {
+				after()
+			}
+			if a.v.Screen == "list" && a.v.Preview.Kind == "" {
+				a.refreshPreview()
+			}
+		}
+	}()
+}
+func (a *app) open(file, pw string) {
+	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
+		b, err := openBook(ctx, file, pw)
+		if err != nil {
+			return nil, err
+		}
+		if err = b.buildTree(ctx); err != nil {
+			b.Close()
+			return nil, err
+		}
+		return func() {
+			a.initNav()
+			a.b.Close()
+			a.b = b
+			a.cache = frames{}
+			a.current = nil
+			a.pos = 0
+			a.anchor = -1
+			a.selection = map[int]bool{}
+			a.order = nil
+			a.query = ""
+			a.sortBy = ""
+			a.descending = false
+			a.page = 0
+			a.list()
+			if b.kind == "folder" {
+				start := 0
+				for i, id := range b.photos {
+					if b.items[id].name == filepath.Base(file) {
+						start = i
+						break
+					}
+				}
+				a.show(start)
+			}
+		}, nil
+	})
+}
+func (a *app) list() {
+	if a.b == nil {
+		a.home()
+		return
+	}
+	a.stop()
+	b := a.b
+	if b.tree == nil {
+		if err := b.buildTree(context.Background()); err != nil {
+			a.status(err.Error(), true)
+			return
+		}
+		a.initNav()
+	}
+	kind := strings.ToUpper(b.kind)
+	if kind == "FOLDER" {
+		kind = "本地相册"
+	}
+	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, HasArchive: b.kind != "folder", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪",
+		Description: size(b.total)}
+	a.v.Description = fmt.Sprintf("全包 %d 项", b.tree.raw)
+	if b.kind == "folder" {
+		a.v.Description = fmt.Sprintf("%d 张图片", len(b.photos))
+	}
+	if a.order == nil {
+		a.reorder()
+	} else {
+		a.treeRows()
+		a.rows()
+		a.refreshPreview()
+	}
+}
+func (a *app) reorder() {
+	a.page = 0
+	a.nav.offset = 0
+	a.order = a.visibleItems()
+	a.treeRows()
+	sort.SliceStable(a.order, func(i, j int) bool {
+		if a.b.items[a.order[i]].dir != a.b.items[a.order[j]].dir {
+			return a.b.items[a.order[i]].dir
+		}
+		if a.descending {
+			i, j = j, i
+		}
+		l, r := &a.b.items[a.order[i]], &a.b.items[a.order[j]]
+		if a.sortBy == "packed" && l.packed != r.packed {
+			return l.packed < r.packed
+		}
+		if a.sortBy == "size" && l.size != r.size {
+			return l.size < r.size
+		}
+		if a.sortBy == "date" && !l.mod.Equal(r.mod) {
+			return l.mod.Before(r.mod)
+		}
+		return natural(path.Base(l.name), path.Base(r.name))
+	})
+	a.rows()
+	a.refreshPreview()
+}
+func (a *app) rows() {
+	v := &a.v
+	n := len(a.order)
+	if v.Screen == "create" {
+		n = len(a.files)
+	}
+	pages := max(1, (n+pageSize-1)/pageSize)
+	a.page = min(max(a.page, 0), pages-1)
+	v.Prev = a.page > 0
+	v.Next = a.page+1 < pages
+	v.Pages = pages
+	v.PageText = fmt.Sprintf("%d / %d", a.page+1, pages)
+	v.Rows = []row{}
+	start := a.page * pageSize
+	if v.Screen == "list" {
+		start = min(max(0, a.nav.offset), max(0, n-1))
+		v.Offset = start
+	}
+	for j := start; j < min(n, start+pageSize); j++ {
+		if v.Screen == "create" {
+			v.Rows = append(v.Rows, row{ID: j, Name: a.files[j], Display: a.files[j], Type: "添加", Mark: "移除", Class: "entry"})
+			continue
+		}
+		id := a.order[j]
+		e := a.b.items[id]
+		r := row{ID: id, Name: e.name, Type: strings.ToUpper(strings.TrimPrefix(path.Ext(e.name), ".")), Size: size(e.size), Packed: size(e.packed), Date: "—", Class: "entry", Mark: ""}
+		if a.query == "" {
+			r.Name = path.Base(e.name)
+		}
+		if r.Type == "" || len(r.Type) > 7 {
+			r.Type = "文件"
+		}
+		if e.dir {
+			r.Type = "目录"
+		}
+		if !e.mod.IsZero() {
+			r.Date = e.mod.Format("2006-01-02 15:04")
+		}
+		r.Icon = fileIcon(r)
+		r.Display = r.Name
+		if a.query != "" && path.Dir(e.name) != "." {
+			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
+		}
+		if a.selection[id] {
+			r.Mark = "✓"
+			r.Class = "entry chosen"
+		}
+		v.Rows = append(v.Rows, r)
+	}
+	if v.Screen == "create" {
+		v.Summary = fmt.Sprintf("共 %d 个来源", n)
+		v.CanAdd = n > 0
+	} else {
+		v.Selected = len(a.selection)
+		v.MatchCount = n
+		v.AllSelected = n > 0 && v.Selected >= n
+		if v.AllSelected && n != len(a.b.items) {
+			for _, id := range a.order {
+				if !a.selection[id] {
+					v.AllSelected = false
+					break
+				}
+			}
+		}
+		marker := func(key string) string {
+			if key != a.sortBy {
+				return ""
+			}
+			if a.descending {
+				return "  ↓"
+			}
+			return "  ↑"
+		}
+		v.SortName = marker("name")
+		v.SortSize = marker("size")
+		v.SortDate = marker("date")
+		v.SortPacked = marker("packed")
+		v.Summary = fmt.Sprintf("当前 %d 项", n)
+		if a.query != "" {
+			v.Summary = fmt.Sprintf("匹配 %d 项", n)
+		}
+		v.Estimate = "预计解压后  " + diskSize(a.b.total)
+		if v.Selected > 0 {
+			v.Estimate = "已选  " + diskSize(a.selectedSize()) + "    ·    " + v.Estimate
+		}
+		if !v.HasArchive {
+			v.Estimate = size(a.b.total)
+		}
+		if v.Selected > 0 {
+			v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
+		}
+	}
+}
+
+func (a *app) galleryArrows() {
+	if a.v.Screen != "gallery" {
+		return
+	}
+	n := a.v.PhotoCount
+	a.v.Prev = n > 1 && (a.cfg.Loop || a.pos > 0)
+	a.v.Next = n > 1 && (a.cfg.Loop || a.pos+1 < n)
+}
+
+// Only publish the latest request. Preload the neighbors in travel order.
+func (a *app) show(pos int) {
+	b := a.b
+	if b == nil || len(b.photos) == 0 {
+		return
+	}
+	n := len(b.photos)
+	if !a.cfg.Loop && (pos < 0 || pos >= n) {
+		return
+	}
+	a.stop()
+	loop, prefetch := a.cfg.Loop, a.cfg.Prefetch
+	pos = (pos%n + n) % n
+	dir := 1
+	if pos < a.pos {
+		dir = -1
+	}
+	a.pos = pos
+	a.v.Screen = "gallery"
+	a.galleryArrows()
+	a.v.Rows = []row{}
+	a.v.Number = fmt.Sprintf("%d / %d", pos+1, n)
+	a.v.Caption = b.items[b.photos[pos]].name
+	a.v.Dimensions = ""
+	a.v.Result = ""
+	a.status("正在读取图片…", false)
+	ctx, cancel := context.WithCancel(context.Background())
+	a.stopImage = cancel
+	epoch := a.epoch
+	go func() {
+		a.worker.Lock()
+		defer a.worker.Unlock()
+		for j, k := range []int{pos, pos + dir, pos - dir, pos + 2*dir} {
+			if j > 0 && (!prefetch || j >= n) {
+				return
+			}
+			if k < 0 || k >= n {
+				if !loop {
+					continue
+				}
+				k = (k + n) % n
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			f := a.cache.get(k)
+			var err error
+			if f == nil {
+				f, err = b.readFrame(ctx, k)
+				if ctx.Err() != nil {
+					return
+				}
+				if err == nil {
+					a.cache.put(f)
+				}
+			}
+			if j == 0 {
+				select {
+				case a.update <- func() {
+					if a.epoch != epoch {
+						return
+					}
+					a.current = f
+					a.frameID++
+					if err != nil {
+						a.status(err.Error(), true)
+						return
+					}
+					a.v.Dimensions = fmt.Sprintf("%d × %d", f.w, f.h)
+					a.status("就绪", false)
+				}:
+				case <-ctx.Done():
+					return
+				}
+				if f != nil && len(f.pixels) > frameBudget/3 {
+					return
+				}
+			}
+			if j >= 1 && b.stream != nil {
+				return
+			}
+		}
+	}()
+}
+func (a *app) stage(files []string) {
+	a.stop()
+	if a.v.Screen != "create" {
+		a.files = nil
+		a.page = 0
+	}
+	for _, p := range files {
+		found := false
+		for _, f := range a.files {
+			if p == f {
+				found = true
+				break
+			}
+		}
+		if !found && p != "" {
+			a.files = append(a.files, p)
+		}
+	}
+	a.v = view{Screen: "create", Title: "新建压缩包", Status: "就绪", HasBook: a.b != nil}
+	a.rows()
+}
+func (a *app) drop(paths []string) {
+	if a.v.Busy || len(paths) == 0 {
+		return
+	}
+	if a.v.Screen != "create" && len(paths) == 1 && (formatOf(paths[0]) != "" || picture(paths[0])) {
+		a.open(paths[0], "")
+	} else {
+		a.stage(paths)
+	}
+}
+func (a *app) pick(kind, hint string) []string {
+	p, err := choose(kind, hint)
+	if err != nil {
+		a.status(err.Error(), true)
+		return nil
+	}
+	return p
+}
+func (a *app) act(c command) {
+	a.revision++
+	if c.Op == "pref" {
+		a.configure(c.Text, c.Index)
+		return
+	}
+	if a.v.Busy {
+		if c.Op == "cancel" && a.cancel != nil {
+			a.cancel()
+			a.status("正在取消…", false)
+		}
+		return
+	}
+	b := a.b
+	switch c.Op {
+	case "home":
+		a.stop()
+		a.home()
+	case "list":
+		a.list()
+	case "open", "folder":
+		if p := a.pick(c.Op, ""); len(p) > 0 {
+			a.open(p[0], c.Password)
+		}
+	case "new":
+		a.files = nil
+		a.stage(nil)
+	case "add", "adddir":
+		if p := a.pick(c.Op, ""); len(p) > 0 {
+			a.stage(p)
+		}
+	case "remove":
+		i := c.Index
+		if a.v.Screen == "create" && i >= 0 && i < len(a.files) {
+			a.files = append(a.files[:i], a.files[i+1:]...)
+			a.rows()
+		}
+	case "save":
+		if len(a.files) == 0 {
+			return
+		}
+		ext := c.Format
+		if !slices.Contains(createFormats, ext) {
+			a.status("请选择支持的格式", true)
+			return
+		}
+		if slices.Index(createFormats, ext) >= 8 {
+			if len(a.files) != 1 {
+				a.status("单文件格式只能添加一个文件，请改用 TAR 或 ZIP", true)
+				return
+			}
+			if fi, err := os.Stat(a.files[0]); err != nil || !fi.Mode().IsRegular() {
+				a.status("请选一个普通文件，目录可使用 TAR 或 ZIP", true)
+				return
+			}
+		}
+		p := a.pick("save", filepath.Base(a.files[0])+"."+ext)
+		if len(p) == 0 {
+			return
+		}
+		out := p[0]
+		if !strings.HasSuffix(strings.ToLower(out), "."+ext) {
+			out += "." + ext
+		}
+		files := a.files
+		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
+			err := packWithPassword(ctx, files, out, c.Mode, c.Password, fn)
+			if err != nil {
+				return nil, err
+			}
+			return func() { a.savedPassword = c.Password; a.v.Result = out; a.status("已创建  "+out, false) }, nil
+		})
+	case "reveal":
+		if a.v.Result == "" {
+			return
+		}
+		p := a.v.Result
+		if f, e := os.Stat(p); e == nil && !f.IsDir() {
+			p = filepath.Dir(p)
+		}
+		if e := launch(p); e != nil {
+			a.status(e.Error(), true)
+		}
+	case "inspect":
+		if a.v.Result != "" && a.v.Screen == "create" {
+			a.open(a.v.Result, a.savedPassword)
+		}
+	case "page":
+		if a.v.Screen == "list" || a.v.Screen == "create" {
+			a.page = min(max(a.page+c.Index, 0), max(0, a.v.Pages-1))
+			if a.v.Screen == "list" {
+				a.nav.offset = a.page * pageSize
+			}
+			a.rows()
+		}
+	case "clean":
+		filename := ""
+		if b != nil && b.kind != "folder" {
+			filename = b.file
+		}
+		if err := errors.Join(cleanAlbums(filename, true), cleanAlbums("", true)); err != nil {
+			a.status(err.Error(), true)
+		} else {
+			a.status("已清理当前位置的外部相册", false)
+		}
+	default:
+		if b == nil {
+			return
+		}
+		switch c.Op {
+		case "scroll":
+			if a.v.Screen == "list" {
+				a.nav.offset = min(max(c.Index, 0), max(0, len(a.order)-pageSize))
+				a.page = a.nav.offset / pageSize
+				a.rows()
+			}
+		case "dir", "up", "backDir", "forwardDir", "enter", "expand", "moreDirs", "collapse":
+			a.navigate(c)
+		case "search":
+			if a.v.Screen != "list" {
+				return
+			}
+			if a.query != strings.TrimSpace(c.Text) {
+				clear(a.selection)
+				a.anchor = -1
+			}
+			a.query = strings.TrimSpace(c.Text)
+			a.reorder()
+		case "sort":
+			a.descending = a.sortBy == c.Text && !a.descending
+			a.sortBy = c.Text
+			a.reorder()
+		case "select", "all", "none", "invert", "batch":
+			a.selectEntries(c)
+		case "photo", "external":
+			pos := a.pos
+			if a.v.Screen != "gallery" {
+				for j, id := range b.photos {
+					if c.Index >= 0 && id == c.Index || c.Index < 0 && a.selection[id] {
+						pos = j
+						break
+					}
+				}
+			}
+			if c.Op == "photo" {
+				if c.Index >= 0 && (a.v.Screen != "list" || c.Index >= len(b.items) || !b.items[c.Index].picture) {
+					return
+				}
+				a.show(pos)
+				return
+			}
+			a.run("准备外部相册…", func(ctx context.Context, fn progress) (func(), error) {
+				_ = cleanAlbums(b.file, false)
+				_ = cleanAlbums("", false)
+				p, err := b.album(ctx, pos, fn)
+				if err != nil {
+					return nil, err
+				}
+				return func() {
+					a.v.Result = filepath.Dir(p)
+					if err := openImage(p); err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.status("已交给外部看图软件，按文件名排序可连续翻页", false)
+					}
+				}, nil
+			})
+		case "step":
+			if a.v.Screen == "gallery" && (c.Index == -1 && a.v.Prev || c.Index == 1 && a.v.Next) {
+				a.show(a.pos + c.Index)
+			}
+		case "test", "extract", "quick", "smart":
+			if b.kind == "folder" {
+				return
+			}
+			out := ""
+			title := "正在校验…"
+			var ids map[int]bool
+			if c.Op != "test" {
+				title = "正在解压…"
+				dest := filepath.Dir(b.file)
+				if c.Op == "extract" {
+					p := a.pick("dest", "")
+					if len(p) == 0 {
+						return
+					}
+					dest = p[0]
+				}
+				out = unused(filepath.Join(dest, stem(b.file)))
+				ids = a.selectedIDs()
+				if c.Op == "smart" {
+					for id := range a.selection {
+						if id >= b.tree.raw {
+							ids[id] = true
+						}
+					}
+				}
+			}
+			a.run(title, func(ctx context.Context, fn progress) (func(), error) {
+				var err error
+				if c.Op == "smart" {
+					out, err = b.smartUnpack(ctx, filepath.Dir(b.file), ids, fn)
+				} else {
+					err = b.unpack(ctx, out, ids, false, fn)
+				}
+				if err != nil {
+					return nil, err
+				}
+				return func() {
+					a.v.Result = out
+					if out == "" {
+						a.status("全部条目读取通过", false)
+					} else {
+						a.status("已解压到  "+out, false)
+						if a.cfg.Reveal {
+							folder := out
+							if info, x := os.Stat(out); x == nil && !info.IsDir() {
+								folder = filepath.Dir(out)
+							}
+							if err := launch(folder); err != nil {
+								a.status("已解压，打开目录失败 · "+err.Error(), true)
+							}
+						}
+					}
+				}, nil
+			})
+		}
+	}
+}

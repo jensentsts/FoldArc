@@ -1,0 +1,253 @@
+package main
+
+import (
+	"archive/zip"
+	"compress/bzip2"
+	"compress/gzip"
+	"compress/zlib"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
+	"github.com/pierrec/lz4/v4"
+	"github.com/ulikunitz/xz"
+	"github.com/ulikunitz/xz/lzma"
+)
+
+// Indices are persisted. Append new formats without reordering.
+var createFormats = []string{"zip", "tar.zst", "tar.gz", "tar", "cbz", "tar.xz", "tar.lz4", "tar.br", "gz", "xz", "zst", "lz4", "br"}
+
+// Preserve the actual extension in the list, including compound suffixes.
+// The value determines the parser; ZIP-based document packages are read only.
+var archiveKinds = map[string]string{
+	"zip": "zip", "cbz": "zip", "zipx": "zip",
+	"jar": "zip", "war": "zip", "ear": "zip", "apk": "zip", "aab": "zip", "apks": "zip", "xapk": "zip", "ipa": "zip",
+	"epub": "zip", "xpi": "zip", "vsix": "zip", "nupkg": "zip", "whl": "zip", "kmz": "zip", "3mf": "zip",
+	"docx": "zip", "pptx": "zip", "xlsx": "zip", "docm": "zip", "pptm": "zip", "xlsm": "zip",
+	"odt": "zip", "ods": "zip", "odp": "zip", "odg": "zip", "ora": "zip", "kra": "zip", "sketch": "zip",
+	"7z": "7z", "cb7": "7z", "rar": "rar", "cbr": "rar",
+	"tar": "tar", "cbt": "tar",
+	"tar.gz": "tar.gz", "tgz": "tar.gz", "tar.gzip": "tar.gz",
+	"tar.xz": "tar.xz", "txz": "tar.xz", "tar.lzma": "tar.lzma", "tlz": "tar.lzma",
+	"tar.zst": "tar.zst", "tzst": "tar.zst", "tar.zstd": "tar.zst",
+	"tar.bz2": "tar.bz2", "tbz": "tar.bz2", "tbz2": "tar.bz2", "tar.bzip2": "tar.bz2",
+	"tar.lz4": "tar.lz4", "tlz4": "tar.lz4", "tar.br": "tar.br",
+	"gz": "gz", "gzip": "gz", "bz2": "bz2", "bzip2": "bz2", "xz": "xz", "lzma": "lzma",
+	"lz4": "lz4", "br": "br", "zst": "zst", "zstd": "zst", "zlib": "zlib", "zz": "zlib",
+}
+var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "png", "apng", "gif", "bmp", "webp", "tiff", "tif", "ico", "cur", "qoi"}
+
+func picture(name string) bool {
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
+	for _, known := range pictureExts {
+		if ext == known {
+			return true
+		}
+	}
+	return false
+}
+func formatOf(name string) string {
+	ext := filepath.Ext(name)
+	if ext == "" {
+		return ""
+	}
+	single := strings.ToLower(ext[1:])
+	if strings.EqualFold(filepath.Ext(name[:len(name)-len(ext)]), ".tar") && archiveKinds["tar."+single] != "" {
+		return "tar." + single
+	}
+	if archiveKinds[single] != "" {
+		return single
+	}
+	return ""
+}
+func archiveFilters() string {
+	var exts []string
+	for ext := range archiveKinds {
+		if !strings.Contains(ext, ".") {
+			exts = append(exts, ext)
+		}
+	}
+	sort.Strings(exts)
+	packages := "*." + strings.Join(exts, ";*.")
+	photos := "*." + strings.Join(pictureExts, ";*.")
+	return "压缩包和图片|" + packages + ";" + photos + "|压缩包和文档包|" + packages + "|图片|" + photos + "|"
+}
+
+// Recognize common signatures when opening a renamed archive. Never use
+// the sniffed value when choosing an output encoder.
+func detectKind(file string) string {
+	f, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var header [512]byte
+	n, _ := io.ReadFull(f, header[:])
+	h := string(header[:n])
+	switch {
+	case strings.HasPrefix(h, "PK\x03\x04"), strings.HasPrefix(h, "PK\x05\x06"):
+		return "zip"
+	case strings.HasPrefix(h, "7z\xbc\xaf\x27\x1c"):
+		return "7z"
+	case strings.HasPrefix(h, "Rar!\x1a\x07"):
+		return "rar"
+	case strings.HasPrefix(h, "\x1f\x8b\x08"):
+		return "gz"
+	case strings.HasPrefix(h, "BZh"):
+		return "bz2"
+	case strings.HasPrefix(h, "\xfd7zXZ\x00"):
+		return "xz"
+	case strings.HasPrefix(h, "\x28\xb5\x2f\xfd"):
+		return "zst"
+	case strings.HasPrefix(h, "\x04\x22\x4d\x18"):
+		return "lz4"
+	case len(h) >= 262 && h[257:262] == "ustar":
+		return "tar"
+	}
+	return ""
+}
+
+// A stream can wrap one file or a tar archive. Both paths share exactly
+// the same decoder limits, cancellation behavior and checksum handling.
+func streamReader(src io.Reader, kind string) (io.ReadCloser, error) {
+	switch kind {
+	case "tar":
+		return io.NopCloser(src), nil
+	case "gz":
+		return gzip.NewReader(src)
+	case "bz2":
+		return io.NopCloser(bzip2.NewReader(src)), nil
+	case "lz4":
+		return io.NopCloser(lz4.NewReader(src)), nil
+	case "br":
+		return io.NopCloser(brotli.NewReader(src)), nil
+	case "zlib":
+		return zlib.NewReader(src)
+	case "xz":
+		r, err := xz.NewReader(src)
+		if err != nil {
+			return nil, err
+		}
+		return io.NopCloser(r), nil
+	case "lzma":
+		r, err := (lzma.ReaderConfig{DictCap: 128 << 20}).NewReader(src)
+		if err != nil {
+			return nil, err
+		}
+		return io.NopCloser(r), nil
+	case "zst":
+		r, err := zstd.NewReader(src, zstd.WithDecoderMaxMemory(256<<20), zstd.WithDecoderConcurrency(1))
+		if err != nil {
+			return nil, err
+		}
+		return r.IOReadCloser(), nil
+	}
+	return nil, fmt.Errorf("不支持的压缩算法 %q", kind)
+}
+
+// Some ZIP producers use codecs other than DEFLATE. Keep the archive/zip
+// envelope so the file size and CRC are verified in exactly the same way.
+func registerZIPReaders(z *zip.ReadCloser) {
+	for id, codec := range map[uint16]string{12: "bz2", 20: "zst", 93: "zst", 95: "xz"} {
+		z.RegisterDecompressor(id, func(src io.Reader) io.ReadCloser {
+			r, err := streamReader(src, codec)
+			if err != nil {
+				return io.NopCloser(decoderError{err})
+			}
+			return r
+		})
+	}
+}
+
+type decoderError struct{ err error }
+
+func (d decoderError) Read([]byte) (int, error) { return 0, d.err }
+
+func (b *book) indexSingle(ctx context.Context, kind string) error {
+	f, err := os.Open(b.file)
+	if err != nil {
+		return err
+	}
+	b.close = f.Close
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.Size() == 0 {
+		return io.ErrUnexpectedEOF
+	}
+	open := func() (io.ReadCloser, error) { return streamReader(io.NewSectionReader(f, 0, fi.Size()), kind) }
+	r, err := open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	// Sizes in stream headers are optional and gzip only stores 32 low bits.
+	// Count with bounded memory, never trust names supplied by a gzip header.
+	n, err := io.Copy(io.Discard, io.LimitReader(cancelReader{ctx, r}, maxExpand+1))
+	if err != nil {
+		return err
+	}
+	if n > maxExpand {
+		return errors.New("文件超过 64 GiB 展开上限")
+	}
+	name := stem(b.file)
+	if formatOf(b.file) == "" {
+		name += ".out"
+	}
+	return b.add(entry{name: name, size: n, packed: fi.Size(), mod: fi.ModTime(), open: open})
+}
+
+func streamWriter(dst io.Writer, kind, mode string) (io.WriteCloser, error) {
+	switch kind {
+	case "tar":
+		return nil, nil
+	case "gz":
+		return gzip.NewWriterLevel(dst, zipLevel(mode))
+	case "zst":
+		level := zstd.SpeedDefault
+		if mode == "fast" {
+			level = zstd.SpeedFastest
+		} else if mode == "max" {
+			level = zstd.SpeedBetterCompression
+		}
+		return zstd.NewWriter(dst, zstd.WithEncoderLevel(level), zstd.WithEncoderConcurrency(2), zstd.WithZeroFrames(true))
+	case "xz":
+		dict := 4 << 20
+		if mode == "fast" {
+			dict = 1 << 20
+		} else if mode == "max" {
+			dict = 8 << 20
+		}
+		return (xz.WriterConfig{DictCap: dict}).NewWriter(dst)
+	case "lz4":
+		w := lz4.NewWriter(dst)
+		level := lz4.Fast
+		if mode == "max" {
+			level = lz4.Level5
+		} else if mode == "normal" {
+			level = lz4.Level1
+		}
+		if err := w.Apply(lz4.CompressionLevelOption(level), lz4.BlockSizeOption(lz4.Block1Mb)); err != nil {
+			return nil, err
+		}
+		return w, nil
+	case "br":
+		level := 5
+		if mode == "fast" {
+			level = 1
+		} else if mode == "max" {
+			level = 9
+		}
+		return brotli.NewWriterLevel(dst, level), nil
+	}
+	return nil, errors.New("无法创建此压缩格式")
+}

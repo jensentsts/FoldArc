@@ -1,0 +1,38 @@
+//go:build !portable
+
+package main
+
+import (
+	"syscall"
+	"unsafe"
+)
+
+func systemDark() bool {
+	var key syscall.Handle
+	err := syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), 0, syscall.KEY_QUERY_VALUE, &key)
+	if err != nil {
+		return false
+	}
+	defer syscall.RegCloseKey(key)
+	var v, kind uint32
+	size := uint32(4)
+	err = syscall.RegQueryValueEx(key, wide("AppsUseLightTheme"), nil, &kind, (*byte)(unsafe.Pointer(&v)), &size)
+	return err == nil && kind == syscall.REG_DWORD && size == 4 && v == 0
+}
+func (p preferences) dark() bool { return p.Theme == 2 || p.Theme == 0 && systemDark() }
+
+var hints = map[string]string{
+	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",
+	"treeSwitch": "显示 / 隐藏目录树", "previewSwitch": "显示 / 隐藏预览  Alt+P", "hidePreview": "收起预览", "collapse": "折叠全部",
+	"up": "上一级  Backspace", "backDir": "后退  Alt+←", "forwardDir": "前进  Alt+→",
+	"playMedia": "播放 / 暂停", "restartMedia": "从头播放", "extract": "选择目标位置",
+
+	"copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
+	"settings": "设置  Ctrl+,", "backSettings": "返回  Esc", "toDark": "深色模式", "toLight": "浅色模式", "home": "首页",
+	"newTop": "新建压缩包", "resume": "文件列表", "openTop": "打开  Ctrl+O", "externalList": "外部看图", "quick": "就地解压",
+	"find": "搜索  Enter", "test": "测试压缩包", "all": "全选 / 取消选择", "previousPage": "上一页", "nextPage": "下一页",
+	"back": "文件列表  Esc", "fit": "适应窗口", "rotate": "顺时针旋转 90°", "actual": "原始大小", "external": "外部看图",
+	"prev": "上一张  ←", "next": "下一张  →", "clear": "清理外部相册和拖出缓存", "reveal": "打开目录", "resetViewer": "系统默认",
+	"pickViewer": "选择看图软件", "cancel": "取消任务", "gallerySettings": "设置  Ctrl+,", "restore": "恢复默认设置",
+	"listDensity": "紧凑列表", "hidePacked": "隐藏压缩后大小", "adddir": "添加目录", "passwordOpen": "使用密码打开",
+}

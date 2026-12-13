@@ -1,0 +1,163 @@
+package main
+
+import (
+	"path"
+	"slices"
+	"strings"
+)
+
+// Selection keys are stable archive entry IDs. Ranges use the current sorted,
+// filtered order and may span more than one rendered page.
+func (a *app) selectEntries(c command) {
+	if a.v.Screen != "list" || a.b == nil {
+		return
+	}
+	defer a.refreshPreview()
+	if a.selection == nil {
+		a.selection = make(map[int]bool)
+	}
+	toggle := func(id int) {
+		if a.selection[id] {
+			delete(a.selection, id)
+		} else {
+			a.selection[id] = true
+		}
+	}
+	switch c.Op {
+	case "none":
+		clear(a.selection)
+		a.anchor = -1
+	case "all", "invert":
+		for _, id := range a.order {
+			if c.Op == "invert" {
+				toggle(id)
+			} else {
+				a.selection[id] = true
+			}
+		}
+	case "select":
+		if c.Index < 0 || c.Index >= len(a.b.items) {
+			return
+		}
+		switch c.Mode {
+		case "toggle":
+			toggle(c.Index)
+		case "range", "addRange":
+			lo, hi := slices.Index(a.order, a.anchor), slices.Index(a.order, c.Index)
+			if hi < 0 {
+				return
+			}
+			if lo < 0 {
+				lo = hi
+				a.anchor = c.Index
+			}
+			if c.Mode == "range" {
+				clear(a.selection)
+			}
+			for _, id := range a.order[min(lo, hi) : max(lo, hi)+1] {
+				a.selection[id] = true
+			}
+			a.rows()
+			return
+		default:
+			clear(a.selection)
+			a.selection[c.Index] = true
+		}
+		a.anchor = c.Index
+	case "batch":
+		if c.Mode != "toggle" && c.Mode != "add" {
+			clear(a.selection)
+		}
+		seen := make(map[int]bool)
+		for _, id := range c.IDs {
+			if id < 0 || id >= len(a.b.items) || seen[id] {
+				continue
+			}
+			seen[id] = true
+			if c.Mode == "toggle" {
+				toggle(id)
+			} else {
+				a.selection[id] = true
+			}
+			a.anchor = id
+		}
+	}
+	a.rows()
+}
+
+func (a *app) selectedIDs() map[int]bool {
+	if len(a.selection) == 0 {
+		return nil
+	}
+	if a.b.tree != nil {
+		ids := make(map[int]bool, len(a.selection))
+		stack := make([]int, 0, len(a.selection))
+		for id := range a.selection {
+			stack = append(stack, id)
+		}
+		for len(stack) > 0 {
+			k := len(stack) - 1
+			id := stack[k]
+			stack = stack[:k]
+			if ids[id] {
+				continue
+			}
+			ids[id] = true
+			if d := a.b.tree.dirs[id]; d != nil {
+				stack = append(stack, d.children...)
+			}
+		}
+		for i := range ids {
+			if i >= a.b.tree.raw {
+				delete(ids, i)
+			}
+		}
+		return ids
+	}
+	ids := make(map[int]bool, len(a.selection))
+	dirs := map[string]bool{}
+	for id := range a.selection {
+		ids[id] = true
+		if e := a.b.items[id]; e.dir {
+			dirs[path.Clean(e.name)] = true
+		}
+	}
+	if len(dirs) > 0 {
+		for i, e := range a.b.items {
+			for parent := path.Dir(e.name); parent != "." && parent != "/"; parent = path.Dir(parent) {
+				if dirs[parent] {
+					ids[i] = true
+					break
+				}
+			}
+		}
+	}
+	return ids
+}
+
+func fileIcon(r row) string {
+	switch strings.ToLower(r.Type) {
+	case "目录":
+		return "dir"
+	case "exe", "dll", "msi", "app", "com", "so", "dylib":
+		return "app"
+	case "docx", "mdx", "txt", "md", "rtf", "doc", "pdf", "log", "ini", "json", "js", "go", "ts", "html", "css", "xml", "toml", "yml", "py":
+		return "text"
+	case "csv", "tsv", "xlsx", "xls", "ods":
+		return "sheet"
+	case "ppt", "pptx", "odp":
+		return "slide"
+	case "mp4", "mkv", "m4v", "mov", "avi", "mp3", "wav", "flac", "ogg":
+		return "play"
+	}
+	if mediaTypes[strings.ToLower(r.Type)] != "" {
+		return "play"
+	}
+	if picture(r.Name) || strings.EqualFold(r.Type, "svg") {
+		return "image"
+	}
+	if formatOf(r.Name) != "" {
+		return "archive"
+	}
+	return "file"
+}

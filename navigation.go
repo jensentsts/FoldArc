@@ -1,0 +1,315 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+)
+
+const rootID = -1
+
+type branch struct {
+	children, dirs []int
+	bytes, packed  int64
+	files, folders int
+}
+
+type directoryIndex struct {
+	raw     int
+	parents []int
+	dirs    map[int]*branch
+}
+
+type nodeView struct {
+	ID, Depth            int
+	Name, Indent         string
+	Active, Open, Branch bool
+}
+type navigator struct {
+	dir, offset  int
+	past, future []int
+	expanded     map[int]bool
+	treeLimit    int
+}
+
+// Reconstruct missing folder headers without renumbering physical entries.
+// Streaming readers still visit precisely the original members in stream order.
+func (b *book) buildTree(ctx context.Context) error {
+	if b.tree != nil {
+		return nil
+	}
+	t := &directoryIndex{raw: len(b.items), dirs: map[int]*branch{rootID: {}}, parents: make([]int, len(b.items))}
+	byPath := map[string]int{".": rootID}
+	for i, e := range b.items {
+		if !e.dir {
+			continue
+		}
+		n := path.Clean(e.name)
+		if _, exists := byPath[n]; !exists && n != "/" {
+			byPath[n] = i
+			t.dirs[i] = &branch{}
+		}
+	}
+	// Climb only until an existing ancestor is found, then install the chain top down.
+	parentFor := func(n string) (int, error) {
+		var missing []string
+		parent := rootID
+		for {
+			if n == "/" || n == "." {
+				break
+			}
+			if found, ok := byPath[n]; ok {
+				parent = found
+				break
+			}
+			if len(missing) >= 512 || len(b.items)+len(missing) >= maxEntries {
+				return 0, errors.New("归档目录过深或条目过多")
+			}
+			missing = append(missing, n)
+			n = path.Dir(n)
+		}
+		for i := len(missing) - 1; i >= 0; i-- {
+			id := len(b.items)
+			b.items = append(b.items, entry{id: id, name: missing[i], dir: true, packed: -1})
+			t.parents = append(t.parents, parent)
+			t.dirs[id] = &branch{}
+			byPath[missing[i]] = id
+			t.dirs[parent].children = append(t.dirs[parent].children, id)
+			parent = id
+		}
+		return parent, nil
+	}
+	for i := 0; i < t.raw; i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		e := b.items[i]
+		n := path.Clean(e.name)
+		parent, err := parentFor(path.Dir(n))
+		if err != nil {
+			return err
+		}
+		t.parents[i] = parent
+		if e.dir && byPath[n] != i {
+			continue
+		}
+		t.dirs[parent].children = append(t.dirs[parent].children, i)
+	}
+	order := []int{rootID}
+	for i := 0; i < len(order); i++ {
+		d := t.dirs[order[i]]
+		for _, id := range d.children {
+			e := b.items[id]
+			if e.dir {
+				d.dirs = append(d.dirs, id)
+				order = append(order, id)
+			} else {
+				d.files++
+				d.bytes += e.size
+				if e.packed < 0 {
+					d.packed = -1
+				} else if d.packed >= 0 {
+					d.packed += e.packed
+				}
+			}
+		}
+		sort.SliceStable(d.dirs, func(i, j int) bool {
+			return natural(path.Base(b.items[d.dirs[i]].name), path.Base(b.items[d.dirs[j]].name))
+		})
+	}
+	for i := len(order) - 1; i > 0; i-- {
+		id := order[i]
+		d, p := t.dirs[id], t.dirs[t.parents[id]]
+		p.files += d.files
+		p.bytes += d.bytes
+		p.folders += 1 + d.folders
+		if d.packed < 0 {
+			p.packed = -1
+		} else if p.packed >= 0 {
+			p.packed += d.packed
+		}
+		b.items[id].size = d.bytes
+		b.items[id].packed = d.packed
+	}
+	b.tree = t
+	return nil
+}
+func (a *app) initNav() {
+	a.nav = navigator{dir: rootID, expanded: map[int]bool{rootID: true}, treeLimit: 120}
+	a.selection = map[int]bool{}
+	a.anchor = -1
+	a.order = nil
+	a.query = ""
+}
+func (a *app) browse(id int, history bool) {
+	if a.v.Screen != "list" || a.b.tree.dirs[id] == nil {
+		return
+	}
+	n := &a.nav
+	if history && id != n.dir {
+		n.past = append(n.past, n.dir)
+		n.future = nil
+	}
+	n.dir = id
+	for p := id; p != -1; p = a.b.tree.parents[p] {
+		n.expanded[p] = true
+	}
+	n.expanded[rootID] = true
+	a.anchor = -1
+	clear(a.selection)
+	a.query = ""
+	a.reorder()
+}
+func (a *app) navigate(c command) {
+	if a.v.Screen != "list" || a.b.tree == nil {
+		return
+	}
+	n, t := &a.nav, a.b.tree
+	switch c.Op {
+	case "enter":
+		id := c.Index
+		if id < 0 {
+			id = a.anchor
+			if !a.selection[id] {
+				return
+			}
+		}
+		if id >= len(a.b.items) {
+			return
+		}
+		if t.dirs[id] != nil {
+			a.browse(id, true)
+		} else if a.b.items[id].picture {
+			a.act(command{Op: "photo", Index: id})
+		} else {
+			if a.cfg.HidePreview {
+				a.configure("preview", 0)
+			}
+			a.selectEntries(command{Op: "select", Index: id})
+		}
+	case "dir":
+		a.browse(c.Index, true)
+	case "up":
+		if a.query != "" {
+			a.browse(n.dir, false)
+		} else if n.dir != rootID {
+			a.browse(t.parents[n.dir], true)
+		}
+	case "backDir", "forwardDir":
+		src, dst := &n.past, &n.future
+		if c.Op == "forwardDir" {
+			src, dst = dst, src
+		}
+		if k := len(*src); k > 0 {
+			id := (*src)[k-1]
+			*src = (*src)[:k-1]
+			*dst = append(*dst, n.dir)
+			a.browse(id, false)
+		}
+	case "expand":
+		if t.dirs[c.Index] != nil {
+			n.expanded[c.Index] = !n.expanded[c.Index]
+			a.treeRows()
+		}
+	case "moreDirs":
+		n.treeLimit += 120
+		a.treeRows()
+	case "collapse":
+		n.expanded = map[int]bool{rootID: true}
+		n.treeLimit = 120
+		a.treeRows()
+	}
+}
+func (a *app) treeRows() {
+	n, t, v := &a.nav, a.b.tree, &a.v
+	v.Dir = n.dir
+	v.Query = a.query
+	v.CanUp = n.dir != rootID || a.query != ""
+	v.CanBack = len(n.past) > 0
+	v.CanForward = len(n.future) > 0
+	v.Crumbs = nil
+	v.Tree = nil
+	for id := n.dir; ; id = t.parents[id] {
+		name := filepath.Base(a.b.file)
+		if id != rootID {
+			name = path.Base(a.b.items[id].name)
+		}
+		v.Crumbs = append(v.Crumbs, nodeView{ID: id, Name: name, Active: id == n.dir})
+		if id == rootID {
+			break
+		}
+	}
+	slices.Reverse(v.Crumbs)
+	if len(v.Crumbs) > 5 {
+		v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-4:]...)
+	}
+	if a.cfg.HideTree {
+		return
+	}
+	stack := []nodeView{{ID: rootID, Name: filepath.Base(a.b.file)}}
+	for len(stack) > 0 && len(v.Tree) < n.treeLimit {
+		k := len(stack) - 1
+		node := stack[k]
+		stack = stack[:k]
+		node.Indent = fmt.Sprintf("indent%d", min(6, node.Depth))
+		node.Active = node.ID == n.dir
+		node.Open = n.expanded[node.ID]
+		dirs := t.dirs[node.ID].dirs
+		node.Branch = len(dirs) > 0
+		v.Tree = append(v.Tree, node)
+		if node.Open {
+			for j := len(dirs) - 1; j >= 0; j-- {
+				id := dirs[j]
+				stack = append(stack, nodeView{ID: id, Name: path.Base(a.b.items[id].name), Depth: node.Depth + 1})
+			}
+		}
+	}
+	v.MoreDirs = len(stack) > 0
+}
+func (a *app) visibleItems() []int {
+	d := a.b.tree.dirs[a.nav.dir]
+	if a.query == "" {
+		return slices.Clone(d.children)
+	}
+	q := strings.ToLower(a.query)
+	var ids []int
+	stack := slices.Clone(d.children)
+	for len(stack) > 0 {
+		i := len(stack) - 1
+		id := stack[i]
+		stack = stack[:i]
+		e := a.b.items[id]
+		name := path.Base(e.name)
+		if strings.Contains(q, "/") {
+			name = e.name
+		}
+		if strings.Contains(strings.ToLower(name), q) {
+			ids = append(ids, id)
+		}
+		if e.dir {
+			stack = append(stack, a.b.tree.dirs[id].children...)
+		}
+	}
+	return ids
+}
+func (a *app) selectedSize() int64 {
+	if len(a.selection) == 0 {
+		return a.b.total
+	}
+	var sum int64
+outer:
+	for id := range a.selection {
+		for p := a.b.tree.parents[id]; p != rootID; p = a.b.tree.parents[p] {
+			if a.selection[p] {
+				continue outer
+			}
+		}
+		sum += a.b.items[id].size
+	}
+	return sum
+}

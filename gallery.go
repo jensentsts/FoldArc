@@ -1,0 +1,189 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"image/draw"
+	_ "image/gif"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"os"
+
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
+)
+
+// Frames belong to the single background decoder. Published pixels are immutable.
+type frame struct {
+	pos, w, h int
+	pixels    []byte
+}
+
+var errFrameDone = errors.New("frame found")
+
+const frameBudget = 160 << 20
+
+type frames struct{ recent []*frame }
+
+func (c *frames) get(pos int) *frame {
+	for i, f := range c.recent {
+		if f.pos == pos {
+			copy(c.recent[1:i+1], c.recent[:i])
+			c.recent[0] = f
+			return f
+		}
+	}
+	return nil
+}
+func (c *frames) put(f *frame) {
+	size := len(f.pixels)
+	n := 0
+	for _, old := range c.recent {
+		size += len(old.pixels)
+		if size > frameBudget || n >= 4 {
+			break
+		}
+		n++
+	}
+	next := make([]*frame, n+1)
+	next[0] = f
+	copy(next[1:], c.recent[:n])
+	c.recent = next
+}
+func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
+	id := b.photos[pos]
+	e := b.items[id]
+	if e.size > maxImage {
+		return nil, errors.New("图片文件超过 128 MiB，请使用外部看图")
+	}
+	var data []byte
+	stop := errFrameDone
+	err := b.each(ctx, map[int]bool{id: true}, func(_ int, _ entry, r io.Reader) error {
+		var x error
+		data, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, e.size+1))
+		if x != nil {
+			return x
+		}
+		if int64(len(data)) != e.size {
+			return io.ErrUnexpectedEOF
+		}
+		return stop
+	})
+	if err != stop {
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	im, err := decodePhoto(data)
+	if err != nil {
+		return nil, err
+	}
+	w, h := im.Bounds().Dx(), im.Bounds().Dy()
+	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(rgba, rgba.Bounds(), im, im.Bounds().Min, draw.Src)
+	if useBGRA {
+		px := rgba.Pix
+		for i := 0; i < len(px); i += 4 {
+			px[i], px[i+2] = px[i+2], px[i]
+		}
+	}
+	return &frame{pos, w, h, rgba.Pix}, nil
+}
+func (f *frame) png(w io.Writer) error {
+	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, &image.RGBA{Pix: f.pixels, Stride: 4 * f.w, Rect: image.Rect(0, 0, f.w, f.h)})
+}
+func cacheBase(file string) (string, error) {
+	if file != "" {
+		return filepath.Join(filepath.Dir(file), ".FoldArc-cache"), nil
+	}
+	p, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(p, "FoldArc", "albums"), nil
+}
+func cleanAlbums(file string, all bool) error {
+	base, err := cacheBase(file)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(base)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, d := range entries {
+		if !d.IsDir() || !strings.HasPrefix(d.Name(), "gallery-") {
+			continue
+		}
+		dir := filepath.Join(base, d.Name())
+		marker := filepath.Join(dir, ".foldarc-complete")
+		if info, x := os.Stat(marker); x == nil && (all || time.Since(info.ModTime()) > 24*time.Hour) {
+			if x = os.RemoveAll(dir); x != nil {
+				return x
+			}
+		}
+	}
+	return nil
+}
+func (b *book) album(ctx context.Context, pos int, notify progress) (string, error) {
+	if pos < 0 || pos >= len(b.photos) {
+		return "", errors.New("没有可用图片")
+	}
+	if b.kind == "folder" {
+		return filepath.Join(b.file, b.items[b.photos[pos]].name), nil
+	}
+	if b.albumDir != "" {
+		files, readErr := os.ReadDir(b.albumDir)
+		if readErr == nil && len(files) == len(b.photos) && files[pos].Type().IsRegular() && picture(files[pos].Name()) && strings.HasPrefix(files[pos].Name(), fmt.Sprintf("%07d_", pos+1)) {
+			return filepath.Join(b.albumDir, files[pos].Name()), nil
+		}
+	}
+	base, err := cacheBase(b.file)
+	if err != nil {
+		return "", err
+	}
+	if err = os.MkdirAll(base, 0700); err != nil {
+		base, err = cacheBase("")
+		if err != nil {
+			return "", err
+		}
+	}
+	if err = os.MkdirAll(base, 0700); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(base, "gallery-")
+	if err != nil {
+		return "", err
+	}
+	images := filepath.Join(dir, "images")
+	if err = b.unpack(ctx, images, nil, true, notify); err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+	files, err := os.ReadDir(images)
+	if err != nil || len(files) != len(b.photos) {
+		os.RemoveAll(dir)
+		return "", fmt.Errorf("外部相册生成失败")
+	}
+	if err = os.WriteFile(filepath.Join(dir, ".foldarc-complete"), nil, 0600); err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+	b.albumDir = images
+	return filepath.Join(images, files[pos].Name()), nil
+}

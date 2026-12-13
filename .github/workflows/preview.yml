@@ -1,0 +1,112 @@
+name: Publish preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/release.py]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foldarc-preview
+  cancel-in-progress: false
+
+env:
+  CGO_ENABLED: "0"
+  GO_VERSION: "1.27.5"
+
+jobs:
+  portable:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release preview v'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: go test -count=1 ./...
+      - run: go vet ./...
+
+  build:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release preview v'))
+    runs-on: windows-2022
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: go mod download
+      - run: go test -tags portable -count=1 ./...
+      - name: Build Core UI and package all platforms
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC is missing' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          $env:PATH += ";$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja"
+          $env:CC = $env:CXX = 'cl'
+          Get-Command cl,rc,cmake,ninja,python -ErrorAction Stop
+          ./build.ps1 -ReleaseAll
+      - id: stage
+        name: Check release files
+        shell: pwsh
+        run: |
+          $version = python -c "from tools.release import VER; print(VER)"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          New-Item -ItemType Directory -Path dist
+          foreach ($platform in 'windows-x64.zip','linux-x64.tar.gz','linux-arm64.tar.gz','macOS-arm64.zip','macOS-x64.zip') {
+            $package = Get-Item -LiteralPath "../releases/FoldArc-$version-$platform" -ErrorAction Stop
+            if (!$package.Length) { throw "Empty package $platform" }
+            Copy-Item -LiteralPath $package.FullName -Destination dist
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [portable, build]
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release preview v{0}', needs.build.outputs.version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview
+          path: dist
+      - name: Publish GitHub prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -eu
+          files=(dist/FoldArc-"$VERSION"-*)
+          test "${#files[@]}" -eq 5
+          gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "叠卷 · FoldArc $VERSION 预览版" \
+            --notes '支持逐层浏览目录、连续滚动、智能解压、预计解压大小和可收起的预览栏。单击预览图文、表格、幻灯片或音视频。PDF 预览另需 Poppler，媒体播放取决于本机解码器。Windows x64 使用 Core UI 原生界面，解压整个文件夹后启动 FoldArc.exe。Linux 和 macOS 使用本机浏览器，macOS 版尚未签名或公证。操作、格式支持和第三方许可见仓库 README。'
