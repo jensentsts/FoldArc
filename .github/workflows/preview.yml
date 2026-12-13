@@ -143,12 +143,18 @@ jobs:
             if ($associations.GetValue('.docx') -or $associations.GetValue('.iso')) { throw 'Unexpected document association' }
             $associations.Close()
             if ((Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\RegisteredApplications' -Name FoldArc) -ne 'Software\FoldArc\Capabilities') { throw 'Default apps registration missing' }
-            foreach ($file in 'core-ui.dll','LICENSE','THIRD_PARTY.txt','README.md') {
+            foreach ($kind in '*','Directory') {
+              $k = Get-Item -LiteralPath "HKCU:\Software\Classes\$kind\shellex\ContextMenuHandlers\FoldArc" -ErrorAction Stop
+              if ($k.GetValue('') -ne '{F64FD138-DCA7-4964-94E1-58AEAEB02371}') { throw "Missing shell menu $kind" }
+              $k.Close()
+            }
+            foreach ($file in 'core-ui.dll','FoldArcShell.dll','FoldArcShell.msix','LICENSE','THIRD_PARTY.txt','README.md') {
               if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
             }
             $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$removeLog""" -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed ($lang)" }
             if (Test-Path -LiteralPath 'HKCU:\Software\Classes\FoldArc.Archive') { throw "Archive class not removed" }
+            if (Test-Path -LiteralPath 'HKCU:\Software\Classes\Directory\shellex\ContextMenuHandlers\FoldArc') { throw "Shell menu not removed" }
             # A missing /LANG can silently fall back. Verify the text loaded by the built executables.
             foreach ($i in 0,1) {
               $logFile = @($setupLog, $removeLog)[$i]

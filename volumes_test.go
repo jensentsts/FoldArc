@@ -35,7 +35,7 @@ func TestSplitArchives(t *testing.T) {
 		data[i] = byte(x)
 	}
 	const limit = 64 << 10
-	for _, kind := range []string{"zip", "AES", "tar.gz", "tar.bz2", "tar.sz", "sz", "zlib"} {
+	for _, kind := range []string{"zip", "AES", "7z", "iso", "rar", "tar.gz", "tar.bz2", "tar.sz", "sz", "zlib"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			src := filepath.Join(dir, "样本.bin")

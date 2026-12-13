@@ -11,6 +11,7 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
+	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
 	"openLocal":     {"enter", "打开", "folder", "Enter"},
 	"packSelection": {"packSelection", "压缩所选…", "box", ""},
@@ -46,7 +47,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu"}
 
 type menuNode struct {
 	menuAction
@@ -103,6 +104,8 @@ func menuTree(kind string, portable bool) []menuNode {
 		add("", "systemFolder", "")
 		selectMenu()
 		return items
+	case "programMenu":
+		add("runProgram", "peek", "")
 	case "archivesMenu":
 		add("openArchive", "peek", "")
 	case "foldersMenu":
@@ -127,7 +130,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	if kind != "batchMenu" {
 		add("rename")
 	}
-	if kind == "filesMenu" || kind == "photosMenu" || kind == "archivesMenu" {
+	if kind == "programMenu" || kind == "filesMenu" || kind == "photosMenu" || kind == "archivesMenu" {
 		add("replace")
 	}
 	add("delete", "")
@@ -210,6 +213,9 @@ func (a *app) menuFor(id int) string {
 	e := a.b.items[id]
 	if a.b.local {
 		return "localMenu"
+	}
+	if !e.dir && archiveProgram(e.name) {
+		return "programMenu"
 	}
 	if !e.dir && nestedArchive(e.name) {
 		return "archivesMenu"

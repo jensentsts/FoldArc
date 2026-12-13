@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+func registerShell(context.Context, bool) (string, error) {
+	return "", errors.New("此选项仅适用于 Windows")
+}
 func registerArchives(bool) error { return errors.New("此选项仅适用于 Windows") }
 
 const archiveMIMEs = "application/zip;application/x-7z-compressed;application/vnd.rar;application/x-rar;application/x-tar;application/gzip;application/x-compressed-tar;application/x-bzip;application/x-bzip-compressed-tar;application/x-xz;application/x-xz-compressed-tar;application/zstd;application/x-zstd-compressed-tar;application/x-lzma;application/x-lz4;application/x-cpio;application/vnd.comicbook+zip;application/vnd.comicbook-rar"

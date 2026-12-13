@@ -13,7 +13,7 @@ var (
 )
 
 // An unknown data format may be handed to an app chosen by the user.
-// Never ask the shell to open programs, installers or shortcuts from an archive.
+// Programs use their own native confirmation. Editors never handle executables.
 func canChooseEditor(name string) bool {
 	if !validLeaf(path.Base(name)) {
 		return false

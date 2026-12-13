@@ -1,0 +1,61 @@
+// Exercise both menu contracts without registering anything or invoking a verb.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shlobj.h>
+#include <wrl/client.h>
+#include <cstdio>
+using Microsoft::WRL::ComPtr;
+#define CHECK(e) do{if(!(e)){fprintf(stderr,"Failed shell check at line %d: %s\n",__LINE__,#e);return 1;}}while(false)
+int wmain(int argc,wchar_t** argv){
+ CHECK(argc==4);
+ CHECK(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
+ HMODULE lib=LoadLibraryW(argv[1]);CHECK(lib);
+ auto create=reinterpret_cast<decltype(&DllGetClassObject)>(GetProcAddress(lib,"DllGetClassObject"));
+ auto idle=reinterpret_cast<decltype(&DllCanUnloadNow)>(GetProcAddress(lib,"DllCanUnloadNow"));
+ CHECK(create&&idle);
+ CLSID id;
+ CHECK(SUCCEEDED(CLSIDFromString(L"{F64FD138-DCA7-4964-94E1-58AEAEB02371}",&id)));
+ {
+  ComPtr<IClassFactory> factory;
+  CHECK(SUCCEEDED(create(id,IID_PPV_ARGS(&factory))));
+  PIDLIST_ABSOLUTE p[2]={};
+  for(int i=0;i<2;i++)CHECK(SUCCEEDED(SHParseDisplayName(argv[i+2],nullptr,&p[i],0,nullptr)));
+  for(int n=1;n<=2;n++){
+   ComPtr<IShellItemArray> files;
+   CHECK(SUCCEEDED(SHCreateShellItemArrayFromIDLists(n,(PCIDLIST_ABSOLUTE*)p,&files)));
+   ComPtr<IExplorerCommand> root;
+   CHECK(SUCCEEDED(factory->CreateInstance(nullptr,IID_PPV_ARGS(&root))));
+   EXPCMDFLAGS flags;
+   CHECK(SUCCEEDED(root->GetFlags(&flags))&&(flags&ECF_HASSUBCOMMANDS));
+   ComPtr<IEnumExplorerCommand> list;
+   CHECK(SUCCEEDED(root->EnumSubCommands(&list)));
+   int visible=0;
+   while(true){
+    ComPtr<IExplorerCommand> item;
+    if(list->Next(1,&item,nullptr)!=S_OK)break;
+    EXPCMDSTATE state;
+    CHECK(SUCCEEDED(item->GetState(files.Get(),TRUE,&state)));
+    if(state==ECS_HIDDEN)continue;
+    PWSTR label=nullptr;
+    CHECK(SUCCEEDED(item->GetTitle(files.Get(),&label))&&label&&*label);
+    CoTaskMemFree(label);visible++;
+   }
+   CHECK(visible==(n==1?7:4));
+   ComPtr<IDataObject> data;
+   CHECK(SUCCEEDED(files->BindToHandler(nullptr,BHID_DataObject,IID_PPV_ARGS(&data))));
+   ComPtr<IShellExtInit> init;
+   CHECK(SUCCEEDED(root.As(&init)));
+   CHECK(SUCCEEDED(init->Initialize(nullptr,data.Get(),nullptr)));
+   ComPtr<IContextMenu> classic;
+   CHECK(SUCCEEDED(root.As(&classic)));
+   HMENU menu=CreatePopupMenu();
+   auto added=classic->QueryContextMenu(menu,0,1,100,CMF_NORMAL);
+   CHECK(SUCCEEDED(added)&&HRESULT_CODE(added)==visible&&GetSubMenu(menu,0));
+   DestroyMenu(menu);
+   printf("Selection %d: %d modern and %d classic actions\n",n,visible,HRESULT_CODE(added));
+  }
+  for(auto item:p)CoTaskMemFree(item);
+ }
+ CHECK(idle()==S_OK);
+ FreeLibrary(lib);CoUninitialize();return 0;
+}

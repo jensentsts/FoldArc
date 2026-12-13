@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.2.0"
+const version = "1.3.0"
 const pageSize = 48
 
 type row struct {
@@ -46,6 +46,7 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
+	Spanned                          bool
 	Volume                           string
 	Request                          int
 	IDs                              []int
@@ -53,6 +54,7 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	mounts                   map[string]disc
 	parents                  []archiveLevel
 	pending                  *archiveInput
 	disk                     diskNavigation
@@ -233,7 +235,10 @@ func (a *app) list() {
 	if b.parts != nil {
 		a.v.Kind += fmt.Sprintf(" · %d 卷", len(b.parts.names))
 	}
-	a.v.IsISO = b.kind == "iso" && b.parts == nil && !b.nested
+	a.v.IsISO = b.kind == "iso" && !b.nested
+	if a.v.IsISO && b.mounted.device == "" {
+		b.mounted = a.mounts[b.file]
+	}
 	a.v.Local = b.local
 	a.v.Depth = len(a.parents)
 	a.v.Visit = a.visit
@@ -575,6 +580,8 @@ func (a *app) act(c command) {
 	switch c.Op {
 	case "explore", "packSelection", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
+	case "shellOn", "shellOff":
+		a.setupShell(c.Op == "shellOff")
 	case "defaults":
 		a.defaults()
 	case "mount", "eject":
@@ -643,14 +650,18 @@ func (a *app) act(c command) {
 		}
 		files := a.files
 		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
-			err := packVolumes(ctx, files, out, c.Mode, c.Password, limit, fn)
+			writer := packVolumes
+			if c.Spanned {
+				writer = packSpanned
+			}
+			err := writer(ctx, files, out, c.Mode, c.Password, limit, fn)
 			if err != nil {
 				return nil, err
 			}
 			return func() {
 				a.savedPassword = c.Password
 				a.v.Result = out
-				if limit > 0 {
+				if limit > 0 && !c.Spanned {
 					a.v.Result = volumePath(out, 1)
 				}
 				a.status("已创建  "+a.v.Result, false)

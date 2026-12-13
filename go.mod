@@ -3,6 +3,7 @@ module foldarc
 go 1.26.0
 
 require (
+	github.com/MrOzean/go-zip-ppmd v1.0.1
 	github.com/andybalholm/brotli v1.2.2
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/dsnet/compress v0.0.1
@@ -10,6 +11,7 @@ require (
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/pierrec/lz4/v4 v4.1.27
 	github.com/richardlehane/mscfb v1.0.6
+	github.com/saranrapjs/deflate64 v0.0.0-20261008024814-12f363c34a7e
 	github.com/srwiley/oksvg v0.1.0
 	github.com/srwiley/rasterx v0.0.0-20261128041338-3ef3aeed05cd
 	github.com/ulikunitz/xz v0.5.15

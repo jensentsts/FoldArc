@@ -41,6 +41,8 @@ func init() {
 	html = strings.Replace(html, "/*MENUS*/{}", string(menuJSON), 1)
 	data, _ := json.Marshal(paths)
 	html = strings.Replace(html, "/*ICONS*/{}", string(data), 1)
+	order, _ := json.Marshal(formatOrder)
+	html = strings.Replace(html, "/*FORMATORDER*/[]", string(order), 1)
 	formats, _ := json.Marshal(createFormats)
 	html = strings.Replace(html, "/*FORMATS*/[]", string(formats), 1)
 	html = strings.Replace(html, "/*VERSION*/", version, 1)

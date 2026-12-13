@@ -171,6 +171,19 @@ func TestSystemDisc(t *testing.T) {
 	if file == "" {
 		t.Skip("requires a generated CI image")
 	}
+	t.Run("reference", func(t *testing.T) { testSystemDisc(t, file) })
+	t.Run("foldarc-split", func(t *testing.T) {
+		dir := t.TempDir()
+		readme := filepath.Join(dir, "readme.txt")
+		pad := filepath.Join(dir, "pad.bin")
+		must(t, os.WriteFile(readme, []byte("FoldArc"), 0600))
+		must(t, os.WriteFile(pad, make([]byte, 1<<20), 0600))
+		out := filepath.Join(dir, "foldarc.iso")
+		must(t, packVolumes(context.Background(), []string{readme, pad}, out, "normal", "", 128<<10, nil))
+		testSystemDisc(t, out+".001")
+	})
+}
+func testSystemDisc(t *testing.T, file string) {
 	a := newApp()
 	b, err := openBook(context.Background(), file, "")
 	must(t, err)

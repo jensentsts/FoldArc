@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.2.0'
+VER='1.3.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -18,6 +18,10 @@ def build(platform):
     params='-s -w'+(' -H=windowsgui' if system=='windows' else '')
     env=dict(os.environ,GOOS=system,GOARCH=arch,CGO_ENABLED='0',GOMAXPROCS='5')
     subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags',params,'-o',dest/filename,'.'],check=True,env=env)
+    if system=='windows':
+        subprocess.run(['mt.exe','-nologo','-manifest','tools/shell/FoldArc.manifest',f'-outputresource:{dest/filename};#1'],check=True)
+        # The unpackaged EXE must also start before Explorer registration.
+        subprocess.run([str(dest/filename),'--help'],check=True,stdout=subprocess.DEVNULL,timeout=15)
     print(platform, (dest/filename).stat().st_size,flush=True)
 
 def license_text():
@@ -172,6 +176,8 @@ def package(platform,notices):
             ui=Path(os.environ.get('CORE_UI_DLL',ROOT.parent/'build-staticcrt/core-ui.dll'))
             z.write(d/'FoldArc.exe','FoldArc/FoldArc.exe')
             z.write(ui,'FoldArc/core-ui.dll')
+            for component in ('FoldArcShell.dll','FoldArcShell.msix'):
+                z.write(d/component,'FoldArc/'+component)
             prefix='FoldArc/'
         else:
             app='FoldArc.app/Contents/'
@@ -194,7 +200,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", "RELEASE.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/*.m", "tools/*.cpp", "tools/*.cmake", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "tools/shell/*", "tools/*.m", "tools/*.cpp", "tools/*.cmake", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}

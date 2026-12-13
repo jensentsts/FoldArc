@@ -119,6 +119,40 @@ func (a *app) present() view {
 }
 
 const catalog = `
+资源管理器右键菜单|File Explorer menu|右クリックメニュー
+启用 / 修复|Enable / repair|有効化・修復
+运行压缩包内的程序？|Run a program from this archive?|書庫内のプログラムを実行しますか？
+解压并运行…|Extract and run…|展開して実行…
+解压并运行|Extract and run|展開して実行
+仅解压|Extract only|展開のみ
+将完整解压到新目录并保留依赖。请仅运行来源可信的程序。|All files will be kept in a new folder. Run only programs you trust.|依存ファイルを含めて新しいフォルダーに展開します。信頼できるプログラムのみ実行してください。
+文件来源信息异常|Invalid file origin data|ファイルの出所情報が無効です
+已请求系统打开|Sent to Windows|Windows で開きました
+程序文件不可用|Program file unavailable|プログラムを利用できません
+已解压  |Extracted to  |展開先
+请选择一个压缩包|Select one archive|書庫を一つ選択してください
+请选择同一目录中的文件|Select items in the same folder|同じフォルダー内の項目を選んでください
+正在更新右键菜单…|Updating Explorer menu…|右クリックメニューを更新中…
+此副本未注册右键菜单|This copy has no Explorer menu|このコピーのメニューは登録されていません
+请保留 FoldArc.exe 原文件名|Keep the executable name FoldArc.exe|FoldArc.exe のファイル名を変更しないでください
+未找到 FoldArcShell.dll，请重新安装完整版本|Missing FoldArcShell.dll. Reinstall the complete package.|FoldArcShell.dll が見つかりません。再インストールしてください。
+经典菜单已移除，未能确认新版菜单移除结果|Classic menu removed. Modern menu removal could not be confirmed.|従来のメニューを削除しました。新しいメニューの削除を確認できません。
+已移除资源管理器右键菜单|Explorer menu removed|右クリックメニューを削除しました
+经典菜单已启用，Win11 注册未成功。请使用「显示更多选项」。|Classic menu enabled. Windows 11 registration failed. Use Show more options.|従来のメニューを有効にしました。Windows 11 の登録に失敗しました。「その他のオプションを表示」をお使いください。
+已启用资源管理器右键菜单|Explorer menu enabled|右クリックメニューを有効にしました
+压缩 · RAR CLI|Compress · RAR CLI|圧縮 · RAR CLI
+未找到 RAR 命令行工具，请选择内置的仅存储模式或安装 RAR|RAR CLI not found. Choose Store or install RAR.|RAR が見つかりません。無圧縮を選ぶか RAR をインストールしてください。
+RAR 压缩失败，请检查工具版本和可用空间|RAR failed. Check the tool version and free space.|RAR 圧縮に失敗しました。バージョンと空き容量を確認してください。
+RAR 输出与所选文件不一致|RAR output differs from the selection|RAR の内容が選択項目と一致しません
+RAR 输出缺少所选文件|Files missing from RAR output|RAR に保存されなかった項目があります
+源文件在压缩时发生变化|An input file changed during compression|圧縮中に元のファイルが変更されました
+目录记录过长，请增大分卷大小|Directory entry too long. Increase the volume size.|ディレクトリ項目が長すぎます。分割サイズを大きくしてください。
+传统 ZIP 分卷需要指定 ZIP 格式和分卷大小|Choose ZIP and a volume size for split ZIP|分割 ZIP を作成するには形式と分割サイズを選んでください
+ISO 目录层级过深|ISO directory nesting too deep|ISO フォルダー階層が深すぎます
+ISO 目录数量超出限制|Too many ISO folders|ISO のフォルダー数が上限を超えています
+ISO 目录过大|ISO directory too large|ISO のフォルダーが大きすぎます
+ISO 总大小超过 8 TiB|ISO exceeds 8 TiB|ISO が 8 TiB を超えています
+Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet names allow 64 UTF-16 units, no semicolons or trailing dots|Joliet 名は 64 文字以内で、セミコロンや末尾のピリオドは使えません
 主目录|Home|ホーム
 桌面|Desktop|デスクトップ
 下载|Downloads|ダウンロード

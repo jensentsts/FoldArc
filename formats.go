@@ -2,18 +2,23 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"compress/bzip2"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/MrOzean/go-zip-ppmd/ppmd"
 	bz "github.com/dsnet/compress/bzip2"
 	"github.com/klauspost/compress/snappy"
+	"github.com/saranrapjs/deflate64"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -25,10 +30,23 @@ import (
 )
 
 // Indices are persisted. Append new formats without reordering.
-var createFormats = []string{"zip", "tar.zst", "tar.gz", "tar", "cbz", "tar.xz", "tar.lz4", "tar.br", "gz", "xz", "zst", "lz4", "br", "tar.bz2", "bz2", "tar.lzma", "lzma", "tar.zlib", "zlib", "tar.sz", "sz"}
+var createFormats = []string{"zip", "tar.zst", "tar.gz", "tar", "cbz", "tar.xz", "tar.lz4", "tar.br", "gz", "xz", "zst", "lz4", "br", "tar.bz2", "bz2", "tar.lzma", "lzma", "tar.zlib", "zlib", "tar.sz", "sz", "7z", "rar", "iso"}
+
+// UI order is independent of the IDs stored in settings.json.
+var formatOrder = func() []int {
+	result := []int{0, 21, 22, 23, 4}
+	for i := range createFormats {
+		if !slices.Contains(result, i) {
+			result = append(result, i)
+		}
+	}
+	return result
+}()
+
+func formatPosition(id int) int { return max(0, slices.Index(formatOrder, id)) }
 
 func singleFormat(kind string) bool {
-	return kind != "zip" && kind != "cbz" && kind != "tar" && !strings.HasPrefix(kind, "tar.")
+	return kind != "rar" && kind != "7z" && kind != "iso" && kind != "zip" && kind != "cbz" && kind != "tar" && !strings.HasPrefix(kind, "tar.")
 }
 
 // Preserve the actual extension in the list, including compound suffixes.
@@ -64,7 +82,7 @@ var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "jfi", "jifp", "
 
 func archivePath(name string) bool {
 	base, n := volumeNumber(name)
-	return formatOf(base) != "" || n == 1
+	return formatOf(base) != "" || n == 1 || zipPartNumber(name) > 0
 }
 func picture(name string) bool {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
@@ -97,7 +115,7 @@ func archiveFilters() string {
 		}
 	}
 	sort.Strings(exts)
-	packages := "*.001;*." + strings.Join(exts, ";*.")
+	packages := "*.001;*.z01;*.z02;*." + strings.Join(exts, ";*.")
 	photos := "*." + strings.Join(pictureExts, ";*.")
 	return "压缩包和图片|" + packages + ";" + photos + "|压缩包和文档包|" + packages + "|图片|" + photos + "|"
 }
@@ -185,6 +203,7 @@ func streamReader(src io.Reader, kind string) (io.ReadCloser, error) {
 func registerZIPReaders(z interface {
 	RegisterDecompressor(uint16, zip.Decompressor)
 }) {
+	z.RegisterDecompressor(9, deflate64.NewReader)
 	for id, codec := range map[uint16]string{12: "bz2", 20: "zst", 93: "zst", 95: "xz"} {
 		z.RegisterDecompressor(id, func(src io.Reader) io.ReadCloser {
 			r, err := streamReader(src, codec)
@@ -292,4 +311,34 @@ func streamWriter(dst io.Writer, kind, mode string) (io.WriteCloser, error) {
 		return brotli.NewWriterLevel(dst, level), nil
 	}
 	return nil, errors.New("无法创建此压缩格式")
+}
+
+func readZipLZMA(src io.Reader, size uint64) io.ReadCloser {
+	// APPNOTE method 14 carries SDK version, property length and properties.
+	var header [9]byte
+	if _, e := io.ReadFull(src, header[:]); e != nil || binary.LittleEndian.Uint16(header[2:]) != 5 || binary.LittleEndian.Uint32(header[5:]) > 128<<20 {
+		return io.NopCloser(decoderError{zip.ErrFormat})
+	}
+	h := binary.LittleEndian.AppendUint64(header[4:], size)
+	r, e := (lzma.ReaderConfig{DictCap: 128 << 20}).NewReader(io.MultiReader(bytes.NewReader(h), src))
+	if e != nil {
+		return io.NopCloser(decoderError{e})
+	}
+	return io.NopCloser(r)
+}
+func readPPMd(src io.Reader, size uint64) io.ReadCloser {
+	var header [2]byte
+	if _, e := io.ReadFull(src, header[:]); e != nil {
+		return io.NopCloser(decoderError{e})
+	}
+	bits := binary.LittleEndian.Uint16(header[:])
+	mem := uint32((bits>>4)&255) + 1
+	if mem > 128 || bits>>12 > 1 || bits&15 == 0 {
+		return io.NopCloser(decoderError{zip.ErrFormat})
+	}
+	r, e := ppmd.NewDecoder(src, int(bits&15)+1, mem<<20, int(bits>>12))
+	if e != nil {
+		return io.NopCloser(decoderError{e})
+	}
+	return io.NopCloser(io.LimitReader(r, int64(size)))
 }

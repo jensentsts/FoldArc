@@ -66,13 +66,16 @@ func nativeMarkup(s string) string {
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var opts strings.Builder
 	var singles []string
-	for i, ext := range createFormats {
+	var ordered []string
+	for i, id := range formatOrder {
+		ext := createFormats[id]
+		ordered = append(ordered, ext)
 		if singleFormat(ext) {
 			singles = append(singles, "fmt=="+strconv.Itoa(i))
 		}
 		opts.WriteString("<option>" + strings.ToUpper(ext) + "</option>")
 	}
-	encoded, _ := json.Marshal(createFormats)
+	encoded, _ := json.Marshal(ordered)
 	repl := []string{"/*@singleFormats*/false", "(" + strings.Join(singles, "||") + ")", "<!--@formats-->", opts.String(), "/*@createFormats*/[]", string(encoded)}
 	for name, d := range paths {
 		repl = append(repl, "<!--@"+name+"-->", "<svg class=\"glyph\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\""+d+"\"/></svg>")

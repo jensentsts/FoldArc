@@ -216,6 +216,21 @@ func pack(ctx context.Context, files []string, out, mode string, notify progress
 func packWithPassword(ctx context.Context, files []string, out, mode, pw string, notify progress) (err error) {
 	return packVolumes(ctx, files, out, mode, pw, 0, notify)
 }
+
+type packInput struct {
+	p, name string
+	info    os.FileInfo
+}
+
+func (in packInput) copyTo(m *meter, w io.Writer) error {
+	f, err := os.Open(in.p)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return m.copy(w, f, entry{name: in.name, size: in.info.Size()})
+}
+
 func packVolumes(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) (err error) {
 	if len(files) == 0 {
 		return errors.New("请添加文件或目录")
@@ -246,11 +261,7 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 			return errors.New("压缩目录请选 TAR 或 ZIP 格式")
 		}
 	}
-	type input struct {
-		p, name string
-		info    os.FileInfo
-	}
-	var list []input
+	var list []packInput
 	m := meter{ctx: ctx, notify: notify}
 	seen := map[string]bool{}
 	for _, p := range files {
@@ -298,7 +309,7 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 			} else {
 				m.total += info.Size()
 			}
-			list = append(list, input{f, n, info})
+			list = append(list, packInput{f, n, info})
 			if len(list) > maxEntries {
 				return errors.New("条目过多")
 			}
@@ -313,6 +324,17 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 		return err
 	}
 	defer func() { err = finish(err) }()
+	switch kind {
+	case "7z":
+		return write7z(f, list, mode, &m)
+	case "rar":
+		if mode == "rar-compress" {
+			return compressRAR(f, list, &m)
+		}
+		return writeRAR(f, list, &m)
+	case "iso":
+		return writeISO(f, list, &m)
+	}
 	var az *securezip.Writer
 	var zw *zip.Writer
 	var tw *tar.Writer
@@ -419,13 +441,7 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 		if in.info.IsDir() {
 			continue
 		}
-		src, x := os.Open(in.p)
-		if x != nil {
-			return x
-		}
-		x = m.copy(w, src, entry{name: in.name, size: in.info.Size()})
-		src.Close()
-		if x != nil {
+		if x := in.copyTo(&m, w); x != nil {
 			return x
 		}
 	}

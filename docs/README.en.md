@@ -8,19 +8,19 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-## Download 1.2.0
+## Download 1.3.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.tar.gz) |
 
-- **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
+- **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll`, `FoldArcShell.dll` and `FoldArcShell.msix` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.2.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.3.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -54,10 +54,17 @@ Single-click to preview Markdown, code, JSON, tables, images and document or sli
 
 ## Volumes, images and file associations
 
-- In **New archive**, choose **Volume size** or enter a whole number of MiB. Keep all parts together and open `.001`. FoldArc splits the encoded stream into consecutive parts, up to 9,999 per archive. Legacy `.z01` creation is unsupported. Save edits to split archives as a new ZIP.
-- Browse ISO 9660 and Joliet, AR (including DEB) and newc / crc CPIO. Choose **Mount ISO** for a single image, including UDF, then **Eject ISO** when finished. Linux requires UDisks 2.
+- In **New archive**, choose **Volume size** or enter a whole number of MiB. Keep all parts together and open `.001`. Use up to 999,999 consecutive parts. For traditional split ZIP, choose **.z01 · .zip** and open any part, including the final ZIP. Creation uses temporary disk space for a full ZIP. Save edits to split archives as a new ZIP.
+- Browse ISO 9660 and Joliet, AR (including DEB) and newc / crc CPIO. Choose **Mount ISO** for a single image or `.iso.001`. FoldArc joins the parts temporarily and deletes the copy when you eject it in the app. You can also mount UDF, then **Eject ISO** when finished. Linux requires UDisks 2.
 - Open **Settings → Archives → Set as default**. On Windows, select FoldArc and confirm the formats in Default Apps. Document and photo associations stay unchanged.
 - Click `..` above the file list to go up. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
+
+## Create and open
+
+- Create LZMA2 7z, RAR5 and ISO 9660 with Joliet. The built-in RAR writer stores files without compression. **Compress · RAR CLI** uses a separately installed RAR command-line tool. Joliet names allow 64 UTF-16 units, with no semicolons or trailing dots.
+- ZIP reading includes Deflate64, LZMA and PPMd. Some encrypted or proprietary combinations remain unsupported.
+- On Windows, enable or remove the **File Explorer menu** under **Settings → Archives**. Right-click to create a ZIP or 7z, create one ZIP per selected item, open, extract, test or mount. If Windows 11 declines the unsigned identity package, use **Show more options** or `Shift+F10`.
+- Double-click an archived `.exe` or `.msi` in the native Windows app. **Extract and run** keeps the whole archive in a new folder next to the source and launches the selected program after confirmation. Run only programs you trust.
 
 ## Editing an archive
 
@@ -87,6 +94,11 @@ Double-click a supported document (up to 512 MiB). Save and close it in your edi
 foldarc pack photos.zip pictures notes.txt
 foldarc pack --volume 100M photos.zip pictures
 foldarc test photos.zip.001
+foldarc pack --split-zip 100M photos.zip pictures
+foldarc pack photos.7z pictures
+foldarc pack backup.rar pictures
+foldarc pack --rar-compress smaller.rar pictures
+foldarc pack disc.iso pictures
 foldarc list photos.zip
 foldarc test photos.zip
 foldarc smart photos.zip

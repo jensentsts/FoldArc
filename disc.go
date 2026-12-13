@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -15,25 +16,71 @@ import (
 
 // Keep the device returned by the OS with this book. Closing a view never
 // implicitly ejects media still in use by another application.
-type disc struct{ device, folder string }
+type disc struct {
+	device, folder, cache string
+	cached                os.FileInfo
+}
+
+func (d disc) releaseCache() {
+	if d.cache != "" && d.cached != nil {
+		if fi, e := os.Lstat(d.cache); e == nil && os.SameFile(d.cached, fi) {
+			_ = os.Remove(d.cache)
+		}
+	}
+}
+
+// A device needs a single seekable image. Keep the joined file for exactly
+// the lifetime of the mount, independent of the currently open book.
+func joinISO(ctx context.Context, v *volumeSet, notify progress) (disc, error) {
+	f, err := os.CreateTemp("", "FoldArc-*.iso")
+	if err != nil {
+		return disc{}, err
+	}
+	d := disc{cache: f.Name()}
+	m := meter{ctx: ctx, total: v.total, notify: notify}
+	err = m.copy(f, io.NewSectionReader(v, 0, v.total), entry{name: filepath.Base(v.names[0]), size: v.total})
+	err = errors.Join(err, f.Close(), ctx.Err())
+	if err == nil {
+		d.cached, err = os.Stat(d.cache)
+	}
+	if err != nil {
+		os.Remove(d.cache)
+		return disc{}, err
+	}
+	return d, nil
+}
+
 type discCommand func(string, ...string) (string, error)
 
 func (a *app) manageDisc(eject bool) {
 	b := a.b
-	if b == nil || !a.v.IsISO || a.v.Screen != "list" || b.kind != "iso" || b.parts != nil || eject != (b.mounted.device != "") {
+	if b == nil || !a.v.IsISO || a.v.Screen != "list" || b.kind != "iso" || eject != (b.mounted.device != "") {
 		return
 	}
 	title := "正在挂载镜像…"
 	if eject {
 		title = "正在弹出镜像…"
 	}
-	a.run(title, func(ctx context.Context, _ progress) (func(), error) {
-		if err := b.unchanged(); err != nil {
+	a.run(title, func(ctx context.Context, notify progress) (func(), error) {
+		if err := b.unchanged(); !eject && err != nil {
 			return nil, err
 		}
 		file, err := filepath.Abs(b.file)
 		if err != nil {
 			return nil, err
+		}
+		var staged disc
+		if b.parts != nil {
+			if eject {
+				file = b.mounted.cache
+			} else {
+				staged, err = joinISO(ctx, b.parts, notify)
+				if err != nil {
+					return nil, err
+				}
+				defer func() { staged.releaseCache() }()
+				file = staged.cache
+			}
 		}
 		if runtime.GOOS != "windows" {
 			file, err = filepath.EvalSymlinks(file)
@@ -61,7 +108,22 @@ func (a *app) manageDisc(eject bool) {
 		if err != nil {
 			return nil, err
 		}
+		if eject {
+			b.mounted.releaseCache()
+		} else {
+			mounted.cache = staged.cache
+			mounted.cached = staged.cached
+			staged = disc{}
+		}
 		return func() {
+			if a.mounts == nil {
+				a.mounts = map[string]disc{}
+			}
+			if eject {
+				delete(a.mounts, b.file)
+			} else {
+				a.mounts[b.file] = mounted
+			}
 			b.mounted = mounted
 			a.v.Mounted = mounted.device != ""
 			a.v.Result = mounted.folder

@@ -1,3 +1,5 @@
+github.com/MrOzean/go-zip-ppmd v1.0.1 h1:CQha0QmUgGQsm0Qi0/01ux2YOfKpZHAJrYfF5Z8/viA=
+github.com/MrOzean/go-zip-ppmd v1.0.1/go.mod h1:PNBcZD+h0F8xq4Es0WIRlPp9vEnjJnhxQrs7Y0HUMvo=
 github.com/andybalholm/brotli v1.2.2 h1:HzTuoo2ErYQqf5qvcJInB8uvqSVxRttzkFexPWtnceM=
 github.com/andybalholm/brotli v1.2.2/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/bodgit/plumbing v1.3.0 h1:pf9Itz1JOQgn7vEOE7v7nlEfBykYqvUYioC61TwWCFU=
@@ -28,6 +30,8 @@ github.com/richardlehane/mscfb v1.0.6 h1:eN3bvvZCp00bs7Zf52bxNwAx5lJDBK1tCuH19qq
 github.com/richardlehane/mscfb v1.0.6/go.mod h1:pe0+IUIc0AHh0+teNzBlJCtSyZdFOGgV4ZK9bsoV+Jo=
 github.com/richardlehane/msoleps v1.0.3 h1:aznSZzrwYRl3rLKRT3gUk9am7T/mLNSnJINvN0AQoVM=
 github.com/richardlehane/msoleps v1.0.3/go.mod h1:BWev5JBpU9Ko2WAgmZEuiz4/u3ZYTKbjLycmwiWUfWg=
+github.com/saranrapjs/deflate64 v0.0.0-20261008024814-12f363c34a7e h1:h2WLBF0uy7mqeVOLDpeV7lCdyj3eAt7Snv6b98k1hhs=
+github.com/saranrapjs/deflate64 v0.0.0-20261008024814-12f363c34a7e/go.mod h1:Zs43DK4U0vtl7rBt1jNpdwaMPOvAtTq04GniDEWKf5c=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
 github.com/spf13/afero v1.15.0/go.mod h1:NC2ByUVxtQs4b3sIUphxK0NioZnmxgyCrfzeuq8lxMg=
 github.com/srwiley/oksvg v0.1.0 h1:WYY1gktZNJXeu6i/yNN+IcnGiizc6Q2ifnucz/mm38E=

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,7 +16,7 @@ import (
 // Binary volumes are one continuous archive stream, like 7-Zip's .001 files.
 // Splitting is performed below the encoder so central directories and encrypted
 // entries can straddle a boundary without another copy of the whole archive.
-const maxVolumes = 9999
+const maxVolumes = 999999
 
 func volumeLimit(value string) (int64, error) {
 	s := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), " ", ""))
@@ -37,7 +38,7 @@ func volumeLimit(value string) (int64, error) {
 func volumePath(base string, number int) string { return fmt.Sprintf("%s.%03d", base, number) }
 func volumeNumber(file string) (string, int) {
 	ext := filepath.Ext(file)
-	if len(ext) < 4 || len(ext) > 5 {
+	if len(ext) < 4 || len(ext) > 7 {
 		return file, 0
 	}
 	n, x := strconv.Atoi(ext[1:])
@@ -65,6 +66,7 @@ func scanParts(base string) (map[int]string, error) {
 }
 
 type volumeWriter struct {
+	spanned       bool
 	ctx           context.Context
 	dest, staging string
 	part          *os.File
@@ -132,12 +134,22 @@ func (w *volumeWriter) finish(cause error) (err error) {
 			}
 		}
 	}()
-	for n := w.count; n > 0; n-- {
+	for seq := w.count; seq > 0; seq-- {
+		n := seq
+		if w.spanned {
+			n = w.count - seq + 1
+		}
 		if x := w.ctx.Err(); x != nil {
 			return x
 		}
 		tmp := volumePath(filepath.Join(w.staging, "part"), n)
 		dest := volumePath(w.dest, n)
+		if w.spanned {
+			dest = w.dest
+			if n != w.count {
+				dest = zipPartPath(w.dest, n)
+			}
+		}
 		fi, e := os.Stat(tmp)
 		if e != nil {
 			return e
@@ -187,6 +199,9 @@ func archiveOutput(ctx context.Context, out string, limit int64) (io.Writer, fun
 // Keep at most one volume open. ReadAt is shared by ZIP, 7z and compressed
 // streams, and never requires joining volumes into a temporary plaintext file.
 type volumeSet struct {
+	starts       []int64
+	directoryAt  int64
+	tail         []byte
 	names        []string
 	info         []os.FileInfo
 	block, total int64
@@ -198,7 +213,7 @@ type volumeSet struct {
 func openVolumes(ctx context.Context, file string) (*volumeSet, error) {
 	base, part := volumeNumber(file)
 	if part == 0 {
-		return nil, nil
+		return openSpanned(ctx, file)
 	}
 	parts, err := scanParts(base)
 	if err != nil {
@@ -252,7 +267,22 @@ func (v *volumeSet) ReadAt(p []byte, off int64) (n int, err error) {
 		if off < 0 || off >= v.total {
 			return n, io.EOF
 		}
-		i, start := int(off/v.block), off%v.block
+		var i int
+		var start int64
+		if v.starts != nil {
+			if v.tail != nil && off >= v.directoryAt {
+				m := copy(p, v.tail[off-v.directoryAt:])
+				n += m
+				if m < len(p) {
+					return n, io.EOF
+				}
+				return n, nil
+			}
+			i = sort.Search(len(v.starts), func(i int) bool { return v.starts[i] > off }) - 1
+			start = off - v.starts[i]
+		} else {
+			i, start = int(off/v.block), off%v.block
+		}
 		if v.current == nil || v.index != i {
 			if v.current != nil {
 				_ = v.current.Close()
@@ -271,6 +301,9 @@ func (v *volumeSet) ReadAt(p []byte, off int64) (n int, err error) {
 			v.index = i
 		}
 		length := min(int64(len(p)), v.info[i].Size()-start)
+		if v.tail != nil {
+			length = min(length, v.directoryAt-off)
+		}
 		m, x := v.current.ReadAt(p[:length], start)
 		n += m
 		if x != nil {

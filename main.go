@@ -15,11 +15,20 @@ func cli(args []string) error {
 	ctx := context.Background()
 	switch args[0] {
 	case "--help", "-h":
-		fmt.Println("FoldArc " + version + " [FILE] | pack [--volume 100M] OUT.zip INPUT... | list FILE | test FILE | extract FILE NEW_DIR | album FILE NEW_DIR | smart FILE [DEST]")
+		fmt.Println("FoldArc " + version + " [FILE] | pack [--rar-compress] [--volume 100M | --split-zip 100M] OUT.zip INPUT... | list FILE | test FILE | extract FILE NEW_DIR | album FILE NEW_DIR | smart FILE [DEST]")
 		return nil
 	case "pack":
+		mode := "normal"
+		if len(args) > 1 && args[1] == "--rar-compress" {
+			mode = "rar-compress"
+			args = append([]string{"pack"}, args[2:]...)
+		}
 		var limit int64
-		if len(args) > 1 && args[1] == "--volume" {
+		writer := packVolumes
+		if len(args) > 1 && (args[1] == "--volume" || args[1] == "--split-zip") {
+			if args[1] == "--split-zip" {
+				writer = packSpanned
+			}
 			if len(args) < 5 {
 				return fmt.Errorf("pack --volume 100M OUT.zip INPUT...")
 			}
@@ -33,7 +42,10 @@ func cli(args []string) error {
 		if len(args) < 3 {
 			return fmt.Errorf("pack OUT.zip INPUT...")
 		}
-		return packVolumes(ctx, args[2:], args[1], "normal", os.Getenv("FOLDARC_PASSWORD"), limit, nil)
+		if mode == "rar-compress" && formatOf(args[1]) != "rar" {
+			return fmt.Errorf("--rar-compress requires OUT.rar")
+		}
+		return writer(ctx, args[2:], args[1], mode, os.Getenv("FOLDARC_PASSWORD"), limit, nil)
 	}
 	if len(args) < 2 {
 		return fmt.Errorf("缺少输入路径")
@@ -76,6 +88,14 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "--register-shell", "--unregister-shell":
+			msg, err := registerShell(context.Background(), args[0] == "--unregister-shell")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			fmt.Println(msg)
+			return
 		case "--register-archives", "--unregister-archives":
 			if err := registerArchives(args[0] == "--unregister-archives"); err != nil {
 				fmt.Fprintln(os.Stderr, err)
@@ -93,12 +113,19 @@ func main() {
 	runtime.LockOSThread()
 	a := newApp()
 	a.loadPreferences()
+	action := ""
+	if len(args) >= 3 && args[0] == "--shell" {
+		action = args[1]
+		args = args[2:]
+	}
 	for i, p := range args {
 		if s, err := filepath.Abs(p); err == nil {
 			args[i] = s
 		}
 	}
-	if len(args) == 1 {
+	if action != "" {
+		a.shellAction(action, args)
+	} else if len(args) == 1 {
 		if fi, e := os.Stat(args[0]); e == nil && fi.IsDir() {
 			a.explore(args[0], "", "start")
 		} else {

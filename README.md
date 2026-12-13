@@ -8,21 +8,21 @@
 
 Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
 
-[下载 1.2.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.2.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
+[下载 1.3.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.tar.gz) |
 
-- **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`。原生窗口支持将多个文件或文件夹拖到资源管理器。
+- **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`、`FoldArcShell.dll` 和 `FoldArcShell.msix`。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.2.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -149,28 +149,48 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 预览按需读取，正文最多展示 96 行。普通文本读取开头 256 KiB，Office、EPUB 和 PDF 文件上限 32 MiB，SVG 上限 3 MiB，单个音视频文件上限 96 MiB。Windows 播放会生成临时明文媒体文件，切换预览或正常退出时尝试删除。无法解码的项目仍可查看文件信息和解压。
 
+## Windows 资源管理器
+
+| 选中后右键 → 叠卷 | 可用操作 |
+| --- | --- |
+| 一个文件或文件夹 | 压缩为同名 ZIP 或 7Z、新建压缩包 |
+| 多个项目 | 合并为 ZIP 或 7Z、分别压缩为 ZIP、新建压缩包 |
+| 单个压缩包 | 打开、智能解压、解压到同名文件夹、校验 |
+| ISO | 挂载镜像 |
+
+安装向导可选「添加资源管理器右键菜单」。便携版或需要重新注册时，打开「设置 → 压缩与解压 → 资源管理器右键菜单」。Windows 11 的新版菜单使用应用身份包，菜单位置由系统决定。若系统拒绝注册未签名的身份包，请使用「显示更多选项」或 `Shift+F10`。可在同一设置页移除菜单。
+
+在 Windows 原生版双击包内的 `.exe` 或 `.msi`，也可以右键选「解压并运行」。确认框显示文件、大小和输出目录。选择「仅解压」或「解压并运行」。整包会留在压缩包旁的新目录，便于继续使用依赖文件。请只运行来源可信的程序。预览不会执行文件。
+
 ## 分卷、镜像与文件关联
 
 | 要做的事 | 操作 |
 | --- | --- |
 | 分卷压缩 | 新建压缩包时选择「分卷大小」，或自定义整数 MiB。按顺序生成 `photos.zip.001`、`photos.zip.002` 等文件 |
+| 传统 ZIP 跨盘 | 选择 ZIP 和分卷大小，再选 `.z01 · .zip`。同目录保留全部分卷，可以打开末卷 `.zip` 或任一 `.zNN`。单卷能装下时只生成 `.zip` |
 | 打开分卷 | 把所有分卷放在同一目录，打开 `.001`。RAR 分卷从 `.part1.rar` 等首卷打开。编辑分卷时可另存为单个 ZIP |
 | 浏览镜像 | 打开 ISO 9660 或 Joliet 可直接查看和提取。纯 UDF 请挂载后浏览 |
-| 挂载与弹出 | 打开单个 ISO，点「挂载镜像」以只读方式挂载。用完点「弹出镜像」。Linux 需要 UDisks 2 和相应的桌面权限 |
+| 挂载与弹出 | 打开 ISO 或 `.iso.001`，点「挂载镜像」以只读方式挂载。用完点「弹出镜像」。Linux 需要 UDisks 2 和相应的桌面权限 |
 | 关联压缩包 | 打开「设置 → 压缩与解压 → 设为默认程序」。Windows 在系统设置中选择 FoldArc 和要关联的格式，安装时保留现有默认程序 |
 
-分卷采用连续字节切分格式，最多 9,999 卷。所有分卷可按编号顺序拼回原包。暂不支持创建传统的 `.z01` / `.zip` 跨盘包。分卷镜像请先合并再挂载。ZIP 兼容容器须采用支持的压缩算法。
+- `.001` 模式按连续字节切分，最多 999,999 卷，可按编号拼回原包。
+- `.z01` 模式按 ZIP 跨盘规范记录各卷偏移，最多 65,535 卷。请用支持跨盘 ZIP 的工具打开。创建时需额外容纳一份 ZIP 的临时空间。
+- 挂载分卷 ISO 时自动生成临时完整镜像。请在叠卷内弹出以清理这份副本。
 
 ## 格式
 
 | 能力 | 格式 |
 | --- | --- |
-| 创建与读取，多文件 | ZIP、CBZ、TAR、TAR.GZ、TAR.ZST、TAR.XZ、TAR.LZ4、TAR.BR、TAR.BZ2、TAR.LZMA、TAR.ZLIB、TAR.SZ |
+| 创建与读取，多文件 | 7Z、RAR、ISO、ZIP、CBZ、TAR、TAR.GZ、TAR.ZST、TAR.XZ、TAR.LZ4、TAR.BR、TAR.BZ2、TAR.LZMA、TAR.ZLIB、TAR.SZ |
 | 创建与读取，单文件 | GZ、XZ、ZST、LZ4、BR、BZ2、LZMA、ZLIB、SZ |
-| 另可读取 | 7Z、RAR、CB7、CBR、CBT、AR（含 DEB）、CPIO（newc / crc）、ISO 9660 / Joliet |
+| 另可读取 | CB7、CBR、CBT、AR（含 DEB）、CPIO（newc / crc） |
 | 按 ZIP 结构浏览 | JAR、APK、EPUB、DOCX、XLSX、PPTX、ODT、WHL、VSIX 等 |
 
-[支持清单](formats.go) 共含 151 个归档后缀，计入别名与兼容容器。直接打开文档包可浏览内部结构，选中归档里的文档可在右栏预览内容。单文件压缩流打开时会先解码统计大小。支持常见压缩方法，尚不支持创建 7Z / RAR 或处理所有分卷、加密和特殊条目。
+[支持清单](formats.go) 共含 151 个归档后缀，计入别名与兼容容器。直接打开文档包可浏览内部结构，选中归档里的文档可在右栏预览内容。单文件压缩流打开时会先解码统计大小。
+- **7Z** 采用 LZMA2 分块压缩，支持快速、均衡和高压缩。
+- **RAR** 内置 RAR5 仅存储模式。选择「压缩 · RAR CLI」可调用本机的 RAR 命令行工具进行压缩。Windows 会查找 WinRAR 安装目录，各平台也会查找 PATH。叠卷不附带 RAR 工具。
+- **ISO** 创建 ISO 9660 数据镜像，用 Joliet 保存中文名。每个名称最多 64 个 UTF-16 代码单元，不含分号或末尾句点。
+- **ZIP 读取** 支持 Store、Deflate、Deflate64、BZip2、LZMA、Zstandard、XZ、PPMd。加密条目的算法组合、专有 ZIPX 方法及特殊文件仍有限制。
 
 - ZIP / CBZ 可仅存储。创建加密包使用 AES-256 与默认 Deflate，文件名可见，单个源文件最多 120 MiB。打开加密包时按提示输入本层密码。
 - 每包最多 100 万项，单次解压上限 64 GiB，外部相册 8 GiB。解压限制越界路径，不还原可执行位、ACL、硬链接等系统元数据。取消操作时会尝试清理未完成的输出。
@@ -194,6 +214,11 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 foldarc pack photos.zip pictures notes.txt
 foldarc pack --volume 100M photos.zip pictures
 foldarc test photos.zip.001
+foldarc pack --split-zip 100M photos.zip pictures
+foldarc pack photos.7z pictures
+foldarc pack backup.rar pictures
+foldarc pack --rar-compress smaller.rar pictures
+foldarc pack disc.iso pictures
 foldarc list photos.zip
 foldarc test photos.zip
 foldarc smart photos.zip

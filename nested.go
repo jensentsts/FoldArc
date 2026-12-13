@@ -27,6 +27,9 @@ type archiveLevel struct {
 const maxNestedDepth = 16
 
 func nestedArchive(name string) bool {
+	if zipPartNumber(name) > 0 {
+		return true
+	}
 	base, part := volumeNumber(name)
 	ext := formatOf(base)
 	if part != 0 {
@@ -39,6 +42,7 @@ func nestedArchive(name string) bool {
 // The input survives a wrong password, avoiding another pass over a large
 // compressed parent. After success the book owns the backing store.
 type archiveInput struct {
+	action   string
 	file     string
 	member   int // -1 for an ordinary filesystem open
 	section  *io.SectionReader
@@ -86,7 +90,20 @@ func (s *archiveInput) prepare(ctx context.Context, parent *book, budget int64, 
 		return errors.New("无效的内层压缩包文件名")
 	}
 	base, part := volumeNumber(e.name)
-	if part == 0 && archiveKinds[formatOf(name)] != "rar" {
+	names := map[int]string{s.member: name}
+	if zipPartNumber(name) > 0 || strings.EqualFold(path.Ext(name), ".zip") {
+		prefix := strings.TrimSuffix(e.name, path.Ext(e.name))
+		for i, item := range parent.items[:parent.tree.raw] {
+			if item.dir || path.Dir(item.name) != path.Dir(e.name) {
+				continue
+			}
+			ext := path.Ext(item.name)
+			if (zipPartNumber(item.name) > 0 || strings.EqualFold(ext, ".zip")) && strings.EqualFold(strings.TrimSuffix(item.name, ext), prefix) {
+				names[i] = path.Base(item.name)
+			}
+		}
+	}
+	if part == 0 && len(names) == 1 && zipPartNumber(name) == 0 && archiveKinds[formatOf(name)] != "rar" {
 		if section := parent.storedMember(s.member); section != nil {
 			s.section = section
 			s.file = name
@@ -95,7 +112,6 @@ func (s *archiveInput) prepare(ctx context.Context, parent *book, budget int64, 
 	}
 	// Only materialize the chosen member (and its own sibling volumes).
 	// Never let a member path select a destination on the host.
-	names := map[int]string{s.member: name}
 	if part != 0 {
 		for i, item := range parent.items[:parent.tree.raw] {
 			if i&1023 == 0 && ctx.Err() != nil {
@@ -282,6 +298,9 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			a.pos, a.page = 0, 0
 			a.sortBy, a.descending = "", false
 			a.list()
+			if s.action != "" && s.action != "open" {
+				a.act(command{Op: s.action, Index: -1})
+			}
 			if b.kind == "folder" && !b.local {
 				start := 0
 				for i, id := range b.photos {

@@ -200,7 +200,7 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const svg=name=>'<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="'+icons[name]+'"/></svg>';
 const btn=(op,name,title,n=-1,cls='tool')=>'<button data-do="'+op+'" data-id="'+n+'" title="'+title+'" aria-label="'+title+'" class="'+cls+'">'+svg(name)+(cls==='tool'?'':title)+'</button>';
 const space='<div class="space"></div>',bar='<div class="bar">';
-function choices(id,options,cur){return '<select aria-label="'+(id==='level'?'压缩级别':'格式')+'" id="'+id+'">'+options.map((v,i)=>'<option value="'+i+'" '+(cur===i?'selected':'')+'>'+v+'</option>').join('')+'</select>'}
+function choices(id,options,cur){const order=(id==="fmt"||id==="defaultFormat")?/*FORMATORDER*/[]:options.map((_,i)=>i);return '<select aria-label="'+(id==='level'?'压缩级别':'格式')+'" id="'+id+'">'+order.map(i=>'<option value="'+i+'" '+(cur===i?'selected':'')+'>'+options[i]+'</option>').join('')+'</select>'}
 function transform(){let i=$('#picture');if(i)i.style.transform='scale('+zoom+') rotate('+rotation+'deg)'}
 const request=(path,obj)=>fetch('/'+path,{method:'POST',headers:{'X-FoldArc':key,'Content-Type':'application/json'},body:JSON.stringify(obj)});
 const darkTheme=c=>c.Theme===2||c.Theme===0&&system.matches;
@@ -254,7 +254,7 @@ function paintSettings(){
  const panel=x=>'<div class="panel">'+x+'</div>';
  let html;
  if(tab===0)html='<h2>主题</h2><div class="tiles">'+tiles+'</div><div class="caption">文件列表</div>'+panel(sw('density','紧凑行距','compact','Compact')+sw('columns','隐藏「压缩后」列','packed','HidePacked')+item('display','界面语言 · 重启后生效',choices('uiLanguage',['简体中文','English','日本語'],cfg.Language||0)));
- if(tab===1)html='<h2>新建压缩包</h2>'+panel(item('zip','默认格式',choices('defaultFormat',formats.map(x=>x.toUpperCase()),cfg.Format))+(cfg.Format===3?'':item('tune','压缩级别',seg('level',cfg.Level,[0,4].includes(cfg.Format)?levels:levels.slice(0,3)))))+'<div class="caption">文件关联</div>'+panel(item('app','用叠卷打开压缩包',btn('defaults','external','设为默认程序',-1,'')))+'<div class="caption">解压</div>'+panel(sw('folder','完成后打开目录','reveal-pref','Reveal'));
+ if(tab===1)html='<h2>新建压缩包</h2>'+panel(item('zip','默认格式',choices('defaultFormat',formats.map(x=>x.toUpperCase()),cfg.Format))+([3,22,23].includes(cfg.Format)?'':item('tune','压缩级别',seg('level',cfg.Level,[0,4].includes(cfg.Format)?levels:levels.slice(0,3)))))+'<div class="caption">文件关联</div>'+panel(item('app','用叠卷打开压缩包',btn('defaults','external','设为默认程序',-1,'')))+'<div class="caption">解压</div>'+panel(sw('folder','完成后打开目录','reveal-pref','Reveal'));
  if(tab===2)html='<h2>连续看图</h2>'+panel(sw('loop','循环翻页','loop','Loop')+sw('quick','预读相邻图片','prefetch','Prefetch'))+'<div class="caption">外部看图</div>'+panel(item('external','系统默认',''));
  if(tab===3)html='<h2>压缩包密码</h2>'+panel('<div class="row">'+svg('lock')+'<input id="password" type="password" autocomplete="off" placeholder="仅本次打开">'+space+btn('open','folder','打开',-1,'primary')+'</div>')+'<div class="caption">缓存</div>'+panel(item('picture','外部相册 · 未加密副本',btn('clean','trash','清理外部相册')));
  main.innerHTML='<section class="settings"><aside class="rail">'+side+'<small>叠卷　/*VERSION*/</small></aside><div>'+html+'</div></section>';
@@ -601,7 +601,7 @@ async function renderView(data){
  if(create){
   txt+=btn('add','plus','添加文件',-1,'')+btn('adddir','adddir','添加目录')+
    '<small id="single">仅单个文件</small>'+space+choices('fmt',formats.map(x=>x.toUpperCase()),fmt)+choices('level',levels,mode)+btn('save','box','开始压缩',-1,'primary')+
-   '</div><div class="bar"><span>分卷大小</span>'+choices('volume',['不分卷','10 MiB','100 MiB','500 MiB','1 GiB','4095 MiB','自定义'],volume)+'<label id="customVolume"><input id="volumeSize" type="number" min="1" max="1048576" value="'+esc(volumeSize)+'"> MiB</label><small id="parts">.001 · .002 · …</small>'+space+'<div id="pwbar" class="bar">'+svg('lock')+'<input id="secret" type="password" autocomplete="new-password" placeholder="可选密码"><small id="cipher">AES-256　·　文件名可见　·　单文件 ≤ 120 MiB</small></div>';
+   '</div><div class="bar"><span>分卷大小</span>'+choices('volume',['不分卷','10 MiB','100 MiB','500 MiB','1 GiB','4095 MiB','自定义'],volume)+'<label id="customVolume"><input id="volumeSize" type="number" min="1" max="1048576" value="'+esc(volumeSize)+'"> MiB</label><small id="parts">.001 · .002 · …</small><select id="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select><select id="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select><small id="containerKind"></small>'+space+'<div id="pwbar" class="bar">'+svg('lock')+'<input id="secret" type="password" autocomplete="new-password" placeholder="可选密码"><small id="cipher">AES-256　·　文件名可见　·　单文件 ≤ 120 MiB</small></div>';
  }else{
   txt+=btn('tree','tree','目录树');
   if(v.Local)txt+=btn('folder','folder','选择文件夹',-1,'')+btn('packSelection','box','压缩所选',-1,'primary')+btn('refreshDir','restore','刷新  F5')+btn('systemFolder','external','在系统文件管理器中打开')
@@ -644,17 +644,17 @@ async function renderView(data){
 }
 function updateFormat(){
  const zip=[0,4].includes(fmt);
- const single=!['zip','cbz','tar'].includes(formats[fmt])&&!formats[fmt].startsWith('tar.');
+ const single=!['zip','cbz','tar','7z','iso','rar'].includes(formats[fmt])&&!formats[fmt].startsWith('tar.');
  $('#single').hidden=!single;
  $('[data-do=adddir]').hidden=single;
- $('#customVolume').hidden=volume!==6;$('#parts').hidden=!volume;
+ $('#customVolume').hidden=volume!==6;$('#parts').hidden=!volume||fmt===0;$('#zipStyle').hidden=!volume||fmt!==0;$('#rarMode').hidden=fmt!==22;$('#containerKind').textContent=fmt===23?'ISO 9660 · Joliet':'';
  $('#pwbar').hidden=!zip;
  $('#cipher').hidden=!secret;
  if(!zip&&mode===3)mode=0;
  const levelsMenu=$('#level');
  levelsMenu.options[3].hidden=!zip;
  levelsMenu.value=mode;
- levelsMenu.hidden=fmt===3||!!(zip&&secret);
+ levelsMenu.hidden=[3,22,23].includes(fmt)||!!(zip&&secret);
 }
 async function refresh(){
  if(busy||ended)return;busy=true;
@@ -684,7 +684,7 @@ function send(op,index=-1,sort=''){
  }
  let cmd={Op:op,Index:index,Text:op==='sort'?sort:q,Format:formats[fmt],Mode:modes[mode]};
  if(['language','tree','preview','treeWidth','previewWidth','theme','format','level','loop','prefetch','compact','packed','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
- if(op==='save'){cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;secret='';$('#secret').value='';updateFormat()}
+ if(op==='save'){if(fmt===22&&$('#rarMode').selectedIndex===1)cmd.Mode='rar-compress';cmd.Spanned=fmt===0&&volume>0&&$('#zipStyle').selectedIndex===1;cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;secret='';$('#secret').value='';updateFormat()}
  if(op==='open'){cmd.Password=$('#password')?.value||'';tab=-1}
  if(['home','new','open','folder'].includes(op)){q='';secret='';lastScroll=0;volume=0;fmt=cfg.Format;mode=cfg.Level}
  queue.push(cmd);refresh()

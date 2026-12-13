@@ -94,10 +94,12 @@ func desktop(a *app) error {
 		set("streamLevel", level)
 	}
 	resetCreation := func() {
-		set("fmt", a.cfg.Format)
+		set("fmt", formatPosition(a.cfg.Format))
 		setLevel()
 		set("secret", "")
 		set("volume", 0)
+		set("zipStyle", 0)
+		set("rarMode", 0)
 	}
 	var prevCfg preferences
 	lastMode := time.Now()
@@ -126,8 +128,8 @@ func desktop(a *app) error {
 				applyTheme(force)
 			}
 			if force || prevCfg.Format != a.cfg.Format {
-				set("fmt", a.cfg.Format)
-				set("defaultFmt", a.cfg.Format)
+				set("fmt", formatPosition(a.cfg.Format))
+				set("defaultFmt", formatPosition(a.cfg.Format))
 			}
 			if force || prevCfg.Level != a.cfg.Level {
 				setLevel()
@@ -247,8 +249,8 @@ func desktop(a *app) error {
 	ui("page_watch", page, uintptr(unsafe.Pointer(action)), watch, 0)
 	runtime.KeepAlive(action)
 	ui("combobox_on_changed", find("formatSelect"), syscall.NewCallback(func(_ uintptr, index int32, _ uintptr) uintptr {
-		if int(index) != a.cfg.Format {
-			enqueue(command{Op: "pref", Text: "format", Index: int(index)})
+		if index >= 0 && int(index) < len(formatOrder) && formatOrder[index] != a.cfg.Format {
+			enqueue(command{Op: "pref", Text: "format", Index: formatOrder[index]})
 		}
 		return 0
 	}), 0)
@@ -692,7 +694,7 @@ func desktop(a *app) error {
 				click("tab1")
 			case 18:
 				ui("window_relayout", win)
-				fmt.Println("combo", int32(ui("debug_combo_select", win, find("formatSelect"), 1)))
+				fmt.Println("combo", int32(ui("debug_combo_select", win, find("formatSelect"), uintptr(formatPosition(1)))))
 			case 19:
 				click("level2")
 			case 20:

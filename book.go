@@ -192,6 +192,12 @@ func openSource(ctx context.Context, file, pw string, section *io.SectionReader)
 			b.snapshot = parts.info[0]
 			base, _ := volumeNumber(b.file)
 			b.kind = formatOf(base)
+			if parts.starts != nil {
+				last := len(parts.names) - 1
+				b.file = parts.names[last]
+				b.snapshot = parts.info[last]
+				b.kind = "zip"
+			}
 		}
 		if b.kind == "" {
 			b.kind = detectKind(b.file)
@@ -251,6 +257,15 @@ func (b *book) index(ctx context.Context, pw string) error {
 				}
 			}
 			open := f.Open
+			if (f.Method == 98 || f.Method == 14) && f.Flags&1 == 0 {
+				open = func() (io.ReadCloser, error) {
+					raw, err := f.OpenRaw()
+					if err != nil {
+						return nil, err
+					}
+					return checkedMethod(f, raw)
+				}
+			}
 			if f.Flags&1 != 0 {
 				b.encrypted = true
 				if pw == "" {
@@ -334,12 +349,24 @@ func (b *book) index(ctx context.Context, pw string) error {
 			if pw != "" {
 				options = append(options, rardecode.Password(pw))
 			}
-			r, err := rardecode.OpenReader(b.file, options...)
-			if err == nil {
-				defer r.Close()
-			}
-			if err != nil {
-				return err
+			var r *rardecode.Reader
+			if b.parts != nil || b.section != nil {
+				src, err := b.streamSource()
+				if err != nil {
+					return err
+				}
+				defer src.Close()
+				r, err = rardecode.NewReader(src, options...)
+				if err != nil {
+					return err
+				}
+			} else {
+				rc, err := rardecode.OpenReader(b.file, options...)
+				if err != nil {
+					return err
+				}
+				defer rc.Close()
+				r = &rc.Reader
 			}
 			for i := 0; ; i++ {
 				h, err := r.Next()

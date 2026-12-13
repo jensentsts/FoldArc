@@ -9,6 +9,7 @@ import (
 	"crypto/sha1"
 	"encoding/binary"
 	"errors"
+	"github.com/saranrapjs/deflate64"
 	"hash"
 	"hash/crc32"
 	"io"
@@ -63,6 +64,24 @@ func (r *legacyReader) Read(p []byte) (int, error) {
 	}
 	return n, err
 }
+func checkedMethod(f *zip.File, src io.Reader) (io.ReadCloser, error) {
+	var r io.ReadCloser
+	switch f.Method {
+	case 14:
+		n := f.UncompressedSize64
+		if f.Flags&2 != 0 {
+			n = ^uint64(0)
+		}
+		r = readZipLZMA(src, n)
+	case 98:
+		r = readPPMd(src, f.UncompressedSize64)
+	case 9:
+		r = deflate64.NewReader(src)
+	default:
+		return nil, zip.ErrAlgorithm
+	}
+	return &legacyReader{r, crc32.NewIEEE(), f.CRC32}, nil
+}
 func openLegacy(f *zip.File, pw string) (io.ReadCloser, error) {
 	src, err := f.OpenRaw()
 	if err != nil {
@@ -82,6 +101,8 @@ func openLegacy(f *zip.File, pw string) (io.ReadCloser, error) {
 	}
 	var r io.ReadCloser
 	switch f.Method {
+	case 9, 14, 98:
+		return checkedMethod(f, stream)
 	case zip.Store:
 		r = io.NopCloser(stream)
 	case zip.Deflate:

@@ -1,21 +1,16 @@
-### 文件管理器与嵌套压缩包
+### Windows 右键菜单与新建格式
 
-- 从首页右下角进入**文件管理器**，浏览本地目录、预览文件、连续看图，或直接压缩所选项目。
-- 双击包内的压缩包即可进入。密码按层输入，内外层同名也能区分。密码相同时可选「使用上层密码」。取消输入会留在原处。
-- 单击 `..` 逐级返回。内包回到外包，最外层回到磁盘上的所在文件夹，并自动选中刚离开的压缩包。
-- 框选可从 `..` 行开始或拖过该行，跨屏滚动仍保留选区。返回行本身不会被选中。
-- 修复大内包触发外部编辑的 512 MiB 限制，以及预览区误报 ZIP 损坏的问题。
-
-内层编辑仅支持另存为独立的**未加密 ZIP**，原包保持不变。临时展开的内包可能含有明文，返回、取消或正常退出时会清理。
+- 资源管理器支持 ZIP、7Z 快速压缩、分别压缩、智能解压、校验和 ISO 挂载。在「设置 → 压缩与解压」中启用或移除。若 Windows 11 拒绝未签名的身份包，可使用「显示更多选项」。
+- Windows 原生版可在确认后完整解压并启动包内的 EXE 或 MSI。输出目录会保留，方便程序继续读取依赖。请只运行可信程序。
+- 新建 7Z、RAR5、ISO 9660 / Joliet。RAR5 内置仅存储模式，压缩模式需另装 RAR 命令行工具。
+- 支持创建和打开传统 `.z01` / `.zip` 跨盘包，自动合并分卷 ISO 供挂载。新增 Deflate64、LZMA、PPMd 的 ZIP 读取支持。
 
 ### English
 
-Browse local folders from **File manager** and double-click nested archives to open them. Each level accepts its own password. Use `..` to return to the parent archive or the containing folder with the previous archive selected. Drag selection now works across the parent row and long lists. Save nested edits as a separate **unencrypted ZIP**.
+Create 7z, RAR5 and ISO images. RAR compression requires a separate RAR CLI. The built-in writer uses Store. Create and read traditional split ZIPs and mount split ISOs. Use Explorer actions on Windows and confirm before running an archived EXE or MSI. The classic menu remains available when Windows 11 refuses the unsigned identity package.
 
 ### 日本語
 
-ホームの「ファイルマネージャー」からローカルフォルダーを閲覧できます。アーカイブ内の別のアーカイブをダブルクリックで開き、階層ごとにパスワードを入力できます。`..` で戻ると、直前のアーカイブが選択されます。親フォルダー行をまたいだ範囲選択にも対応しました。内側の変更は別の**暗号化されていない ZIP** に保存できます。
-
----
+7z、RAR5、ISO の作成、分割 ZIP の読み書き、分割 ISO のマウントに対応しました。内蔵 RAR5 は無圧縮です。圧縮には別途 RAR CLI が必要です。Windows では右クリックメニューと、確認後の EXE・MSI の起動が利用できます。未署名のパッケージを登録できない場合は従来のメニューを使用してください。
 
 Windows 安装程序提供简体中文、英语和日语，未进行代码签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证。

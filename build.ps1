@@ -49,10 +49,12 @@ Invoke-CheckedProcess go @("test","-count=1","./...")
 Invoke-CheckedProcess go @("vet","./...")
 New-Item -Type Directory -Force $bin | Out-Null
 Copy-Item -LiteralPath "$build\core-ui.dll" -Destination $bin
+& "$PSScriptRoot\tools\shell\build.ps1" -Bin $bin
 if ($ReleaseAll) {
     Invoke-CheckedProcess python @("tools/release.py")
 } else {
     Invoke-CheckedProcess go @("build","-trimpath","-buildvcs=false","-ldflags","-s -w -H=windowsgui","-o","$bin\FoldArc.exe",".")
+    Invoke-CheckedProcess mt.exe @("-nologo","-manifest","tools\shell\FoldArc.manifest","-outputresource:$bin\FoldArc.exe;#1")
 }
 Copy-Item -LiteralPath "$PSScriptRoot\LICENSE", "$PSScriptRoot\THIRD_PARTY.txt" -Destination $bin
 Write-Output "$bin\FoldArc.exe"

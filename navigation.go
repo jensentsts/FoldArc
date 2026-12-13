@@ -192,6 +192,8 @@ func (a *app) navigate(c command) {
 			a.enterLocal(id)
 		} else if t.dirs[id] != nil {
 			a.browse(id, true)
+		} else if a.v.HasArchive && archiveProgram(a.b.items[id].name) {
+			a.confirmProgram(id)
 		} else if nestedArchive(a.b.items[id].name) {
 			a.openMember(id)
 		} else if a.b.items[id].picture {
