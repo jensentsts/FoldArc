@@ -1,10 +1,12 @@
 # <img src="../assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
 
-[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
+[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
 [简体中文](../README.md)　·　**English**　·　[日本語](README.ja.md)
 
 **Browse an archive like a folder.** Preview a file with one click, open a photo or document with two, then copy or extract just what you need.
+
+The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
 ## Download 1.2.0
 
@@ -96,4 +98,8 @@ Use new directories for `extract` and `album`. The CLI reads the optional passwo
 
 Use Go 1.26 or later. Run `go test ./...`, `go vet ./...` and `go build -trimpath .` on Linux or macOS. Windows builds use `./build.ps1` from an x64 Native Tools shell with Git, MSVC, CMake and Ninja. Add `-ReleaseAll` with Python 3.11+ for portable packages, DEBs and source. See the [release workflow](../.github/workflows/preview.yml) for native installers.
 
-FoldArc is an independent [MIT-licensed](../LICENSE) project. The Windows interface uses [Core UI](https://github.com/ghboke/core-ui/tree/v1.9.0). See [third-party notices](../THIRD_PARTY.txt).
+## Acknowledgments and licenses
+
+Thanks to [Guohe (ghboke)](https://github.com/ghboke) and everyone who contributes to [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0). The framework is [MIT-licensed](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE). See [main.uix](../main.uix) for the Windows layout and interactions.
+
+FoldArc is an independent [MIT-licensed](../LICENSE) project with no affiliation to Guohe. See [third-party notices](../THIRD_PARTY.txt) for dependency credits and licenses.

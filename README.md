@@ -1,12 +1,14 @@
 # <img src="assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> 叠卷 · FoldArc
 
-[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
+[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
 **简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
 **打开压缩包，像打开文件夹一样。** 单击预览，双击看图或编辑文档，选中后可直接复制、拖出或智能解压。
 
-[下载 1.2.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.2.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)
+Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
+
+[下载 1.2.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.2.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
@@ -224,6 +226,8 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 
 [正式版构建流程](.github/workflows/preview.yml) 在 Windows 上使用 [Inno Setup 脚本](tools/setup.iss) 生成安装程序，并验证安装和卸载。macOS 使用 `pkgbuild` 制作 PKG，Linux 检查 DEB 内容并用 x64 程序压缩和测试示例文件。发布流程可在 main 手动运行，也可由包含 `tools/release.py` 变更且标题为 `Release v版本号` 的提交触发。
 
-## 许可
+## 致谢与许可
 
-叠卷是采用 [MIT 许可](LICENSE) 的独立开源项目。Windows 界面基于 [Core UI 1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)，与其开发团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。
+感谢 [果核（ghboke）](https://github.com/ghboke) 和所有 Core UI 贡献者。叠卷的 Windows 版使用 [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)（[MIT 许可](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE)），窗口布局和交互定义见 [main.uix](main.uix)。
+
+叠卷是采用 [MIT 许可](LICENSE) 的独立开源项目，与果核团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。
