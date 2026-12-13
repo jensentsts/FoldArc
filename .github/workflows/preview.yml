@@ -89,15 +89,33 @@ jobs:
             if (!$package.Length) { throw "Empty package $platform" }
             Copy-Item -LiteralPath $package.FullName -Destination dist
           }
-          $target = Join-Path $env:RUNNER_TEMP 'TestFoldArc'
-          $proc = Start-Process -FilePath "dist\FoldArc-$version-windows-x64-setup.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$target""" -WindowStyle Hidden -Wait -PassThru
-          if ($proc.ExitCode -ne 0) { throw "Install failed" }
-          if ((Get-Item "$target\FoldArc.exe").VersionInfo.ProductVersion -ne $version) { throw "Wrong file version" }
-          foreach ($file in 'core-ui.dll','LICENSE','THIRD_PARTY.txt','README.md') {
-            if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
+          $languages = @{
+            zh = @('安装', '卸载')
+            en = @('Setup', 'Uninstall')
+            ja = @('セットアップ', 'アンインストール')
           }
-          $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
-          if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed" }
+          foreach ($lang in 'zh','en','ja') {
+            $target = Join-Path $env:RUNNER_TEMP "TestFoldArc-$lang"
+            $setupLog = Join-Path $env:RUNNER_TEMP "setup-$lang.log"
+            $removeLog = Join-Path $env:RUNNER_TEMP "remove-$lang.log"
+            $argsSetup = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=$lang /DIR=""$target"" /LOG=""$setupLog"""
+            $proc = Start-Process -FilePath "dist\FoldArc-$version-windows-x64-setup.exe" -ArgumentList $argsSetup -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Install failed ($lang)" }
+            if ((Get-Item "$target\FoldArc.exe").VersionInfo.ProductVersion -ne $version) { throw "Wrong file version" }
+            foreach ($file in 'core-ui.dll','LICENSE','THIRD_PARTY.txt','README.md') {
+              if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
+            }
+            $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$removeLog""" -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed ($lang)" }
+            # A missing /LANG can silently fall back. Verify the text loaded by the built executables.
+            foreach ($i in 0,1) {
+              $logFile = @($setupLog, $removeLog)[$i]
+              $expected = "FoldArc [$lang] " + $languages[$lang][$i]
+              $line = Select-String -LiteralPath $logFile -SimpleMatch 'FoldArc [' | Select-Object -First 1 -ExpandProperty Line
+              Write-Host $line
+              if (!$line -or !$line.Contains($expected)) { throw "Expected '$expected' in $logFile" }
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: packages
@@ -173,4 +191,8 @@ jobs:
           test "${#files[@]}" -eq 10
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest --title "叠卷 · FoldArc $VERSION" \
-            --notes '首个正式版。支持包内添加、删除、重命名和替换，外部文档编辑提醒，系统文件剪贴板，简体中文、英语与日语界面。普通 ZIP、CBZ 和支持创建的 TAR 系列可写回，其他格式可另存为未加密 ZIP。Windows 请下载 setup.exe 或便携 ZIP，macOS 使用对应架构的 PKG，Debian 和 Ubuntu 使用 DEB。Windows 和 macOS 安装包未使用商业证书签名，macOS 版未公证。See README for English and Japanese installation guides.'
+            --notes '修复 Windows 安装向导缺少简体中文的问题。安装和升级时可选择简体中文、English 或日本語，卸载程序沿用安装语言。修复前已经安装的用户可以直接覆盖安装。Windows 安装程序未签名，macOS 版未公证。
+
+          The Windows installer now includes Simplified Chinese, English and Japanese. The uninstaller uses the selected language.
+
+          Windows 版のインストーラで簡体字中国語、英語、日本語を選択できるようになりました。'

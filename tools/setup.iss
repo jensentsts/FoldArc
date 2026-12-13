@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.0.0"
+  #define Version "1.0.1"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
@@ -24,14 +24,16 @@ WizardStyle=modern
 ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
+ShowLanguageDialog=yes
+LanguageDetectionMethod=uilanguage
+UsePreviousLanguage=no
+
 [Languages]
+; Required languages. Missing files must fail the build instead of silently dropping a language.
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
-#if FileExists(AddBackslash(CompilerPath) + "Languages\Japanese.isl")
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
-#endif
-#if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl")
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
-#endif
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
@@ -48,3 +50,16 @@ Root: HKCU; Subkey: "Software\Classes\Applications\FoldArc.exe"; ValueType: stri
 Root: HKCU; Subkey: "Software\Classes\Applications\FoldArc.exe\shell\open\command"; ValueType: string; ValueData: """{app}\FoldArc.exe"" ""%1"""
 [Run]
 Filename: "{app}\FoldArc.exe"; Description: "{cm:LaunchProgram,FoldArc}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure InitializeWizard();
+begin
+  Log('FoldArc [' + ActiveLanguage + '] ' + SetupMessage(msgSetupAppTitle) +
+      ' / ' + SetupMessage(msgSelectLanguageTitle) + ' / ' + SetupMessage(msgButtonInstall));
+end;
+
+procedure InitializeUninstallProgressForm();
+begin
+  Log('FoldArc [' + ActiveLanguage + '] ' + SetupMessage(msgUninstallAppTitle) +
+      ' / ' + SetupMessage(msgConfirmUninstall));
+end;

@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.0.0'
+VER='1.0.1'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -41,6 +41,10 @@ def license_text():
     qjs = Path(os.environ.get("QUICKJS_DIR", ROOT.parent / "build-release/_deps/quickjs-src"))
     luna = ui / "third_party/lunasvg"
     pluto = luna / "plutovg"
+    include("Inno Setup | https://jrsoftware.org/\n"
+            "Simplified Chinese installer translation by Zhenghan Yang (Kira)\n"
+            "https://github.com/jrsoftware/issrc/blob/dc47b555e51186bc4652ca88bbba6dfc04435b43/Files/Languages/ChineseSimplified.isl",
+            read(ROOT / "tools/INNO-LICENSE.txt"))
     include("Core UI 1.9.0 | https://github.com/ghboke/core-ui/tree/v1.9.0", read(ui / "LICENSE"))
     include("QuickJS-NG v0.14.0 | https://github.com/quickjs-ng/quickjs", read(qjs / "LICENSE"))
     include("LunaSVG | https://github.com/sammycage/lunasvg", read(luna / "LICENSE"))
@@ -187,7 +191,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/*.iss", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
