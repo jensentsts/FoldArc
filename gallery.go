@@ -147,21 +147,27 @@ func (b *book) album(ctx context.Context, pos int, notify progress) (string, err
 	if b.kind == "folder" {
 		return filepath.Join(b.file, b.items[b.photos[pos]].name), nil
 	}
-	if b.albumDir != "" {
+	r := jobRoot(ctx)
+	if b.albumDir != "" && b.albumRoot == r {
 		files, readErr := os.ReadDir(b.albumDir)
 		if readErr == nil && len(files) == len(b.photos) && files[pos].Type().IsRegular() && picture(files[pos].Name()) && strings.HasPrefix(files[pos].Name(), fmt.Sprintf("%07d_", pos+1)) {
 			return filepath.Join(b.albumDir, files[pos].Name()), nil
 		}
 	}
-	base, err := cacheBase(b.outputFile())
+	var base string
+	var err error
+	if r != "" {
+		base, err = r.dir("albums")
+	} else {
+		base, err = cacheBase(b.outputFile())
+		if err == nil {
+			if e := os.MkdirAll(base, 0700); e != nil {
+				base, err = cacheBase("")
+			}
+		}
+	}
 	if err != nil {
 		return "", err
-	}
-	if err = os.MkdirAll(base, 0700); err != nil {
-		base, err = cacheBase("")
-		if err != nil {
-			return "", err
-		}
 	}
 	if err = os.MkdirAll(base, 0700); err != nil {
 		return "", err
@@ -180,10 +186,11 @@ func (b *book) album(ctx context.Context, pos int, notify progress) (string, err
 		os.RemoveAll(dir)
 		return "", fmt.Errorf("外部相册生成失败")
 	}
-	if err = os.WriteFile(filepath.Join(dir, ".foldarc-complete"), nil, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, ".foldarc-complete"), []byte(filepath.Base(dir)), 0600); err != nil {
 		os.RemoveAll(dir)
 		return "", err
 	}
 	b.albumDir = images
+	b.albumRoot = r
 	return filepath.Join(images, files[pos].Name()), nil
 }

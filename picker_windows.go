@@ -128,9 +128,9 @@ func directory(title string) ([]string, error) {
 	return []string{readWide(p)}, nil
 }
 func choose(kind, hint string) ([]string, error) {
-	title := map[string]string{"folder": "选择文件夹", "adddir": "添加文件夹", "dest": "选择解压位置，将自动创建子目录", "viewer": "选择本次会话使用的看图软件 (.exe)", "open": "打开压缩包或图片", "add": "添加文件", "replace": "选择替换文件", "save": "创建压缩包"}[kind]
+	title := map[string]string{"folder": "选择文件夹", "adddir": "添加文件夹", "temp": "选择临时解压根目录", "dest": "选择解压位置，将自动创建子目录", "viewer": "选择本次会话使用的看图软件 (.exe)", "open": "打开压缩包或图片", "add": "添加文件", "replace": "选择替换文件", "save": "创建压缩包"}[kind]
 	title = (&app{lang: pickerLanguage}).translate(title)
-	if kind == "folder" || kind == "adddir" || kind == "dest" {
+	if kind == "folder" || kind == "adddir" || kind == "dest" || kind == "temp" {
 		return directory(title)
 	}
 	buf := make([]uint16, 65536)

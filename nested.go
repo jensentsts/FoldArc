@@ -129,7 +129,7 @@ func (s *archiveInput) prepare(ctx context.Context, parent *book, budget int64, 
 			return errors.New("内层压缩包临时空间超过 64 GiB")
 		}
 	}
-	s.temp, err = os.MkdirTemp("", "FoldArc-nested-")
+	s.temp, err = jobRoot(ctx).newDir("nested", "FoldArc-nested-")
 	if err != nil {
 		return err
 	}

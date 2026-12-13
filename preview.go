@@ -353,7 +353,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		d.Kind = strings.Split(d.mime, "/")[0]
 		d.media = raw
 	case ext == "pdf":
-		if png, x := convertPDF(ctx, raw, "pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-scale-to", "1000", "-png", "-"); x == nil {
+		if png, x := convertPDF(ctx, raw, "pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-scale-to", "1800", "-png", "-"); x == nil {
 			im, x := decodePhoto(png)
 			if x == nil {
 				d.Kind = "image"
@@ -486,12 +486,15 @@ func (p *preview) plain(txt string, md bool) {
 		p.add(k, strings.ReplaceAll(l, "\t", "  "))
 	}
 }
+
+const previewEdge = 2048
+
 func thumbnail(f *frame) *frame {
-	if max(f.w, f.h) <= 960 {
+	if max(f.w, f.h) <= previewEdge {
 		return f
 	}
 	img := &image.RGBA{Pix: f.pixels, Stride: 4 * f.w, Rect: image.Rect(0, 0, f.w, f.h)}
-	w, h := max(1, f.w*960/max(f.w, f.h)), max(1, f.h*960/max(f.w, f.h))
+	w, h := max(1, f.w*previewEdge/max(f.w, f.h)), max(1, f.h*previewEdge/max(f.w, f.h))
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Src, nil)
 	return &frame{pos: f.pos, w: w, h: h, pixels: dst.Pix}

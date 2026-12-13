@@ -7,7 +7,7 @@
  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
  IgnorableNamespaces="uap uap10 rescap com desktop4 desktop5">
- <Identity Name="FoldArc.Explorer" Publisher="CN=FoldArc, OID.2.25.311729368913984317654407730594956997722=1" Version="1.3.0.0" ProcessorArchitecture="x64"/>
+ <Identity Name="FoldArc.Explorer" Publisher="CN=FoldArc, OID.2.25.311729368913984317654407730594956997722=1" Version="1.3.1.0" ProcessorArchitecture="x64"/>
  <Properties>
   <DisplayName>FoldArc</DisplayName><PublisherDisplayName>FoldArc</PublisherDisplayName>
   <Logo>foldarc.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent>

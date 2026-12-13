@@ -8,6 +8,13 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"eye":      "M2 12C7 3 17 3 22 12C17 21 7 21 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+	"eyeOff":   "M3 3l18 18M10 5.5c5-1 9 1.5 12 6.5l-2.5 3.3M6 7C4.5 8 3 10 2 12c4 6.5 10 8.5 15 5M9 9a4 4 0 0 0 6 6",
+	"expand":   "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+	"shrink":   "M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6",
+	"sound":    "M3 9h4l5-4v14l-5-4H3ZM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12",
+	"mute":     "M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6-6 6",
+	"music":    "M9 17V5l12-2v12M9 9l12-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0",
 	"drive":    "M3 13l3-9h12l3 9M3 13h18v7H3zM6 16.5h1m3 0h1",
 	"download": "M12 3v12M7 10l5 5 5-5M4 17v4h16v-4",
 	"disc":     "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 10a7 7 0 0 1 4-4M18 14a7 7 0 0 1-4 4",

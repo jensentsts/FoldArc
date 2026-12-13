@@ -11,6 +11,32 @@ type splitterDrag struct {
 	tree, peek int
 }
 
+// Core UI text inputs keep a default width even in a flex row. Match the
+// measured slot so the toolbar stays aligned at every DPI and language.
+func (m *listMouse) sizeInput(id string) {
+	slot := m.rect(m.find(id + "Slot"))
+	if w := slot.r - slot.l; w > 0 {
+		input := m.find(id)
+		r := m.rect(input)
+		if abs32(r.r-r.l-w) > 0.6 {
+			m.ui("widget_set_width", input, uintptr(math.Float32bits(w)))
+			m.ui("window_relayout", m.win)
+			m.ui("window_invalidate", m.win)
+		}
+	}
+}
+
+func (m *listMouse) setExpanded(on bool) {
+	if m.expanded == on {
+		return
+	}
+	m.finish(true)
+	m.expanded = on
+	m.setField("peekExpanded", on)
+	m.ui("window_relayout", m.win)
+	m.sizePanels()
+}
+
 func (m *listMouse) sizePanels() {
 	if !m.enabled() {
 		return
@@ -20,7 +46,9 @@ func (m *listMouse) sizePanels() {
 		return
 	}
 	tree, peek := panelWidths(int(r.r-r.l), m.a.cfg, "")
-	if d := m.splitter; d != nil {
+	if m.expanded {
+		tree, peek = 0, int(r.r-r.l)
+	} else if d := m.splitter; d != nil {
 		tree, peek = d.tree, d.peek
 	}
 	changed := false
@@ -61,7 +89,7 @@ func (r bounds) onSplitter(x, y float32) bool {
 // Treat the four DIP on either side of the hairline as part of the grip.
 // The cursor and the button-down handler must always use the same test.
 func (m *listMouse) splitterAt(x, y float32) string {
-	if !m.enabled() || m.gesture != nil {
+	if !m.enabled() || m.expanded || m.gesture != nil {
 		return ""
 	}
 	for _, s := range []struct {

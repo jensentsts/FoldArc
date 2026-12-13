@@ -141,9 +141,12 @@ func desktop(a *app) error {
 	setup(true)
 	lastDialog := 0
 	var dialogInput uintptr
+	var revealed string
+	var maskPasswords = func() {}
 	push := func() {
 		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
+			maskPasswords()
 			lastDialog = d.ID
 			if dialogInput != 0 {
 				mask := uintptr(0)
@@ -155,6 +158,7 @@ func desktop(a *app) error {
 			set("newName", d.Name)
 			focus = d.Input
 		} else if d == nil && lastDialog != 0 {
+			maskPasswords()
 			lastDialog = 0
 			set("newName", "")
 		}
@@ -189,6 +193,15 @@ func desktop(a *app) error {
 		return w
 	}
 	dialogInput = find("editInput")
+	maskPasswords = func() {
+		if revealed == "" {
+			return
+		}
+		ui("text_input_set_password", find(revealed), 1)
+		revealed = ""
+		set("revealed", "")
+		ui("window_invalidate", win)
+	}
 	var commands []command
 	enqueue := func(c command) { commands = append(commands, c) }
 	inSettings := false
@@ -216,7 +229,10 @@ func desktop(a *app) error {
 	canvas := find("canvas")
 	peekCanvas := find("peekCanvas")
 	ui("gh_img_view_set_shadow", peekCanvas, 0)
-	var player mediaPlayer
+	ui("gh_img_view_set_wheel_zoom_enabled", peekCanvas, 1)
+	ui("gh_img_view_set_wheel_zoom_smooth_ms", peekCanvas, 0x42b40000)
+	var lastPeekRect bounds
+	player := mediaPlayer{level: 75}
 	defer player.close()
 	var previewSerial uint64
 	var playing bool
@@ -228,6 +244,7 @@ func desktop(a *app) error {
 	ui("gh_img_view_set_wheel_zoom_smooth_ms", canvas, 0x42b40000)
 
 	showSettings := func(on bool) {
+		maskPasswords()
 		inSettings = on
 		set("settings", on)
 		if on {
@@ -379,7 +396,33 @@ func desktop(a *app) error {
 		}
 		queue := commands
 		commands = nil
-		for _, c := range queue {
+		for i, c := range queue {
+			// Send at most one decoder update per group of slider events in this tick.
+			if (c.Op == "seekMedia" || c.Op == "volumeMedia") && i+1 < len(queue) && queue[i+1].Op == c.Op {
+				continue
+			}
+			if c.Op == "maskPasswords" {
+				maskPasswords()
+				continue
+			}
+			if c.Op == "togglePassword" {
+				d := a.v.Dialog
+				if d != nil && (!d.Secret || c.Request != d.ID || c.Text != "editInput") ||
+					d == nil && (c.Request != 0 || !(inSettings && c.Text == "pwd" || !inSettings && a.v.Screen == "create" && c.Text == "secret")) {
+					continue
+				}
+				show := revealed != c.Text
+				maskPasswords()
+				w := find(c.Text)
+				if show {
+					revealed = c.Text
+					ui("text_input_set_password", w, 0)
+					set("revealed", revealed)
+				}
+				ui("window_focus_widget", win, w)
+				ui("window_invalidate", win)
+				continue
+			}
 			if a.v.Dialog != nil && c.Op != "answer" || a.edit.exit {
 				continue
 			}
@@ -390,6 +433,9 @@ func desktop(a *app) error {
 			case "page", "sort", "search", "dir", "up", "enter", "backDir", "forwardDir":
 				before := a.nav.dir
 				a.act(c)
+				if c.Op == "search" || before != a.nav.dir {
+					mouse.setExpanded(false)
+				}
 				if c.Op != "enter" || before != a.nav.dir {
 					resetScroll = true
 				}
@@ -410,12 +456,46 @@ func desktop(a *app) error {
 					showSettings(false)
 				}
 				a.act(c)
-			case "playMedia", "restartMedia":
-				if !inSettings && a.v.Screen == "list" && !a.v.Busy {
-					if err := player.toggle(a.peek.data, mouse.rect(find("mediaHost")), c.Op == "restartMedia"); err != nil {
-						a.v.Preview.Note = err.Error()
-						a.revision++
+			case "expandPeek", "collapsePeek":
+				if mouse.enabled() && !a.cfg.HidePreview {
+					mouse.setExpanded(c.Op == "expandPeek" && !mouse.expanded)
+				}
+			case "peekFit", "peekActual":
+				if c.Op == "peekFit" {
+					ui("gh_img_view_fit", peekCanvas)
+				} else {
+					ui("gh_img_view_reset", peekCanvas)
+				}
+			case "playMedia", "restartMedia", "seekMedia", "volumeMedia", "muteMedia":
+				data := a.peek.data
+				if !mouse.enabled() || a.cfg.HidePreview || data == nil || len(data.media) == 0 || (c.Text != "" && c.Text != fmt.Sprint(data.Serial)) {
+					continue
+				}
+				var mediaErr error
+				switch c.Op {
+				case "volumeMedia", "muteMedia":
+					player.adjustVolume(c.Op == "muteMedia", c.Index)
+					set("soundLevel", player.level)
+					set("muted", player.muted || player.level == 0)
+				case "seekMedia":
+					if player.serial == data.Serial {
+						mediaErr = player.seek(c.Index)
+						if mediaErr == nil {
+							set("mediaStep", c.Index)
+						}
 					}
+				default:
+					mediaErr = player.toggle(data, mouse.rect(find("mediaHost")), c.Op == "restartMedia", a.cfg.TempRoot)
+					if c.Op == "restartMedia" {
+						set("mediaStep", 0)
+					}
+				}
+				if mediaErr != nil {
+					a.v.Preview.Note = mediaErr.Error()
+					a.revision++
+				} else if a.v.Preview.Note != data.Note {
+					a.v.Preview.Note = data.Note
+					a.revision++
 				}
 			case "settings":
 				showSettings(!inSettings)
@@ -425,23 +505,19 @@ func desktop(a *app) error {
 				}
 				a.act(c)
 			case "answer":
+				maskPasswords()
 				a.act(c)
 				set("newName", "")
+				set("action", nil)
+			case "save":
+				maskPasswords()
+				a.act(c)
 				set("action", nil)
 			case "open":
 				if inSettings {
 					showSettings(false)
 				}
 				a.act(c)
-			case "clean":
-				if !a.v.Busy {
-					a.act(c)
-					if err := cleanTransfers(); err != nil {
-						a.status(err.Error(), true)
-					} else if !a.v.Failed {
-						a.status("已清理外部相册与拖出缓存", false)
-					}
-				}
 			case "peek":
 				a.act(c)
 				ui("debug_scroll_set", find("previewScroll"), 0)
@@ -499,6 +575,12 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			switched := a.v.Screen == "list" && lastBook != a.b
+			if switched || a.v.Screen != "list" || a.cfg.HidePreview {
+				mouse.setExpanded(false)
+			}
+			if revealed == "secret" && a.v.Screen != "create" {
+				maskPasswords()
+			}
 			if switched {
 				lastBook = a.b
 				set("q", a.query)
@@ -525,6 +607,16 @@ func desktop(a *app) error {
 			}
 		}
 		syncCaption(a, dark, inSettings)
+		if inSettings {
+			mouse.sizeInput("pwd")
+		} else if a.v.Screen == "create" {
+			mouse.sizeInput("secret")
+			if revealed == "secret" && ui("debug_widget_is_visible", find("secret")) == 0 {
+				maskPasswords()
+			}
+		} else if a.v.Screen == "list" {
+			mouse.sizeInput("query")
+		}
 		if a.v.Dialog != nil {
 			area := mouse.rect(root)
 			if area != lastModal && area.r > area.l && area.b > area.t+36 {
@@ -537,6 +629,9 @@ func desktop(a *app) error {
 		if inSettings || a.v.Dialog != nil || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
 			if player.player != nil {
 				player.close()
+				set("canSeek", false)
+				set("mediaStep", 0)
+				set("mediaTime", "00:00  /  --:--")
 			}
 		}
 		if !inSettings && a.v.Screen == "list" {
@@ -562,8 +657,9 @@ func desktop(a *app) error {
 			}
 			if player.player != nil {
 				player.resize(mouse.rect(find("mediaHost")))
+				player.poll(time.Now(), set)
 			}
-			if on := player.playing(); playing != on {
+			if on := player.updatePlaying(); playing != on {
 				playing = on
 				set("playing", on)
 			}
@@ -585,6 +681,12 @@ func desktop(a *app) error {
 				ui("gh_img_view_fit", peekCanvas)
 			}
 			previewSerial = a.peek.serial
+		}
+		if !inSettings && a.v.Screen == "list" && !a.cfg.HidePreview && a.peek.data != nil && a.peek.data.frame != nil {
+			if r := mouse.rect(peekCanvas); r != lastPeekRect {
+				ui("gh_img_view_fit", peekCanvas)
+				lastPeekRect = r
+			}
 		}
 		if !inSettings && a.v.Screen == "gallery" && frameID != a.frameID {
 			f := a.current
@@ -833,6 +935,135 @@ func desktop(a *app) error {
 			case 44:
 				snap("referenceBox")
 				mouse.release()
+				a.ask(decision{Title: "输入压缩包密码", Detail: "第 2 层   ·   示例文档.zip", Primary: "打开", Input: true, Secret: true}, func(_ int, _ string) {})
+			case 45:
+				set("newName", "Sample-314")
+			case 46:
+				snap("passwordMasked")
+				click("editInputEye")
+			case 47:
+				snap("passwordVisible")
+				if revealed != "editInput" {
+					smokeErr = errors.New("password toggle")
+				}
+				click("cancelEdit")
+			case 48:
+				if revealed != "" {
+					smokeErr = errors.New("unmasked after close")
+				}
+				click("settings")
+			case 49:
+				click("tab3")
+			case 50:
+				snap("tempOptions")
+				showSettings(false)
+				p := filepath.Join(smoke, "media.zip")
+				if _, err := os.Stat(p); err == nil {
+					a.changeTempRoot(smoke)
+					a.open(p, "")
+				} else {
+					ui("window_destroy", win)
+				}
+			case 51:
+				a.act(command{Op: "select", Index: 0})
+			case 52:
+				snap("audio")
+				click("playMedia")
+			case 53:
+				next = time.Now().Add(650 * time.Millisecond)
+			case 54:
+				snap("playing")
+				if !player.playing() || player.duration != 120000000 {
+					smokeErr = errors.New("audio playback " + a.v.Preview.Note)
+				}
+				click("playMedia")
+			case 55:
+				if player.playing() {
+					smokeErr = errors.New("audio pause")
+				}
+				ui("debug_slider_set", win, find("mediaVolume"), uintptr(math.Float32bits(42)))
+				ui("debug_slider_set", win, find("mediaSeek"), uintptr(math.Float32bits(6500)))
+			case 56:
+				if time.Now().Before(player.seekingUntil) {
+					return 0
+				}
+				snap("paused")
+				var level float32
+				if player.player != nil {
+					player.player.call(19, uintptr(unsafe.Pointer(&level)))
+				}
+				if pos := player.clock(8); pos < 77_000_000 || pos > 79_000_000 || player.playing() || level < 0.419 || level > 0.421 {
+					smokeErr = fmt.Errorf("seek or volume %d %.2f", pos, level)
+				}
+				click("muteMedia")
+			case 57:
+				snap("muted")
+				var mute int32
+				if player.player != nil {
+					player.player.call(23, uintptr(unsafe.Pointer(&mute)))
+				}
+				if !player.muted || mute == 0 {
+					smokeErr = errors.New("audio mute")
+				}
+				click("restartMedia")
+			case 58:
+				if !player.playing() || player.clock(8) > 25_000_000 {
+					smokeErr = errors.New("audio restart")
+				}
+				a.act(command{Op: "select", Index: 1})
+			case 59:
+				snap("imagePreview")
+				click("expandPeek")
+			case 60:
+				snap("imageLarge")
+				if !mouse.expanded {
+					smokeErr = errors.New("expand")
+				}
+				mouse.shortcut(27, false)
+			case 61:
+				if mouse.expanded {
+					smokeErr = errors.New("collapse")
+				}
+				a.act(command{Op: "select", Index: 2})
+			case 62:
+				snap("videoReady")
+				click("playMedia")
+			case 63:
+				next = time.Now().Add(1100 * time.Millisecond)
+			case 64:
+				if !player.playing() || player.duration < 79_000_000 {
+					smokeErr = errors.New("video playback " + a.v.Preview.Note)
+				}
+				click("expandPeek")
+			case 65:
+				snap("videoLarge")
+				if player.rect.r-player.rect.l < 1000 {
+					smokeErr = errors.New("video width")
+				}
+				click("playMedia")
+			case 66:
+				if player.playing() {
+					smokeErr = errors.New("video pause")
+				}
+				ui("debug_slider_set", win, find("mediaSeek"), uintptr(math.Float32bits(5000)))
+				click("muteMedia")
+			case 67:
+				if time.Now().Before(player.seekingUntil) {
+					return 0
+				}
+				if pos := player.clock(8); pos < 37_000_000 || pos > 43_000_000 || player.muted {
+					smokeErr = fmt.Errorf("video seek %d", pos)
+				}
+				click("playMedia")
+			case 68:
+				if !player.playing() {
+					smokeErr = errors.New("video resume")
+				}
+				click("hidePreview")
+			case 69:
+				if player.player != nil || mouse.expanded {
+					smokeErr = errors.New("preview close")
+				}
 				ui("window_destroy", win)
 			}
 			stage++

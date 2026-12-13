@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.3.0"
+const version = "1.3.1"
 const pageSize = 48
 
 type row struct {
@@ -166,7 +166,7 @@ func (a *app) run(title string, fn job) {
 	a.v.Progress = 0
 	a.v.ProgressName = ""
 	a.status(title, false)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.cfg.TempRoot.context(context.Background()))
 	a.cancel = cancel
 	go func() {
 		a.worker.Lock()
@@ -690,15 +690,32 @@ func (a *app) act(c command) {
 			}
 			a.rows()
 		}
+	case "pickTemp":
+		if paths := a.pick("temp", ""); len(paths) == 1 {
+			a.changeTempRoot(paths[0])
+		}
+	case "resetTemp":
+		a.changeTempRoot("")
+	case "showTemp":
+		dir, err := a.cfg.TempRoot.dir("")
+		if err == nil {
+			if dir == "" {
+				dir = os.TempDir()
+			}
+			err = launch(dir)
+		}
+		if err != nil {
+			a.status(err.Error(), true)
+		}
 	case "clean":
 		filename := ""
 		if b != nil && b.kind != "folder" {
 			filename = b.outputFile()
 		}
-		if err := errors.Join(cleanAlbums(filename, true), cleanAlbums("", true)); err != nil {
+		if err := a.cfg.TempRoot.clean(filename); err != nil {
 			a.status(err.Error(), true)
 		} else {
-			a.status("已清理当前位置的外部相册", false)
+			a.status("已清理外部相册与拖出缓存", false)
 		}
 	default:
 		if b == nil {
@@ -751,8 +768,7 @@ func (a *app) act(c command) {
 				return
 			}
 			a.run("准备外部相册…", func(ctx context.Context, fn progress) (func(), error) {
-				_ = cleanAlbums(b.outputFile(), false)
-				_ = cleanAlbums("", false)
+				_ = jobRoot(ctx).cleanAlbums(b.outputFile(), false)
 				p, err := b.album(ctx, pos, fn)
 				if err != nil {
 					return nil, err

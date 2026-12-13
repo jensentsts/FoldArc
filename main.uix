@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -15,7 +15,8 @@ export default {
     if(op=='open'){this.password='';this.settings=false;this.q='';}
     if(op=='new'||op=='folder'||op=='list'||op=='home') this.settings=false;
    },
-   section(n){this.tab=n},
+   section(n){this.tab=n;this.doIt('maskPasswords')},
+   adjust(op,n){this.doIt(op,Math.round(n),''+this.v.Preview.Serial)},
    clearSearch(){this.q='';this.doIt('search',0,'')}
  }
 }
@@ -86,7 +87,7 @@ button.flat:hover{background:var(--btn-hover);}
 .filename{flex:1;min-width:0;white-space:nowrap;font-size:14px;color:var(--fg);}
 .bytes{width:84px;white-space:nowrap;font-size:13px;color:var(--fg-2);}
 .date{width:136px;white-space:nowrap;font-size:13px;color:var(--fg-2);}
-.search{width:195px;height:34px;}
+.search{height:34px;}
 .pager{height:34px;padding:0 13px;flex-direction:row;align-items:center;gap:10px;}
 .foot{height:36px;border-top:1px solid var(--border-subtle);flex-direction:row;align-items:center;gap:12px;padding:0 28px;}
 .note{flex:1;white-space:nowrap;font-size:13px;color:var(--fg-3);}
@@ -139,7 +140,10 @@ button.flat:hover{background:var(--btn-hover);}
 .actions .tool,.pager .tool{width:32px;height:32px;border-radius:6px;}
 .actions .seg,.actions .primary{flex-shrink:0;height:32px;border-radius:6px;padding:0 12px;}
 .actions .glyph,.pager .glyph{width:18px;height:18px;}
-.actions .search{height:32px;width:166px;}
+.actions .search{height:32px;}
+.passwordRow{flex:1;min-width:0;flex-direction:row;align-items:center;gap:6px;}
+.wideInput{min-width:0;height:36px;}
+.dialogField{height:38px;flex-direction:row;align-items:center;gap:6px;}
 .actions .dropdown{height:32px;}
 .mutedTool .glyph{color:var(--fg-3);}
 .readyTool .glyph{color:var(--fg);}
@@ -201,11 +205,11 @@ button.flat:hover{background:var(--btn-hover);}
 .current label{color:#00694e;font-weight:600;}
 .night .current label{color:#98f5d3;}
 .inspector{background:var(--card-bg);border-bottom:1px solid var(--border);gap:0;}
-.pInfo{padding:15px 15px 12px 15px;gap:6px;border-bottom:1px solid var(--border-subtle);}
+.pInfo{padding:9px 15px;gap:3px;border-bottom:1px solid var(--border-subtle);}
 .pTitle{font-size:15px;font-weight:600;color:var(--fg);}
 .pBody{padding:8px 15px 16px 15px;gap:5px;}
 .pLine{gap:0;min-width:0;}
-.pLine label{font-size:13px;color:var(--fg);min-width:0;}
+.pLine label{font-size:14px;color:var(--fg);min-width:0;}
 .pText{padding:2px 0;}
 .pRow{gap:5px;flex-direction:row;align-items:center;}
 .pvpair .pRow{height:29px;}
@@ -225,9 +229,17 @@ button.flat:hover{background:var(--btn-hover);}
 .pvcell label,.pvhead label{font-size:12px;}
 .pvfield{padding:0 4px;}
 .previewPicture{flex:1;min-height:0;background:var(--bg-2);}
-.pMedia{height:178px;background:#10221e;align-items:center;justify-content:center;}
+.pMedia{flex:1;min-height:0;background:#101414;align-items:center;justify-content:center;cursor:pointer;}
+.audioHost{background:var(--bg-2);}
+.audioHost .glyph{color:#19ab84;}
+.mediaBar{padding:5px 10px 10px;gap:2px;}
+.mediaClock{flex-direction:row;align-items:center;gap:6px;height:32px;}
+.mediaLevel{width:82px;height:28px;}
+.pBody.largeType .pLine label{font-size:16px;}
+.pBody.largeType .pvsection label{font-size:20px;}
 .pMedia .glyph{color:#8cddc5;width:48px;height:48px;}
-.pControls{flex-direction:row;align-items:center;gap:8px;justify-content:center;padding:10px;}
+.pControls .tool,.pControls .primary{width:32px;height:32px;padding:0;}
+.pControls{height:35px;flex-direction:row;align-items:center;gap:3px;justify-content:center;}
 .pNote{font-size:12px;color:var(--fg-3);padding:10px 14px;}
 .itemIcon.sheet .glyph{color:#31906f;}.itemIcon.slide .glyph{color:#dd7a49;}
 .bytes{width:76px;}.type{width:48px;}.date{width:127px;}
@@ -261,7 +273,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.3.0</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.3.1</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -303,7 +315,14 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
   <div class="pane" v-show="tab==3">
    <label class="h2">压缩包密码</label>
-   <div class="panel"><div class="option"><!--@lock--><input class="flex" id="pwd" v-model="password" placeholder="仅本次打开" @submit="doIt('open')"/><div class="primary " id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
+   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex"><input class="wideInput" id="pwd" v-model="password" placeholder="仅本次打开" @submit="doIt('open')"/></div><div class="tool" id="pwdEye" @click="doIt('togglePassword',0,'pwd')"><div v-show="revealed!='pwd'"><!--@eye--></div><div v-show="revealed=='pwd'"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
+   <label class="caption">临时解压根目录</label>
+   <div class="panel"><div class="option"><!--@drive--><label class="sub flex">{{cfg.TempRoot||'系统默认'}}</label>
+    <div class="tool" id="showTemp" v-show="!!cfg.TempRoot" @click="doIt('showTemp')"><!--@external--></div>
+    <div class="tool" id="pickTemp" @click="doIt('pickTemp')"><!--@folder--></div>
+    <div class="tool" id="resetTemp" v-show="!!cfg.TempRoot" @click="doIt('resetTemp')"><!--@restore--></div>
+   </div></div>
+   <label class="detail">自定义位置下将创建 FoldArc-Temp，可能包含解密后的文件。</label>
    <label class="caption">缓存</label>
    <div class="panel"><div class="option"><!--@picture--><label class="sub flex">外部相册与拖出文件 · 未加密副本</label><div id="clear" class="tool" @click="doIt('clean')"><!--@trash--></div></div></div>
   </div>
@@ -354,8 +373,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="paste" v-show="v.HasArchive && !v.IsISO" @click="doIt('paste')"><!--@paste--></div>
    <div id="invert" class="tool" @click="doIt('invert')"><!--@invert--></div>
    <div id="dense" class="tool" :class="cfg.Compact?'active':''" @click="doIt('pref',0,'compact')"><!--@density--></div>
-   <div class="flex"/>
-   <input id="query" v-model="q" class="search" :placeholder="v.Local?'搜索当前目录':'搜索当前目录及子目录'" @submit="doIt('search',0,q)"/>
+   <div id="querySlot" class="flex"><input id="query" v-model="q" class="search" placeholder="搜索文件和文件夹  Ctrl+F" @submit="doIt('search',0,q)"/></div>
    <div id="clearSearch" v-show="q!=''" class="tool" @click="clearSearch()"><!--@close--></div>
    <div id="find" class="tool" @click="doIt('search',0,q)"><!--@search--></div>
    <div class="rule"/><div class="tool" id="previewSwitch" :class="cfg.HidePreview?'':'active'" @click="doIt('pref',0,'preview')"><!--@side--></div>
@@ -374,7 +392,7 @@ button.flat:hover{background:var(--btn-hover);}
    <input id="volumeSize" v-model="volumeSize" v-show="volume==6" style="width:84px;height:32px;"/><label class="small" v-show="volume==6">MiB</label>
    <select class="dropdown" v-show="volume>0 && fmt==0" v-model="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select>
    <label class="small" v-show="volume>0 && fmt!=0">.001 · .002 · …</label><select class="dropdown" v-show="fmt==2" v-model="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select><label class="small" v-show="fmt==3">ISO 9660 · Joliet</label>
-   <div class="flex"/><div class="row" v-show="fmt==0||fmt==4"><!--@lock--><input id="secret" v-model="secret" placeholder="可选密码" class="search"/>
+   <div class="passwordRow" v-show="fmt==0||fmt==4"><!--@lock--><div id="secretSlot" class="flex"><input id="secret" v-model="secret" placeholder="可选密码" class="search"/></div><div class="tool" id="secretEye" @click="doIt('togglePassword',0,'secret')"><div v-show="revealed!='secret'"><!--@eye--></div><div v-show="revealed=='secret'"><!--@eyeOff--></div></div>
    <label class="small" v-show="secret!=''">AES-256 · 文件名可见 · ≤ 120 MiB</label></div>
   </div>
   <div class="noSpace" v-show="v.Screen=='create' && /*@singleFormats*/false"><!--@file--><label class="small">单文件压缩</label></div>
@@ -389,7 +407,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="flex"/><div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">检查修改 ({{v.Editing}})</label></div><label class="small" v-show="!v.Local && v.Query!=''">包含子目录</label>
   </div>
   <div class="browser" id="browser">
-   <div class="directory" id="directory" :width="treeWidth" v-show="v.Screen=='list' && !cfg.HideTree">
+   <div class="directory" id="directory" :width="treeWidth" v-show="v.Screen=='list' && !cfg.HideTree && !peekExpanded">
     <div class="columnHead"><label class="flex">目录</label><div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList">
@@ -411,8 +429,8 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </ScrollView>
    </div>
-   <div id="treeGrip" class="grip" v-show="v.Screen=='list' && !cfg.HideTree"><div class="gripLine"/></div>
-  <div class="grid" id="grid">
+   <div id="treeGrip" class="grip" v-show="v.Screen=='list' && !cfg.HideTree && !peekExpanded"><div class="gripLine"/></div>
+  <div class="grid" id="grid" v-show="!peekExpanded">
    <div class="cols" v-show="v.Screen=='list'">
     <div id="all" class="tick" @click="doIt(v.AllSelected?'none':'all')"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!v.Selected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="v.AllSelected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#008368" stroke="#008368" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="v.Selected && !v.AllSelected"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#008368" stroke="#008368" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 9h8"/></svg></div>
     <div class="filetext" style="padding:0 0 0 27px;" @click="doIt('sort',0,'name')"><label class="col flex">名称{{v.SortName}}</label></div>
@@ -455,19 +473,29 @@ button.flat:hover{background:var(--btn-hover);}
    </ScrollView>
    <div class="empty" v-show="!v.Rows.length"><div v-show="v.Screen=='create'"><!--@adddir--></div><div v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
   </div>
-   <div id="previewGrip" class="grip" v-show="v.Screen=='list' && !cfg.HidePreview"><div class="gripLine"/></div>
+   <div id="previewGrip" class="grip" v-show="v.Screen=='list' && !cfg.HidePreview && !peekExpanded"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="peekWidth" v-show="v.Screen=='list' && !cfg.HidePreview">
-    <div class="columnHead"><label class="flex">预览</label><div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
+    <div class="columnHead"><label class="flex">预览</label>
+     <div id="peekFit" class="tool" v-show="v.Preview.Kind=='image'" @click="doIt('peekFit')"><!--@fit--></div>
+     <div id="peekActual" class="tool" v-show="v.Preview.Kind=='image'" @click="doIt('peekActual')"><!--@actual--></div>
+     <div id="expandPeek" class="tool" @click="doIt('expandPeek')"><div v-show="!peekExpanded"><!--@expand--></div><div v-show="peekExpanded"><!--@shrink--></div></div>
+     <div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
     <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label></div>
     <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
-    <div id="mediaHost" class="pMedia" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><!--@play--></div>
-    <div class="pControls" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'">
-     <div class="primary" id="playMedia" @click="doIt('playMedia')"><div v-show="!playing"><!--@start--></div><div v-show="playing"><!--@pause--></div><label>{{playing?'暂停':'播放'}}</label></div>
-     <div class="tool" id="restartMedia" @click="doIt('restartMedia')"><!--@restore--></div>
+    <div id="mediaHost" class="pMedia" :class="v.Preview.Kind=='audio'?'audioHost':''" @click="doIt('playMedia')" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><div v-show="v.Preview.Kind=='video'"><!--@play--></div><div v-show="v.Preview.Kind=='audio'"><!--@music--></div></div>
+    <div class="mediaBar" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'">
+     <div class="mediaClock"><input id="mediaSeek" type="range" min="0" max="10000" value="0" class="flex" :enabled="canSeek" :value="mediaStep" @change="adjust('seekMedia',$event)"/><label class="detail">{{mediaTime}}</label></div>
+     <div class="pControls">
+      <div class="tool" id="restartMedia" @click="doIt('restartMedia')"><!--@restore--></div>
+      <div class="primary" id="playMedia" @click="doIt('playMedia')"><div v-show="!playing"><!--@start--></div><div v-show="playing"><!--@pause--></div></div>
+      <div class="flex"/>
+      <div class="tool" id="muteMedia" @click="doIt('muteMedia')"><div v-show="!muted"><!--@sound--></div><div v-show="muted"><!--@mute--></div></div>
+      <input type="range" id="mediaVolume" class="mediaLevel" min="0" max="100" value="75" :value="soundLevel" @change="adjust('volumeMedia',$event)"/>
+      <label class="detail" :width="39" v-show="peekWidth>=310">{{soundLevel}}%</label>
+     </div>
     </div>
-    <ScrollView id="previewScroll" class="scroll" v-show="v.Preview.Kind!='image'">
-     <div class="pBody">
-      <label class="small" v-show="v.Preview.Kind=='loading'">正在读取…</label>
+    <ScrollView id="previewScroll" class="scroll" v-show="v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
+     <div class="pBody" :class="peekExpanded?'largeType':''">
       <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">
        <label class="pText" :width="peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
        <div class="pRow" v-show="l.Kind=='pair' || l.Kind=='cell' || l.Kind=='head'">
@@ -520,7 +548,7 @@ button.flat:hover{background:var(--btn-hover);}
   <div id="modalBox" class="confirmBox">
    <div class="row"><div v-show="v.Dialog&&v.Dialog.Secret"><!--@lock--></div><div v-show="!v.Dialog||!v.Dialog.Secret"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
    <label class="confirmDetail" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Detail:''}}</label>
-   <input id="editInput" v-model="newName" v-show="v.Dialog&&v.Dialog.Input" @submit="doIt('answer',1,newName)"/>
+   <div class="dialogField" v-show="v.Dialog&&v.Dialog.Input"><input id="editInput" class="wideInput" :width="v.Dialog&&v.Dialog.Secret?526:568" v-model="newName" @submit="doIt('answer',1,newName)"/><div class="tool" id="editInputEye" v-show="v.Dialog&&v.Dialog.Secret" @click="doIt('togglePassword',0,'editInput')"><div v-show="revealed!='editInput'"><!--@eye--></div><div v-show="revealed=='editInput'"><!--@eyeOff--></div></div></div>
    <label class="confirmNote" v-show="v.Dialog&&v.Dialog.Note" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Note:''}}</label>
    <div class="confirmActions">
     <button class="flat" id="cancelEdit" @click="doIt('answer',0)">取消</button>

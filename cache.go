@@ -11,7 +11,7 @@ import (
 // unrelated hidden caches or following links.
 func isAlbumCache(dir string) bool {
 	name := strings.ToLower(filepath.Base(dir))
-	if name == ".foldarc-cache" {
+	if managedFolder(dir) || name == ".foldarc-cache" {
 		return true
 	}
 	if !strings.HasPrefix(name, ".") || !strings.HasSuffix(name, "-cache") {

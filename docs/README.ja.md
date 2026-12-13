@@ -8,19 +8,19 @@
 
 Windows 版のネイティブ UI には、果核（Guohe）が公開している [Core UI](https://github.com/ghboke/core-ui) を採用しています。macOS 版と Linux 版では、端末内のローカルサーバーを通じてブラウザーに画面を表示します。
 
-## 1.3.0 をダウンロード
+## 1.3.1 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll`、`FoldArcShell.dll`、`FoldArcShell.msix` を同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.3.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.3.1-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -37,6 +37,12 @@ macOS と Linux では `127.0.0.1` の空きポートを使い、既定のブラ
 ホーム右下の「ファイルマネージャー」でローカルフォルダーを開けます。アーカイブ内の別のアーカイブもダブルクリックで開けます。最上位で `..` をクリックすると、外側のアーカイブまたは保存先フォルダーに戻り、直前のアーカイブが選択されます。`..` の行からドラッグしても、選択されるのはファイルとフォルダーだけです。
 
 パスワードは階層ごとに入力します。同じ場合は「親と同じパスワードを使う」を選びます。キャンセルすると元の場所に戻ります。入れ子は 16 階層まで、一時ファイルは合計 64 GiB までです。一時ファイルには平文が含まれることがあり、戻るとき、キャンセル時、正常終了時に削除されます。内側の変更は別の**暗号化されていない ZIP** に保存できます。
+
+### プレビューと一時ファイル
+
+境界線をドラッグして幅を調整できます。拡大ボタンでファイル領域全体に表示し、`Esc` で元の幅に戻します。画像はホイールで拡大・縮小、ドラッグで移動できます。音声と動画は 96 MiB まで対応し、スペースキーで再生・一時停止、バーで再生位置や音量を調整できます。ミュートも可能です。対応コーデックは OS やブラウザーに依存します。
+
+「設定 → パスワードとキャッシュ」で一時展開先を選ぶと、その中の `FoldArc-Temp` に入れ子のアーカイブや編集用コピー、転送ファイル、アルバムなどを保存します。復号したファイルが含まれる場合があります。既存のファイルや通常の展開先は変更されません。目のアイコンで表示したパスワードは、別のウィンドウに切り替えたときや再試行時に隠れます。
 
 ### ショートカット
 
@@ -86,7 +92,7 @@ Markdown、コード、JSON、表、画像、文書やスライドのテキス�
 
 ![外部アプリで保存した変更を確認する画面](editor.ja.png)
 
-「別名で保存」は新しいアーカイブを作成します。「コピーを保持」は暗号化されていない作業ファイルをユーザーキャッシュ内の `FoldArc/edits` に残します。保存場所は Windows の `%LOCALAPPDATA%`、macOS の `~/Library/Caches`、Linux の `$XDG_CACHE_HOME`（既定は `~/.cache`）です。必要なファイルはキャッシュの外に移してください。クリップボードへのコピーや外部画像ビューアでも `FoldArc/transfers`、`.FoldArc-cache` または `FoldArc/albums` に平文のコピーが作成されます。
+「別名で保存」は新しいアーカイブを作成します。既定では「コピーを保持」は暗号化されていない作業ファイルをユーザーキャッシュ内の `FoldArc/edits` に残します。保存場所は Windows の `%LOCALAPPDATA%`、macOS の `~/Library/Caches`、Linux の `$XDG_CACHE_HOME`（既定は `~/.cache`）です。必要なファイルはキャッシュの外に移してください。クリップボードへのコピーや外部画像ビューアでも `FoldArc/transfers`、`.FoldArc-cache` または `FoldArc/albums` に平文のコピーが作成されます。
 
 ## コマンドラインとビルド
 

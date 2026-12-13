@@ -20,11 +20,7 @@ const (
 )
 
 func transferBase() (string, error) {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "FoldArc", "transfers"), nil
+	return tempRoot("").cache("transfers")
 }
 
 // A marker lives outside the extracted tree. Ignore unmarked, incomplete and
@@ -35,6 +31,9 @@ func expireTransfers(before time.Time) error {
 	if err != nil {
 		return err
 	}
+	return expireCompleted(base, "transfer-", before)
+}
+func expireCompleted(base, prefix string, before time.Time) error {
 	pending, err := os.ReadDir(base)
 	if os.IsNotExist(err) {
 		return nil
@@ -50,7 +49,7 @@ func expireTransfers(before time.Time) error {
 	var failures error
 	for _, child := range pending {
 		name := child.Name()
-		suffix, match := strings.CutPrefix(name, "transfer-")
+		suffix, match := strings.CutPrefix(name, prefix)
 		if !child.IsDir() || child.Type()&os.ModeSymlink != 0 || !match || suffix == "" || strings.Trim(suffix, "0123456789") != "" {
 			continue
 		}
@@ -183,11 +182,11 @@ func (selection *app) prepareTransfer(ctx context.Context, notify progress) (*tr
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	base, err := transferBase()
+	base, err := jobRoot(ctx).cache("transfers")
 	if err != nil {
 		return nil, err
 	}
-	_ = expireTransfers(time.Now().Add(-transferTTL))
+	_ = expireCompleted(base, "transfer-", time.Now().Add(-transferTTL))
 	if err = os.MkdirAll(base, 0700); err != nil {
 		return nil, err
 	}

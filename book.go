@@ -52,6 +52,7 @@ type book struct {
 	tree                         *directoryIndex
 	file, kind                   string
 	albumDir                     string
+	albumRoot                    tempRoot
 	items                        []entry
 	photos                       []int
 	total                        int64

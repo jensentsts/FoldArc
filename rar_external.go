@@ -38,7 +38,7 @@ func compressRAR(w io.Writer, list []packInput, m *meter) error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "FoldArc-rar-")
+	dir, err := jobRoot(m.ctx).newDir("rar", "FoldArc-rar-")
 	if err != nil {
 		return err
 	}

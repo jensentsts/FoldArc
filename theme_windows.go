@@ -35,7 +35,11 @@ var hints = map[string]string{
 	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",
 	"treeSwitch": "显示 / 隐藏目录树", "previewSwitch": "显示 / 隐藏预览  Alt+P", "hidePreview": "收起预览", "collapse": "折叠全部",
 	"up": "上一级  Backspace", "backDir": "后退  Alt+← · 鼠标侧键 1", "forwardDir": "前进  Alt+→ · 鼠标侧键 2",
-	"playMedia": "播放 / 暂停", "restartMedia": "从头播放", "extract": "选择目标位置",
+	"pwdEye": "显示 / 隐藏密码", "secretEye": "显示 / 隐藏密码", "editInputEye": "显示 / 隐藏密码",
+	"pickTemp": "选择临时解压根目录", "showTemp": "打开临时目录", "resetTemp": "恢复系统默认目录",
+	"expandPeek": "放大 / 还原预览  Esc", "peekFit": "适应窗口", "peekActual": "预览原始比例",
+	"mediaSeek": "播放进度", "mediaVolume": "音量", "muteMedia": "静音 / 取消静音",
+	"playMedia": "播放 / 暂停  Space", "restartMedia": "从头播放", "extract": "选择目标位置",
 
 	"copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
 	"settings": "设置  Ctrl+,", "backSettings": "返回  Esc", "toDark": "深色模式", "toLight": "浅色模式", "home": "首页",

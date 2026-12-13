@@ -8,19 +8,19 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-## Download 1.3.0
+## Download 1.3.1
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll`, `FoldArcShell.dll` and `FoldArcShell.msix` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.3.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.3.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -37,6 +37,12 @@ Select the gear → first tab (外观) → **English**, then restart FoldArc. Yo
 Select **File manager** at the bottom right of Home to browse local folders. Double-click an archive to enter it, including one inside another archive. At the root, `..` returns to the parent archive or the containing folder and selects the archive you just left. You can start or finish a drag selection on `..`. Only files and folders are selected.
 
 Passwords apply to one level. Choose **Use parent password** to reuse it, or cancel to stay in the parent. You can open up to 16 nested levels. Temporary copies may contain plaintext and are limited to 64 GiB in total. FoldArc removes them when you leave that level, cancel or quit normally. Edits inside a nested archive can only be saved as a separate **unencrypted ZIP**.
+
+### Preview and temporary files
+
+Drag the divider to resize the preview. Use the expand icon to fill the file area and `Esc` to restore your layout. Zoom images with the wheel, drag to pan or choose Fit or 1∶1. For audio and video up to 96 MiB, use Space to play or pause, drag the timeline to seek and adjust volume or mute. Codec support depends on the system or browser.
+
+In **Settings → Privacy**, choose a folder for temporary extraction. FoldArc creates `FoldArc-Temp` there for new tasks, including nested archives, editing, transfers and albums. It can contain decrypted files. Changing this setting leaves current files and normal extraction destinations in place. The eye icon reveals a password until you hide it, switch windows or retry.
 
 ### Shortcuts
 
@@ -86,7 +92,7 @@ Double-click a supported document (up to 512 MiB). Save and close it in your edi
 
 ![Reviewing a change made in an external editor](editor.en.png)
 
-**Save a copy** creates another archive. **Keep files** leaves the unencrypted working files in your user cache, under `FoldArc/edits` in `%LOCALAPPDATA%`, `~/Library/Caches` or `$XDG_CACHE_HOME` (default `~/.cache`). Move any files you need to keep to a permanent location. File transfers and external image viewing also create plaintext copies in `FoldArc/transfers` and `.FoldArc-cache` or `FoldArc/albums`.
+**Save a copy** creates another archive. By default, **Keep files** leaves the unencrypted working files in your user cache, under `FoldArc/edits` in `%LOCALAPPDATA%`, `~/Library/Caches` or `$XDG_CACHE_HOME` (default `~/.cache`). Move any files you need to keep to a permanent location. File transfers and external image viewing also create plaintext copies in `FoldArc/transfers` and `.FoldArc-cache` or `FoldArc/albums`.
 
 ## Command line and build
 

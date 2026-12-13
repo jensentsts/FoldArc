@@ -63,7 +63,7 @@ func launch(p string) error {
 	return nil
 }
 func choose(kind, hint string) ([]string, error) {
-	folder := kind == "folder" || kind == "adddir" || kind == "dest"
+	folder := kind == "folder" || kind == "adddir" || kind == "dest" || kind == "temp"
 	multi := kind == "add"
 	var cmd *exec.Cmd
 	sep := "\n"

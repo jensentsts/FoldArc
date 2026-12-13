@@ -29,6 +29,7 @@ type listMouse struct {
 	menus                       map[string]uintptr
 	setField                    func(string, any)
 	lastTree, lastPeek          int
+	expanded                    bool
 	splitter                    *splitterDrag
 	a                           *app
 	ui                          uiCall
@@ -78,7 +79,7 @@ func (m *listMouse) marqueeTop(clip bounds) float32 {
 	return clip.t
 }
 func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
-	if !m.enabled() {
+	if !m.enabled() || m.expanded {
 		return false
 	}
 	if m.beginSplitter(x, y, double) {
@@ -386,6 +387,10 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 		}
 		switch k {
 		case 27:
+			if m.expanded {
+				m.enqueue(command{Op: "collapsePeek"})
+				return true
+			}
 			if m.gesture != nil || m.splitter != nil {
 				m.finish(true)
 				return true
@@ -400,7 +405,11 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 		case 13:
 			op = "enter"
 		case 32:
-			op = "peek"
+			if !m.a.cfg.HidePreview && (m.a.v.Preview.Kind == "audio" || m.a.v.Preview.Kind == "video") {
+				op = "playMedia"
+			} else {
+				op = "peek"
+			}
 		case 0x74:
 			if m.a.v.Local {
 				op = "refreshDir"
@@ -507,6 +516,10 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					return 0
 				}
 			}
+		case 0x1c: // WM_ACTIVATEAPP
+			if wp == 0 {
+				m.enqueue(command{Op: "maskPasswords"})
+			}
 		case 0x82: // WM_NCDESTROY
 			comctl.NewProc("RemoveWindowSubclass").Call(hwnd, proc, id)
 		case 0x1f, 0x215, 5:
@@ -600,7 +613,7 @@ func (m *listMouse) scrollPosition() float32 {
 }
 func (m *listMouse) updateWindow() {
 	a := m.a
-	if !m.enabled() || len(a.order) <= pageSize {
+	if !m.enabled() || m.expanded || len(a.order) <= pageSize {
 		return
 	}
 	y := m.scrollPosition()

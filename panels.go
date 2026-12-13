@@ -4,7 +4,7 @@ const (
 	minTree       = 148
 	maxTree       = 420
 	minPeek       = 242
-	maxPeek       = 880
+	maxPeek       = 2560
 	minGrid       = 320
 	splitterWidth = 1
 )
@@ -23,7 +23,7 @@ func panelWidths(total int, cfg preferences, moving string) (tree, peek int) {
 	if !cfg.HidePreview {
 		peek = cfg.PreviewWidth
 		if peek == 0 {
-			peek = min(500, max(306, total*28/100))
+			peek = min(760, max(340, total*36/100))
 		}
 		space -= splitterWidth
 	}

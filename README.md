@@ -8,21 +8,21 @@
 
 Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
 
-[下载 1.3.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
+[下载 1.3.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.1)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.0/FoldArc-1.3.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`、`FoldArcShell.dll` 和 `FoldArcShell.msix`。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -39,7 +39,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 外观 | 界面语言（简体中文、English、日本語，重启后生效）、跟随系统、浅色、深色，紧凑行距，隐藏压缩后大小 |
 | 压缩与解压 | 默认格式、压缩级别、文件关联、解压后打开目录 |
 | 看图 | 循环翻页、预读相邻图片、外部程序（Windows 当前会话） |
-| 密码与缓存 | 使用密码打开、清理外部相册 |
+| 密码与缓存 | 显示或隐藏密码、选择临时解压根目录、清理相册和拖出缓存 |
 
 太阳和月亮图标用于固定切换浅色或深色。在外观页选第一张预览卡可恢复跟随系统。切换主题时颜色平滑过渡，开启系统的“减少动画”后会直接切换。右上角回转箭头可恢复默认设置。偏好即时保存，密码、看图程序路径和文件清单不写入设置。
 
@@ -48,6 +48,14 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | Windows | `%APPDATA%\FoldArc\settings.json` |
 | Linux | `$XDG_CONFIG_HOME/FoldArc/settings.json`，未设置时位于 `~/.config/FoldArc/settings.json` |
 | macOS | `~/Library/Application Support/FoldArc/settings.json` |
+
+### 临时解压根目录
+
+在「设置 → 密码与缓存」点击文件夹图标，选择有足够空间的位置。叠卷会在里面创建 `FoldArc-Temp`，用于嵌套解压、外部编辑、看图、复制与拖出、分卷镜像合并和 Windows 媒体播放等。这里可能含解密后的文件，请选择私有目录。
+
+- 更换位置只影响新任务。点击打开图标可查看当前自定义目录，回转箭头恢复系统默认。
+- 常规解压仍写入你选择的目标。清理按钮仅处理当前设置下已完成的相册和拖出缓存，保留编辑副本和解压运行的程序。
+- 打开压缩包、输入内层密码和创建加密包时，可点眼睛图标临时查看密码。切换窗口或重试时会重新隐藏。
 
 ## 操作
 
@@ -102,7 +110,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 只有一个顶层目录 `相册/` | 保留 `相册/`，不再套一层目录 |
 | 多个顶层文件或目录 | 归入以压缩包命名的新目录 |
 
-**复制或拖出包内文件会暂存未加密副本**，位于用户缓存的 `FoldArc/transfers`。单次最多 10 万项、8 GiB。下一次暂存时清理超过 24 小时的已完成副本。可在「设置 → 密码与缓存」手动清理，先等资源管理器完成粘贴或复制。解压大文件时推荐直接使用「解压所选」。
+**复制或拖出包内文件会暂存未加密副本**，默认位于用户缓存的 `FoldArc/transfers`。单次最多 10 万项、8 GiB。下一次暂存时清理超过 24 小时的已完成副本。可在「设置 → 密码与缓存」手动清理，先等资源管理器完成粘贴或复制。解压大文件时推荐直接使用「解压所选」。
 
 ## 编辑压缩包
 
@@ -128,7 +136,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 「另存副本」生成新压缩包。「保留副本」只保留明文工作文件，不更新原包。需要长期保留的文件请移出缓存目录。
 
-| 系统 | 工作副本目录 |
+| 系统 | 默认工作副本目录 |
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\FoldArc\edits` |
 | macOS | `~/Library/Caches/FoldArc/edits` |
@@ -136,7 +144,9 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 ## 预览
 
-单击文件即可查看内容。快速切换时只显示最后一次选择。点击右侧的关闭按钮可收起面板，再次打开会恢复预览。面板状态随设置保存。
+单击文件即可查看内容。快速切换时只显示最后一次选择。拖动分隔线调整预览宽度，双击恢复默认。点预览栏右上角的放大图标可铺满文件区，按 `Esc` 还原。点击关闭图标可收起面板，按 `Alt+P` 重新打开。
+
+![在压缩包内暂停音频，调整进度、音量和静音](docs/preview-media.png)
 
 | 内容 | 显示方式 |
 | --- | --- |
@@ -144,8 +154,9 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | CSV、TSV、XLSX、ODS | 三列以内按表格显示。更宽的表格按记录分组，逐项显示列名和内容，最多预览 32 列 |
 | DOCX、ODT、PPTX、ODP、EPUB | 正文、分张幻灯片文字或章节摘录，不还原完整排版。DOC、XLS、PPT 等旧格式尝试提取可读片段 |
 | PDF | 可选安装 Poppler 并加入 PATH。优先使用 pdftoppm 生成首页图，失败时尝试 pdftotext 提取前四页文字 |
-| 图片、SVG、嵌套 ZIP | 图片缩略图、静态矢量预览或包内条目列表 |
-| 音频和视频 | 点击播放。Windows 依赖系统 Media Foundation，便携版依赖浏览器。能否播放取决于编码和已安装的解码器 |
+| 图片、SVG | 图片可滚轮缩放、拖动，支持适应窗口和 1∶1 预览。超大图片按预览分辨率显示 |
+| 嵌套 ZIP | 包内条目列表 |
+| 音频和视频 | 按空格播放或暂停，拖动进度条定位，支持从头播放、调整音量和静音。Windows 使用 Media Foundation，其他平台使用浏览器解码 |
 
 预览按需读取，正文最多展示 96 行。普通文本读取开头 256 KiB，Office、EPUB 和 PDF 文件上限 32 MiB，SVG 上限 3 MiB，单个音视频文件上限 96 MiB。Windows 播放会生成临时明文媒体文件，切换预览或正常退出时尝试删除。无法解码的项目仍可查看文件信息和解压。
 
@@ -203,7 +214,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 1. 在 Windows「设置 → 看图」中可为本次会话指定看图程序，其他情况使用系统默认应用。打开本地图片直接使用原文件。
 2. 对压缩包，先将支持的图片按编号写入同一临时文件夹，再打开选中的那张。其余文件不展开。外部程序需要支持同目录翻页，建议按文件名升序。首次打开要等待相册准备，下次在同一个打开的包中可复用。
-3. **外部看图会产生未加密副本**，保存在压缩包旁的 .FoldArc-cache 里。创建目录失败时尝试用户缓存目录 FoldArc/albums。关闭看图程序后，在原压缩包仍打开时点「设置 → 密码与缓存」的垃圾桶图标，可清理当前位置和用户缓存中的已完成相册。再次调用外部看图时会尝试清理这些位置中超过 24 小时的已完成相册。程序退出时保留相册，因此已打开的外部程序可以继续翻页。不要将自己的文件保存在这些缓存目录中。
+3. **外部看图会产生未加密副本**，默认保存在压缩包旁的 .FoldArc-cache 里。创建目录失败时尝试用户缓存目录 FoldArc/albums。关闭看图程序后，在原压缩包仍打开时点「设置 → 密码与缓存」的垃圾桶图标，可清理当前位置和用户缓存中的已完成相册。再次调用外部看图时会尝试清理这些位置中超过 24 小时的已完成相册。程序退出时保留相册，因此已打开的外部程序可以继续翻页。不要将自己的文件保存在这些缓存目录中。
 4. 若图片敏感或所在目录共享，请使用内置看图。压缩文件夹时会跳过 .FoldArc-cache 目录。
 
 ## 命令行

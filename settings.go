@@ -10,17 +10,18 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
-	Language                                    int  `json:",omitempty"`
-	TreeWidth, PreviewWidth                     int  `json:",omitempty"`
-	HideTree                                    bool `json:",omitempty"`
-	HidePreview                                 bool `json:",omitempty"`
+	TempRoot                                    tempRoot `json:",omitempty"`
+	Language                                    int      `json:",omitempty"`
+	TreeWidth, PreviewWidth                     int      `json:",omitempty"`
+	HideTree                                    bool     `json:",omitempty"`
+	HidePreview                                 bool     `json:",omitempty"`
 	Theme, Format, Level                        int
 	Compact, HidePacked, Loop, Prefetch, Reveal bool
 }
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
 func (p preferences) valid() bool {
-	return p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
+	return (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
 		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
 		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
 }

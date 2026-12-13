@@ -53,13 +53,28 @@ func (a *app) confirmProgram(id int) {
 		return
 	}
 	out := unused(filepath.Join(filepath.Dir(b.outputFile()), stem(b.file)))
-	target := filepath.Join(out, rel)
+	runOut := out
+	if a.cfg.TempRoot != "" {
+		runOut = unused(filepath.Join(string(a.cfg.TempRoot), workFolder, "programs", stem(b.file)))
+	}
+
 	a.selectEntries(command{Op: "select", Index: id})
-	a.ask(decision{Title: "运行压缩包内的程序？", Detail: shorten(e.name, 85) + "  ·  " + size(b.total) + "\n" + shorten(out, 86), Note: "将完整解压到新目录并保留依赖。请仅运行来源可信的程序。", Primary: "仅解压", Secondary: "解压并运行"}, func(choice int, _ string) {
+	locations := shorten(out, 86)
+	if runOut != out {
+		locations = "仅解压  " + locations + "\n解压并运行  " + shorten(runOut, 86)
+	}
+	a.ask(decision{Title: "运行压缩包内的程序？", Detail: shorten(e.name, 85) + "  ·  " + size(b.total) + "\n" + locations, Note: "将完整解压到新目录并保留依赖。请仅运行来源可信的程序。", Primary: "仅解压", Secondary: "解压并运行"}, func(choice int, _ string) {
 		if b != a.b {
 			return
 		}
 		a.run("正在解压…", func(ctx context.Context, notify progress) (func(), error) {
+			if choice == 2 && jobRoot(ctx) != "" {
+				if _, err := jobRoot(ctx).dir("programs"); err != nil {
+					return nil, err
+				}
+				out = runOut
+			}
+			target := filepath.Join(out, rel)
 			if err := b.unchanged(); err != nil {
 				return nil, err
 			}

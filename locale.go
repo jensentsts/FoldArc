@@ -99,6 +99,11 @@ func (a *app) present() view {
 				d.Detail = strings.ReplaceAll(d.Detail, " · "+s, " · "+tr(s))
 			}
 		}
+		if d.Title == "运行压缩包内的程序？" {
+			for _, action := range []string{"仅解压", "解压并运行"} {
+				d.Detail = strings.Replace(d.Detail, "\n"+action+"  ", "\n"+tr(action)+"  ", 1)
+			}
+		}
 		if d.Title != "添加到压缩包" {
 			if before, after, ok := strings.Cut(d.Note, "  ·  "); ok {
 				d.Note = tr(before) + "  ·  " + after
@@ -119,6 +124,35 @@ func (a *app) present() view {
 }
 
 const catalog = `
+显示 / 隐藏密码|Show / hide password|パスワードの表示・非表示
+显示密码|Show password|パスワードを表示
+隐藏密码|Hide password|パスワードを隠す
+搜索文件和文件夹|Search files and folders|ファイルとフォルダーを検索
+选择临时解压根目录|Choose temporary extraction folder|一時展開先を選択
+临时解压根目录|Temporary extraction folder|一時展開先
+恢复系统默认目录|Use system defaults|既定の場所に戻す
+打开临时目录|Open temporary folder|一時フォルダーを開く
+自定义位置下将创建 FoldArc-Temp，可能包含解密后的文件。|FoldArc-Temp will be created in the chosen folder and may contain decrypted files.|選択した場所に FoldArc-Temp が作成され、復号したファイルが保存される場合があります。
+临时目录必须为普通文件夹|Use a regular folder for temporary files|通常のフォルダーを選択してください
+请选择本地绝对路径|Choose an absolute local path|ローカルの絶対パスを選択してください
+请选择临时目录之外的位置|Choose a location outside the temporary folder|一時フォルダーの外を選択してください
+临时目录不可用|Temporary folder unavailable|一時フォルダーを利用できません
+FoldArc-Temp 已有其他文件，请选择不同目录|FoldArc-Temp already contains other files. Choose another folder.|FoldArc-Temp に別のファイルがあります。他の場所を選択してください
+放大 / 还原预览|Expand / restore preview|プレビューの拡大・復元
+放大预览|Expand preview|プレビューを拡大
+还原预览|Restore preview|プレビューを元に戻す
+预览原始比例|Preview at 100%|プレビューを等倍で表示
+播放进度|Seek|再生位置
+音量|Volume|音量
+静音 / 取消静音|Mute / unmute|ミュート・解除
+取消静音|Unmute|ミュートを解除
+静音|Mute|ミュート
+无法暂停此媒体|Cannot pause this media|一時停止できません
+无法播放此媒体|Cannot play this media|このメディアを再生できません
+此媒体暂不支持定位|Seeking is unavailable|再生位置を変更できません
+当前系统未安装媒体功能|Media features are not installed|メディア機能がインストールされていません
+无法创建播放窗口|Cannot create playback window|再生ウィンドウを作成できません
+系统解码器无法播放此媒体|The system decoder cannot play this media|システムのデコーダーで再生できません
 资源管理器右键菜单|File Explorer menu|右クリックメニュー
 启用 / 修复|Enable / repair|有効化・修復
 运行压缩包内的程序？|Run a program from this archive?|書庫内のプログラムを実行しますか？
@@ -330,6 +364,7 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 就地解压|Extract here|ここに展開
 全选|Select all|すべて選択
 顺时针旋转|Rotate clockwise|右に回転
+已清理外部相册与拖出缓存|Albums and transfers cleared|アルバムと転送キャッシュを消去しました
 清理外部相册和拖出缓存|Clear albums and transfers|アルバムと転送キャッシュを消去
 选择看图软件|Choose viewer|ビューアを選択
 紧凑列表|Compact rows|コンパクト表示
@@ -390,7 +425,7 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 外部编辑中，保存并关闭文档后点击「检查修改」|Save and close the document, then choose Review edits.|保存して文書を閉じてから「変更を確認」を選択してください。
 编辑副本不可用，请检查修改|Working copy unavailable. Review edits.|作業コピーがありません。変更を確認してください。
 正在准备编辑副本|Preparing working copy|作業コピーを準備中
-编辑副本会以明文存入用户缓存。|An unencrypted copy will be stored in your user cache.|暗号化されていないコピーがユーザーキャッシュに保存されます。
+编辑副本会以明文存入临时目录。|An unencrypted working copy will be stored in the temporary folder.|一時フォルダーに暗号化されていないコピーを保存します。
 无法检查原压缩包|Cannot identify the original archive|元のアーカイブを確認できません
 打开明文副本？|Open an unencrypted copy?|暗号化されていないコピーを開きますか？
 打开副本|Open copy|コピーを開く

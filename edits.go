@@ -266,11 +266,11 @@ func (b *book) workingCopy(ctx context.Context, id int, notify progress) (additi
 	if e.size > editorLimit {
 		return item, errors.New("外部编辑文件上限为 512 MiB")
 	}
-	root, err := os.UserCacheDir()
+	root, err := jobRoot(ctx).cache("edits")
 	if err != nil {
 		return item, err
 	}
-	root = filepath.Join(root, "FoldArc", "edits")
+
 	if err = os.MkdirAll(root, 0700); err != nil {
 		return item, err
 	}
@@ -362,7 +362,7 @@ func (a *app) openEditor(choose bool) {
 		})
 	}
 	if b.encrypted {
-		a.ask(decision{Title: "打开明文副本？", Detail: b.items[id].name, Note: "编辑副本会以明文存入用户缓存。", Primary: "打开副本"}, func(_ int, _ string) { open() })
+		a.ask(decision{Title: "打开明文副本？", Detail: b.items[id].name, Note: "编辑副本会以明文存入临时目录。", Primary: "打开副本"}, func(_ int, _ string) { open() })
 	} else {
 		open()
 	}

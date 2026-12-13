@@ -79,11 +79,18 @@ func TestProgramConfirmation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(a.b.file), "展览")); !os.IsNotExist(err) {
 		t.Fatal("cancel extracted files")
 	}
+	a.changeTempRoot(t.TempDir())
 	enter(1)
+	if filepath.Dir(a.v.Result) != filepath.Dir(a.b.file) {
+		t.Fatal("ordinary extract redirected")
+	}
 	if launched != "" {
 		t.Fatal("launched after extract only")
 	}
 	enter(2)
+	if filepath.Dir(a.v.Result) != filepath.Join(string(a.cfg.TempRoot), workFolder, "programs") {
+		t.Fatal(a.v.Result)
+	}
 	if launched != filepath.Join(a.v.Result, "bin", "demo.exe") {
 		t.Fatal(launched)
 	}

@@ -32,7 +32,7 @@ func (d disc) releaseCache() {
 // A device needs a single seekable image. Keep the joined file for exactly
 // the lifetime of the mount, independent of the currently open book.
 func joinISO(ctx context.Context, v *volumeSet, notify progress) (disc, error) {
-	f, err := os.CreateTemp("", "FoldArc-*.iso")
+	f, err := jobRoot(ctx).newFile("images", "FoldArc-*.iso")
 	if err != nil {
 		return disc{}, err
 	}
