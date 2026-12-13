@@ -8,21 +8,21 @@
 
 Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
 
-[下载 1.3.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.1)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
+[下载 1.3.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.2)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.1/FoldArc-1.3.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`、`FoldArcShell.dll` 和 `FoldArcShell.msix`。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.2-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 

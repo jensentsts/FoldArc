@@ -37,6 +37,7 @@ button:disabled{background:var(--disabled-bg);color:var(--disabled-text);cursor:
 button.flat{background:var(--card-bg);color:var(--fg);padding:8px 14px;}
 button.flat:hover{background:var(--btn-hover);}
 .glyph{width:20px;height:20px;color:var(--fg-2);}
+.iconSlot{width:20px;height:20px;align-items:center;justify-content:center;}
 .tool,.primary,.tile,.badge,.mini,.switcher,.circle{flex-direction:row;align-items:center;justify-content:center;gap:8px;border-radius:9px;}
 .tool{width:36px;height:36px;cursor:pointer;}
 .tool:hover{background:var(--btn-hover);}
@@ -103,7 +104,7 @@ button.flat:hover{background:var(--btn-hover);}
 .controls .tool.off .glyph{color:#526967;}
 .controls .tool.off{cursor:default;background:#1c3032;}
 .empty{flex:1;align-items:center;justify-content:center;gap:14px;}
-.empty .glyph{width:42px;height:42px;color:var(--fg-3);}
+.empty .iconSlot,.empty .glyph{width:42px;height:42px;color:var(--fg-3);}
 .light{color:#f3faf7;white-space:nowrap;font-size:14px;}
 .dim{color:#b2cac5;white-space:nowrap;font-size:13px;}
 .dropdown{width:134px;height:34px;}
@@ -139,7 +140,7 @@ button.flat:hover{background:var(--btn-hover);}
 .actions{height:48px;flex-direction:row;align-items:center;gap:5px;padding:0 12px;}
 .actions .tool,.pager .tool{width:32px;height:32px;border-radius:6px;}
 .actions .seg,.actions .primary{flex-shrink:0;height:32px;border-radius:6px;padding:0 12px;}
-.actions .glyph,.pager .glyph{width:18px;height:18px;}
+.actions .iconSlot,.actions .glyph,.pager .glyph{width:18px;height:18px;}
 .actions .search{height:32px;}
 .passwordRow{flex:1;min-width:0;flex-direction:row;align-items:center;gap:6px;}
 .wideInput{min-width:0;height:36px;}
@@ -169,7 +170,7 @@ button.flat:hover{background:var(--btn-hover);}
 .actions{height:43px;gap:4px;padding:0 11px;}
 .pathbar{height:35px;flex-direction:row;align-items:center;gap:2px;padding:0 12px;background:var(--card-bg);border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border);}
 .pathbar .tool{width:28px;height:27px;border-radius:5px;}
-.pathbar .glyph,.columnHead .glyph{width:16px;height:16px;}
+.pathbar .glyph,.columnHead .iconSlot,.columnHead .glyph{width:16px;height:16px;}
 .crumb{height:26px;padding:0 5px;align-items:center;flex-direction:row;gap:4px;cursor:pointer;border-radius:5px;}
 .crumb:hover,.branch:hover,.triangle:hover{background:var(--btn-hover);}
 .crumbArrow{width:14px;height:14px;align-items:center;justify-content:center;}
@@ -237,7 +238,7 @@ button.flat:hover{background:var(--btn-hover);}
 .mediaLevel{width:82px;height:28px;}
 .pBody.largeType .pLine label{font-size:16px;}
 .pBody.largeType .pvsection label{font-size:20px;}
-.pMedia .glyph{color:#8cddc5;width:48px;height:48px;}
+.pMedia .iconSlot,.pMedia .glyph{color:#8cddc5;width:48px;height:48px;}
 .pControls .tool,.pControls .primary{width:32px;height:32px;padding:0;}
 .pControls{height:35px;flex-direction:row;align-items:center;gap:3px;justify-content:center;}
 .pNote{font-size:12px;color:var(--fg-3);padding:10px 14px;}
@@ -273,7 +274,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.3.1</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.3.2</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -315,7 +316,7 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
   <div class="pane" v-show="tab==3">
    <label class="h2">压缩包密码</label>
-   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex"><input class="wideInput" id="pwd" v-model="password" placeholder="仅本次打开" @submit="doIt('open')"/></div><div class="tool" id="pwdEye" @click="doIt('togglePassword',0,'pwd')"><div v-show="revealed!='pwd'"><!--@eye--></div><div v-show="revealed=='pwd'"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
+   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex"><input class="wideInput" id="pwd" v-model="password" placeholder="仅本次打开" @submit="doIt('open')"/></div><div class="tool" id="pwdEye" @click="doIt('togglePassword',0,'pwd')"><div class="iconSlot" v-show="revealed!='pwd'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='pwd'"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
    <label class="caption">临时解压根目录</label>
    <div class="panel"><div class="option"><!--@drive--><label class="sub flex">{{cfg.TempRoot||'系统默认'}}</label>
     <div class="tool" id="showTemp" v-show="!!cfg.TempRoot" @click="doIt('showTemp')"><!--@external--></div>
@@ -392,7 +393,7 @@ button.flat:hover{background:var(--btn-hover);}
    <input id="volumeSize" v-model="volumeSize" v-show="volume==6" style="width:84px;height:32px;"/><label class="small" v-show="volume==6">MiB</label>
    <select class="dropdown" v-show="volume>0 && fmt==0" v-model="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select>
    <label class="small" v-show="volume>0 && fmt!=0">.001 · .002 · …</label><select class="dropdown" v-show="fmt==2" v-model="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select><label class="small" v-show="fmt==3">ISO 9660 · Joliet</label>
-   <div class="passwordRow" v-show="fmt==0||fmt==4"><!--@lock--><div id="secretSlot" class="flex"><input id="secret" v-model="secret" placeholder="可选密码" class="search"/></div><div class="tool" id="secretEye" @click="doIt('togglePassword',0,'secret')"><div v-show="revealed!='secret'"><!--@eye--></div><div v-show="revealed=='secret'"><!--@eyeOff--></div></div>
+   <div class="passwordRow" v-show="fmt==0||fmt==4"><!--@lock--><div id="secretSlot" class="flex"><input id="secret" v-model="secret" placeholder="可选密码" class="search"/></div><div class="tool" id="secretEye" @click="doIt('togglePassword',0,'secret')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
    <label class="small" v-show="secret!=''">AES-256 · 文件名可见 · ≤ 120 MiB</label></div>
   </div>
   <div class="noSpace" v-show="v.Screen=='create' && /*@singleFormats*/false"><!--@file--><label class="small">单文件压缩</label></div>
@@ -471,25 +472,25 @@ button.flat:hover{background:var(--btn-hover);}
      <div id="endGap" style="height:0;"/>
     </div>
    </ScrollView>
-   <div class="empty" v-show="!v.Rows.length"><div v-show="v.Screen=='create'"><!--@adddir--></div><div v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
+   <div class="empty" v-show="!v.Rows.length"><div class="iconSlot" v-show="v.Screen=='create'"><!--@adddir--></div><div class="iconSlot" v-show="v.Screen=='list'"><!--@search--></div><label class="sub">{{v.Screen=='create'?'拖入文件或文件夹':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
   </div>
    <div id="previewGrip" class="grip" v-show="v.Screen=='list' && !cfg.HidePreview && !peekExpanded"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="peekWidth" v-show="v.Screen=='list' && !cfg.HidePreview">
     <div class="columnHead"><label class="flex">预览</label>
      <div id="peekFit" class="tool" v-show="v.Preview.Kind=='image'" @click="doIt('peekFit')"><!--@fit--></div>
      <div id="peekActual" class="tool" v-show="v.Preview.Kind=='image'" @click="doIt('peekActual')"><!--@actual--></div>
-     <div id="expandPeek" class="tool" @click="doIt('expandPeek')"><div v-show="!peekExpanded"><!--@expand--></div><div v-show="peekExpanded"><!--@shrink--></div></div>
+     <div id="expandPeek" class="tool" @click="doIt('expandPeek')"><div class="iconSlot" v-show="!peekExpanded"><!--@expand--></div><div class="iconSlot" v-show="peekExpanded"><!--@shrink--></div></div>
      <div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
     <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label></div>
     <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
-    <div id="mediaHost" class="pMedia" :class="v.Preview.Kind=='audio'?'audioHost':''" @click="doIt('playMedia')" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><div v-show="v.Preview.Kind=='video'"><!--@play--></div><div v-show="v.Preview.Kind=='audio'"><!--@music--></div></div>
+    <div id="mediaHost" class="pMedia" :class="v.Preview.Kind=='audio'?'audioHost':''" @click="doIt('playMedia')" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><div class="iconSlot" v-show="v.Preview.Kind=='video'"><!--@play--></div><div class="iconSlot" v-show="v.Preview.Kind=='audio'"><!--@music--></div></div>
     <div class="mediaBar" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'">
      <div class="mediaClock"><input id="mediaSeek" type="range" min="0" max="10000" value="0" class="flex" :enabled="canSeek" :value="mediaStep" @change="adjust('seekMedia',$event)"/><label class="detail">{{mediaTime}}</label></div>
      <div class="pControls">
       <div class="tool" id="restartMedia" @click="doIt('restartMedia')"><!--@restore--></div>
-      <div class="primary" id="playMedia" @click="doIt('playMedia')"><div v-show="!playing"><!--@start--></div><div v-show="playing"><!--@pause--></div></div>
+      <div class="primary" id="playMedia" @click="doIt('playMedia')"><div class="iconSlot" v-show="!playing"><!--@start--></div><div class="iconSlot" v-show="playing"><!--@pause--></div></div>
       <div class="flex"/>
-      <div class="tool" id="muteMedia" @click="doIt('muteMedia')"><div v-show="!muted"><!--@sound--></div><div v-show="muted"><!--@mute--></div></div>
+      <div class="tool" id="muteMedia" @click="doIt('muteMedia')"><div class="iconSlot" v-show="!muted"><!--@sound--></div><div class="iconSlot" v-show="muted"><!--@mute--></div></div>
       <input type="range" id="mediaVolume" class="mediaLevel" min="0" max="100" value="75" :value="soundLevel" @change="adjust('volumeMedia',$event)"/>
       <label class="detail" :width="39" v-show="peekWidth>=310">{{soundLevel}}%</label>
      </div>
@@ -546,9 +547,9 @@ button.flat:hover{background:var(--btn-hover);}
  </div>
  <div id="modal" :width="modalW" :height="modalH" class="confirmPage" v-show="!!v.Dialog">
   <div id="modalBox" class="confirmBox">
-   <div class="row"><div v-show="v.Dialog&&v.Dialog.Secret"><!--@lock--></div><div v-show="!v.Dialog||!v.Dialog.Secret"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
+   <div class="row"><div class="iconSlot" v-show="v.Dialog&&v.Dialog.Secret"><!--@lock--></div><div class="iconSlot" v-show="!v.Dialog||!v.Dialog.Secret"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
    <label class="confirmDetail" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Detail:''}}</label>
-   <div class="dialogField" v-show="v.Dialog&&v.Dialog.Input"><input id="editInput" class="wideInput" :width="v.Dialog&&v.Dialog.Secret?526:568" v-model="newName" @submit="doIt('answer',1,newName)"/><div class="tool" id="editInputEye" v-show="v.Dialog&&v.Dialog.Secret" @click="doIt('togglePassword',0,'editInput')"><div v-show="revealed!='editInput'"><!--@eye--></div><div v-show="revealed=='editInput'"><!--@eyeOff--></div></div></div>
+   <div class="dialogField" v-show="v.Dialog&&v.Dialog.Input"><input id="editInput" class="wideInput" :width="v.Dialog&&v.Dialog.Secret?526:568" v-model="newName" @submit="doIt('answer',1,newName)"/><div class="tool" id="editInputEye" v-show="v.Dialog&&v.Dialog.Secret" @click="doIt('togglePassword',0,'editInput')"><div class="iconSlot" v-show="revealed!='editInput'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='editInput'"><!--@eyeOff--></div></div></div>
    <label class="confirmNote" v-show="v.Dialog&&v.Dialog.Note" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Note:''}}</label>
    <div class="confirmActions">
     <button class="flat" id="cancelEdit" @click="doIt('answer',0)">取消</button>
