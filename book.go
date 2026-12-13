@@ -36,7 +36,12 @@ type entry struct {
 	open         func() (io.ReadCloser, error)
 }
 type visitor func(int, entry, io.Reader) error
+type zipSource struct{ *os.File }
 type book struct {
+	source     *zipSource
+	snapshot   os.FileInfo
+	rawZIP     *zip.Reader
+	encrypted  bool
 	tree       *directoryIndex
 	file, kind string
 	albumDir   string
@@ -120,7 +125,7 @@ func openBook(ctx context.Context, file, pw string) (*book, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &book{file: file, kind: formatOf(file)}
+	b := &book{file: file, kind: formatOf(file), snapshot: fi}
 	if fi.IsDir() || picture(file) {
 		b.kind = "folder"
 		if !fi.IsDir() {
@@ -153,6 +158,10 @@ func openBook(ctx context.Context, file, pw string) (*book, error) {
 		if b.kind == "" {
 			b.kind = detectKind(file)
 		}
+		// Freeze Windows' lazy file ID before a path can be replaced.
+		if !os.SameFile(fi, fi) {
+			return nil, errors.New("无法检查原压缩包")
+		}
 		if err = b.index(ctx, pw); err != nil {
 			b.Close()
 			return nil, err
@@ -170,14 +179,23 @@ func (b *book) index(ctx context.Context, pw string) error {
 	kind := archiveKinds[b.kind]
 	switch kind {
 	case "zip":
-		z, err := zip.OpenReader(b.file)
+		src, err := openArchiveFile(b.file)
 		if err != nil {
-			if z != nil {
-				z.Close()
-			}
 			return err
 		}
-		b.close = z.Close
+		info, err := src.Stat()
+		if err != nil || !sameVersion(info, b.snapshot) {
+			src.Close()
+			return errors.New("原压缩包已被替换或修改，请重新打开")
+		}
+		b.snapshot = info
+		b.source = &zipSource{src}
+		b.close = func() error { return b.source.Close() }
+		z, err := zip.NewReader(b.source, b.snapshot.Size())
+		if err != nil {
+			return err
+		}
+		b.rawZIP = z
 		registerZIPReaders(z)
 		var encrypted *securezip.ReadCloser
 		for i, f := range z.File {
@@ -192,6 +210,7 @@ func (b *book) index(ctx context.Context, pw string) error {
 			}
 			open := f.Open
 			if f.Flags&1 != 0 {
+				b.encrypted = true
 				if pw == "" {
 					return errors.New("需要密码，请在「设置 → 密码与缓存」中打开")
 				}
@@ -200,7 +219,7 @@ func (b *book) index(ctx context.Context, pw string) error {
 					if err != nil {
 						return err
 					}
-					b.close = func() error { return errors.Join(z.Close(), encrypted.Close()) }
+					b.close = func() error { return errors.Join(src.Close(), encrypted.Close()) }
 					if len(z.File) != len(encrypted.File) {
 						return errors.New("ZIP 目录不一致")
 					}
@@ -290,6 +309,9 @@ func (c cancelReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 func (b *book) tarStream(ctx context.Context, v visitor) error {
+	return b.readTar(ctx, func(i int, e entry, r io.Reader, _ *tar.Header) error { return v(i, e, r) })
+}
+func (b *book) readTar(ctx context.Context, v func(int, entry, io.Reader, *tar.Header) error) error {
 	f, err := os.Open(b.file)
 	if err != nil {
 		return err
@@ -319,7 +341,7 @@ func (b *book) tarStream(ctx context.Context, v visitor) error {
 		if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
 			return fmt.Errorf("不支持特殊条目 %q", h.Name)
 		}
-		if err = v(i, entry{name: h.Name, size: h.Size, packed: -1, dir: h.FileInfo().IsDir(), mod: h.ModTime}, t); err != nil {
+		if err = v(i, entry{name: h.Name, size: h.Size, packed: -1, dir: h.FileInfo().IsDir(), mod: h.ModTime}, t, h); err != nil {
 			return err
 		}
 	}

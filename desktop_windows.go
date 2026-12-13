@@ -34,6 +34,7 @@ func readC(p *byte) []byte {
 	return unsafe.Slice(p, n)
 }
 func desktop(a *app) error {
+	pickerLanguage = a.lang
 	dir, _ := os.Executable()
 	lib, err := syscall.LoadDLL(filepath.Join(filepath.Dir(dir), "core-ui.dll"))
 	if err != nil {
@@ -61,7 +62,7 @@ func desktop(a *app) error {
 	accent := cstr("#008467")
 	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
 	runtime.KeepAlive(accent)
-	src := cstr(nativeMarkup(markup))
+	src := cstr(a.translate(nativeMarkup(markup)))
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
 	if page == 0 {
@@ -121,7 +122,14 @@ func desktop(a *app) error {
 		}
 	}
 	setup(true)
-	push := func() { set("v", a.v) }
+	lastDialog := 0
+	push := func() {
+		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
+			lastDialog = d.ID
+			set("newName", d.Name)
+		}
+		set("v", a.present())
+	}
 	push()
 	win := ui("page_prepare_window", page, 0)
 	if win == 0 {
@@ -146,7 +154,7 @@ func desktop(a *app) error {
 	inSettings := false
 	syncCaption := installCaption(ui, win, find("caption"), enqueue)
 	syncCaption(a, dark, inSettings)
-	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Screen == "list" }, enqueue)
+	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "list" }, enqueue)
 	if mouseErr != nil {
 		return mouseErr
 	}
@@ -159,7 +167,7 @@ func desktop(a *app) error {
 	}
 	for id, tip := range hints {
 		if w := find(id); w != 0 {
-			t := wide(tip)
+			t := wide(a.translate(tip))
 			ui("widget_set_tooltip", w, uintptr(unsafe.Pointer(t)))
 			runtime.KeepAlive(t)
 		}
@@ -208,6 +216,12 @@ func desktop(a *app) error {
 	ui("window_on_drop", win, syscall.NewCallback(func(_ uintptr, s *uint16, _ uintptr) uintptr { drops = append(drops, readWide(s)); return 0 }), 0)
 	shell.NewProc("DragAcceptFiles").Call(owner, 1)
 	ui("window_on_key", win, syscall.NewCallback(func(_ uintptr, k uintptr, _ uintptr) uintptr {
+		if a.v.Dialog != nil {
+			if k == 27 {
+				enqueue(command{Op: "answer", Request: a.v.Dialog.ID})
+			}
+			return 0
+		}
 		if k == 188 {
 			down, _, _ := user.NewProc("GetKeyState").Call(17)
 			if down&0x8000 != 0 {
@@ -246,9 +260,19 @@ func desktop(a *app) error {
 		return 0
 	}), 0)
 	ui("window_on_close_request", win, syscall.NewCallback(func(_, _ uintptr) uintptr {
+		if a.v.Dialog != nil {
+			return 0
+		}
+		if a.edit.exit {
+			return 1
+		}
 		if a.v.Busy {
 			a.closing = true
 			a.cancel()
+			return 0
+		}
+		if len(a.edit.copies) > 0 {
+			enqueue(command{Op: "quit"})
 			return 0
 		}
 		return 1
@@ -294,7 +318,8 @@ func desktop(a *app) error {
 			applyTheme(false)
 			lastMode = time.Now()
 		}
-		if a.closing && !a.v.Busy {
+		if (a.closing || a.edit.exit) && !a.v.Busy {
+			a.closing = false
 			user.NewProc("PostMessageW").Call(owner, 16, 0, 0)
 			return 0
 		}
@@ -313,6 +338,9 @@ func desktop(a *app) error {
 		queue := commands
 		commands = nil
 		for _, c := range queue {
+			if a.v.Dialog != nil && c.Op != "answer" || a.edit.exit {
+				continue
+			}
 			if mouse.gesture != nil {
 				mouse.finish(true)
 			}
@@ -326,6 +354,20 @@ func desktop(a *app) error {
 				if c.Op != "sort" && c.Op != "page" {
 					set("q", a.query)
 				}
+			case "paste":
+				if a.v.HasArchive && !a.v.Busy {
+					p, err := clipboardFiles()
+					if err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.addToBook(p)
+					}
+				}
+			case "quit":
+				if inSettings {
+					showSettings(false)
+				}
+				a.act(c)
 			case "playMedia", "restartMedia":
 				if !inSettings && a.v.Screen == "list" && !a.v.Busy {
 					if err := player.toggle(a.peek.data, mouse.rect(find("mediaHost")), c.Op == "restartMedia"); err != nil {
@@ -399,6 +441,9 @@ func desktop(a *app) error {
 			}
 		}
 		if last != a.revision {
+			if a.v.Dialog != nil && inSettings {
+				showSettings(false)
+			}
 			if a.v.Screen == "list" && lastBook != a.b {
 				lastBook = a.b
 				set("q", a.query)
@@ -420,7 +465,7 @@ func desktop(a *app) error {
 			}
 		}
 		syncCaption(a, dark, inSettings)
-		if inSettings || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
+		if inSettings || a.v.Dialog != nil || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
 			if player.player != nil {
 				player.close()
 			}
@@ -516,7 +561,7 @@ func desktop(a *app) error {
 				if len(a.selection) != 1 {
 					smokeErr = errors.New("select")
 				}
-				click("photo")
+				enqueue(command{Op: "photo", Index: -1})
 			case 4:
 				snap("photo")
 				if a.b != nil && len(a.b.photos) > 0 {
@@ -542,7 +587,7 @@ func desktop(a *app) error {
 				snap("options")
 				click("backSettings")
 			case 8:
-				click("photo")
+				enqueue(command{Op: "photo", Index: -1})
 			case 9:
 				if a.b != nil && len(a.b.photos) > 0 {
 					expected = (a.pos + 1) % len(a.b.photos)
@@ -627,7 +672,7 @@ func desktop(a *app) error {
 			case 31:
 				click("resume")
 			case 32:
-				click("photo")
+				enqueue(command{Op: "photo", Index: -1})
 			case 33:
 				click("settings")
 			case 34:

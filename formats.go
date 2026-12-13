@@ -155,7 +155,9 @@ func streamReader(src io.Reader, kind string) (io.ReadCloser, error) {
 
 // Some ZIP producers use codecs other than DEFLATE. Keep the archive/zip
 // envelope so the file size and CRC are verified in exactly the same way.
-func registerZIPReaders(z *zip.ReadCloser) {
+func registerZIPReaders(z interface {
+	RegisterDecompressor(uint16, zip.Decompressor)
+}) {
 	for id, codec := range map[uint16]string{12: "bz2", 20: "zst", 93: "zst", 95: "xz"} {
 		z.RegisterDecompressor(id, func(src io.Reader) io.ReadCloser {
 			r, err := streamReader(src, codec)

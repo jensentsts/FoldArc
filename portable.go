@@ -216,7 +216,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" && r.Method == "GET" {
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, html)
+		fmt.Fprint(w, s.app.translate(html))
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/export/") && r.Method == "GET" {
@@ -298,13 +298,15 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	if c.Op == "quit" {
-		s.once.Do(func() { close(s.quit) })
-		w.WriteHeader(204)
-		return
-	}
-	if c.Op != "" {
+	if c.Op == "copyFiles" {
+		a.copyPortable()
+	} else if c.Op != "" {
 		a.act(c.command)
+	}
+	if a.edit.exit {
+		s.once.Do(func() { close(s.quit) })
+		w.WriteHeader(205)
+		return
 	}
 	if c.Revision == a.revision {
 		w.WriteHeader(204)
@@ -315,7 +317,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Config          preferences
 		View            view
 		Revision, Frame uint64
-	}{a.cfg, a.v, a.revision, a.frameID})
+	}{a.cfg, a.present(), a.revision, a.frameID})
 }
 func desktop(a *app) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -345,6 +347,7 @@ func desktop(a *app) error {
 		case <-ticker.C:
 			s.mu.Lock()
 			a.drain()
+
 			idle := time.Since(s.last) > 4*time.Minute && !a.v.Busy
 			s.mu.Unlock()
 			if idle {

@@ -13,14 +13,18 @@ import (
 	"sync"
 )
 
-const version = "0.4.2"
+const version = "1.0.0"
 const pageSize = 48
 
 type row struct {
+	CanOpen                                                    bool
 	ID                                                         int
 	Name, Display, Type, Size, Packed, Date, Mark, Class, Icon string
 }
 type view struct {
+	Dialog                               *decision
+	Editing                              int
+	CanEdit, Exit                        bool
 	Tree, Crumbs                         []nodeView
 	Dir, Offset                          int
 	CanUp, CanBack, CanForward, MoreDirs bool
@@ -36,11 +40,14 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
+	Request                          int
 	IDs                              []int
 	Op, Text, Mode, Format, Password string
 	Index                            int
 }
 type app struct {
+	edit                     editSession
+	lang                     int
 	nav                      navigator
 	peek                     previewState
 	cfg                      preferences
@@ -179,6 +186,13 @@ func (a *app) run(title string, fn job) {
 	}()
 }
 func (a *app) open(file, pw string) {
+	if a.v.Dialog != nil || a.v.Busy {
+		return
+	}
+	if len(a.edit.copies) > 0 {
+		a.review(func() { a.open(file, pw) })
+		return
+	}
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
 		b, err := openBook(ctx, file, pw)
 		if err != nil {
@@ -314,6 +328,7 @@ func (a *app) rows() {
 			r.Date = e.mod.Format("2006-01-02 15:04")
 		}
 		r.Icon = fileIcon(r)
+		r.CanOpen = !e.dir && editorAllowed(e.name)
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
@@ -484,7 +499,21 @@ func (a *app) stage(files []string) {
 	a.rows()
 }
 func (a *app) drop(paths []string) {
-	if a.v.Busy || len(paths) == 0 {
+	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
+		return
+	}
+	if a.v.Screen == "list" && a.v.HasArchive {
+		if len(paths) == 1 && (formatOf(paths[0]) != "" || picture(paths[0])) {
+			a.ask(decision{Title: "如何处理拖入的文件？", Detail: filepath.Base(paths[0]), Primary: "添加到压缩包", Secondary: "单独打开"}, func(choice int, _ string) {
+				if choice == 2 {
+					a.open(paths[0], "")
+				} else {
+					a.addToBook(paths)
+				}
+			})
+		} else {
+			a.addToBook(paths)
+		}
 		return
 	}
 	if a.v.Screen != "create" && len(paths) == 1 && (formatOf(paths[0]) != "" || picture(paths[0])) {
@@ -503,6 +532,13 @@ func (a *app) pick(kind, hint string) []string {
 }
 func (a *app) act(c command) {
 	a.revision++
+	if c.Op == "answer" {
+		a.answer(c)
+		return
+	}
+	if a.v.Dialog != nil || a.edit.exit {
+		return
+	}
 	if c.Op == "pref" {
 		a.configure(c.Text, c.Index)
 		return
@@ -514,8 +550,16 @@ func (a *app) act(c command) {
 		}
 		return
 	}
+	if len(a.edit.copies) > 0 && (c.Op == "home" || c.Op == "new" || c.Op == "quit") {
+		a.review(func() { a.act(c) })
+		return
+	}
 	b := a.b
 	switch c.Op {
+	case "quit":
+		a.edit.exit = true
+	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "review":
+		a.editAction(c)
 	case "home":
 		a.stop()
 		a.home()

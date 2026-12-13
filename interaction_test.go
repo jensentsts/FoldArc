@@ -59,7 +59,7 @@ func TestContextMenuCommands(t *testing.T) {
 				ops[item.Op] = true
 			}
 			if !ops["extract"] || !ops["smart"] || ops["photo"] != (kind == "photosMenu") ||
-				ops["copyFiles"] != (!browser && kind != "emptyMenu") ||
+				ops["copyFiles"] != (kind != "emptyMenu") ||
 				ops["copyPaths"] != (kind != "emptyMenu") {
 				t.Fatal(kind, browser, ops)
 			}
@@ -87,9 +87,9 @@ func TestSavedPanelWidths(t *testing.T) {
 		left, right int
 	}{
 		{1360, "", 280, 510},
-		{1000, "treeWidth", 160, 510},
-		{1000, "previewWidth", 280, 390},
-		{880, "", 280, 270},
+		{1000, "treeWidth", 168, 510},
+		{1000, "previewWidth", 280, 398},
+		{880, "", 280, 278},
 		{1360, "", 280, 510},
 	} {
 		if l, r := panelWidths(tc.total, b.cfg, tc.moving); l != tc.left || r != tc.right {

@@ -24,7 +24,14 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				continue
 			}
 			enabled := uintptr(1)
-			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract"
+			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || it.Op == "paste" || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || it.Op == "editFile"
+			if it.Op == "editFile" {
+				for id := range m.a.selection {
+					if !editorAllowed(m.a.b.items[id].name) {
+						enabled = 0
+					}
+				}
+			}
 			needsRows := it.Op == "all" || it.Op == "invert"
 			if (it.Op == "up" && !m.a.v.CanUp) || (needsRows && len(m.a.order) == 0) || (needsArchive && !m.a.v.HasArchive) {
 				enabled = 0
@@ -62,6 +69,9 @@ func copyPathText(text string) error {
 	if err != nil {
 		return err
 	}
+	return setClipboardBytes(13, payload, true)
+}
+func setClipboardBytes(format uintptr, payload []uint16, empty bool) error {
 	size := uintptr(len(payload) * 2)
 	h, _, _ := dragAlloc.Call(0x42, size)
 	if h == 0 {
@@ -83,11 +93,13 @@ func copyPathText(text string) error {
 		return errors.New("剪贴板暂时不可用")
 	}
 	defer user.NewProc("CloseClipboard").Call()
-	if ok, _, _ := user.NewProc("EmptyClipboard").Call(); ok == 0 {
-		return errors.New("剪贴板暂时不可用")
+	if empty {
+		if ok, _, _ := user.NewProc("EmptyClipboard").Call(); ok == 0 {
+			return errors.New("剪贴板暂时不可用")
+		}
 	}
-	if ok, _, _ := user.NewProc("SetClipboardData").Call(13, h); ok == 0 {
-		return errors.New("无法复制包内路径")
+	if ok, _, _ := user.NewProc("SetClipboardData").Call(format, h); ok == 0 {
+		return errors.New("无法写入剪贴板")
 	}
 	h = 0
 	return nil

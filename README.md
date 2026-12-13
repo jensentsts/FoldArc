@@ -1,32 +1,40 @@
 # 叠卷 · FoldArc
 
-**0.4.2 预览版**　｜　[下载](https://github.com/jensentsts/FoldArc/releases/tag/v0.4.2)　·　[操作](#操作)　·　[预览](#预览)　·　[格式](#格式)　·　[连续看图](#连续看图)　·　[构建](#构建)　·　[MIT](LICENSE)
+[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
 
-轻量的本地压缩工具。按文件夹浏览，单击即可预览，支持连续看图、框选拖出和智能解压。
+**简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
-![深色界面中的目录树、当前文件夹和 Markdown 预览](docs/archive.png)
+**打开压缩包，像打开文件夹一样。** 单击预览，双击看图或编辑文档，选中后可直接复制、拖出或智能解压。
 
-| Windows x64 | Linux x64 / ARM64 | macOS Intel / Apple 芯片 |
-| --- | --- | --- |
-| Core UI 原生窗口 | 本机浏览器 | 本机浏览器 |
-| 拖出多个文件或目录、复制到剪贴板 | 支持 DownloadURL 的 Chromium 可拖出单个文件 | 支持 DownloadURL 的 Chromium 可拖出单个文件 |
+[下载 1.0.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.0.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)
 
-叠卷是独立开源项目，与 [Core UI](https://github.com/ghboke/core-ui/tree/v1.9.0) 团队无隶属关系。感谢各开源依赖的贡献者，完整版权声明见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。
+## 下载与安装
 
-## 启动
+| 系统 | 处理器 | 安装包 | 便携版 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-arm64.tar.gz) |
 
-- Windows 10 1709 及以上 / Windows 11 x64：将整个 ZIP 解压到一个目录，双击 FoldArc.exe。core-ui.dll 要与程序放在一起。无需安装，不写系统文件关联。支持拖入压缩包、图片或一组待压缩文件。
-- Linux x64 / ARM64：解开 tar.gz，进入 FoldArc 目录并执行 ./foldarc。图形入口需要默认浏览器、xdg-open 以及 zenity 或 kdialog。无桌面时可直接使用命令行。
-- macOS：按 Apple 芯片或 Intel 处理器选包，解压后启动 FoldArc.app。此构建未经 Apple 开发者签名或公证，系统可能阻止运行。命令行程序位于 FoldArc.app/Contents/MacOS/foldarc。
-- Windows 使用 Core UI 1.9.0。Linux 和 macOS 使用本机浏览器展示界面，程序只监听 127.0.0.1 上的随机端口，不上传文件。请勿分享包含会话密钥的地址。点“退出”结束进程，关掉标签页后空闲约 4 分钟也会退出。桌面文件选择依赖系统对话框。
+- **Windows 10 1709 及以上、Windows 11**　运行安装程序，仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`。原生窗口支持将多个文件或文件夹拖到资源管理器。
+- **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.0.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+
+Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
+
+Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 的随机端口。文件在本机处理，请勿分享含会话密钥的地址。支持 DownloadURL 的 Chromium 浏览器可拖出单个文件。完成编辑后请使用界面里的「退出」，直接关闭标签页只能显示浏览器的离开提示，空闲约 4 分钟后服务自动退出。
 
 ## 设置
 
 右上角齿轮或 `Ctrl + ,` 打开设置，`Esc` 返回原界面。悬停图标可查看操作名。
 
+![在设置中选择界面语言和主题](docs/language.png)
+
 | 分区 | 可用设置 |
 | --- | --- |
-| 外观 | 跟随系统（默认）、浅色、深色，紧凑行距，隐藏压缩后大小 |
+| 外观 | 界面语言（简体中文、English、日本語，重启后生效）、跟随系统、浅色、深色，紧凑行距，隐藏压缩后大小 |
 | 压缩与解压 | 默认格式、压缩级别、解压后打开目录 |
 | 看图 | 循环翻页、预读相邻图片、外部程序（Windows 当前会话） |
 | 密码与缓存 | 使用密码打开、清理外部相册 |
@@ -54,8 +62,8 @@
 | 框选 | 从行内空白处或列表末尾拖动，按住 `Ctrl` 切换框内选择，`Shift` 追加 |
 | 批量导出 | 右键选择「解压所选到…」，或使用工具栏。Windows 也可按 `Ctrl+E` |
 | 拖出 | 选中后按住文件名拖向资源管理器，等系统出现复制光标后松手 |
-| 复制文件 | Windows 按 `Ctrl+C`，准备完成后在目标目录按 `Ctrl+V` |
-| 连续看图 | 选中图片后点击看图，Windows 可直接双击。方向键切换，滚轮缩放，`Esc` 返回 |
+| 复制文件 | 按 `Ctrl+C` 将文件或目录放进系统剪贴板，在文件管理器粘贴。Windows 可反向按 `Ctrl+V` 添加剪贴板里的文件 |
+| 连续看图 | 双击图片。方向键切换，滚轮缩放，`Esc` 返回 |
 
 列表只显示当前目录的直接子项，连续滚动浏览。缺少目录记录时，按文件路径补全层级。搜索会列出当前目录及其子目录的匹配项并显示路径。全选覆盖当前列表的全部结果。切换目录或修改关键词会清除选择。底栏显示全包预计解压体积和所选内容大小，父子项同时选中只计算一次。
 
@@ -65,7 +73,7 @@
 | --- | --- | --- |
 | ![打开文件夹](docs/menu-folder.png) | ![连续看图或使用外部软件](docs/menu-photo.png) | ![批量解压与复制](docs/menu-batch.png) |
 
-右击已选中的一项会保留整组选区，右击其他项则只选中该项。普通文件可从菜单打开预览。右击列表空白处会清除选择，可解压或校验整包。「复制包内路径」每行复制一条相对路径。Windows 还可直接复制文件。
+右击已选中的一项会保留整组选区，右击其他项则只选中该项。普通文件可从菜单打开预览。按 `F2` 重命名，`Delete` 删除。右击列表空白处会清除选择，可解压或校验整包。「复制包内路径」每行复制一条相对路径。「复制文件」可将文件本身粘贴到系统文件管理器。
 
 ### 智能解压
 
@@ -77,13 +85,39 @@
 | 只有一个顶层目录 `相册/` | 保留 `相册/`，不再套一层目录 |
 | 多个顶层文件或目录 | 归入以压缩包命名的新目录 |
 
-**Windows 拖出与复制会暂存未加密副本**，目录为 `%LOCALAPPDATA%\FoldArc\transfers`。单次最多 10 万项、8 GiB。下一次暂存时清理超过 24 小时的已完成副本。可在「设置 → 密码与缓存」手动清理，先等资源管理器完成粘贴或复制。解压大文件时推荐直接使用「解压所选」。
+**复制文件和 Windows 拖出会暂存未加密副本**，位于用户缓存的 `FoldArc/transfers`。单次最多 10 万项、8 GiB。下一次暂存时清理超过 24 小时的已完成副本。可在「设置 → 密码与缓存」手动清理，先等资源管理器完成粘贴或复制。解压大文件时推荐直接使用「解压所选」。
+
+## 编辑压缩包
+
+选中文件或目录后右击，可添加文件、添加目录、重命名、替换文件或删除所选项。保存前可确认写回、另存副本或取消。遇到同名文件时会提示替换。另存需要新文件名。
+
+| 原包 | 可保存到 |
+| --- | --- |
+| 普通 ZIP、CBZ | 原包或同格式副本 |
+| TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BR | 原包或同格式副本 |
+| 可解码的 7Z、RAR、加密包和其他只读格式 | 新建的**未加密 ZIP**，原包不变 |
+
+叠卷先在目标目录写入临时包，重新打开并核对目录后再替换原包。请预留新包所需的空间。写回后不能撤销，重要文件建议另存副本。
+
+### 在 Word、记事本等程序中修改
+
+1. 双击受支持的文档或从右键菜单打开，叠卷会生成独立的工作副本。单文件上限为 512 MiB。
+2. 在外部程序中保存并关闭文件，回到叠卷点「检查修改」。切换压缩包、回首页和正常退出时也会检查。
+3. 叠卷会检查文件占用、Office 锁文件和已保存的实际内容。若仍在占用，可重新检查或保留工作副本。尚未写入磁盘的内容无法检测，即使文件没有变化，清理前也会询问。
+
+![检测到外部修改时的写回与保留选项](docs/editor.png)
+
+「另存副本」生成新压缩包。「保留副本」只保留明文工作文件，不更新原包。需要长期保留的文件请移出缓存目录。
+
+| 系统 | 工作副本目录 |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\FoldArc\edits` |
+| macOS | `~/Library/Caches/FoldArc/edits` |
+| Linux | `$XDG_CACHE_HOME/FoldArc/edits`，默认 `~/.cache/FoldArc/edits` |
 
 ## 预览
 
 单击文件即可查看内容。快速切换时只显示最后一次选择。点击右侧的关闭按钮可收起面板，再次打开会恢复预览。面板状态随设置保存。
-
-![浅色界面中的表格预览](docs/sheet.png)
 
 | 内容 | 显示方式 |
 | --- | --- |
@@ -105,14 +139,14 @@
 | 另可读取 | 7Z、RAR、CB7、CBR、CBT、TAR.BZ2、TAR.LZMA、BZ2、LZMA、ZLIB 等 |
 | 按 ZIP 结构浏览 | JAR、APK、EPUB、DOCX、XLSX、PPTX、ODT、WHL、VSIX 等 |
 
-[支持清单](formats.go) 共含 66 个归档后缀，计入别名与兼容容器。直接打开文档包可浏览内部结构，选中归档里的文档可在右栏预览内容。单文件压缩流打开时会先解码统计大小。支持常见压缩方法，尚不支持创建 7Z / RAR、原地编辑归档或全部分卷、加密和特殊条目。
+[支持清单](formats.go) 共含 66 个归档后缀，计入别名与兼容容器。直接打开文档包可浏览内部结构，选中归档里的文档可在右栏预览内容。单文件压缩流打开时会先解码统计大小。支持常见压缩方法，尚不支持创建 7Z / RAR 或处理所有分卷、加密和特殊条目。
 
 - ZIP / CBZ 可仅存储。创建加密包使用 AES-256 与默认 Deflate，文件名可见，单个源文件最多 120 MiB。打开加密包时在「设置 → 密码与缓存」输入密码并点击打开。
 - 每包最多 100 万项，单次解压上限 64 GiB，外部相册 8 GiB，加密 ZIP 单条压缩后大小 128 MiB。解压限制越界路径，不还原可执行位、ACL、硬链接等系统元数据。取消操作时会尝试清理未完成的输出。
 
 ## 连续看图
 
-打开图片或选择本地相册可直接浏览同目录的常见图片。打开压缩包时选中图片再点连续看图，或在 Windows 双击图片。包内跨子目录按完整路径自然排序，2 在 10 前。左右方向键切换，Esc 回列表，滚轮缩放。Windows 可拖动画布。支持 JPEG、PNG、GIF / APNG 首帧、BMP、WebP 静态图、TIFF、QOI 以及部分 ICO / CUR，具体以解码器为准。单图最多 128 MiB 或 4000 万像素。解码缓存最多 5 帧、约 160 MiB，另有解码和渲染占用。对流式 TAR 和固实压缩文件，远距离跳转可能需要从头读取。
+打开图片或选择本地相册可直接浏览同目录的常见图片。双击包内图片进入看图模式。包内跨子目录按完整路径自然排序，2 在 10 前。左右方向键切换，Esc 回列表，滚轮缩放。Windows 可拖动画布。支持 JPEG、PNG、GIF / APNG 首帧、BMP、WebP 静态图、TIFF、QOI 以及部分 ICO / CUR，具体以解码器为准。单图最多 128 MiB 或 4000 万像素。解码缓存最多 5 帧、约 160 MiB，另有解码和渲染占用。对流式 TAR 和固实压缩文件，远距离跳转可能需要从头读取。
 
 外部看图按以下方式工作。
 
@@ -153,8 +187,10 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 ./build.ps1 -ReleaseAll
 ```
 
-脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五个平台构建及源码，刷新第三方声明。仓库包含已编译的 Windows x64 图标和版本资源。更新 assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in assets/winres.json --arch amd64 --out foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
+脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五种便携版、两个 DEB 安装包及源码，刷新第三方声明。仓库包含已编译的 Windows x64 图标和版本资源。更新 assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in assets/winres.json --arch amd64 --out foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
 
-已在 Windows 11 验证原生界面、选择手势、拖放数据和压缩往返。便携界面在 Windows 上做过本地服务和页面交互测试。Windows 10、Linux 和 macOS 尚未做本机桌面验证，资源管理器和各浏览器的实际拖放落点仍需人工验收。
+[正式版构建流程](.github/workflows/preview.yml) 在 Windows 上使用 [Inno Setup 脚本](tools/setup.iss) 生成安装程序，并验证安装和卸载。macOS 使用 `pkgbuild` 制作 PKG，Linux 检查 DEB 内容并用 x64 程序压缩和测试示例文件。发布流程可在 main 手动运行，也可由包含 `tools/release.py` 变更且标题为 `Release v版本号` 的提交触发。
 
-[预览版发布流程](.github/workflows/preview.yml) 支持在 main 分支手动运行。若推送到 main 的变更包含 tools/release.py 且提交标题为 `Release preview v版本号`，也会启动对应预览版的测试、构建和发布。
+## 许可
+
+叠卷是采用 [MIT 许可](LICENSE) 的独立开源项目。Windows 界面基于 [Core UI 1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)，与其开发团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。

@@ -1,4 +1,4 @@
-name: Publish preview
+name: Release
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: foldarc-preview
+  group: foldarc-release
   cancel-in-progress: false
 
 env:
@@ -19,7 +19,7 @@ env:
 
 jobs:
   portable:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release preview v'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
     strategy:
       fail-fast: false
       matrix:
@@ -37,7 +37,7 @@ jobs:
       - run: go vet ./...
 
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release preview v'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
     runs-on: windows-2022
     timeout-minutes: 35
     outputs:
@@ -73,22 +73,77 @@ jobs:
           $version = python -c "from tools.release import VER; print(VER)"
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
           "version=$version" >> $env:GITHUB_OUTPUT
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw "Inno Setup is unavailable" }
+          }
+          if (!(Test-Path -LiteralPath $compiler)) {
+            $compiler = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" | Select-Object -Last 1 -ExpandProperty FullName
+          }
+          & $compiler "/DVersion=$version" tools/setup.iss
+          if ($LASTEXITCODE) { throw "Installer compilation failed" }
           New-Item -ItemType Directory -Path dist
-          foreach ($platform in 'windows-x64.zip','linux-x64.tar.gz','linux-arm64.tar.gz','macOS-arm64.zip','macOS-x64.zip') {
+          foreach ($platform in 'windows-x64.zip','windows-x64-setup.exe','linux-x64.tar.gz','linux-arm64.tar.gz','linux-x64.deb','linux-arm64.deb','macOS-arm64.zip','macOS-x64.zip') {
             $package = Get-Item -LiteralPath "../releases/FoldArc-$version-$platform" -ErrorAction Stop
             if (!$package.Length) { throw "Empty package $platform" }
             Copy-Item -LiteralPath $package.FullName -Destination dist
           }
+          $target = Join-Path $env:RUNNER_TEMP 'TestFoldArc'
+          $proc = Start-Process -FilePath "dist\FoldArc-$version-windows-x64-setup.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$target""" -WindowStyle Hidden -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Install failed" }
+          if ((Get-Item "$target\FoldArc.exe").VersionInfo.ProductVersion -ne $version) { throw "Wrong file version" }
+          foreach ($file in 'core-ui.dll','LICENSE','THIRD_PARTY.txt','README.md') {
+            if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
+          }
+          $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed" }
       - uses: actions/upload-artifact@v4
         with:
-          name: preview
+          name: packages
           path: dist/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 5
+
+  mac:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 12
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - name: Make and inspect macOS installers
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            file="FoldArc-$VERSION-macOS-$arch"
+            mkdir -p "$arch/root"
+            ditto -x -k "dist/$file.zip" "$arch/unpacked"
+            cp -R "$arch/unpacked/FoldArc.app" "$arch/root/"
+            app="$arch/root/FoldArc.app"
+            cp "$arch/unpacked/"{README.md,LICENSE,THIRD_PARTY.txt} "$app/Contents/Resources/"
+            chmod +x "$app/Contents/MacOS/foldarc"
+            codesign --force --sign - "$app"
+            codesign --verify --strict "$app"
+            pkgbuild --root "$arch/root" --install-location /Applications --identifier local.foldarc.desktop --version "$VERSION" "dist/$file.pkg"
+            pkgutil --expand-full "dist/$file.pkg" "$arch/check"
+            test -x "$arch/check/Payload/FoldArc.app/Contents/MacOS/foldarc"
+            test -s "$arch/check/Payload/FoldArc.app/Contents/Resources/THIRD_PARTY.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: dist/*.pkg
+          if-no-files-found: error
+          retention-days: 5
 
   publish:
-    needs: [portable, build]
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release preview v{0}', needs.build.outputs.version)
+    needs: [portable, build, mac]
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release v{0}', needs.build.outputs.version)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -96,17 +151,26 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: preview
           path: dist
-      - name: Publish GitHub prerelease
-        shell: bash
+          merge-multiple: true
+      - name: Check packages and publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          set -eu
+          set -euo pipefail
+          for arch in x64 arm64; do
+            package="dist/FoldArc-$VERSION-linux-$arch.deb"
+            test "$(dpkg-deb -f "$package" Version)" = "$VERSION"
+            dpkg-deb -x "$package" "$arch"
+            test -x "$arch/usr/bin/foldarc"
+            test -s "$arch/usr/share/doc/foldarc/copyright"
+            test -s "dist/FoldArc-$VERSION-macOS-$arch.pkg"
+          done
+          ./x64/usr/bin/foldarc pack sample.zip x64/usr/share/applications
+          ./x64/usr/bin/foldarc test sample.zip
           files=(dist/FoldArc-"$VERSION"-*)
-          test "${#files[@]}" -eq 5
+          test "${#files[@]}" -eq 10
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title "叠卷 · FoldArc $VERSION 预览版" \
-            --notes '新增文件、目录、图片、多选和空白处右键菜单，支持复制包内路径、用鼠标侧键后退和前进、拖动分隔线调整并保存面板宽度。修复悬停时复选框消失、路径箭头偏移与预览文字重叠，宽表按记录展示。Windows x64 使用 Core UI 原生界面，解压整个文件夹后启动 FoldArc.exe。Linux 和 macOS 使用本机浏览器，macOS 版尚未签名或公证。操作、格式支持和第三方许可见仓库 README。'
+            --target "$GITHUB_SHA" --latest --title "叠卷 · FoldArc $VERSION" \
+            --notes '首个正式版。支持包内添加、删除、重命名和替换，外部文档编辑提醒，系统文件剪贴板，简体中文、英语与日语界面。普通 ZIP、CBZ 和支持创建的 TAR 系列可写回，其他格式可另存为未加密 ZIP。Windows 请下载 setup.exe 或便携 ZIP，macOS 使用对应架构的 PKG，Debian 和 Ubuntu 使用 DEB。Windows 和 macOS 安装包未使用商业证书签名，macOS 版未公证。See README for English and Japanese installation guides.'

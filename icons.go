@@ -7,10 +7,12 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
-	"path": "M10 14l4-4M8 11l-2 2a4 4 0 0 0 6 6l2-2M16 13l2-2a4 4 0 0 0-6-6l-2 2",
-	"tree": "M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1m-1 4h1",
-	"side": "M3 4h18v16H3zM14 4v16M17 8h1m-1 4h1",
-	"up":   "M5 10l7-7 7 7M12 3v18", "down": "M5 9l7 7 7-7", "fold": "M6 8l6-5 6 5M6 16l6 5 6-5",
+	"rename": "M4 16l-1 5 5-1L21 7l-4-4z M14 6l4 4 M12 21h9",
+	"paste":  "M8 5H5v16h14V5h-3 M8 3h8v4H8z M9 12h6 M9 16h5",
+	"path":   "M10 14l4-4M8 11l-2 2a4 4 0 0 0 6 6l2-2M16 13l2-2a4 4 0 0 0-6-6l-2 2",
+	"tree":   "M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1m-1 4h1",
+	"side":   "M3 4h18v16H3zM14 4v16M17 8h1m-1 4h1",
+	"up":     "M5 10l7-7 7 7M12 3v18", "down": "M5 9l7 7 7-7", "fold": "M6 8l6-5 6 5M6 16l6 5 6-5",
 	"smart": "M4 18l12-12 3 3L7 21zM13 9l3 3M6 3v6M3 6h6M18 14v6M15 17h6",
 	"start": "M6 4l13 8-13 8Z", "pause": "M8 5v14M16 5v14",
 	"sheet": "M3 4h18v16H3zM3 9h18M3 14h18M10 9v11",

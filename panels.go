@@ -6,7 +6,7 @@ const (
 	minPeek       = 242
 	maxPeek       = 880
 	minGrid       = 320
-	splitterWidth = 5
+	splitterWidth = 1
 )
 
 // Keep saved widths independent of temporary constraints, e.g. when snapping

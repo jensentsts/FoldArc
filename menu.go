@@ -9,9 +9,16 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
+	"insert":    {"insert", "添加文件…", "plus", ""},
+	"insertDir": {"insertDir", "添加文件夹…", "adddir", ""},
+	"paste":     {"paste", "粘贴文件", "paste", "Ctrl+V"},
+	"editFile":  {"editFile", "用默认程序打开", "external", "Enter"},
+	"rename":    {"rename", "重命名…", "rename", "F2"},
+	"replace":   {"replace", "替换文件…", "restore", ""},
+	"delete":    {"delete", "删除…", "trash", "Del"},
 	"enter":     {"enter", "打开文件夹", "folder", "Enter"},
-	"peek":      {"peek", "预览文件", "side", "Enter"},
-	"photo":     {"photo", "连续看图", "picture", "Enter"},
+	"peek":      {"peek", "预览文件", "side", ""},
+	"photo":     {"photo", "打开图片", "picture", "Enter"},
 	"external":  {"external", "用外部看图软件打开", "external", ""},
 	"extract":   {"extract", "解压所选到…", "extract", "Ctrl+E"},
 	"unpackAll": {"extract", "全部解压到…", "extract", "Ctrl+E"},
@@ -30,7 +37,7 @@ func contextActions(kind string, portable bool) []menuAction {
 	var actions []menuAction
 	add := func(items ...string) {
 		for _, k := range items {
-			if portable && k == "copyFiles" {
+			if portable && k == "paste" {
 				continue
 			}
 			action := menuActions[k]
@@ -46,12 +53,19 @@ func contextActions(kind string, portable bool) []menuAction {
 	case "photosMenu":
 		add("photo", "external", "")
 	case "filesMenu":
-		add("peek", "")
+		add("editFile", "peek", "")
 	case "emptyMenu":
-		add("up", "", "unpackAll", "smart", "test", "", "all", "invert")
+		add("up", "", "insert", "insertDir", "paste", "", "unpackAll", "smart", "test", "", "all", "invert")
 		return actions
 	}
-	add("extract", "smart", "", "copyFiles", "copyPaths", "", "all", "invert", "none")
+	add("extract", "smart", "", "copyFiles", "copyPaths", "")
+	if kind != "batchMenu" {
+		add("rename")
+	}
+	if kind == "filesMenu" || kind == "photosMenu" {
+		add("replace")
+	}
+	add("delete", "", "all", "invert", "none")
 	return actions
 }
 func menuID(group, item int) int { return 100*(group+1) + item + 1 }

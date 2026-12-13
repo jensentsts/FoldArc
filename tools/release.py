@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='0.4.2'
+VER='1.0.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -96,11 +96,64 @@ def zipfile_with_mode(z,filename,data,mode=0o644):
     item.create_system=3
     item.external_attr=(0o100000|mode)<<16
     z.writestr(item,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=7)
+def debian(package_path, arch, binary, notices):
+    """Portable ar writer so a Windows build also produces Debian packages."""
+    import io
+    desktop = """[Desktop Entry]
+Type=Application
+Name=FoldArc
+Name[zh_CN]=叠卷
+GenericName=Archive Manager
+Exec=foldarc %F
+Icon=foldarc
+Terminal=false
+Categories=Utility;Archiving;
+MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar;application/gzip;application/x-compressed-tar;
+"""
+    files = [
+        ('usr/bin/foldarc', binary.read_bytes(), 0o755),
+        ('usr/share/applications/foldarc.desktop', desktop.encode(), 0o644),
+        ('usr/share/pixmaps/foldarc.png', (ROOT/'assets/foldarc.png').read_bytes(), 0o644),
+        ('usr/share/doc/foldarc/copyright', (ROOT/'LICENSE').read_bytes()+b'\n'+notices, 0o644),
+        ('usr/share/doc/foldarc/README.md', (ROOT/'README.md').read_bytes(), 0o644),
+    ]
+    control = f"""Package: foldarc
+Version: {VER}
+Section: utils
+Priority: optional
+Architecture: {arch}
+Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
+Homepage: https://github.com/jensentsts/FoldArc
+Installed-Size: {sum((len(data)+1023)//1024 for _,data,_ in files)}
+Recommends: xdg-utils, zenity | kdialog, wl-clipboard | xclip
+Description: Local archive manager and image viewer
+ Browse, edit, create and extract archives. Includes a local browser UI.
+"""
+    def payload(entries):
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=7, format=tarfile.GNU_FORMAT) as t:
+            for name, data, mode in entries:
+                f=tarfile.TarInfo('./'+name)
+                f.size=len(data)
+                f.mode=mode
+                f.uname=f.gname="root"
+                t.addfile(f, io.BytesIO(data))
+        return buf.getvalue()
+    with package_path.open('wb') as out:
+        out.write(b"!<arch>\n")
+        for name, data in [('debian-binary',b'2.0\n'), ('control.tar.gz',payload([('control',control.encode(),0o644)])), ('data.tar.gz',payload(files))]:
+            header=f"{name:<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n".encode('ascii')
+            assert len(header)==60
+            out.write(header+data)
+            if len(data)%2:
+                out.write(b'\n')
+
 def package(platform,notices):
     tag=BASE+'-'+platform.replace('darwin','macOS').replace('amd64','x64')
     d=BUILD/platform
     (d/'THIRD_PARTY.txt').write_bytes(notices)
     if platform.startswith('linux'):
+        debian(OUT/(tag+'.deb'),platform.split('-')[1],d/'foldarc',notices)
         with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=7) as tar:
             for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'assets/foldarc.png']:
                 info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
@@ -119,7 +172,7 @@ def package(platform,notices):
             app='FoldArc.app/Contents/'
             plist=dict(CFBundleDisplayName='叠卷',CFBundleExecutable='foldarc',CFBundleName='FoldArc',
                        CFBundleIdentifier='local.foldarc.desktop',CFBundleShortVersionString=VER,
-                       CFBundleVersion='1',CFBundlePackageType='APPL',CFBundleIconFile='foldarc.icns',
+                       CFBundleVersion=VER,CFBundlePackageType='APPL',CFBundleIconFile='foldarc.icns',
                        LSUIElement=True,NSHighResolutionCapable=True)
             zipfile_with_mode(z,app+'Info.plist',plistlib.dumps(plist))
             zipfile_with_mode(z,app+'MacOS/foldarc',(d/'foldarc').read_bytes(),0o755)
@@ -134,7 +187,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "tools/*.iss", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}

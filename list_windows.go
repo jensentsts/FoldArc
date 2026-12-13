@@ -317,6 +317,10 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 			}
 		case 'C':
 			op = "copyFiles"
+		case 'V':
+			if m.a.v.HasArchive {
+				op = "paste"
+			}
 		case 'I':
 			op = "invert"
 		case 'N':
@@ -343,8 +347,14 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 			op = "none"
 		case 8:
 			op = "up"
-		case 13, 32:
+		case 13:
 			op = "enter"
+		case 32:
+			op = "peek"
+		case 0x71:
+			op = "rename"
+		case 0x2e:
+			op = "delete"
 		case 38, 40, 36, 35, 33, 34:
 			m.moveFocus(k, keyDown(16))
 			return true

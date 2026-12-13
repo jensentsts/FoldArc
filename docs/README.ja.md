@@ -1,0 +1,80 @@
+# FoldArc
+
+[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
+
+[简体中文](../README.md)　·　[English](README.en.md)　·　**日本語**
+
+**アーカイブをフォルダーのように開けます。** クリックで中身を確認し、ダブルクリックで写真や文書を開けます。必要なファイルだけをコピーしたり展開したりできます。
+
+## 1.0.0 をダウンロード
+
+| OS | CPU | インストーラ | ポータブル版 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.0.0/FoldArc-1.0.0-linux-arm64.tar.gz) |
+
+- **Windows 10（1709 以降）・11**　インストーラは現在のユーザー用です。ポータブル版は ZIP 全体を展開し、`FoldArc.exe` と `core-ui.dll` を同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
+- **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.0.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+
+Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
+
+macOS と Linux では `127.0.0.1` の空きポートを使い、既定のブラウザーに画面を表示します。処理はすべて端末内で行います。セッションの URL は共有しないでください。編集中のファイルがある場合は、画面の「終了」から変更を確認してください。タブを閉じるだけではブラウザーの警告しか表示できません。操作がない状態が約 4 分続くとサービスは終了します。
+
+## 基本操作
+
+![初回起動時の言語設定画面](language.png)
+
+歯車 → 最初のタブ（外观）→ **日本語** を選んで再起動します。ライト、ダーク、システムに合わせる設定も選べます。
+
+| 操作 | 使い方 |
+| --- | --- |
+| 開く・新規作成・検索 | `Ctrl+O`、`Ctrl+N`、`Ctrl+F` |
+| 移動 | フォルダーをダブルクリックするかツリーを選択。マウスのサイドボタンで戻る・進む |
+| パネル | 境界線をドラッグして幅を変更。ダブルクリックで初期化。`Alt+P` でプレビューを切り替え |
+| 選択 | チェックボックス、範囲ドラッグ、Shift、Ctrl に対応。`Ctrl+A` ですべて選択、`Ctrl+I` で反転 |
+| コピー | `Ctrl+C` でファイルをコピーし、ファイルマネージャーに貼り付け。Windows では `Ctrl+V` で確認後にアーカイブへ追加 |
+| 画像 | ダブルクリックで開き、矢印キーで前後に移動。ホイールで拡大・縮小。`Esc` で一覧に戻る |
+| 自動展開 | 元のファイルの隣に展開。最上位に複数の項目がある場合だけ新しいフォルダーにまとめます。同名ファイルは上書きしません |
+
+Markdown、コード、JSON、表、画像、文書やスライドのテキストをプレビューできます。PDF には任意の Poppler ツールを使います。音声と動画の再生はコーデックに依存します。検索にはサブフォルダーも含まれます。画面下部に選択サイズと展開後の合計サイズが表示されます。
+
+## アーカイブの編集
+
+ファイルやフォルダーの追加、名前の変更（`F2`）、置換、削除（`Delete`）に対応します。保存前に元のファイルを更新するか、別名で保存するか、操作を取り消すかを選べます。一時ファイルを作って項目を確認してから置き換えるため、十分な空き容量が必要です。
+
+| 形式 | 対応する操作 |
+| --- | --- |
+| 暗号化されていない ZIP、CBZ、TAR、TAR.GZ、TAR.XZ、TAR.ZST、TAR.LZ4、TAR.BR | 作成、閲覧、更新 |
+| GZ、XZ、ZST、LZ4、BR | 単一ファイルの圧縮、展開 |
+| 読み込み可能な 7Z、RAR、暗号化されたアーカイブ、その他の読み取り専用形式 | 展開または**暗号化されていない新しい ZIP** に保存 |
+
+[対応する拡張子](../formats.go)には別名も含まれます。ZIP と CBZ の新規作成では AES-256 を選択できます。ファイル名は暗号化されません。
+
+### 外部アプリで文書を編集する
+
+対応する文書（最大 512 MiB）をダブルクリックし、編集後に外部アプリで保存して閉じます。FoldArc で「変更を確認」を押すと、使用状況、Office のロックファイル、保存済みの内容を確認します。別のアーカイブを開くときや終了時にも確認します。未保存の変更は検出できません。
+
+![外部アプリで保存した変更を確認する画面](editor.ja.png)
+
+「別名で保存」は新しいアーカイブを作成します。「コピーを保持」は暗号化されていない作業ファイルをユーザーキャッシュ内の `FoldArc/edits` に残します。保存場所は Windows の `%LOCALAPPDATA%`、macOS の `~/Library/Caches`、Linux の `$XDG_CACHE_HOME`（既定は `~/.cache`）です。必要なファイルはキャッシュの外に移してください。クリップボードへのコピーや外部画像ビューアでも `FoldArc/transfers`、`.FoldArc-cache` または `FoldArc/albums` に平文のコピーが作成されます。
+
+## コマンドラインとビルド
+
+```sh
+foldarc pack photos.zip pictures notes.txt
+foldarc list photos.zip
+foldarc test photos.zip
+foldarc smart photos.zip
+foldarc extract photos.zip output
+foldarc album photos.zip ordered-images
+```
+
+`extract` と `album` の出力先に新しいディレクトリ名を指定します。パスワードは環境変数 `FOLDARC_PASSWORD` から読み込みます。Windows では `FoldArc.exe` を使います。
+
+Go 1.26 以降を使用します。Linux と macOS では `go test ./...`、`go vet ./...`、`go build -trimpath .` を実行します。Windows では Git、MSVC、CMake、Ninja を用意し、x64 Native Tools 環境で `./build.ps1` を実行します。Python 3.11 以降と `-ReleaseAll` オプションでポータブル版、DEB、ソース一式を生成します。インストーラの作成手順は[リリース用ワークフロー](../.github/workflows/preview.yml)を参照してください。
+
+FoldArc は [MIT ライセンス](../LICENSE) の独立したプロジェクトです。Windows 版は [Core UI](https://github.com/ghboke/core-ui/tree/v1.9.0) を使用しています。[サードパーティのライセンス](../THIRD_PARTY.txt)もご確認ください。

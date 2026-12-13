@@ -10,6 +10,7 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	Language                                    int  `json:",omitempty"`
 	TreeWidth, PreviewWidth                     int  `json:",omitempty"`
 	HideTree                                    bool `json:",omitempty"`
 	HidePreview                                 bool `json:",omitempty"`
@@ -19,7 +20,7 @@ type preferences struct {
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
 func (p preferences) valid() bool {
-	return (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
+	return p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
 		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
 		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
 }
@@ -56,6 +57,7 @@ func (a *app) loadPreferences() {
 		return
 	}
 	a.cfg = p
+	a.lang = p.Language
 }
 func savePreferences(p preferences) error {
 	if !p.valid() {
@@ -95,6 +97,8 @@ func (a *app) configure(key string, index int) {
 		}
 	case "level":
 		p.Level = index
+	case "language":
+		p.Language = index
 	case "treeWidth":
 		p.TreeWidth = index
 	case "previewWidth":

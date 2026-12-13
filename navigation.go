@@ -187,6 +187,9 @@ func (a *app) navigate(c command) {
 			a.browse(id, true)
 		} else if a.b.items[id].picture {
 			a.act(command{Op: "photo", Index: id})
+		} else if a.v.HasArchive && editorAllowed(a.b.items[id].name) {
+			a.selectEntries(command{Op: "select", Index: id})
+			a.openEditor()
 		} else {
 			if a.cfg.HidePreview {
 				a.configure("preview", 0)

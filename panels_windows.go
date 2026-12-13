@@ -66,7 +66,7 @@ func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
 			continue
 		}
 		r := m.rect(m.find(s.id))
-		if x < r.l-1 || x > r.r+1 || y < r.t || y >= r.b || r.r <= r.l {
+		if x < r.l-4 || x > r.r+4 || y < r.t || y >= r.b || r.r <= r.l {
 			continue
 		}
 		if double {

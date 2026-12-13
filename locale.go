@@ -1,0 +1,387 @@
+package main
+
+import (
+	"sort"
+	"strings"
+	"sync"
+)
+
+// Only localize application strings. Never run a replacer over serialized
+// state: archive paths, user text and document contents must be lossless.
+var languages [2]*strings.Replacer
+var labels = map[string][2]string{}
+var initLanguages sync.Once
+
+func buildLanguages() {
+	var keys []string
+	for _, line := range strings.Split(strings.TrimSpace(catalog), "\n") {
+		f := strings.Split(line, "|")
+		if len(f) != 3 {
+			panic("bad translation: " + line)
+		}
+		keys = append(keys, f[0])
+		labels[f[0]] = [2]string{f[1], f[2]}
+	}
+	sort.SliceStable(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
+	for i := range languages {
+		var pairs []string
+		for _, key := range keys {
+			pairs = append(pairs, key, labels[key][i])
+		}
+		languages[i] = strings.NewReplacer(pairs...)
+	}
+}
+func (a *app) translate(s string) string {
+	if a.lang <= 0 || a.lang > len(languages) {
+		return s
+	}
+	initLanguages.Do(buildLanguages)
+	return languages[a.lang-1].Replace(s)
+}
+func (a *app) present() view {
+	v := a.v
+	v.Editing = len(a.edit.copies)
+	v.CanEdit = a.b.formatForUpdate() != ""
+	v.Exit = a.edit.exit
+	if a.lang == 0 {
+		return v
+	}
+	tr := a.translate
+	if v.Screen == "create" || v.Screen == "home" {
+		v.Title = tr(v.Title)
+	}
+	v.Kind = tr(v.Kind)
+	v.Description = tr(v.Description)
+	v.Estimate = tr(v.Estimate)
+	v.Summary = tr(v.Summary)
+	if before, after, ok := strings.Cut(v.Status, "  "); ok {
+		v.Status = tr(before) + "  " + after
+	} else {
+		v.Status = tr(v.Status)
+	}
+	v.Rows = append([]row{}, v.Rows...)
+	for i, r := range v.Rows {
+		if r.Type == "目录" || r.Type == "文件" || v.Screen == "create" {
+			v.Rows[i].Type = tr(r.Type)
+		}
+	}
+	if v.Preview.Kind == "summary" {
+		v.Preview.Info = tr(v.Preview.Info)
+		if v.Selected > 1 {
+			v.Preview.Title = tr(v.Preview.Title)
+		}
+	}
+	v.Preview.Note = tr(v.Preview.Note)
+	v.Preview.Lines = append([]previewLine{}, v.Preview.Lines...)
+	for i, l := range v.Preview.Lines {
+		if l.Kind == "pair" {
+			v.Preview.Lines[i].Text = tr(l.Text)
+		}
+	}
+	if v.Dialog != nil {
+		d := *v.Dialog
+		if strings.HasPrefix(d.Title, "删除所选的") && v.Selected > 1 {
+			d.Detail = tr(d.Detail)
+		}
+		if d.Title == "文件被占用或无法检查" {
+			for _, s := range []string{"文件仍被占用", "文档仍在编辑", "文件仍在修改，请保存后重试", "编辑副本丢失、过大或不可读"} {
+				d.Detail = strings.ReplaceAll(d.Detail, " · "+s, " · "+tr(s))
+			}
+		}
+		if d.Title != "添加到压缩包" {
+			if before, after, ok := strings.Cut(d.Note, "  ·  "); ok {
+				d.Note = tr(before) + "  ·  " + after
+			} else {
+				d.Note = tr(d.Note)
+			}
+		}
+		if before, after, ok := strings.Cut(d.Detail, "  →  "); ok && (d.Title == "添加到压缩包" || d.Title == "替换同名文件？") {
+			d.Detail = tr(before) + "  →  " + after
+		}
+		d.Title = tr(d.Title)
+		d.Primary = tr(d.Primary)
+		d.Secondary = tr(d.Secondary)
+		d.Other = tr(d.Other)
+		v.Dialog = &d
+	}
+	return v
+}
+
+const catalog = `
+叠卷|FoldArc|FoldArc
+就绪|Ready|準備完了
+系统默认|System default|システム既定
+设置|Settings|設定
+外观|Appearance|外観
+压缩与解压|Archives|圧縮と展開
+看图|Images|画像
+密码与缓存|Privacy|パスワードとキャッシュ
+主题|Theme|テーマ
+跟随系统|System|システム
+浅色|Light|ライト
+深色|Dark|ダーク
+界面语言|Language|表示言語
+重启后生效|Restart to apply|再起動後に適用
+文件列表|File list|ファイル一覧
+紧凑行距|Compact rows|行間を狭くする
+隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
+新建压缩包|New archive|新規アーカイブ
+默认格式|Default format|既定の形式
+压缩级别|Compression|圧縮レベル
+均衡|Balanced|標準
+快速|Fast|高速
+高压缩|Maximum|高圧縮
+仅存储|Store|無圧縮
+解压|Extract|展開
+完成后打开目录|Open folder after extraction|展開後にフォルダーを開く
+连续看图|Image viewer|画像ビューア
+循环翻页|Wrap around|繰り返し表示
+预读相邻图片|Preload adjacent images|前後の画像を先読み
+外部看图|External viewer|外部ビューア
+当前会话|This session|今回のみ
+压缩包密码|Archive password|パスワード
+仅本次打开|Once only|今回のみ
+打开|Open|開く
+缓存|Cache|キャッシュ
+外部相册与拖出文件|Albums and transfers|外部アルバムと転送
+未加密副本|Unencrypted copies|暗号化されていないコピー
+把文件拖到这里|Drop files here|ファイルをドロップ
+打开文件|Open file|ファイルを開く
+图片文件夹|Image folder|画像フォルダー
+选择图片文件夹|Choose image folder|画像フォルダーを選択
+解压所选|Extract|選択を展開
+解压到|Extract to|展開先
+智能解压|Smart extract|自動展開
+搜索当前目录及子目录|Search folders|フォルダーを検索
+添加文件|Add files|ファイルを追加
+开始压缩|Create|圧縮開始
+可选密码|Optional password|パスワード（任意）
+文件名可见|Names visible|名前は公開
+单文件压缩|Single-file compression|単一ファイル圧縮
+单文件|Per file|ファイルごと
+检查修改|Review edits|変更を確認
+包含子目录|Including subfolders|サブフォルダーを含む
+目录|Folder|フォルダー
+显示更多目录|More folders|もっと表示
+名称|Name|名前
+类型|Type|種類
+大小|Size|サイズ
+压缩后|Packed|圧縮後
+修改时间|Modified|更新日時
+待压缩的文件与目录|Files and folders to archive|圧縮するファイルとフォルダー
+拖入文件或文件夹|Drop files or folders|ファイルやフォルダーをドロップ
+没有匹配的条目|No matches|一致する項目はありません
+空文件夹|Empty folder|空のフォルダー
+预览|Preview|プレビュー
+暂停|Pause|一時停止
+播放|Play|再生
+正在读取|Reading|読み込み中
+已保存|Saved|保存しました
+查看压缩包|View archive|アーカイブを開く
+取消|Cancel|キャンセル
+正在连接|Connecting|接続中
+格式|Format|形式
+返回|Back|戻る
+恢复默认设置|Restore defaults|初期設定に戻す
+适应窗口|Fit to window|画面に合わせる
+原始大小|Actual size|原寸大
+旋转|Rotate|回転
+首页|Home|ホーム
+浅色模式|Light mode|ライトモード
+深色模式|Dark mode|ダークモード
+退出|Quit|終了
+外部相册|External album|外部アルバム
+清理外部相册|Clear external albums|外部アルバムを削除
+文件|File|ファイル
+返回文件列表|Back to list|一覧に戻る
+打开压缩包或图片|Open archive or image|アーカイブか画像を開く
+已复制包内路径|Archive paths copied|パスをコピーしました
+未能写入剪贴板|Clipboard unavailable|コピーに失敗しました
+拖动调整宽度|Drag to resize|ドラッグで幅を変更
+双击恢复默认|Double-click to reset|ダブルクリックでリセット
+后退|Back|戻る
+前进|Forward|進む
+上一级|Up|上へ
+折叠全部|Collapse all|すべて折りたたむ
+折叠|Collapse|折りたたむ
+展开|Expand|展開
+图片预览|Image preview|画像プレビュー
+收起预览|Hide preview|プレビューを閉じる
+浏览器不支持此编码|Unsupported codec|非対応のコーデック
+预览失败|Preview failed|プレビュー失敗
+取消任务|Cancel task|処理の中止
+打开目录|Open folder|フォルダーを開く
+上一张|Previous|前へ
+下一张|Next|次へ
+添加目录|Add folder|フォルダーを追加
+仅单个文件|One file only|単一ファイルのみ
+目录树|Folder tree|ツリー
+测试压缩包|Test archive|アーカイブをテスト
+添加文件夹|Add folder|フォルダーを追加
+删除所选|Delete selection|選択を削除
+复制文件|Copy files|ファイルをコピー
+搜索|Search|検索
+预览窗格|Preview pane|プレビュー欄
+取消选择|Deselect|選択解除
+全选搜索结果|Select all matches|検索結果をすべて選択
+待压缩文件与目录|Files and folders|ファイルとフォルダー
+移除|Remove|除外
+选择|Select|選択
+拖出单个文件|Drag out one file|ファイルをドラッグ
+添加文件或目录|Add files or folders|ファイルやフォルダーを追加
+反选|Invert selection|選択を反転
+上一页|Previous page|前のページ
+下一页|Next page|次のページ
+已退出叠卷|FoldArc has closed|FoldArc を終了しました
+请重新启动叠卷|Restart FoldArc|FoldArc を再起動してください
+请使用「解压所选」|Use Extract|「選択を展開」を使用してください
+粘贴文件|Paste files|ファイルを貼り付け
+拖动调整目录宽度|Resize tree|ツリー幅を変更
+拖动调整预览宽度|Resize preview|プレビュー幅を変更
+智能解压到压缩包旁|Smart extract beside archive|同じ場所に自動展開
+单文件直接解出，单目录不套娃，重名自动编号|Avoid extra folders and overwrites|余分な階層と上書きを回避
+显示|Show|表示
+隐藏目录树|Hide tree|ツリーを隠す
+隐藏预览|Hide preview|プレビューを隠す
+鼠标侧键|Mouse button|マウスボタン
+从头播放|Restart playback|最初から再生
+选择目标位置|Choose destination|展開先を選択
+复制为文件|Copy files|ファイルをコピー
+清空搜索|Clear search|検索を消去
+就地解压|Extract here|ここに展開
+全选|Select all|すべて選択
+顺时针旋转|Rotate clockwise|右に回転
+清理外部相册和拖出缓存|Clear albums and transfers|アルバムと転送キャッシュを消去
+选择看图软件|Choose viewer|ビューアを選択
+紧凑列表|Compact rows|コンパクト表示
+隐藏压缩后大小|Hide packed size|圧縮後のサイズを隠す
+使用密码打开|Open with password|パスワードで開く
+用默认程序打开|Open in default app|既定のアプリで開く
+重命名|Rename|名前を変更
+替换文件|Replace file|ファイルを置換
+删除|Delete|削除
+打开文件夹|Open folder|フォルダーを開く
+预览文件|Preview|プレビュー
+打开图片|Open image|画像を開く
+用外部看图软件打开|Open in viewer|外部ビューアで開く
+解压所选到|Extract selection|選択を展開
+全部解压到|Extract all|すべて展開
+校验压缩包|Test archive|アーカイブをテスト
+复制包内路径|Copy archive paths|パスをコピー
+浏览图片文件夹|Choose image folder|画像フォルダーを選択
+选择解压位置，将自动创建子目录|Choose destination folder|展開先を選択
+选择本次会话使用的看图软件|Choose viewer for this session|今回使うビューアを選択
+选择替换文件|Choose replacement|置換するファイルを選択
+创建压缩包|Create archive|アーカイブを作成
+所有文件|All files|すべてのファイル
+应用程序|Programs|アプリ
+另存为 ZIP|Save as ZIP|ZIP で保存
+原包保持不变，新 ZIP 不加密。|The original stays intact. The new ZIP is unencrypted.|元のファイルは変わりません。新しい ZIP は暗号化されません。
+另存副本|Save a copy|別名で保存
+另存副本需要使用新文件名|Choose a different filename.|別の名前を指定してください。
+正在保存压缩包|Saving archive|保存中
+已保存压缩包|Archive saved|保存しました
+正在检查添加内容|Checking files|ファイルを確認中
+添加到压缩包|Add to archive|アーカイブに追加
+确认添加|Add|追加する
+替换同名文件？|Replace existing files?|同名ファイルを置換しますか？
+添加并替换|Add and replace|追加して置換
+个同名文件将被替换|files will be replaced|個のファイルを置換
+请先选择文件或目录|Select files or folders first.|先に項目を選択してください。
+删除所选的|Delete|削除
+项？|items?|項目ですか？
+含子目录共|Including subfolders|サブフォルダーを含む
+写回原包后无法撤销。|Updating the original cannot be undone.|元のアーカイブを更新すると元に戻せません。
+确认删除|Delete|削除する
+请只选择一项|Select a single item.|1 項目を選択してください。
+下一步|Next|次へ
+确认重命名？|Rename this item?|名前を変更しますか？
+确认重命名|Rename|変更する
+请选择其他普通文件|Choose another regular file.|他の通常ファイルを選択してください。
+替换文件内容？|Replace this file?|置換しますか？
+确认替换|Replace|置換する
+此类型请先解压后打开|Extract this file before opening it.|この種類は展開後に開いてください。
+外部编辑文件上限为|External editing limit|外部編集の上限
+外部编辑中，保存并关闭文档后点击「检查修改」|Save and close the document, then choose Review edits.|保存して文書を閉じてから「変更を確認」を選択してください。
+编辑副本不可用，请检查修改|Working copy unavailable. Review edits.|作業コピーがありません。変更を確認してください。
+正在准备编辑副本|Preparing working copy|作業コピーを準備中
+编辑副本会以明文存入用户缓存。|An unencrypted copy will be stored in your user cache.|暗号化されていないコピーがユーザーキャッシュに保存されます。
+无法检查原压缩包|Cannot identify the original archive|元のアーカイブを確認できません
+打开明文副本？|Open an unencrypted copy?|暗号化されていないコピーを開きますか？
+打开副本|Open copy|コピーを開く
+编辑副本丢失、过大或不可读|Copy missing, too large or unreadable|コピーがないか、大きすぎるか、読み取れません
+文件仍被占用|Still in use|使用中
+文档仍在编辑|Still being edited|編集中
+文件仍在修改，请保存后重试|File changed again. Save it and retry.|保存して再度実行してください。
+编辑副本已保留|Working copies retained|作業コピーを保持しました
+正在检查外部修改|Checking external edits|外部の変更を確認中
+外部文件已关闭？|Finished editing?|文書は閉じましたか？
+尚未发现内容改动。请先保存并关闭外部程序，再清理副本。|No changes detected. Save and close the document before removing the working copy.|変更は検出されませんでした。保存して閉じてからコピーを削除してください。
+已关闭，清理副本|Remove copies|コピーを削除
+保留副本|Keep files|コピーを保持
+文件被占用或无法检查|Files are in use or unavailable|ファイルが使用中か確認できません
+请保存并关闭外部程序后重试。保留副本不会写回压缩包。|Save and close the editor, then retry. Keep files leaves the archive unchanged.|保存してエディターを閉じてください。コピーを保持すると元のファイルは変わりません。
+重新检查|Check again|再確認
+另有|Also|ほかに
+项已修改|more changes|件の変更
+检测到|Changed files ·|変更を検出
+个文件已修改|to review|件
+请确认已关闭所有外部文档。保留副本不会写回压缩包。|Close all documents first. Keep files saves the working copies only.|文書を閉じてください。コピーを保持するとアーカイブは更新されません。
+写回原包|Update archive|元のファイルを更新
+已清理编辑副本|Working copies removed|作業コピーを消去しました
+已取消|Cancelled|キャンセルしました
+正在读取目录|Reading archive|一覧を読み込み中
+本地相册|Local album|ローカルアルバム
+全包|Archive|全体
+张图片|images|枚
+添加|Add|追加
+共|Total|合計
+个来源|sources|件
+当前|Folder|現在
+匹配|Matches|一致
+预计解压后|Unpacked|展開後
+已选|Selected|選択
+正在读取图片|Loading image|画像を読み込み中
+如何处理拖入的文件？|What would you like to do?|操作を選んでください
+单独打开|Open separately|別に開く
+正在取消|Cancelling|中止中
+正在压缩|Compressing|圧縮中
+已创建|Created|作成済み
+准备外部相册|Preparing album|アルバムを準備中
+已交给外部看图软件，按文件名排序可连续翻页|Album opened. Sort by name to browse images.|ファイル名順で閲覧できます。
+正在校验|Verifying|テスト中
+正在解压|Extracting|展開中
+全部条目读取通过|All entries verified|すべての項目を確認しました
+已解压到|Extracted to|展開先
+原压缩包已被替换或修改，请重新打开|Archive changed. Please reopen it.|元のアーカイブが変更されました。開き直してください。
+请输入有效的新名称|Enter a valid name.|有効な名前を入力してください。
+名称没有变化|Name unchanged|名前に変更はありません
+目标名称已存在，请换一个名称|This name is already taken.|同じ名前が存在します。
+条目过多|Too many entries|項目数が多すぎます
+没有需要添加的文件|No files to add|追加できるファイルはありません
+来源已更改|Source changed|元ファイルが変更されました
+目标文件已存在，请换一个名称|Destination exists. Choose a different name.|別の名前を指定してください。
+批量选择|Multiple items|複数選択
+文件夹|Folder|フォルダー
+解压后|Unpacked|展開後
+节省空间|Savings|削減率
+双击打开文件夹|Double-click to open|ダブルクリックで開く
+保留单层目录|Keep single folder|単一階層を保持
+直接解出文件|Extract directly|直接展開
+归入同名文件夹|Group in a folder|同名フォルダーにまとめる
+预览已截取|Partial preview|一部のみ表示
+正在复制|Copying|コピー中
+已复制|Copied|コピー済み
+已拖出|Exported|転送しました
+项，按 Ctrl+V 粘贴|items. Press Ctrl+V to paste|項目。Ctrl+V で貼り付け
+项|items|項目
+剪贴板没有文件|No files on clipboard|クリップボードにファイルはありません
+需要密码，请在「设置 → 密码与缓存」中打开|Password required. Use Settings → Privacy.|パスワードが必要です。設定から開いてください。
+无法识别压缩格式|Unknown archive format|不明な形式
+已选择|Selected|選択済み
+请选择要打开的文件|Select a file to open|開くファイルを選択
+工作表|Sheet|シート
+幻灯片|Slide|スライド
+正在准备|Preparing|準備中
+压缩包|Archive|アーカイブ
+`

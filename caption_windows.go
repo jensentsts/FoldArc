@@ -55,7 +55,19 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		} else if v.Screen != "home" {
 			title = v.Title + "    —    叠卷"
 		}
+		if a.lang != 0 {
+			if settings {
+				title = a.translate("设置") + "   ·   FoldArc"
+			} else if v.Screen == "home" {
+				title = "FoldArc"
+			} else {
+				title = v.Title + "   —   FoldArc"
+			}
+		}
 		key := title + "|" + v.Screen
+		if v.Dialog != nil {
+			key += "?"
+		}
 		if v.HasBook {
 			key += "+"
 		}
@@ -85,6 +97,9 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 				show = show && v.Screen != "home"
 			case "new":
 				show = show && v.Screen == "list"
+			}
+			if v.Dialog != nil {
+				show = false
 			}
 			visible := uintptr(0)
 			if show {
