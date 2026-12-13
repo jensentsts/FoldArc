@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 360 360" role="img" aria-labelledby="title">
+  <title id="title">FoldArc · 叠卷 · 07</title>
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2=".1" y2=".77">
+      <stop stop-color="#1265dc"/>
+      <stop offset=".12" stop-color="#0a49be"/>
+      <stop offset=".24" stop-color="#07338f"/>
+      <stop offset="1" stop-color="#03165a"/>
+    </linearGradient>
+    <linearGradient id="spine">
+      <stop stop-color="#0036a3"/>
+      <stop offset=".42" stop-color="#1257d3"/>
+      <stop offset=".77" stop-color="#032581"/>
+      <stop offset="1" stop-color="#00175d"/>
+    </linearGradient>
+    <linearGradient id="sheet" x1=".38" y1="0" x2=".38" y2=".62">
+      <stop stop-color="#43f7fe"/>
+      <stop offset=".22" stop-color="#16e2ed"/>
+      <stop offset=".47" stop-color="#00c2dc"/>
+      <stop offset=".72" stop-color="#00a4c5"/>
+      <stop offset="1" stop-color="#0069c2"/>
+    </linearGradient>
+    <linearGradient id="cover" x1=".45" y1="0" x2=".5" y2="1">
+      <stop stop-color="#4284ff"/>
+      <stop offset=".08" stop-color="#2b72ff"/>
+      <stop offset=".32" stop-color="#1055e5"/>
+      <stop offset=".53" stop-color="#0d41cb"/>
+      <stop offset=".76" stop-color="#0631ae"/>
+      <stop offset=".94" stop-color="#062590"/>
+      <stop offset="1" stop-color="#041969"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#89aaff" stop-opacity=".86"/>
+      <stop offset=".045" stop-color="#70a3ff" stop-opacity=".33"/>
+      <stop offset=".15" stop-color="#386afb" stop-opacity="0"/>
+      <stop offset=".78" stop-color="#0727bf" stop-opacity="0"/>
+      <stop offset=".98" stop-color="#091493" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#092382" stop-opacity=".58"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff28d"/>
+      <stop offset=".09" stop-color="#ffd73c"/>
+      <stop offset=".46" stop-color="#ffbe05"/>
+      <stop offset=".85" stop-color="#ffa300"/>
+      <stop offset="1" stop-color="#ec7e00"/>
+    </linearGradient>
+    <linearGradient id="webbing">
+      <stop stop-color="#bf5c00"/>
+      <stop offset=".015" stop-color="#e57900"/>
+      <stop offset=".072" stop-color="#ffb700"/>
+      <stop offset=".20" stop-color="#ffcc14"/>
+      <stop offset=".56" stop-color="#ffb710"/>
+      <stop offset=".72" stop-color="#eb8500"/>
+      <stop offset=".86" stop-color="#ffc60d"/>
+      <stop offset=".98" stop-color="#ffad00"/>
+      <stop offset="1" stop-color="#df7300"/>
+    </linearGradient>
+    <linearGradient id="polish" x1="0" y1="0" x2=".18" y2="1">
+      <stop stop-color="#fff283"/>
+      <stop offset=".05" stop-color="#ffdc29"/>
+      <stop offset=".34" stop-color="#ffcb07"/>
+      <stop offset=".7" stop-color="#ffb312"/>
+      <stop offset=".94" stop-color="#ffca31"/>
+      <stop offset="1" stop-color="#e58a05"/>
+    </linearGradient>
+    <linearGradient id="bronze" x1="0" y1="0" x2=".2" y2="1">
+      <stop stop-color="#e8920b"/>
+      <stop offset=".45" stop-color="#b45a00"/>
+      <stop offset=".88" stop-color="#904000"/>
+      <stop offset="1" stop-color="#d27100"/>
+    </linearGradient>
+    <path id="panel" d="M43 163 Q44 132 73 132 H135 C148 132 151 128 159 119 L167 110 C173 103 179 101 192 101 H308 Q338 101 335 131 L322 277 Q320 308 288 308 H72 Q39 308 40 276Z"/>
+    <path id="sash" d="M22 176 Q22 170 28 169 C28 175 37 178 50 178 H314 Q334 178 333 171 Q340 173 339 179 L335 219 Q334 229 311 229 H50 Q24 229 23 218Z"/>
+    <path id="clasp" fill-rule="evenodd" d="M207 164 H251 Q270 164 269 184 L267 222 Q266 242 247 242 H205 Q185 242 186 222 L188 183 Q189 164 207 164Z M211 182 Q206 182 206 187 L205 220 Q205 224 210 224 H244 Q249 224 249 219 L251 187 Q251 182 246 182Z"/>
+  </defs>
+  <g transform="rotate(-1.6 180 180)">
+    <g id="folder">
+      <path fill="url(#back)" d="M27 94 Q26 55 57 55 H107 Q121 55 132 68 L144 79 H286 Q318 79 316 112 L309 265 Q307 304 275 305 L58 304 Q27 304 27 275Z"/>
+      <path fill="url(#spine)" d="M27 98 Q27 70 43 62 L54 306 Q27 304 27 275Z"/>
+      <path stroke="#67b5ff" stroke-width="2" opacity=".8" fill="none" d="M28 151 V95 Q27 56 57 56 H105"/>
+      <path fill="#002148" opacity=".5" d="M43 133 L49 83 Q52 60 80 60 H146 L153 89 H296 V204 H43Z"/>
+      <path fill="url(#sheet)" d="M46 173 L58 75 Q61 46 91 46 H134 Q149 46 157 59 L168 79 Q173 87 185 87 H285 Q310 87 308 111 L301 192Z"/>
+      <path stroke="#90ffff" stroke-width="2.3" fill="none" d="M55 108 L59 75 Q62 47 91 47 H134 Q148 47 156 60 L167 79 Q172 88 185 88 H285 Q303 88 306 101"/>
+      <use xlink:href="#panel" x="-3" y="1" fill="#041973"/>
+      <use xlink:href="#panel" fill="url(#cover)"/>
+      <use xlink:href="#panel" fill="url(#edge)"/>
+      <path fill="none" stroke="#92baff" stroke-width="2.2" stroke-opacity=".82" d="M44 164 Q45 133 73 133 H135 C148 133 152 129 160 120 L168 111 Q175 102 192 102 H308 Q330 102 333 120"/>
+    </g>
+    <g id="belt">
+      <path fill="#00103c" opacity=".28" d="M42 216 H328 L325 232 Q318 238 295 238 H64 Q47 238 42 235Z"/>
+      <use xlink:href="#sash" y="3" fill="#b76303"/>
+      <use xlink:href="#sash" fill="url(#webbing)"/>
+      <use xlink:href="#sash" opacity=".48" fill="url(#gold)"/>
+      <path fill="none" stroke="#ffef83" stroke-width="2.3" d="M27 174 Q33 180 51 180 H314 Q331 180 336 174"/>
+      <use xlink:href="#clasp" x="3" y="6" opacity=".18" stroke="#5c2b00" stroke-width="5" fill="#4e1d05"/>
+      <use xlink:href="#clasp" x="-2" y="2" opacity=".62" fill="#b46100"/>
+      <use xlink:href="#clasp" y="5" fill="url(#bronze)"/>
+      <use xlink:href="#clasp" fill="url(#polish)"/>
+      <path fill="none" stroke="#fff298" stroke-linecap="round" stroke-width="2.8" d="M188 221 L190 184 Q191 166 208 166 H251 Q263 166 266 175"/>
+      <path fill="none" stroke="#ffe46b" stroke-linecap="round" stroke-width="2.3" d="M204 220 Q204 225 210 225 H244 Q250 225 250 219 L252 189"/>
+    </g>
+  </g>
+</svg>

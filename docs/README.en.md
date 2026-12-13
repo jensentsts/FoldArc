@@ -1,4 +1,4 @@
-# FoldArc
+# <img src="../assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
 
@@ -6,19 +6,19 @@
 
 **Browse an archive like a folder.** Preview a file with one click, open a photo or document with two, then copy or extract just what you need.
 
-## Download 1.1.0
+## Download 1.1.1
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.1.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.1.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -28,7 +28,7 @@ On macOS and Linux the interface runs in your browser at a random local port on 
 
 ![Where to select English on first launch](language.png)
 
-Select the gear → first tab (外观) → **English**, then restart FoldArc. You can also choose a light or dark theme or follow the system.
+Select the gear → first tab (外观) → **English**, then restart FoldArc. You can also choose a light or dark theme or follow the system. Theme changes fade smoothly unless you prefer reduced motion.
 
 | Action | How |
 | --- | --- |
@@ -62,6 +62,8 @@ Add files or folders, rename (`F2`), replace or delete (`Delete`) from the toolb
 See [supported formats](../formats.go) for extensions and aliases. ZIP and CBZ creation also support AES-256. File names remain visible.
 
 ### Editing a document in another app
+
+Right-click and select **Choose another app…** to open a file with a different program. For files without an association, FoldArc asks you to pick an app. Double-clicking `.py`, `.pyw` or `.pyi` opens a recognized editor. If the default is a Python interpreter, FoldArc asks you to pick an app to avoid running the script.
 
 Double-click a supported document (up to 512 MiB). Save and close it in your editor, then select **Review edits**. FoldArc also checks for open handles, Office lock files and saved content changes when you switch archives or quit. It cannot see unsaved edits. If a document is busy, close it and check again or keep the files.
 

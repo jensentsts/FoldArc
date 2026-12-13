@@ -1,4 +1,4 @@
-# 叠卷 · FoldArc
+# <img src="assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> 叠卷 · FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml)
 
@@ -6,21 +6,21 @@
 
 **打开压缩包，像打开文件夹一样。** 单击预览，双击看图或编辑文档，选中后可直接复制、拖出或智能解压。
 
-[下载 1.1.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.1.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)
+[下载 1.1.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.1.1)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.0/FoldArc-1.1.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.1.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.1.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -39,7 +39,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 看图 | 循环翻页、预读相邻图片、外部程序（Windows 当前会话） |
 | 密码与缓存 | 使用密码打开、清理外部相册 |
 
-太阳和月亮图标用于固定切换浅色或深色。在外观页选第一张预览卡可恢复跟随系统。右上角回转箭头可恢复默认设置。偏好即时保存，密码、看图程序路径和文件清单不写入设置。
+太阳和月亮图标用于固定切换浅色或深色。在外观页选第一张预览卡可恢复跟随系统。切换主题时颜色平滑过渡，开启系统的“减少动画”后会直接切换。右上角回转箭头可恢复默认设置。偏好即时保存，密码、看图程序路径和文件清单不写入设置。
 
 | 系统 | 设置文件 |
 | --- | --- |
@@ -55,7 +55,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 进入目录 | 双击文件夹、选中后按 `Enter`，或点击左侧目录树。小箭头可单独展开和收起分支 |
 | 返回、前进、上一级 | 单击列表顶部的 `.. 返回上一级目录`。鼠标两枚侧键可后退、前进。路径栏提供后退、前进和上一级按钮，也可以直接点击路径中的任意一层 |
 | 收起面板 | 工具栏两端的图标分别切换目录树和预览。预览也可用 `Alt+P` 切换 |
-| 调整面板宽度 | 拖动目录树或预览栏的分隔线，松手时保存宽度。双击分隔线恢复默认 |
+| 调整面板宽度 | 指针移到分隔线上变成左右箭头时，拖动调整目录树或预览栏宽度，松手时保存宽度。双击分隔线恢复默认 |
 | 右键菜单 | 在列表或已选文件的预览区右击，也可按 `Shift+F10` 或菜单键 |
 | 连续多选、逐项选择 | `Shift` 点击、`Ctrl` 点击或勾选行首方框 |
 | 全选、反选、取消 | 表头方框或 `Ctrl+A`、`Ctrl+I`、`Esc` |
@@ -98,6 +98,8 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 叠卷先在目标目录写入临时包，重新打开并核对目录后再替换原包。请预留新包所需的空间。写回后不能撤销，重要文件建议另存副本。
 
 ### 在 Word、记事本等程序中修改
+
+右键菜单显示默认应用的名称和图标。点「选择其他应用…」可临时换一个。没有关联的普通文件会弹出系统应用选择框。双击 `.py`、`.pyw`、`.pyi` 可用已识别的代码编辑器打开。若关联的是 Python 解释器，叠卷会让你选择应用，避免直接运行脚本。
 
 1. 双击受支持的文档或从右键菜单打开，叠卷会生成独立的工作副本。单文件上限为 512 MiB。
 2. 在外部程序中保存并关闭文件，回到叠卷点「检查修改」。切换压缩包、回首页和正常退出时也会检查。
@@ -199,7 +201,9 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 ./build.ps1 -ReleaseAll
 ```
 
-脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五种便携版、两个 DEB 安装包及源码，刷新第三方声明。仓库包含已编译的 Windows x64 图标和版本资源。更新 assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in assets/winres.json --arch amd64 --out foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
+脚本会拉取固定版本的 Core UI 和 QuickJS-NG，生成使用静态 CRT 的 core-ui.dll。第二条命令需要 Python 3.11+，打包五种便携版、两个 DEB 安装包及源码，刷新第三方声明。仓库包含已编译的 Windows x64 图标和版本资源。
+
+[矢量图标](assets/mark.svg)和[小尺寸版](assets/mark-small.svg)可用 `python -m pip install resvg-py==0.5.0`、`python tools/icons.py` 导出 PNG、ICO、ICNS。更新 assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in assets/winres.json --arch amd64 --out foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。可选的跨平台 CI 模板见 [tools/verify.yml](tools/verify.yml)。
 
 [正式版构建流程](.github/workflows/preview.yml) 在 Windows 上使用 [Inno Setup 脚本](tools/setup.iss) 生成安装程序，并验证安装和卸载。macOS 使用 `pkgbuild` 制作 PKG，Linux 检查 DEB 内容并用 x64 程序压缩和测试示例文件。发布流程可在 main 手动运行，也可由包含 `tools/release.py` 变更且标题为 `Release v版本号` 的提交触发。
 

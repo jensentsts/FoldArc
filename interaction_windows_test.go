@@ -34,3 +34,20 @@ func TestSideButtonsNavigateOnce(t *testing.T) {
 		t.Fatal("disabled list reacted")
 	}
 }
+func TestSplitterHoverLimits(t *testing.T) {
+	r := bounds{212, 114, 213, 694}
+	for _, p := range []struct {
+		x, y float32
+		hit  bool
+	}{
+		{208, 114, true}, {217, 693.9, true}, {212.5, 420, true},
+		{207.99, 400, false}, {217.01, 400, false}, {212, 113.99, false}, {212, 694, false},
+	} {
+		if r.onSplitter(p.x, p.y) != p.hit {
+			t.Fatal("resize cursor and grab area disagree", p)
+		}
+	}
+	if (bounds{212, 114, 212, 694}).onSplitter(212, 151) {
+		t.Fatal("hidden grip")
+	}
+}

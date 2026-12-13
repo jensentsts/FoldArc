@@ -15,8 +15,12 @@ import (
 )
 
 // Resolved on demand by the menu request, outside the session lock.
-func applicationFor(ext, _ string) application {
-	var app application
+func applicationFor(ext, _ string) (app application) {
+	defer func() {
+		if pythonSource(ext) && !sourceEditor(app.Name) {
+			app = application{}
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if runtime.GOOS == "darwin" {
@@ -105,4 +109,64 @@ func applicationFor(ext, _ string) application {
 		}
 	}
 	return app
+}
+
+func openDefault(file string) error {
+	ext := strings.ToLower(filepath.Ext(file))
+	if ext == "" || applicationFor(ext, "").Name == "" {
+		return errNoAssociation
+	}
+	return launch(file)
+}
+
+func chooseApplication(file string) error {
+	if runtime.GOOS == "darwin" {
+		pick := exec.Command("/usr/bin/osascript", "-e", "POSIX path of (choose application as alias)")
+		out, err := pick.Output()
+		if e, ok := err.(*exec.ExitError); ok && strings.Contains(string(e.Stderr), "(-128)") {
+			return errOpenCanceled
+		}
+		if err != nil {
+			return errNoChooser
+		}
+		return exec.Command("/usr/bin/open", "-a", strings.TrimSpace(string(out)), file).Run()
+	}
+	// Prefer the desktop's MIME-aware app list, with the same chooser tools
+	// as the portable file picker on desktops without GTK bindings.
+	const gtk = `import sys, gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gio, Gtk
+f = Gio.File.new_for_path(sys.argv[1])
+d = Gtk.AppChooserDialog.new(None, Gtk.DialogFlags.MODAL, f)
+d.get_widget().set_show_all(True)
+if d.run() != Gtk.ResponseType.OK:
+    sys.exit(2)
+app = d.get_app_info()
+d.destroy()
+if not app or not app.launch([f], None):
+    sys.exit(3)`
+	err := exec.Command("python3", "-I", "-c", gtk, file).Run()
+	if err == nil {
+		return nil
+	}
+	if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 2 {
+		return errOpenCanceled
+	}
+	var pick *exec.Cmd
+	if _, err := exec.LookPath("kdialog"); err == nil {
+		pick = exec.Command("kdialog", "--getopenfilename", "/usr/share/applications/", "*.desktop")
+	} else if _, err := exec.LookPath("zenity"); err == nil {
+		pick = exec.Command("zenity", "--file-selection", "--filename=/usr/share/applications/", "--file-filter=*.desktop")
+	} else {
+		return errNoChooser
+	}
+	out, err := pick.Output()
+	if err != nil {
+		return errOpenCanceled
+	}
+	app := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(app) || filepath.Ext(app) != ".desktop" {
+		return errNoChooser
+	}
+	return exec.Command("gio", "launch", app, file).Run()
 }

@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.1.0"
+const version = "1.1.1"
 const pageSize = 48
 
 type row struct {
@@ -345,7 +345,7 @@ func (a *app) rows() {
 		}
 		r.Icon = fileIcon(r)
 		r.Picture = e.picture
-		r.CanOpen = !e.dir && editorAllowed(e.name)
+		r.CanOpen = !e.dir && canChooseEditor(e.name)
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
@@ -580,7 +580,7 @@ func (a *app) act(c command) {
 		a.manageDisc(c.Op == "eject")
 	case "quit":
 		a.edit.exit = true
-	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "review":
+	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
 	case "home":
 		a.stop()
@@ -717,7 +717,7 @@ func (a *app) act(c command) {
 			a.reorder()
 		case "select", "all", "none", "invert", "batch":
 			a.selectEntries(c)
-		case "photo", "external":
+		case "photo", "external", "chooseViewer":
 			pos := a.pos
 			if a.v.Screen != "gallery" {
 				for j, id := range b.photos {
@@ -743,8 +743,12 @@ func (a *app) act(c command) {
 				}
 				return func() {
 					a.v.Result = filepath.Dir(p)
-					if err := openImage(p); err != nil {
-						a.status(err.Error(), true)
+					open := openImage
+					if c.Op == "chooseViewer" {
+						open = chooseApplication
+					}
+					if err := open(p); err != nil {
+						a.status(err.Error(), !errors.Is(err, errOpenCanceled))
 					} else {
 						a.status("已交给外部看图软件，按文件名排序可连续翻页", false)
 					}

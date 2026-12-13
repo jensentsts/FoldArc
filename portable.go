@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +28,11 @@ const useBGRA = false
 //go:embed portable.html
 var html string
 
+//go:embed assets/mark-small.svg
+var portableMark []byte
+
 func init() {
+	html = strings.Replace(html, "/*FOLDARC_MARK*/", base64.StdEncoding.EncodeToString(portableMark), 1)
 	menus := map[string][]menuNode{}
 	for _, name := range menuTypes {
 		menus[name] = menuTree(name, true)
@@ -42,7 +47,7 @@ func init() {
 }
 
 func showError(e error)        { fmt.Fprintln(os.Stderr, e) }
-func openImage(p string) error { return launch(p) }
+func openImage(p string) error { return openAssociated(p, false, nil, nil) }
 func launch(p string) error {
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -256,9 +261,13 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		program := applicationFor(ext, "")
+		known := program.Name != ""
 		program.Name = tr.openerLabel(program.Name)
 		h.Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(program)
+		_ = json.NewEncoder(w).Encode(struct {
+			application
+			Known bool
+		}{program, known})
 		return
 	}
 	if r.URL.Path == "/paths" || r.URL.Path == "/names" {

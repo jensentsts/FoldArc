@@ -30,10 +30,9 @@ func openImage(p string) error {
 	if strings.EqualFold(exe, p) {
 		return errors.New("请选择图片")
 	}
-	return launch(p)
+	return openAssociated(p, false, nil, nil)
 }
 
-var owner uintptr
 var user = syscall.NewLazyDLL("user32.dll")
 var shell = syscall.NewLazyDLL("shell32.dll")
 var ole = syscall.NewLazyDLL("ole32.dll")
@@ -58,6 +57,12 @@ func showError(err error) {
 }
 func launch(path string) error {
 	v, _, _ := shell.NewProc("ShellExecuteW").Call(owner, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(path))), 0, 0, 1)
+	if v == 31 || v == 27 { // SE_ERR_NOASSOC or SE_ERR_ASSOCINCOMPLETE
+		return errNoAssociation
+	}
+	if v == 2 || v == 3 {
+		return os.ErrNotExist
+	}
 	if v <= 32 {
 		return fmt.Errorf("系统未能打开文件 (%d)，可点击打开目录", v)
 	}

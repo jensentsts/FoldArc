@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   openerLabel:'用默认程序打开',openerIcon:'',modalW:1180,modalH:690,volume:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:306,playing:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -67,7 +67,6 @@ button.flat:hover{background:var(--btn-hover);}
 .night .badge .glyph{color:#84e6bc;}
 .night .purple{background:#38385a;}
 .night .purple .glyph{color:#babafa;}
-.logo{width:32px;height:32px;}
 .body{flex:1;min-height:0;gap:0;padding:0;}
 .bar{flex-direction:row;align-items:center;gap:8px;}
 .grid{background:var(--card-bg);flex:1;min-height:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
@@ -180,8 +179,8 @@ button.flat:hover{background:var(--btn-hover);}
 .night .cols,.night .columnHead{background:#2b2b2b;border-bottom:1px solid #484848;}
 .cols label,.columnHead label{font-size:13px;font-weight:600;color:#445953;}
 .night .cols label,.night .columnHead label{color:#c1cdca;}
-.grip{width:1px;align-items:center;gap:0;cursor:ew-resize;}
-.gripLine{width:1px;flex:1;background:#dedede;cursor:ew-resize;}
+.grip{width:1px;align-items:center;gap:0;}
+.gripLine{width:1px;flex:1;background:#dedede;}
 .night .gripLine{background:#484848;}
 .grip:hover .gripLine,.night .grip:hover .gripLine{background:#009778;width:1px;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
@@ -240,9 +239,10 @@ button.flat:hover{background:var(--btn-hover);}
 .confirmActions button{height:35px;white-space:nowrap;}
 .confirmActions .flat{background:var(--bg-2);}
 .menuitem-row{max-width:290px;}
-.parentRow{height:30px;flex-direction:row;align-items:center;padding:0 14px 0 42px;gap:9px;cursor:pointer;}
+.parentRow{height:30px;flex-direction:row;align-items:center;padding:0 14px;gap:10px;cursor:pointer;}
 .parentRow:hover{background:var(--btn-hover);}
-.parentRow .glyph{width:18px;height:18px;color:var(--fg-2);}
+.parentRow .glyph{color:var(--fg-2);}
+.parentDots{font-size:17px;font-weight:700;color:var(--fg);}
 .langRow{flex-direction:row;align-items:center;gap:10px;height:38px;}
 </style>
 <template>
@@ -258,7 +258,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.1.0</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.1.1</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -313,23 +313,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div style="height:6px;"/>
     <div class="row"><div class="primary large" id="open" @click="doIt('open')"><!--@folder--><label>打开文件</label></div></div>
    </div>
-   <svg class="art" width="276" height="204" viewBox="0 0 276 204">
-    <path fill="#c0e4d6" d="M30 167Q26 148 116 147L222 151Q280 161 230 177L123 189Q34 188 30 167"/>
-    <path fill="#0d6e5c" d="M45 59Q44 48 56 47L105 42Q113 41 120 49L132 60L211 52Q223 51 225 63L236 145L54 164Z"/>
-    <path fill="#ffffff" d="M61 73L180 26L213 107L94 155Z"/>
-    <path fill="#8ccac2" d="M73 78L175 38L196 90L95 130Z"/>
-    <path fill="#fff3a4" d="M141 63A10 10 0 1 0 161 63A10 10 0 1 0 141 63"/>
-    <path fill="#3a9888" d="M85 109L108 74L134 90L156 75L189 95L111 128Z"/>
-    <path fill="#fcfbf2" d="M123 39L234 55L223 128L113 112Z"/>
-    <path fill="#bbd6ff" d="M131 49L223 62L216 108L124 95Z"/>
-    <path fill="#7b9fdd" d="M130 90L161 64L179 87L193 77L215 105Z"/>
-    <path fill="#39ac85" d="M46 91Q44 79 58 78L227 66Q243 65 245 78L236 155Q235 165 222 166L74 179Q60 180 58 168Z"/>
-    <path fill="#168569" d="M54 128L240 105L236 155Q235 165 222 166L74 179Q60 180 58 168Z"/>
-    <path fill="#d6fabf" d="M132 73L153 71L161 171L140 173Z"/>
-    <path fill="#19715b" d="M132 78H143V85H132ZM144 85H154V92H144ZM133 92H144V99H133ZM145 99H155V106H145ZM135 106H145V113H135Z"/>
-    <path fill="#fff8dc" fill-rule="evenodd" d="M134 111L155 109L163 140L133 143ZM142 121L150 120L153 133L141 134Z"/>
-    <path fill="#14876e" d="M32 30L35 41L46 44L35 47L32 58L29 47L18 44L29 41ZM243 16L246 26L256 29L246 32L243 42L240 32L230 29L240 26Z"/>
-   </svg>
+   <img class="art" src="foldarc.png" width="276" height="204" object-fit="contain"/>
   </div>
   <div class="cardrow">
    <div class="card" id="new" @click="doIt('new')">
@@ -421,7 +405,10 @@ button.flat:hover{background:var(--btn-hover);}
     <label class="bytes" @click="doIt('sort',0,'size')">大小{{v.SortSize}}</label>
     <label class="bytes" v-show="!cfg.HidePacked && wideTable" @click="doIt('sort',0,'packed')">压缩后{{v.SortPacked}}</label><label class="date" v-show="showDate" @click="doIt('sort',0,'date')">修改时间{{v.SortDate}}</label>
    </div>
-   <div class="parentRow" id="parentRow" v-show="v.Screen=='list' && v.CanUp" @click="doIt('up')"><!--@up--><label class="name">..</label><label class="small">返回上一级目录</label></div>
+   <div class="parentRow" id="parentRow" v-show="v.Screen=='list' && v.CanUp" @click="doIt('up')">
+    <div class="tick"><label class="parentDots">..</label></div>
+    <div class="filetext"><div class="itemIcon"><!--@up--></div><label class="small">返回上一级目录</label></div>
+   </div>
    <div class="cols" v-show="v.Screen=='create'"><label class="col">待压缩的文件与目录</label></div>
    <ScrollView class="scroll" id="scroll" v-show="v.Rows.length>0">
     <div style="gap:0;">

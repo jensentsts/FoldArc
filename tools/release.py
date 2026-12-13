@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.1.0'
+VER='1.1.1'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -118,6 +118,7 @@ MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;applica
         ('usr/bin/foldarc', binary.read_bytes(), 0o755),
         ('usr/share/applications/foldarc.desktop', desktop.encode(), 0o644),
         ('usr/share/pixmaps/foldarc.png', (ROOT/'assets/foldarc.png').read_bytes(), 0o644),
+        ('usr/share/icons/hicolor/scalable/apps/foldarc.svg', (ROOT/'assets/mark.svg').read_bytes(), 0o644),
         ('usr/share/doc/foldarc/copyright', (ROOT/'LICENSE').read_bytes()+b'\n'+notices, 0o644),
         ('usr/share/doc/foldarc/README.md', (ROOT/'README.md').read_bytes(), 0o644),
     ]
@@ -159,7 +160,7 @@ def package(platform,notices):
     if platform.startswith('linux'):
         debian(OUT/(tag+'.deb'),platform.split('-')[1],d/'foldarc',notices)
         with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=7) as tar:
-            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'assets/foldarc.png']:
+            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'assets/foldarc.png',ROOT/'assets/mark.svg']:
                 info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
                 info.mode=0o755 if f.name=='foldarc' else 0o644
                 info.uid=info.gid=0
@@ -193,7 +194,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/*.m", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
+        "tools/*.m", "tools/*.cpp", "tools/*.cmake", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}

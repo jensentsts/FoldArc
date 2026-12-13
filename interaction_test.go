@@ -58,6 +58,9 @@ func TestContextMenuCommands(t *testing.T) {
 				}
 				ops[item.Op] = true
 			}
+			if ops["chooseEditor"] != (kind == "filesMenu") || ops["chooseViewer"] != (kind == "photosMenu" || kind == "galleryMenu") {
+				t.Fatalf("wrong Open With action in %s", kind)
+			}
 			if !ops["extract"] || ops["smart"] != (kind != "galleryMenu") || ops["photo"] != (kind == "photosMenu") ||
 				ops["copyFiles"] != (kind != "emptyMenu") ||
 				ops["copyPaths"] != (kind != "emptyMenu") {

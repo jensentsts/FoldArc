@@ -54,44 +54,58 @@ func (m *listMouse) sizePanels() {
 	}
 }
 
-func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
-	if !m.enabled() {
-		return false
+func (r bounds) onSplitter(x, y float32) bool {
+	return r.r > r.l && x >= r.l-4 && x <= r.r+4 && y >= r.t && y < r.b
+}
+
+// Treat the four DIP on either side of the hairline as part of the grip.
+// The cursor and the button-down handler must always use the same test.
+func (m *listMouse) splitterAt(x, y float32) string {
+	if !m.enabled() || m.gesture != nil {
+		return ""
 	}
 	for _, s := range []struct {
-		id, key string
-		hidden  bool
-	}{{"treeGrip", "treeWidth", m.a.cfg.HideTree}, {"previewGrip", "previewWidth", m.a.cfg.HidePreview}} {
-		if s.hidden {
+		widget uintptr
+		key    string
+		hidden bool
+	}{{m.treeGrip, "treeWidth", m.a.cfg.HideTree}, {m.peekGrip, "previewWidth", m.a.cfg.HidePreview}} {
+		if s.hidden || s.widget == 0 {
 			continue
 		}
-		r := m.rect(m.find(s.id))
-		if x < r.l-4 || x > r.r+4 || y < r.t || y >= r.b || r.r <= r.l {
-			continue
+		if m.rect(s.widget).onSplitter(x, y) {
+			return s.key
 		}
-		if double {
-			m.enqueue(command{Op: "pref", Text: s.key})
-			return true
-		}
-		d := &splitterDrag{key: s.key, start: x}
-		t, p := m.rect(m.find("directory")), m.rect(m.find("inspector"))
-		if !m.a.cfg.HideTree {
-			d.tree = int(t.r - t.l)
-		}
-		if !m.a.cfg.HidePreview {
-			d.peek = int(p.r - p.l)
-		}
-		d.width = d.tree
-		if s.key == "previewWidth" {
-			d.width = d.peek
-		}
-		m.splitter = d
-		if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
-			user.NewProc("SetCapture").Call(owner)
-		}
+	}
+	return ""
+}
+
+func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
+	key := m.splitterAt(x, y)
+	if key == "" {
+		return false
+	}
+	if double {
+		m.enqueue(command{Op: "pref", Text: key})
 		return true
 	}
-	return false
+	d := &splitterDrag{key: key, start: x}
+	if !m.a.cfg.HideTree {
+		r := m.rect(m.find("directory"))
+		d.tree = int(r.r - r.l)
+	}
+	if !m.a.cfg.HidePreview {
+		r := m.rect(m.find("inspector"))
+		d.peek = int(r.r - r.l)
+	}
+	d.width = d.tree
+	if key == "previewWidth" {
+		d.width = d.peek
+	}
+	m.splitter = d
+	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
+		user.NewProc("SetCapture").Call(owner)
+	}
+	return true
 }
 func (m *listMouse) dragSplitter(x float32) {
 	d := m.splitter

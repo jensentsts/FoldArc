@@ -21,6 +21,13 @@ func systemDark() bool {
 }
 func (p preferences) dark() bool { return p.Theme == 2 || p.Theme == 0 && systemDark() }
 
+func clientAnimations() bool {
+	var enabled int32
+	// SPI_GETCLIENTAREAANIMATION respects the Windows accessibility setting.
+	ok, _, _ := user.NewProc("SystemParametersInfoW").Call(0x1042, 0, uintptr(unsafe.Pointer(&enabled)), 0)
+	return ok != 0 && enabled != 0
+}
+
 var hints = map[string]string{
 	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除所选  Del", "review": "检查修改",
 	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",

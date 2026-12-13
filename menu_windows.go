@@ -32,6 +32,9 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 			}
 		}
 		icon := ""
+		if len(app.Icon) == 0 {
+			app.Icon = shellPNG("file", 0x110)
+		}
 		if len(app.Icon) > 0 {
 			icon = fmt.Sprintf("opener-%08x.png", crc32.ChecksumIEEE(app.Icon))
 			key := cstr(icon)
@@ -39,6 +42,7 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 			runtime.KeepAlive(key)
 			runtime.KeepAlive(app)
 		}
+		m.setField("hasOpener", app.Name != "")
 		m.setField("openerIcon", icon)
 		m.setField("openerLabel", m.a.openerLabel(app.Name))
 	}
@@ -51,10 +55,11 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				continue
 			}
 			enabled := uintptr(1)
-			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || it.Op == "paste" || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || it.Op == "editFile"
-			if it.Op == "editFile" {
+			editor := it.Op == "editFile" || it.Op == "chooseEditor"
+			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || it.Op == "paste" || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || editor
+			if editor {
 				for id := range m.a.selection {
-					if !editorAllowed(m.a.b.items[id].name) {
+					if !canChooseEditor(m.a.b.items[id].name) {
 						enabled = 0
 					}
 				}

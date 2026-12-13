@@ -22,6 +22,9 @@ const useBGRA = true
 //go:embed main.uix
 var markup string
 
+//go:embed assets/foldarc.png
+var brandPNG []byte
+
 func cstr(s string) *byte { p, _ := syscall.BytePtrFromString(s); return p }
 func readC(p *byte) []byte {
 	if p == nil {
@@ -62,6 +65,9 @@ func desktop(a *app) error {
 	accent := cstr("#008467")
 	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
 	runtime.KeepAlive(accent)
+	brandKey := cstr("foldarc.png")
+	ui("asset_register_blob", uintptr(unsafe.Pointer(brandKey)), uintptr(unsafe.Pointer(&brandPNG[0])), uintptr(len(brandPNG)))
+	runtime.KeepAlive(brandKey)
 	src := cstr(a.translate(nativeMarkup(markup)))
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
@@ -94,14 +100,21 @@ func desktop(a *app) error {
 	}
 	var prevCfg preferences
 	lastMode := time.Now()
+	var win uintptr
+	transition, _ := lib.FindProc("ui_foldarc_theme_switch")
 	applyTheme := func(force bool) {
-		if isDark := a.cfg.dark(); force || isDark != dark {
-			dark = isDark
-			if dark {
-				mode = 0
-			} else {
-				mode = 1
-			}
+		isDark := a.cfg.dark()
+		if !force && isDark == dark {
+			return
+		}
+		dark = isDark
+		mode = 1
+		if dark {
+			mode = 0
+		}
+		if !force && transition != nil && clientAnimations() {
+			transition.Call(win, page, mode)
+		} else {
 			ui("theme_set_mode", mode)
 			set("night", dark)
 		}
@@ -132,16 +145,21 @@ func desktop(a *app) error {
 		set("v", a.present())
 	}
 	push()
-	win := ui("page_prepare_window", page, 0)
+	win = ui("page_prepare_window", page, 0)
 	if win == 0 {
 		return errors.New("无法创建窗口")
 	}
 	owner = ui("window_hwnd", win)
 	hinst, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
-	icon, _, _ := user.NewProc("LoadIconW").Call(hinst, 1)
-	if icon != 0 {
-		user.NewProc("SendMessageW").Call(owner, 128, 1, icon)
-		user.NewProc("SendMessageW").Call(owner, 128, 0, icon)
+	// Use the optically adjusted small sizes for the shell at each DPI.
+	dpi, _, _ := user.NewProc("GetDpiForWindow").Call(owner)
+	for slot, size := range []uintptr{16, 32} {
+		pixels := (size*max(96, dpi) + 48) / 96
+		icon, _, _ := user.NewProc("LoadImageW").Call(hinst, 1, 1, pixels, pixels, 0)
+		if icon != 0 {
+			user.NewProc("SendMessageW").Call(owner, 128, uintptr(slot), icon)
+			defer user.NewProc("DestroyIcon").Call(icon)
+		}
 	}
 	root := ui("page_root", page)
 	find := func(id string) uintptr {

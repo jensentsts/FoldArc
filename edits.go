@@ -24,7 +24,7 @@ type editSession struct {
 	copies  map[int]addition
 	exit    bool
 	// Test harnesses can replace the system launcher without starting an editor.
-	launch func(string) error
+	launch, choose func(string) error
 }
 
 func (a *app) ask(d decision, fn func(int, string)) {
@@ -172,8 +172,8 @@ func (a *app) editAction(c command) {
 	if a.v.Screen != "list" || !a.v.HasArchive || a.b == nil {
 		return
 	}
-	if c.Op == "editFile" {
-		a.openEditor()
+	if c.Op == "editFile" || c.Op == "chooseEditor" {
+		a.openEditor(c.Op == "chooseEditor")
 		return
 	}
 	if len(a.edit.copies) > 0 {
@@ -247,7 +247,7 @@ func (a *app) editAction(c command) {
 }
 func editorAllowed(name string) bool {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
-	return oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex rtf doc docx xls xlsx ppt pptx odt ods odp pdf epub png jpg jpeg webp bmp tif tiff gif mp3 wav m4a flac mp4 mkv mov avi jfif jpe apng heic avif jxl ogg opus aac wma webm m4v mpeg mpg wmv srt ass vtt flv mka mdwn text jsonl ndjson properties cfg diff patch css less scss go rs java c cpp cc h hpp cs tsx jsx vue kt swift lock ipynb vsdx xps")
+	return oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex rtf doc docx xls xlsx ppt pptx odt ods odp pdf epub png jpg jpeg webp bmp tif tiff gif mp3 wav m4a flac mp4 mkv mov avi jfif jpe apng heic avif jxl ogg opus aac wma webm m4v mpeg mpg wmv srt ass vtt flv mka mdwn text jsonl ndjson properties cfg diff patch css less scss go rs java c cpp cc h hpp cs tsx jsx vue kt swift lock py pyw pyi ipynb vsdx xps")
 }
 
 const editorLimit = 512 << 20
@@ -256,7 +256,7 @@ func (b *book) workingCopy(ctx context.Context, id int, notify progress) (additi
 	var item addition
 	e := b.items[id]
 	name, err := canonicalName(e.name)
-	if err != nil || !validLeaf(path.Base(name)) || !editorAllowed(name) || e.dir {
+	if err != nil || !canChooseEditor(name) || e.dir {
 		return item, errors.New("此类型请先解压后打开")
 	}
 	if e.size > editorLimit {
@@ -302,7 +302,7 @@ func (b *book) workingCopy(ctx context.Context, id int, notify progress) (additi
 	complete = true
 	return addition{name: name, file: file, info: fi, digest: h.Sum(nil)}, nil
 }
-func (a *app) openEditor() {
+func (a *app) openEditor(choose bool) {
 	if len(a.selection) != 1 {
 		a.status("请只选择一项", true)
 		return
@@ -311,13 +311,19 @@ func (a *app) openEditor() {
 	for id = range a.selection {
 		break
 	}
-	opener := a.edit.launch
-	if opener == nil {
-		opener = launch
-	}
-	show := func(item addition) {
-		if err := opener(item.file); err != nil {
-			a.status(err.Error(), true)
+	show := func(item addition, fresh bool) {
+		err := openAssociated(item.file, choose || !editorAllowed(item.name), a.edit.launch, a.edit.choose)
+		if err != nil {
+			// A cancelled chooser must not create a pending edit or discard
+			// changes from a previously opened document.
+			if fresh {
+				fi, statErr := os.Lstat(item.file)
+				if statErr == nil && sameVersion(fi, item.info) && !heldByEditor(item.file) && os.Remove(item.file) == nil {
+					_ = os.Remove(filepath.Dir(item.file))
+					delete(a.edit.copies, id)
+				}
+			}
+			a.status(err.Error(), !errors.Is(err, errOpenCanceled))
 			return
 		}
 		a.v.Result = filepath.Dir(item.file)
@@ -328,11 +334,11 @@ func (a *app) openEditor() {
 			a.status("编辑副本不可用，请检查修改", true)
 			return
 		}
-		show(item)
+		show(item, false)
 		return
 	}
 	b := a.b
-	if !editorAllowed(b.items[id].name) || b.items[id].dir {
+	if !canChooseEditor(b.items[id].name) || b.items[id].dir {
 		a.status("此类型请先解压后打开", true)
 		return
 	}
@@ -347,7 +353,7 @@ func (a *app) openEditor() {
 					a.edit.copies = map[int]addition{}
 				}
 				a.edit.copies[id] = item
-				show(item)
+				show(item, true)
 			}, nil
 		})
 	}

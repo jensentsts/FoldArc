@@ -10,32 +10,34 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
-	"insert":    {"insert", "添加文件…", "plus", ""},
-	"insertDir": {"insertDir", "添加文件夹…", "adddir", ""},
-	"paste":     {"paste", "粘贴文件", "paste", "Ctrl+V"},
-	"editFile":  {"editFile", "用默认程序打开", "external", "Enter"},
-	"rename":    {"rename", "重命名…", "rename", "F2"},
-	"replace":   {"replace", "替换文件…", "restore", ""},
-	"delete":    {"delete", "删除…", "trash", "Del"},
-	"enter":     {"enter", "打开文件夹", "folder", "Enter"},
-	"peek":      {"peek", "预览文件", "side", ""},
-	"photo":     {"photo", "打开图片", "picture", "Enter"},
-	"external":  {"external", "用外部看图软件打开", "external", ""},
-	"extract":   {"extract", "解压所选到…", "extract", "Ctrl+E"},
-	"unpackAll": {"extract", "全部解压到…", "extract", "Ctrl+E"},
-	"smart":     {"smart", "智能解压", "smart", ""},
-	"test":      {"test", "校验压缩包", "verify", ""},
-	"copyFiles": {"copyFiles", "复制文件", "copy", "Ctrl+C"},
-	"copyPaths": {"copyPaths", "复制包内路径", "path", ""},
-	"all":       {"all", "全选", "select", "Ctrl+A"},
-	"invert":    {"invert", "反选", "", "Ctrl+I"},
-	"none":      {"none", "取消选择", "", "Esc"},
-	"copyNames": {"copyNames", "复制文件名", "file", ""},
-	"fit":       {"fit", "适应窗口", "fit", ""},
-	"actual":    {"actual", "实际大小", "actual", ""},
-	"rotate":    {"rotate", "顺时针旋转", "rotate", ""},
-	"list":      {"list", "返回文件列表", "back", "Esc"},
-	"up":        {"up", "上一级", "up", "Backspace"},
+	"insert":       {"insert", "添加文件…", "plus", ""},
+	"insertDir":    {"insertDir", "添加文件夹…", "adddir", ""},
+	"paste":        {"paste", "粘贴文件", "paste", "Ctrl+V"},
+	"editFile":     {"editFile", "选择应用打开…", "external", "Enter"},
+	"chooseEditor": {"chooseEditor", "选择其他应用…", "app", ""},
+	"chooseViewer": {"chooseViewer", "选择其他应用…", "app", ""},
+	"rename":       {"rename", "重命名…", "rename", "F2"},
+	"replace":      {"replace", "替换文件…", "restore", ""},
+	"delete":       {"delete", "删除…", "trash", "Del"},
+	"enter":        {"enter", "打开文件夹", "folder", "Enter"},
+	"peek":         {"peek", "预览文件", "side", ""},
+	"photo":        {"photo", "打开图片", "picture", "Enter"},
+	"external":     {"external", "选择应用打开…", "external", ""},
+	"extract":      {"extract", "解压所选到…", "extract", "Ctrl+E"},
+	"unpackAll":    {"extract", "全部解压到…", "extract", "Ctrl+E"},
+	"smart":        {"smart", "智能解压", "smart", ""},
+	"test":         {"test", "校验压缩包", "verify", ""},
+	"copyFiles":    {"copyFiles", "复制文件", "copy", "Ctrl+C"},
+	"copyPaths":    {"copyPaths", "复制包内路径", "path", ""},
+	"all":          {"all", "全选", "select", "Ctrl+A"},
+	"invert":       {"invert", "反选", "", "Ctrl+I"},
+	"none":         {"none", "取消选择", "", "Esc"},
+	"copyNames":    {"copyNames", "复制文件名", "file", ""},
+	"fit":          {"fit", "适应窗口", "fit", ""},
+	"actual":       {"actual", "实际大小", "actual", ""},
+	"rotate":       {"rotate", "顺时针旋转", "rotate", ""},
+	"list":         {"list", "返回文件列表", "back", "Esc"},
+	"up":           {"up", "上一级", "up", "Backspace"},
 }
 var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu"}
 
@@ -84,15 +86,15 @@ func menuTree(kind string, portable bool) []menuNode {
 	case "foldersMenu":
 		add("enter", "")
 	case "photosMenu":
-		add("photo", "external", "")
+		add("photo", "external", "chooseViewer", "")
 	case "filesMenu":
-		add("editFile", "peek", "")
+		add("editFile", "chooseEditor", "peek", "")
 	case "emptyMenu":
 		add("up", "", "insert", "insertDir", "paste", "", "unpackAll", "smart", "test", "")
 		selectMenu()
 		return items
 	case "galleryMenu":
-		add("external", "extract", "")
+		add("external", "chooseViewer", "extract", "")
 		copyMenu()
 		add("", "fit", "actual", "rotate", "", "list")
 		return items
@@ -148,7 +150,11 @@ func nativeMenus() string {
 			icon = `<img :src="openerIcon" width="20" height="20" object-fit="contain"/>`
 			n.Label = "{{openerLabel}}"
 		}
-		fmt.Fprintf(&out, `<menuitem id="%d" @click="doIt('%s')" shortcut="%s">%s<label>%s</label></menuitem>`+"\n", n.ID, n.Op, n.Key, icon, n.Label)
+		conditional := ""
+		if n.Op == "chooseEditor" || n.Op == "chooseViewer" {
+			conditional = ` v-if="hasOpener"`
+		}
+		fmt.Fprintf(&out, `<menuitem id="%d"%s @click="doIt('%s')" shortcut="%s">%s<label>%s</label></menuitem>`+"\n", n.ID, conditional, n.Op, n.Key, icon, n.Label)
 	}
 	for _, kind := range menuTypes {
 		fmt.Fprintf(&out, "<menu id=\"%s\">\n", kind)
@@ -216,7 +222,7 @@ type application struct {
 func (a *app) openerLabel(name string) string {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
-		return a.translate("用默认程序打开")
+		return a.translate("选择应用打开…")
 	}
 	if r := []rune(name); len(r) > 25 {
 		name = string(r[:24]) + "…"

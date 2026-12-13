@@ -23,6 +23,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	treeGrip, peekGrip          uintptr
 	gallery                     func() bool
 	menus                       map[string]uintptr
 	setField                    func(string, any)
@@ -401,6 +402,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 // controls, nonclient region and other windows to their default handlers.
 func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr, enabled func() bool, enqueue func(command)) (*listMouse, error) {
 	m := &listMouse{a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
+	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
 	ui("widget_on_focus", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
@@ -408,14 +410,38 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	comctl := syscall.NewLazyDLL("comctl32.dll")
 	next := comctl.NewProc("DefSubclassProc")
 	dpi := user.NewProc("GetDpiForWindow")
+	getPos := user.NewProc("GetCursorPos")
+	client := user.NewProc("ScreenToClient")
+	setCursor := user.NewProc("SetCursor")
+	resizeCursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32644) // IDC_SIZEWE
+	scaleFor := func(hwnd uintptr) float32 {
+		d, _, _ := dpi.Call(hwnd)
+		return float32(96) / float32(max(96, d))
+	}
+	atSplitter := func(hwnd uintptr) bool {
+		if m.splitter != nil {
+			return true
+		}
+		if !m.enabled() || m.gesture != nil {
+			return false
+		}
+		var pt [2]int32
+		if ok, _, _ := getPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
+			return false
+		}
+		if ok, _, _ := client.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok == 0 {
+			return false
+		}
+		scale := scaleFor(hwnd)
+		return m.splitterAt(float32(pt[0])*scale, float32(pt[1])*scale) != ""
+	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
 		if m.a.v.Dialog != nil && msg >= 0x201 && msg <= 0x20e {
 			if msg >= 0x20a {
 				return 0
 			}
-			d, _, _ := dpi.Call(hwnd)
-			scale := float32(96) / float32(max(96, d))
+			scale := scaleFor(hwnd)
 			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
 			b := m.rect(m.find("modalBox"))
 			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
@@ -426,6 +452,11 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			return 1
 		}
 		switch msg {
+		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
+			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
+				setCursor.Call(resizeCursor)
+				return 1
+			}
 		case 0x7b: // WM_CONTEXTMENU from a keyboard or touch driver
 			if int32(lp) == -1 {
 				if m.keyboardMenu() {
@@ -434,8 +465,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			} else {
 				pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
 				user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&pt[0])))
-				d, _, _ := dpi.Call(hwnd)
-				scale := float32(96) / float32(max(96, d))
+				scale := scaleFor(hwnd)
 				if m.context(float32(pt[0])*scale, float32(pt[1])*scale) {
 					return 0
 				}
@@ -456,8 +486,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			if m.gesture == nil && m.splitter == nil && (msg == 0x200 || msg == 0x202) {
 				break
 			}
-			d, _, _ := dpi.Call(hwnd)
-			scale := float32(96) / float32(max(96, d))
+			scale := scaleFor(hwnd)
 			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
 			switch msg {
 			case 0x205:
@@ -466,17 +495,30 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				}
 			case 0x201, 0x203:
 				if m.press(x, y, wp, msg == 0x203) {
+					if m.splitter != nil && resizeCursor != 0 {
+						setCursor.Call(resizeCursor)
+					}
 					return 0
 				}
 			case 0x200:
 				if wp&1 != 0 {
 					m.move(x, y)
+					// Captured mouse moves do not send WM_SETCURSOR.
+					if m.splitter != nil && resizeCursor != 0 {
+						setCursor.Call(resizeCursor)
+					}
 				} else {
 					m.finish(true)
 				}
 				return 0
 			case 0x202:
+				resizing := m.splitter != nil
 				m.release()
+				if resizing && m.splitterAt(x, y) == "" {
+					// Capture suppresses WM_SETCURSOR. Restore the control's
+					// usual cursor if the drag stopped at a width limit.
+					next.Call(hwnd, 0x20, hwnd, 1)
+				}
 				return 0
 			}
 		}

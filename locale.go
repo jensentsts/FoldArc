@@ -44,7 +44,7 @@ func (a *app) present() view {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
 				e := a.b.items[id]
-				v.Current = &row{ID: id, Mark: "✓", Picture: e.picture, CanOpen: !e.dir && editorAllowed(e.name)}
+				v.Current = &row{ID: id, Mark: "✓", Picture: e.picture, CanOpen: !e.dir && canChooseEditor(e.name)}
 				if e.dir {
 					v.Current.Icon = "dir"
 				}
@@ -268,6 +268,10 @@ const catalog = `
 隐藏压缩后大小|Hide packed size|圧縮後のサイズを隠す
 使用密码打开|Open with password|パスワードで開く
 用默认程序打开|Open in default app|既定のアプリで開く
+选择应用打开…|Open with…|アプリを選択して開く…
+选择其他应用…|Choose another app…|別のアプリを選択…
+没有可用的默认应用|No default app available|既定のアプリがありません
+无法打开应用选择器，请先解压后打开|App chooser unavailable. Extract the file to open it.|アプリを選択できません。展開してから開いてください。
 重命名|Rename|名前を変更
 替换文件|Replace file|ファイルを置換
 删除|Delete|削除
