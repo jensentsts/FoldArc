@@ -27,11 +27,12 @@ type directoryIndex struct {
 
 type nodeView struct {
 	ID, Depth            int
-	Name, Indent         string
+	Name, Indent, Icon   string
 	Active, Open, Branch bool
 }
 type navigator struct {
 	dir, offset  int
+	reenter      int
 	past, future []int
 	expanded     map[int]bool
 	treeLimit    int
@@ -155,6 +156,7 @@ func (a *app) browse(id int, history bool) {
 	if history && id != n.dir {
 		n.past = append(n.past, n.dir)
 		n.future = nil
+		n.reenter = 0
 	}
 	n.dir = id
 	for p := id; p != -1; p = a.b.tree.parents[p] {
@@ -171,6 +173,9 @@ func (a *app) navigate(c command) {
 		return
 	}
 	n, t := &a.nav, a.b.tree
+	if a.b.local && a.navigateDisk(c) {
+		return
+	}
 	switch c.Op {
 	case "enter":
 		id := c.Index
@@ -183,8 +188,12 @@ func (a *app) navigate(c command) {
 		if id >= len(a.b.items) {
 			return
 		}
-		if t.dirs[id] != nil {
+		if a.b.local {
+			a.enterLocal(id)
+		} else if t.dirs[id] != nil {
 			a.browse(id, true)
+		} else if nestedArchive(a.b.items[id].name) {
+			a.openMember(id)
 		} else if a.b.items[id].picture {
 			a.act(command{Op: "photo", Index: id})
 		} else if a.v.HasArchive && canChooseEditor(a.b.items[id].name) {
@@ -197,14 +206,29 @@ func (a *app) navigate(c command) {
 			a.selectEntries(command{Op: "select", Index: id})
 		}
 	case "dir":
+		if c.Index < rootID {
+			a.returnTo(-2 - c.Index)
+			return
+		}
 		a.browse(c.Index, true)
 	case "up":
 		if a.query != "" {
 			a.browse(n.dir, false)
 		} else if n.dir != rootID {
 			a.browse(t.parents[n.dir], true)
+		} else {
+			a.upFromRoot()
 		}
 	case "backDir", "forwardDir":
+		if c.Op == "backDir" && len(n.past) == 0 {
+			a.upFromRoot()
+			return
+		}
+		if c.Op == "forwardDir" && n.reenter != 0 {
+			a.openMember(n.reenter - 1)
+			return
+		}
+		n.reenter = 0
 		src, dst := &n.past, &n.future
 		if c.Op == "forwardDir" {
 			src, dst = dst, src
@@ -229,15 +253,32 @@ func (a *app) navigate(c command) {
 		a.treeRows()
 	}
 }
+func (a *app) upFromRoot() {
+	if len(a.parents) > 0 {
+		a.returnTo(len(a.parents) - 1)
+		return
+	}
+	file := a.b.file
+	if a.b.kind == "folder" {
+		a.explore(file, "", "start")
+		return
+	}
+	a.explore(filepath.Dir(file), filepath.Base(file), "archive")
+}
 func (a *app) treeRows() {
 	n, t, v := &a.nav, a.b.tree, &a.v
 	v.Dir = n.dir
 	v.Query = a.query
-	v.CanUp = n.dir != rootID || a.query != ""
-	v.CanBack = len(n.past) > 0
-	v.CanForward = len(n.future) > 0
+	v.ArchiveRoot = n.dir == rootID && a.query == "" && a.b.kind != "folder"
+	v.CanUp = true
+	v.CanBack = len(n.past) > 0 || len(a.parents) > 0 || a.b.kind != "folder"
+	v.CanForward = len(n.future) > 0 || n.reenter != 0
 	v.Crumbs = nil
 	v.Tree = nil
+	if a.b.local {
+		a.localRows()
+		return
+	}
 	for id := n.dir; ; id = t.parents[id] {
 		name := filepath.Base(a.b.file)
 		if id != rootID {
@@ -251,6 +292,18 @@ func (a *app) treeRows() {
 	slices.Reverse(v.Crumbs)
 	if len(v.Crumbs) > 5 {
 		v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-4:]...)
+	}
+	if levels := len(a.parents); levels > 0 {
+		var trail []nodeView
+		for i, p := range a.parents {
+			if i == 0 || i == levels-1 {
+				trail = append(trail, nodeView{ID: -2 - i, Name: filepath.Base(p.b.file)})
+			}
+		}
+		if len(v.Crumbs) > 3 {
+			v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-2:]...)
+		}
+		v.Crumbs = append(trail, v.Crumbs...)
 	}
 	if a.cfg.HideTree {
 		return

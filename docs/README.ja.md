@@ -6,19 +6,19 @@
 
 **アーカイブをフォルダーのように開けます。** クリックで中身を確認し、ダブルクリックで写真や文書を開けます。必要なファイルだけをコピーしたり展開したりできます。
 
-## 1.1.1 をダウンロード
+## 1.2.0 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe` と `core-ui.dll` を同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.1.1-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.2.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -30,6 +30,14 @@ macOS と Linux では `127.0.0.1` の空きポートを使い、既定のブラ
 
 歯車 → 最初のタブ（外观）→ **日本語** を選んで再起動します。ライト、ダーク、システムに合わせる設定も選べます。テーマの切り替え時には色が滑らかに変化します。システムでアニメーションを減らす設定にすると、すぐに切り替わります。
 
+### ファイルマネージャーと入れ子のアーカイブ
+
+ホーム右下の「ファイルマネージャー」でローカルフォルダーを開けます。アーカイブ内の別のアーカイブもダブルクリックで開けます。最上位で `..` をクリックすると、外側のアーカイブまたは保存先フォルダーに戻り、直前のアーカイブが選択されます。`..` の行からドラッグしても、選択されるのはファイルとフォルダーだけです。
+
+パスワードは階層ごとに入力します。同じ場合は「親と同じパスワードを使う」を選びます。キャンセルすると元の場所に戻ります。入れ子は 16 階層まで、一時ファイルは合計 64 GiB までです。一時ファイルには平文が含まれることがあり、戻るとき、キャンセル時、正常終了時に削除されます。内側の変更は別の**暗号化されていない ZIP** に保存できます。
+
+### ショートカット
+
 | 操作 | 使い方 |
 | --- | --- |
 | 開く・新規作成・検索 | `Ctrl+O`、`Ctrl+N`、`Ctrl+F` |
@@ -40,7 +48,7 @@ macOS と Linux では `127.0.0.1` の空きポートを使い、既定のブラ
 | 画像 | ダブルクリックで開き、矢印キーで前後に移動。ホイールで拡大・縮小。`Esc` で一覧に戻る |
 | 自動展開 | 元のファイルの隣に展開。最上位に複数の項目がある場合だけ新しいフォルダーにまとめます。同名ファイルは上書きしません |
 
-Markdown、コード、JSON、表、画像、文書やスライドのテキストをプレビューできます。PDF には任意の Poppler ツールを使います。音声と動画の再生はコーデックに依存します。検索にはサブフォルダーも含まれます。画面下部に選択サイズと展開後の合計サイズが表示されます。
+Markdown、コード、JSON、表、画像、文書やスライドのテキストをプレビューできます。PDF には任意の Poppler ツールを使います。音声と動画の再生はコーデックに依存します。アーカイブの検索にはサブフォルダーも含まれます。ローカルでは現在のフォルダーだけを検索します。画面下部に選択サイズと展開後の合計サイズが表示されます。
 
 ## 分割圧縮、ディスクイメージ、関連付け
 

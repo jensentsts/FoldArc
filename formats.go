@@ -227,7 +227,11 @@ func (b *book) indexSingle(ctx context.Context, kind string) error {
 	if base, _ := volumeNumber(b.file); formatOf(base) == "" {
 		name += ".out"
 	}
-	return b.add(entry{name: name, size: n, packed: length, mod: b.snapshot.ModTime(), open: open})
+	e := entry{name: name, size: n, packed: length, open: open}
+	if b.snapshot != nil {
+		e.mod = b.snapshot.ModTime()
+	}
+	return b.add(e)
 }
 
 func streamWriter(dst io.Writer, kind, mode string) (io.WriteCloser, error) {

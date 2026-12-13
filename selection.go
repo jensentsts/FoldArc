@@ -64,6 +64,26 @@ func (a *app) selectEntries(c command) {
 			a.selection[c.Index] = true
 		}
 		a.anchor = c.Index
+	case "marquee":
+		// The browser only renders one window of a long list. Use positions
+		// in the sorted view so auto-scroll can also select off-screen rows.
+		if c.Index < 0 || c.End < c.Index || c.End > len(a.order) {
+			return
+		}
+		if c.Mode != "toggle" && c.Mode != "add" {
+			clear(a.selection)
+			a.anchor = -1
+		}
+		if c.End > c.Index {
+			a.anchor = a.order[c.Index]
+		}
+		for _, id := range a.order[c.Index:c.End] {
+			if c.Mode == "toggle" {
+				toggle(id)
+			} else {
+				a.selection[id] = true
+			}
+		}
 	case "batch":
 		if c.Mode != "toggle" && c.Mode != "add" {
 			clear(a.selection)

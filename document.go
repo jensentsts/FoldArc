@@ -27,6 +27,7 @@ func (d *previewData) document(raw []byte) error {
 	}
 	sort.SliceStable(z.File, func(i, j int) bool { return natural(z.File[i].Name, z.File[j].Name) })
 	if oneOf(d.ext, "zip cbz jar apk") {
+		d.Note = "双击打开压缩包"
 		d.add("section", fmt.Sprintf("内含 %d 项", len(z.File)))
 		for _, f := range z.File {
 			d.add("text", f.Name)

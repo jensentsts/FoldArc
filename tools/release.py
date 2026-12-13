@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.1.1'
+VER='1.2.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -192,7 +192,7 @@ def package(platform,notices):
 def source():
     # Include only build inputs, project documents and assets.
     patterns = (
-        "LICENSE", "THIRD_PARTY.txt", "README.md", ".gitignore", ".gitattributes",
+        "LICENSE", "THIRD_PARTY.txt", "README.md", "RELEASE.md", ".gitignore", ".gitattributes",
         "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
         "tools/*.m", "tools/*.cpp", "tools/*.cmake", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
         "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",

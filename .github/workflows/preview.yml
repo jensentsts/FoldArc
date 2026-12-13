@@ -117,6 +117,7 @@ jobs:
           & $compiler "/DVersion=$version" tools/setup.iss
           if ($LASTEXITCODE) { throw "Installer compilation failed" }
           New-Item -ItemType Directory -Path dist
+          Copy-Item -LiteralPath RELEASE.md -Destination dist -ErrorAction Stop
           foreach ($platform in 'windows-x64.zip','windows-x64-setup.exe','linux-x64.tar.gz','linux-arm64.tar.gz','linux-x64.deb','linux-arm64.deb','macOS-arm64.zip','macOS-x64.zip') {
             $package = Get-Item -LiteralPath "../releases/FoldArc-$version-$platform" -ErrorAction Stop
             if (!$package.Length) { throw "Empty package $platform" }
@@ -247,14 +248,4 @@ jobs:
           test "${#files[@]}" -eq 10
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest --title "叠卷 · FoldArc $VERSION" \
-            --notes '### 叠卷 · FoldArc 1.1.1
-
-          - 修复了压缩包内 Python 源文件双击和右键打不开的问题。关联到编辑器时可直接打开，关联到 Python 解释器时会先让你选择应用。
-          - 右键新增「选择其他应用…」。没有关联程序的普通文件会弹出应用选择框。取消选择不会丢失已经编辑的副本。
-          - 换用青色卷纸图标。深浅主题切换增加渐变，支持减少动画。修正两侧面板的拖拽光标和返回上一级目录行的对齐。
-
-          **English** · Open Python files in a recognized editor or choose another app. This update fixes the pane resize cursor and parent row alignment, adds smooth theme transitions with reduced motion support, and introduces a new scroll icon.
-
-          **日本語** · アーカイブ内の Python ファイルをエディターで開けるようになりました。別のアプリも選択できます。パネルのサイズ変更カーソルと親フォルダー行の位置を修正し、テーマの切り替えとアイコンを刷新しました。
-
-          Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证。'
+            --notes-file dist/RELEASE.md

@@ -31,7 +31,7 @@ type changes struct {
 }
 
 func (b *book) formatForUpdate() string {
-	if b == nil || b.kind == "folder" || b.encrypted || b.parts != nil {
+	if b == nil || b.nested || b.kind == "folder" || b.encrypted || b.parts != nil {
 		return ""
 	}
 	if b.kind == "zip" || b.kind == "cbz" {
@@ -61,6 +61,9 @@ func sameVersion(a, b os.FileInfo) bool {
 	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 func (b *book) unchanged() error {
+	if b.section != nil {
+		return nil
+	}
 	now, e := os.Lstat(b.file)
 	if e != nil || !now.Mode().IsRegular() || !sameVersion(now, b.snapshot) {
 		return errors.New("原压缩包已被替换或修改，请重新打开")

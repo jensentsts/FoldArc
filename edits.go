@@ -16,7 +16,7 @@ import (
 type decision struct {
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
-	Input                                                bool
+	Input, Secret                                        bool
 }
 type editSession struct {
 	serial  int
@@ -49,12 +49,15 @@ func (a *app) answer(c command) {
 	a.v.Dialog = nil
 	a.edit.respond = nil
 	a.revision++
-	if c.Index != 0 && fn != nil {
+	if (c.Index != 0 || d.Secret) && fn != nil {
 		fn(c.Index, c.Text)
 	}
 }
 func (a *app) saveOptions(d decision, c changes, done func()) {
 	ext := a.b.kind
+	if a.b.nested {
+		d.Note = "内层修改仅另存副本，外层压缩包保持不变。"
+	}
 	if a.b.formatForUpdate() == "" {
 		ext = "zip"
 		d.Primary = ""
@@ -104,7 +107,8 @@ func (a *app) applyChanges(c changes, dest string, done func()) {
 			return nil, err
 		}
 		return func() {
-			original.Close()
+			a.closeBooks()
+			a.visit++
 			a.b = ready
 			a.cache = frames{}
 			a.current = nil

@@ -95,7 +95,7 @@ func (m *listMouse) keyboardMenu() bool {
 			return m.popup(m.a.menuFor(id), clip.l+92, clip.t+16)
 		}
 	}
-	return m.popup("emptyMenu", clip.l+92, clip.t+16)
+	return m.popup(m.a.menuFor(-1), clip.l+92, clip.t+16)
 }
 func copyPathText(text string) error {
 	if text == "" {

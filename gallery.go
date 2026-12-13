@@ -153,7 +153,7 @@ func (b *book) album(ctx context.Context, pos int, notify progress) (string, err
 			return filepath.Join(b.albumDir, files[pos].Name()), nil
 		}
 	}
-	base, err := cacheBase(b.file)
+	base, err := cacheBase(b.outputFile())
 	if err != nil {
 		return "", err
 	}

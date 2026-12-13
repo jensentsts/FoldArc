@@ -15,8 +15,9 @@ import (
 
 type bounds struct{ l, t, r, b float32 }
 type gesture struct {
+	parent                     bool
 	pointerX, pointerY         float32
-	x, y, top, h               float32
+	x, y, top, h, origin       float32
 	id                         int
 	ctrl, shift, check, boxing bool
 	original                   map[int]bool
@@ -66,6 +67,16 @@ func (m *listMouse) finish(cancel bool) {
 		user.NewProc("ReleaseCapture").Call()
 	}
 }
+
+// The pinned parent row shares the marquee surface, but has no entry ID.
+func (m *listMouse) marqueeTop(clip bounds) float32 {
+	if m.a.v.CanUp {
+		if row := m.rect(m.find("parentRow")); row.b > row.t && row.t < clip.t {
+			return row.t
+		}
+	}
+	return clip.t
+}
 func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	if !m.enabled() {
 		return false
@@ -75,7 +86,7 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	}
 	a := m.a
 	clip := m.rect(m.scroll)
-	if x < clip.l || y < clip.t || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 {
+	if x < clip.l || y < m.marqueeTop(clip) || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 {
 		return false
 	}
 	first := m.rect(m.find("firstrow"))
@@ -86,7 +97,7 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	m.ui("window_focus_widget", m.win, 0)
 	id := -1
 	n := int(math.Floor(float64((y - first.t) / h)))
-	if n >= 0 && n < len(a.v.Rows) {
+	if y >= clip.t && n >= 0 && n < len(a.v.Rows) {
 		id = a.v.Rows[n].ID
 	}
 	check := x-clip.l <= 37
@@ -95,6 +106,8 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 		return true
 	}
 	m.gesture = &gesture{x: x, y: y, id: id, top: first.t - float32(a.v.Offset)*h, h: h, ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2}
+	m.gesture.parent = y < clip.t
+	m.gesture.origin = clip.t - m.gesture.top
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
 		user.NewProc("SetCapture").Call(owner)
 	}
@@ -154,18 +167,18 @@ func (m *listMouse) move(x, y float32) {
 	}
 	g.pointerX, g.pointerY = x, y
 	x = min(clip.r, max(clip.l, x))
-	y = min(clip.b, max(clip.t, y))
+	top := m.marqueeTop(clip)
+	y = min(clip.b, max(top, y))
 	box := bounds{min(x, g.x), min(y, g.y), max(x, g.x), max(y, g.y)}
 	box.r = max(box.l+1, box.r)
 	box.b = max(box.t+1, box.b)
 	paint := box
-	paint.t = max(clip.t, paint.t)
+	paint.t = max(top, paint.t)
 	paint.b = min(clip.b, paint.b)
 	m.ui("widget_set_rect", m.overlay, uintptr(unsafe.Pointer(&paint)))
 	runtime.KeepAlive(&paint)
 	m.ui("window_invalidate", m.win)
-	lo := max(0, int(math.Floor(float64((box.t-g.top)/g.h))))
-	hi := min(len(a.order), int(math.Ceil(float64((box.b-g.top)/g.h))))
+	lo, hi := g.hits(y, clip.t, len(a.order))
 	if lo == g.lastLo && hi == g.lastHi {
 		return
 	}
@@ -185,6 +198,20 @@ func (m *listMouse) move(x, y float32) {
 	}
 	a.rows()
 	a.revision++
+}
+
+func (g *gesture) hits(y, first float32, count int) (int, int) {
+	start := g.y
+	if g.parent {
+		if y <= first {
+			return 0, 0
+		}
+		start = g.top + g.origin
+	}
+	end := max(first, y)
+	lo := max(0, int(math.Floor(float64((min(start, end)-g.top)/g.h))))
+	hi := min(count, int(math.Ceil(float64((max(start, end)-g.top)/g.h))))
+	return lo, hi
 }
 
 // Core UI exposes direct scroll positioning in its debug API. Keep the
@@ -213,7 +240,9 @@ func (m *listMouse) autoScroll() {
 	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.Offset)*g.h+delta)))
 	top := m.rect(first).t
 	if top != y {
-		g.y += top - y
+		if !g.parent {
+			g.y += top - y
+		}
 		g.top += top - y
 		m.move(g.pointerX, g.pointerY)
 	}
@@ -240,6 +269,10 @@ func (m *listMouse) release() {
 		if g.lastLo >= 0 && g.lastLo < g.lastHi && g.lastLo < len(m.a.order) {
 			m.a.anchor = m.a.order[g.lastLo]
 		}
+		return
+	}
+	if g.parent {
+		m.enqueue(command{Op: "up"})
 		return
 	}
 	if g.id < 0 {
@@ -368,6 +401,10 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 			op = "enter"
 		case 32:
 			op = "peek"
+		case 0x74:
+			if m.a.v.Local {
+				op = "refreshDir"
+			}
 		case 0x71:
 			op = "rename"
 		case 0x2e:

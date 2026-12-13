@@ -282,6 +282,9 @@ func (v *volumeSet) ReadAt(p []byte, off int64) (n int, err error) {
 	return n, nil
 }
 func (b *book) sourceAt() (io.ReaderAt, int64, error) {
+	if b.section != nil {
+		return b.section, b.section.Size(), nil
+	}
 	if b.parts != nil {
 		return b.parts, b.parts.total, nil
 	}
@@ -300,6 +303,9 @@ func (b *book) sourceAt() (io.ReaderAt, int64, error) {
 	return b.source, info.Size(), nil
 }
 func (b *book) streamSource() (io.ReadCloser, error) {
+	if b.section != nil {
+		return io.NopCloser(io.NewSectionReader(b.section, 0, b.section.Size())), nil
+	}
 	if b.parts != nil {
 		return io.NopCloser(io.NewSectionReader(b.parts, 0, b.parts.total)), nil
 	}

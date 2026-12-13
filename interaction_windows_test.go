@@ -4,6 +4,27 @@ package main
 
 import "testing"
 
+func TestMarqueeCrossesParentWithoutSelectingIt(t *testing.T) {
+	g := gesture{parent: true, y: 80, top: 100, h: 30}
+	for _, tc := range []struct {
+		y     float32
+		count int
+	}{{75, 0}, {96, 0}, {100, 0}, {101, 1}, {130, 1}, {135, 2}, {210, 3}} {
+		if lo, hi := g.hits(tc.y, 100, 3); lo != 0 || hi != tc.count {
+			t.Fatal(tc, lo, hi)
+		}
+	}
+	// The initial top visible file stays in the range after auto-scroll.
+	g.top, g.origin = -200, 60
+	if lo, hi := g.hits(160, 100, 24); lo != 2 || hi != 12 {
+		t.Fatal("lost anchor", lo, hi)
+	}
+	g.parent, g.y, g.top = false, 170, 100
+	if lo, hi := g.hits(75, 100, 3); lo != 0 || hi != 3 {
+		t.Fatal(lo, hi)
+	}
+}
+
 func TestSideButtonsNavigateOnce(t *testing.T) {
 	a := demoBook(t, "展览/画册/封面.png")
 	a.act(command{Op: "enter", Index: a.v.Rows[0].ID})

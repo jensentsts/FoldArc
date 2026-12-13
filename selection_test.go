@@ -48,6 +48,14 @@ func TestSelectionAcrossPages(t *testing.T) {
 	if a.v.Selected != 5 || !a.selection[119] || a.selection[120] {
 		t.Fatal("sorted range")
 	}
+	a.act(command{Op: "marquee", Index: 0, End: 60})
+	if a.v.Selected != 60 || !a.selection[121] || a.selection[1] || a.selection[rootID] {
+		t.Fatal("marquee lost sorted rows")
+	}
+	a.act(command{Op: "marquee", Index: 45, End: 61, Mode: "toggle"})
+	if a.v.Selected != 46 || !a.selection[1] {
+		t.Fatal("marquee toggle across pages")
+	}
 	a.act(command{Op: "batch", IDs: []int{3, 7, 7, 9, -1, 200}})
 	if a.v.Selected != 3 || !a.selection[7] {
 		t.Fatal("marquee")

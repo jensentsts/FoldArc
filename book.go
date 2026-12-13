@@ -38,21 +38,25 @@ type entry struct {
 type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
-	mountOnly  bool
-	mounted    disc
-	parts      *volumeSet
-	source     *zipSource
-	snapshot   os.FileInfo
-	rawZIP     *zip.Reader
-	encrypted  bool
-	tree       *directoryIndex
-	file, kind string
-	albumDir   string
-	items      []entry
-	photos     []int
-	total      int64
-	close      func() error
-	stream     func(context.Context, visitor) error
+	local, nested                bool
+	outerFile, tempDir, password string
+	tempBytes                    int64
+	section                      *io.SectionReader
+	mountOnly                    bool
+	mounted                      disc
+	parts                        *volumeSet
+	source                       *zipSource
+	snapshot                     os.FileInfo
+	rawZIP                       *zip.Reader
+	encrypted                    bool
+	tree                         *directoryIndex
+	file, kind                   string
+	albumDir                     string
+	items                        []entry
+	photos                       []int
+	total                        int64
+	close                        func() error
+	stream                       func(context.Context, visitor) error
 }
 
 func (b *book) Close() {
@@ -61,6 +65,14 @@ func (b *book) Close() {
 	}
 	if b != nil && b.close != nil {
 		b.close()
+		b.close = nil
+	}
+	if b != nil {
+		b.password = ""
+		if b.tempDir != "" {
+			_ = os.RemoveAll(b.tempDir)
+			b.tempDir = ""
+		}
 	}
 }
 func natural(a, b string) bool {
@@ -107,7 +119,9 @@ func (b *book) add(e entry) error {
 	if len(b.items) >= maxEntries || e.size < 0 || e.size > 1<<62-b.total {
 		return errors.New("条目数或展开大小超出限制")
 	}
-	e.name = strings.ReplaceAll(e.name, "\\", "/")
+	if !b.local {
+		e.name = strings.ReplaceAll(e.name, "\\", "/")
+	}
 	if len(e.name) > 32768 || !utf8.ValidString(e.name) {
 		return errors.New("无法解析文件名")
 	}
@@ -123,6 +137,13 @@ func (b *book) add(e entry) error {
 	return nil
 }
 func openBook(ctx context.Context, file, pw string) (*book, error) {
+	return openSource(ctx, file, pw, nil)
+}
+func openSource(ctx context.Context, file, pw string, section *io.SectionReader) (*book, error) {
+	if section != nil {
+		b := &book{file: file, kind: formatOf(file), section: section}
+		return b.finishIndex(ctx, pw)
+	}
 	file, err := filepath.Abs(file)
 	if err != nil {
 		return nil, err
@@ -179,18 +200,29 @@ func openBook(ctx context.Context, file, pw string) (*book, error) {
 		if !os.SameFile(fi, fi) {
 			return nil, errors.New("无法检查原压缩包")
 		}
-		if err = b.index(ctx, pw); err != nil {
-			b.Close()
-			return nil, err
-		}
+		return b.finishIndex(ctx, pw)
 	}
+	b.sortPhotos()
+	return b, nil
+}
+func (b *book) finishIndex(ctx context.Context, pw string) (*book, error) {
+	if err := b.index(ctx, pw); err != nil {
+		b.Close()
+		return nil, err
+	}
+	if b.encrypted {
+		b.password = pw
+	}
+	b.sortPhotos()
+	return b, nil
+}
+func (b *book) sortPhotos() {
 	for i, e := range b.items {
 		if e.picture {
 			b.photos = append(b.photos, i)
 		}
 	}
 	sort.SliceStable(b.photos, func(i, j int) bool { return natural(b.items[b.photos[i]].name, b.items[b.photos[j]].name) })
-	return b, nil
 }
 func (b *book) index(ctx context.Context, pw string) error {
 	kind := archiveKinds[b.kind]
@@ -207,6 +239,7 @@ func (b *book) index(ctx context.Context, pw string) error {
 		b.rawZIP = z
 		registerZIPReaders(z)
 		var encrypted *securezip.Reader
+		verified := false
 		for i, f := range z.File {
 			if err = ctx.Err(); err != nil {
 				return err
@@ -221,24 +254,45 @@ func (b *book) index(ctx context.Context, pw string) error {
 			if f.Flags&1 != 0 {
 				b.encrypted = true
 				if pw == "" {
-					return errors.New("需要密码，请在「设置 → 密码与缓存」中打开")
+					return errPassword
 				}
-				if encrypted == nil {
-					encrypted, err = securezip.NewReader(src, length)
+				if f.CompressedSize64 > uint64(length) || f.CompressedSize64 > maxExpand {
+					return zip.ErrFormat
+				}
+				if f.Method != 99 {
+					open = func() (io.ReadCloser, error) { return openLegacy(f, pw) }
+				} else {
+					n := aesKeyBytes(f)
+					if n == 0 || f.CompressedSize64 < uint64(n/2+12) {
+						return zip.ErrFormat
+					}
+					if encrypted == nil {
+						encrypted, err = securezip.NewReader(src, length)
+						if err != nil {
+							return err
+						}
+						if len(encrypted.File) != len(z.File) {
+							return errors.New("ZIP 目录不一致")
+						}
+					}
+					ef := encrypted.File[i]
+					if ef.CompressedSize64 != f.CompressedSize64 || ef.UncompressedSize64 != f.UncompressedSize64 {
+						return zip.ErrFormat
+					}
+					ef.SetPassword(pw)
+					ef.DeferAuth = f.CompressedSize64 > bufferedAES
+					open = ef.Open
+				}
+				if !verified && !f.FileInfo().IsDir() {
+					r, err := open()
 					if err != nil {
 						return err
 					}
-
-					if len(z.File) != len(encrypted.File) {
-						return errors.New("ZIP 目录不一致")
+					if err = r.Close(); err != nil {
+						return err
 					}
+					verified = true
 				}
-				ef := encrypted.File[i]
-				if ef.CompressedSize64 > 128<<20 || ef.CompressedSize64 != f.CompressedSize64 {
-					return errors.New("加密 ZIP 条目异常或超过 128 MiB")
-				}
-				ef.SetPassword(pw)
-				open = ef.Open
 			}
 			if f.Mode()&os.ModeSymlink != 0 {
 				return errors.New("此版本不展开符号链接")
@@ -257,6 +311,10 @@ func (b *book) index(ctx context.Context, pw string) error {
 			return err
 		}
 
+		if err = probe7z(ctx, z.File); err != nil {
+			return err
+		}
+		b.encrypted = pw != ""
 		for _, f := range z.File {
 			if err = ctx.Err(); err != nil {
 				return err
@@ -272,7 +330,11 @@ func (b *book) index(ctx context.Context, pw string) error {
 		return b.indexContainer(ctx, kind)
 	case "rar":
 		b.stream = func(ctx context.Context, v visitor) error {
-			r, err := rardecode.OpenReader(b.file, rardecode.Password(pw))
+			var options []rardecode.Option
+			if pw != "" {
+				options = append(options, rardecode.Password(pw))
+			}
+			r, err := rardecode.OpenReader(b.file, options...)
 			if err == nil {
 				defer r.Close()
 			}
@@ -286,6 +348,20 @@ func (b *book) index(ctx context.Context, pw string) error {
 				}
 				if err != nil {
 					return err
+				}
+				if (h.Encrypted || h.HeaderEncrypted) && !b.encrypted {
+					if pw == "" {
+						return errPassword
+					}
+					if h.Encrypted && !h.IsDir {
+						if _, x := io.Copy(io.Discard, io.LimitReader(cancelReader{ctx, r}, 64<<10)); x != nil {
+							if ctx.Err() != nil {
+								return ctx.Err()
+							}
+							return errPassword
+						}
+					}
+					b.encrypted = true
 				}
 				if h.LinkType != 0 || h.Mode()&os.ModeSymlink != 0 {
 					return errors.New("不支持链接条目")
@@ -405,6 +481,14 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 				return err
 			}
 			continue
+		}
+		if b.encrypted && b.rawZIP != nil {
+			f := b.rawZIP.File[i]
+			if f.Flags&1 != 0 && f.Method == 99 && f.CompressedSize64 > bufferedAES {
+				if err := authenticateAES(ctx, f, b.password); err != nil {
+					return err
+				}
+			}
 		}
 		r, err := e.open()
 		if err != nil {

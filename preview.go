@@ -150,11 +150,17 @@ func (a *app) refreshPreview() {
 	}
 	b := a.b
 	id := a.nav.dir
-	p := preview{Serial: a.peek.serial, Title: filepath.Base(b.file), Kind: "summary"}
+	p := preview{Serial: a.peek.serial, Title: a.v.Title, Kind: "summary"}
 	if len(a.selection) > 1 {
 		p.Title = fmt.Sprintf("已选 %d 项", len(a.selection))
 		p.Info = "批量选择"
-		p.pair("解压后", size(a.selectedSize()))
+		if b.local {
+			if n := a.localSelectionSize(); n >= 0 {
+				p.pair("大小", size(n))
+			}
+		} else {
+			p.pair("解压后", size(a.selectedSize()))
+		}
 		for _, j := range a.order {
 			if a.selection[j] {
 				p.add("text", path.Base(b.items[j].name))
@@ -179,7 +185,11 @@ func (a *app) refreshPreview() {
 		}
 		p.pair("文件", fmt.Sprint(d.files))
 		p.pair("文件夹", fmt.Sprint(d.folders))
-		p.pair("解压后", size(d.bytes))
+		if b.local {
+			p.pair("大小", size(d.bytes))
+		} else {
+			p.pair("解压后", size(d.bytes))
+		}
 		if d.packed >= 0 && b.kind != "folder" {
 			p.pair("压缩后", size(d.packed))
 			if d.bytes > 0 && d.packed <= d.bytes {
@@ -188,6 +198,9 @@ func (a *app) refreshPreview() {
 		}
 		if id != rootID && len(a.selection) == 1 {
 			p.Note = "双击打开文件夹"
+		}
+		if b.local && id >= 0 {
+			p.Lines = nil
 		}
 		if id == rootID && b.kind != "folder" {
 			p.add("section", "智能解压")
@@ -212,6 +225,15 @@ func (a *app) refreshPreview() {
 	p.Info = strings.ToUpper(shorten(ext, 12)) + "  ·  " + size(e.size)
 	if !e.mod.IsZero() {
 		p.Info += "  ·  " + e.mod.Format("2006-01-02")
+	}
+	if nestedArchive(e.name) && (e.size > 256<<10 || !oneOf(ext, "zip cbz jar apk")) {
+		p.Kind = "info"
+		p.Note = "双击打开压缩包"
+		if e.packed >= 0 {
+			p.pair("压缩后", size(e.packed))
+		}
+		a.v.Preview = p
+		return
 	}
 	p.Kind = "loading"
 	a.v.Preview = p

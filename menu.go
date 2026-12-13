@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -10,36 +11,42 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
-	"insert":       {"insert", "添加文件…", "plus", ""},
-	"insertDir":    {"insertDir", "添加文件夹…", "adddir", ""},
-	"paste":        {"paste", "粘贴文件", "paste", "Ctrl+V"},
-	"editFile":     {"editFile", "选择应用打开…", "external", "Enter"},
-	"chooseEditor": {"chooseEditor", "选择其他应用…", "app", ""},
-	"chooseViewer": {"chooseViewer", "选择其他应用…", "app", ""},
-	"rename":       {"rename", "重命名…", "rename", "F2"},
-	"replace":      {"replace", "替换文件…", "restore", ""},
-	"delete":       {"delete", "删除…", "trash", "Del"},
-	"enter":        {"enter", "打开文件夹", "folder", "Enter"},
-	"peek":         {"peek", "预览文件", "side", ""},
-	"photo":        {"photo", "打开图片", "picture", "Enter"},
-	"external":     {"external", "选择应用打开…", "external", ""},
-	"extract":      {"extract", "解压所选到…", "extract", "Ctrl+E"},
-	"unpackAll":    {"extract", "全部解压到…", "extract", "Ctrl+E"},
-	"smart":        {"smart", "智能解压", "smart", ""},
-	"test":         {"test", "校验压缩包", "verify", ""},
-	"copyFiles":    {"copyFiles", "复制文件", "copy", "Ctrl+C"},
-	"copyPaths":    {"copyPaths", "复制包内路径", "path", ""},
-	"all":          {"all", "全选", "select", "Ctrl+A"},
-	"invert":       {"invert", "反选", "", "Ctrl+I"},
-	"none":         {"none", "取消选择", "", "Esc"},
-	"copyNames":    {"copyNames", "复制文件名", "file", ""},
-	"fit":          {"fit", "适应窗口", "fit", ""},
-	"actual":       {"actual", "实际大小", "actual", ""},
-	"rotate":       {"rotate", "顺时针旋转", "rotate", ""},
-	"list":         {"list", "返回文件列表", "back", "Esc"},
-	"up":           {"up", "上一级", "up", "Backspace"},
+	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
+	"openLocal":     {"enter", "打开", "folder", "Enter"},
+	"packSelection": {"packSelection", "压缩所选…", "box", ""},
+	"systemFolder":  {"systemFolder", "在系统文件管理器中打开", "external", ""},
+	"refreshDir":    {"refreshDir", "刷新", "restore", "F5"},
+	"insert":        {"insert", "添加文件…", "plus", ""},
+	"insertDir":     {"insertDir", "添加文件夹…", "adddir", ""},
+	"paste":         {"paste", "粘贴文件", "paste", "Ctrl+V"},
+	"editFile":      {"editFile", "选择应用打开…", "external", "Enter"},
+	"chooseEditor":  {"chooseEditor", "选择其他应用…", "app", ""},
+	"chooseViewer":  {"chooseViewer", "选择其他应用…", "app", ""},
+	"rename":        {"rename", "重命名…", "rename", "F2"},
+	"replace":       {"replace", "替换文件…", "restore", ""},
+	"delete":        {"delete", "删除…", "trash", "Del"},
+	"enter":         {"enter", "打开文件夹", "folder", "Enter"},
+	"peek":          {"peek", "预览文件", "side", ""},
+	"photo":         {"photo", "打开图片", "picture", "Enter"},
+	"external":      {"external", "选择应用打开…", "external", ""},
+	"extract":       {"extract", "解压所选到…", "extract", "Ctrl+E"},
+	"unpackAll":     {"extract", "全部解压到…", "extract", "Ctrl+E"},
+	"smart":         {"smart", "智能解压", "smart", ""},
+	"test":          {"test", "校验压缩包", "verify", ""},
+	"copyFiles":     {"copyFiles", "复制文件", "copy", "Ctrl+C"},
+	"localPaths":    {"copyPaths", "复制路径", "path", ""},
+	"copyPaths":     {"copyPaths", "复制包内路径", "path", ""},
+	"all":           {"all", "全选", "select", "Ctrl+A"},
+	"invert":        {"invert", "反选", "", "Ctrl+I"},
+	"none":          {"none", "取消选择", "", "Esc"},
+	"copyNames":     {"copyNames", "复制文件名", "file", ""},
+	"fit":           {"fit", "适应窗口", "fit", ""},
+	"actual":        {"actual", "实际大小", "actual", ""},
+	"rotate":        {"rotate", "顺时针旋转", "rotate", ""},
+	"list":          {"list", "返回文件列表", "back", "Esc"},
+	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu"}
 
 type menuNode struct {
 	menuAction
@@ -83,6 +90,21 @@ func menuTree(kind string, portable bool) []menuNode {
 	selectMenu := func() { sub("选择项目", "select", "all", "invert", "none") }
 	copyMenu := func() { add("copyFiles"); sub("复制文本", "text", "copyNames", "copyPaths") }
 	switch kind {
+	case "localMenu", "localManyMenu", "localEmptyMenu":
+		if kind == "localEmptyMenu" {
+			add("up", "refreshDir")
+		} else {
+			if kind == "localMenu" {
+				add("openLocal", "")
+			}
+			add("packSelection", "copyFiles")
+			sub("复制文本", "text", "copyNames", "localPaths")
+		}
+		add("", "systemFolder", "")
+		selectMenu()
+		return items
+	case "archivesMenu":
+		add("openArchive", "peek", "")
 	case "foldersMenu":
 		add("enter", "")
 	case "photosMenu":
@@ -105,7 +127,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	if kind != "batchMenu" {
 		add("rename")
 	}
-	if kind == "filesMenu" || kind == "photosMenu" {
+	if kind == "filesMenu" || kind == "photosMenu" || kind == "archivesMenu" {
 		add("replace")
 	}
 	add("delete", "")
@@ -170,16 +192,28 @@ func (a *app) menuFor(id int) string {
 		if len(a.selection) > 0 {
 			a.act(command{Op: "none"})
 		}
+		if a.b != nil && a.b.local {
+			return "localEmptyMenu"
+		}
 		return "emptyMenu"
 	}
 	if !a.selection[id] {
 		a.act(command{Op: "select", Index: id})
 	}
 	if len(a.selection) > 1 {
+		if a.b.local {
+			return "localManyMenu"
+		}
 		return "batchMenu"
 	}
 	a.anchor = id
 	e := a.b.items[id]
+	if a.b.local {
+		return "localMenu"
+	}
+	if !e.dir && nestedArchive(e.name) {
+		return "archivesMenu"
+	}
 	if e.dir {
 		return "foldersMenu"
 	}
@@ -207,6 +241,8 @@ func (a *app) copyText(base bool) string {
 			name := a.b.items[id].name
 			if base {
 				name = path.Base(name)
+			} else if a.b.local {
+				name = filepath.Join(a.b.file, name)
 			}
 			names = append(names, name)
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -137,12 +138,29 @@ func desktop(a *app) error {
 	}
 	setup(true)
 	lastDialog := 0
+	var dialogInput uintptr
 	push := func() {
+		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
 			lastDialog = d.ID
+			if dialogInput != 0 {
+				mask := uintptr(0)
+				if d.Secret {
+					mask = 1
+				}
+				ui("text_input_set_password", dialogInput, mask)
+			}
 			set("newName", d.Name)
+			focus = d.Input
+		} else if d == nil && lastDialog != 0 {
+			lastDialog = 0
+			set("newName", "")
 		}
 		set("v", a.present())
+		if focus && dialogInput != 0 {
+			ui("window_relayout", win)
+			ui("window_focus_widget", win, dialogInput)
+		}
 	}
 	push()
 	win = ui("page_prepare_window", page, 0)
@@ -168,6 +186,7 @@ func desktop(a *app) error {
 		runtime.KeepAlive(p)
 		return w
 	}
+	dialogInput = find("editInput")
 	var commands []command
 	enqueue := func(c command) { commands = append(commands, c) }
 	inSettings := false
@@ -398,11 +417,15 @@ func desktop(a *app) error {
 				}
 			case "settings":
 				showSettings(!inSettings)
-			case "new":
+			case "new", "packSelection":
 				if !a.v.Busy {
 					resetCreation()
 				}
 				a.act(c)
+			case "answer":
+				a.act(c)
+				set("newName", "")
+				set("action", nil)
 			case "open":
 				if inSettings {
 					showSettings(false)
@@ -428,7 +451,11 @@ func desktop(a *app) error {
 						if c.Op == "copyNames" {
 							a.status("已复制文件名", false)
 						} else {
-							a.status("已复制包内路径", false)
+							if a.b.local {
+								a.status("已复制路径", false)
+							} else {
+								a.status("已复制包内路径", false)
+							}
 						}
 					}
 				}
@@ -469,7 +496,8 @@ func desktop(a *app) error {
 			if a.v.Dialog != nil && inSettings {
 				showSettings(false)
 			}
-			if a.v.Screen == "list" && lastBook != a.b {
+			switched := a.v.Screen == "list" && lastBook != a.b
+			if switched {
 				lastBook = a.b
 				set("q", a.query)
 				resetScroll = true
@@ -479,7 +507,12 @@ func desktop(a *app) error {
 			if a.v.Screen == "list" || a.v.Screen == "create" {
 				mouse.setPadding()
 				if resetScroll {
-					ui("debug_scroll_set", mouse.scroll, 0)
+					offset := float32(0)
+					if switched {
+						offset = float32(a.v.ScrollRow) * mouse.rowHeight()
+						ui("debug_scroll_set", find("treeScroll"), 0)
+					}
+					ui("debug_scroll_set", mouse.scroll, uintptr(math.Float32bits(offset)))
 					resetScroll = false
 				}
 			}

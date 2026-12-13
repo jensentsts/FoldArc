@@ -6,19 +6,19 @@
 
 **Browse an archive like a folder.** Preview a file with one click, open a photo or document with two, then copy or extract just what you need.
 
-## Download 1.1.1
+## Download 1.2.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.1.1/FoldArc-1.1.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.2.0/FoldArc-1.2.0-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.1.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.2.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -30,6 +30,14 @@ On macOS and Linux the interface runs in your browser at a random local port on 
 
 Select the gear → first tab (外观) → **English**, then restart FoldArc. You can also choose a light or dark theme or follow the system. Theme changes fade smoothly unless you prefer reduced motion.
 
+### File manager and nested archives
+
+Select **File manager** at the bottom right of Home to browse local folders. Double-click an archive to enter it, including one inside another archive. At the root, `..` returns to the parent archive or the containing folder and selects the archive you just left. You can start or finish a drag selection on `..`. Only files and folders are selected.
+
+Passwords apply to one level. Choose **Use parent password** to reuse it, or cancel to stay in the parent. You can open up to 16 nested levels. Temporary copies may contain plaintext and are limited to 64 GiB in total. FoldArc removes them when you leave that level, cancel or quit normally. Edits inside a nested archive can only be saved as a separate **unencrypted ZIP**.
+
+### Shortcuts
+
 | Action | How |
 | --- | --- |
 | Open / create / search | `Ctrl+O` / `Ctrl+N` / `Ctrl+F` |
@@ -40,7 +48,7 @@ Select the gear → first tab (外观) → **English**, then restart FoldArc. Yo
 | View images | Double-click a photo. Use the arrow keys, wheel and `Esc`. An external viewer can browse an ordered local album. |
 | Smart extract | Extract next to the archive. A single file or top-level folder stands alone. Multiple roots go into a new folder named after the archive. Existing files are preserved. |
 
-Single-click to preview Markdown, code, JSON, tables, images and document or slide text. PDF support uses optional Poppler tools. Media playback depends on available codecs. Search includes subfolders. The status bar shows the selection size and total unpacked size.
+Single-click to preview Markdown, code, JSON, tables, images and document or slide text. PDF support uses optional Poppler tools. Media playback depends on available codecs. Archive search includes subfolders. Local search covers the current folder. The status bar shows the selection size and total unpacked size.
 
 ## Volumes, images and file associations
 

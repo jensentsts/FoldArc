@@ -61,6 +61,12 @@ func TestContextMenuCommands(t *testing.T) {
 			if ops["chooseEditor"] != (kind == "filesMenu") || ops["chooseViewer"] != (kind == "photosMenu" || kind == "galleryMenu") {
 				t.Fatalf("wrong Open With action in %s", kind)
 			}
+			if strings.HasPrefix(kind, "local") {
+				if ops["delete"] || ops["extract"] || !ops["systemFolder"] || ops["packSelection"] != (kind != "localEmptyMenu") {
+					t.Fatal(kind, ops)
+				}
+				continue
+			}
 			if !ops["extract"] || ops["smart"] != (kind != "galleryMenu") || ops["photo"] != (kind == "photosMenu") ||
 				ops["copyFiles"] != (kind != "emptyMenu") ||
 				ops["copyPaths"] != (kind != "emptyMenu") {
@@ -148,8 +154,8 @@ func TestGalleryContextFollowsImage(t *testing.T) {
 }
 func TestParentIsNavigationOnly(t *testing.T) {
 	a := demoBook(t, "dir/one.txt", "dir/two.txt")
-	if a.v.CanUp {
-		t.Fatal("parent shown at root")
+	if !a.v.CanUp || !a.v.ArchiveRoot {
+		t.Fatal("archive root must lead to the filesystem")
 	}
 	a.act(command{Op: "dir", Index: a.v.Rows[0].ID})
 	a.act(command{Op: "all"})
@@ -157,7 +163,7 @@ func TestParentIsNavigationOnly(t *testing.T) {
 		t.Fatal(a.v.Rows, a.selectedPaths())
 	}
 	a.act(command{Op: "up"})
-	if a.v.CanUp || a.v.Selected != 0 || len(a.v.Rows) != 1 {
+	if !a.v.CanUp || !a.v.ArchiveRoot || a.v.Selected != 0 || len(a.v.Rows) != 1 {
 		t.Fatal("up navigation", a.v.Rows)
 	}
 }

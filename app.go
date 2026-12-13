@@ -13,22 +13,26 @@ import (
 	"sync"
 )
 
-const version = "1.1.1"
+const version = "1.2.0"
 const pageSize = 48
 
 type row struct {
+	Archive                                                    bool
 	CanOpen, Picture                                           bool
 	ID                                                         int
 	Name, Display, Type, Size, Packed, Date, Mark, Class, Icon string
 }
 type view struct {
 	Dialog                               *decision
+	Local, ArchiveRoot                   bool
+	Depth                                int
+	Visit                                uint64
 	Current                              *row
 	Editing                              int
 	IsISO, Mounted, MountOnly            bool
 	CanEdit, Exit                        bool
 	Tree, Crumbs                         []nodeView
-	Dir, Offset                          int
+	Dir, Offset, ScrollRow               int
 	CanUp, CanBack, CanForward, MoreDirs bool
 	Query, Estimate                      string
 	Preview                              preview
@@ -46,9 +50,13 @@ type command struct {
 	Request                          int
 	IDs                              []int
 	Op, Text, Mode, Format, Password string
-	Index                            int
+	Index, End                       int
 }
 type app struct {
+	parents                  []archiveLevel
+	pending                  *archiveInput
+	disk                     diskNavigation
+	visit                    uint64
 	edit                     editSession
 	lang                     int
 	nav                      navigator
@@ -136,7 +144,7 @@ func (a *app) shutdown() {
 	}
 	a.worker.Lock()
 	defer a.worker.Unlock()
-	a.b.Close()
+	a.closeBooks()
 }
 
 type job func(context.Context, progress) (func(), error)
@@ -199,42 +207,7 @@ func (a *app) open(file, pw string) {
 		a.review(func() { a.open(file, pw) })
 		return
 	}
-	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
-		b, err := openBook(ctx, file, pw)
-		if err != nil {
-			return nil, err
-		}
-		if err = b.buildTree(ctx); err != nil {
-			b.Close()
-			return nil, err
-		}
-		return func() {
-			a.initNav()
-			a.b.Close()
-			a.b = b
-			a.cache = frames{}
-			a.current = nil
-			a.pos = 0
-			a.anchor = -1
-			a.selection = map[int]bool{}
-			a.order = nil
-			a.query = ""
-			a.sortBy = ""
-			a.descending = false
-			a.page = 0
-			a.list()
-			if b.kind == "folder" {
-				start := 0
-				for i, id := range b.photos {
-					if b.items[id].name == filepath.Base(file) {
-						start = i
-						break
-					}
-				}
-				a.show(start)
-			}
-		}, nil
-	})
+	a.openInput(&archiveInput{file: file, member: -1}, pw)
 }
 func (a *app) list() {
 	if a.b == nil {
@@ -260,14 +233,21 @@ func (a *app) list() {
 	if b.parts != nil {
 		a.v.Kind += fmt.Sprintf(" · %d 卷", len(b.parts.names))
 	}
-	a.v.IsISO = b.kind == "iso" && b.parts == nil
+	a.v.IsISO = b.kind == "iso" && b.parts == nil && !b.nested
+	a.v.Local = b.local
+	a.v.Depth = len(a.parents)
+	a.v.Visit = a.visit
 	a.v.Mounted = b.mounted.device != ""
 	a.v.MountOnly = b.mountOnly
 	if b.mountOnly {
 		a.v.HasArchive = false
 		a.v.Status = "此镜像请挂载后浏览"
 	}
-	if b.kind == "folder" {
+	if b.local {
+		a.v.Kind = "本地文件"
+		a.v.Title = folderLabel(b.file)
+		a.v.Description = fmt.Sprintf("%d 个文件夹", len(b.tree.dirs[rootID].dirs))
+	} else if b.kind == "folder" {
 		a.v.Description = fmt.Sprintf("%d 张图片", len(b.photos))
 	}
 	if a.order == nil {
@@ -322,6 +302,7 @@ func (a *app) rows() {
 	if v.Screen == "list" {
 		start = min(max(0, a.nav.offset), max(0, n-1))
 		v.Offset = start
+		v.ScrollRow = start
 	}
 	for j := start; j < min(n, start+pageSize); j++ {
 		if v.Screen == "create" {
@@ -345,6 +326,13 @@ func (a *app) rows() {
 		}
 		r.Icon = fileIcon(r)
 		r.Picture = e.picture
+		r.Archive = !e.dir && nestedArchive(e.name)
+		if r.Archive {
+			r.Icon = "archive"
+		}
+		if b := a.b; b.local && e.dir {
+			r.Size = "—"
+		}
 		r.CanOpen = !e.dir && canChooseEditor(e.name)
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
@@ -352,6 +340,9 @@ func (a *app) rows() {
 		}
 		if a.selection[id] {
 			r.Mark = "✓"
+			if len(a.selection) == 1 {
+				v.ScrollRow = max(start, j-5)
+			}
 			r.Class = "entry chosen"
 		}
 		v.Rows = append(v.Rows, r)
@@ -389,11 +380,21 @@ func (a *app) rows() {
 			v.Summary = fmt.Sprintf("匹配 %d 项", n)
 		}
 		v.Estimate = "预计解压后  " + size(a.b.total)
-		if v.Selected > 0 {
+		if v.HasArchive && v.Selected > 0 {
 			v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    " + v.Estimate
 		}
 		if !v.HasArchive {
 			v.Estimate = size(a.b.total)
+			if v.Local {
+				v.Estimate = "当前目录  " + size(a.b.total)
+				if v.Selected > 0 {
+					if n := a.localSelectionSize(); n >= 0 {
+						v.Estimate = "已选  " + size(n)
+					} else {
+						v.Estimate = ""
+					}
+				}
+			}
 		}
 		if v.Selected > 0 {
 			v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
@@ -501,15 +502,13 @@ func (a *app) stage(files []string) {
 		a.files = nil
 		a.page = 0
 	}
+	seen := make(map[string]bool, len(a.files)+len(files))
+	for _, p := range a.files {
+		seen[p] = true
+	}
 	for _, p := range files {
-		found := false
-		for _, f := range a.files {
-			if p == f {
-				found = true
-				break
-			}
-		}
-		if !found && p != "" {
+		if p != "" && !seen[p] {
+			seen[p] = true
 			a.files = append(a.files, p)
 		}
 	}
@@ -574,6 +573,8 @@ func (a *app) act(c command) {
 	}
 	b := a.b
 	switch c.Op {
+	case "explore", "packSelection", "systemFolder", "refreshDir":
+		a.fileManager(c.Op)
 	case "defaults":
 		a.defaults()
 	case "mount", "eject":
@@ -589,7 +590,11 @@ func (a *app) act(c command) {
 		a.list()
 	case "open", "folder":
 		if p := a.pick(c.Op, ""); len(p) > 0 {
-			a.open(p[0], c.Password)
+			if c.Op == "folder" {
+				a.explore(p[0], "", "dir")
+			} else {
+				a.open(p[0], c.Password)
+			}
 		}
 	case "new":
 		a.files = nil
@@ -677,7 +682,7 @@ func (a *app) act(c command) {
 	case "clean":
 		filename := ""
 		if b != nil && b.kind != "folder" {
-			filename = b.file
+			filename = b.outputFile()
 		}
 		if err := errors.Join(cleanAlbums(filename, true), cleanAlbums("", true)); err != nil {
 			a.status(err.Error(), true)
@@ -715,7 +720,7 @@ func (a *app) act(c command) {
 			a.descending = a.sortBy == c.Text && !a.descending
 			a.sortBy = c.Text
 			a.reorder()
-		case "select", "all", "none", "invert", "batch":
+		case "select", "all", "none", "invert", "batch", "marquee":
 			a.selectEntries(c)
 		case "photo", "external", "chooseViewer":
 			pos := a.pos
@@ -735,7 +740,7 @@ func (a *app) act(c command) {
 				return
 			}
 			a.run("准备外部相册…", func(ctx context.Context, fn progress) (func(), error) {
-				_ = cleanAlbums(b.file, false)
+				_ = cleanAlbums(b.outputFile(), false)
 				_ = cleanAlbums("", false)
 				p, err := b.album(ctx, pos, fn)
 				if err != nil {
@@ -767,7 +772,7 @@ func (a *app) act(c command) {
 			var ids map[int]bool
 			if c.Op != "test" {
 				title = "正在解压…"
-				dest := filepath.Dir(b.file)
+				dest := filepath.Dir(b.outputFile())
 				if c.Op == "extract" {
 					p := a.pick("dest", "")
 					if len(p) == 0 {
@@ -792,7 +797,7 @@ func (a *app) act(c command) {
 			a.run(title, func(ctx context.Context, fn progress) (func(), error) {
 				var err error
 				if c.Op == "smart" {
-					out, err = b.smartUnpack(ctx, filepath.Dir(b.file), ids, fn)
+					out, err = b.smartUnpack(ctx, filepath.Dir(b.outputFile()), ids, fn)
 				} else {
 					err = b.unpack(ctx, out, ids, false, fn)
 				}

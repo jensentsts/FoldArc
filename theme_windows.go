@@ -29,6 +29,7 @@ func clientAnimations() bool {
 }
 
 var hints = map[string]string{
+	"refreshDir": "刷新  F5", "systemFolder": "在系统文件管理器中打开", "pickFolder": "选择文件夹", "packSelection": "压缩所选…",
 	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除所选  Del", "review": "检查修改",
 	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",
 	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",

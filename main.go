@@ -100,7 +100,7 @@ func main() {
 	}
 	if len(args) == 1 {
 		if fi, e := os.Stat(args[0]); e == nil && fi.IsDir() {
-			a.open(args[0], "")
+			a.explore(args[0], "", "start")
 		} else {
 			a.drop(args)
 		}

@@ -44,7 +44,7 @@ func (a *app) present() view {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
 				e := a.b.items[id]
-				v.Current = &row{ID: id, Mark: "✓", Picture: e.picture, CanOpen: !e.dir && canChooseEditor(e.name)}
+				v.Current = &row{ID: id, Archive: !e.dir && nestedArchive(e.name), Mark: "✓", Picture: e.picture, CanOpen: !e.dir && canChooseEditor(e.name)}
 				if e.dir {
 					v.Current.Icon = "dir"
 				}
@@ -119,6 +119,40 @@ func (a *app) present() view {
 }
 
 const catalog = `
+主目录|Home|ホーム
+桌面|Desktop|デスクトップ
+下载|Downloads|ダウンロード
+文档|Documents|書類
+图片|Pictures|画像
+文件管理器|File manager|ファイルマネージャー
+浏览本地文件和压缩包|Browse local files and archives|ローカルファイルとアーカイブを表示
+选择文件夹|Choose folder|フォルダーを選択
+本地文件|Local files|ローカルファイル
+搜索当前目录|Search this folder|このフォルダーを検索
+当前目录|Current folder|現在のフォルダー
+个文件夹|folders|フォルダー
+刷新|Refresh|更新
+压缩所选…|Compress selection…|選択項目を圧縮…
+压缩所选|Compress|圧縮
+在系统文件管理器中打开|Show in system file manager|システムのファイルマネージャーで開く
+请在系统文件管理器中打开此文件|Open this file in the system file manager|システムのファイルマネージャーで開いてください
+打开压缩包|Open archive|アーカイブを開く
+双击打开压缩包|Double-click to open this archive|ダブルクリックでアーカイブを開く
+返回外层压缩包|Return to parent archive|外側のアーカイブに戻る
+返回所在文件夹|Show in containing folder|保存先フォルダーに戻る
+正在打开内层压缩包…|Opening nested archive…|内側のアーカイブを開いています…
+正在返回外层压缩包…|Returning to parent archive…|外側のアーカイブに戻っています…
+密码不正确，请重试|Incorrect password. Try again.|パスワードが違います。もう一度入力してください
+输入压缩包密码|Enter archive password|パスワードを入力
+第 %d 层|Level %d|第 %d 階層
+密码仅用于当前层，不会保存到设置。|This password applies to this level only. It is never saved in settings.|この階層だけに使用し、設定には保存しません。
+使用上层密码|Use parent password|親と同じパスワードを使う
+需要压缩包密码|An archive password is required|パスワードが必要です
+内层修改仅另存副本，外层压缩包保持不变。|Save changes as a separate copy. The parent archive stays unchanged.|変更は別のコピーに保存します。外側のアーカイブは変更されません。
+嵌套过深，请先解压当前层|Nesting limit reached. Extract this level first.|階層が深すぎます。先に展開してください
+无效的内层压缩包文件名|Invalid nested archive name|内側のアーカイブ名が無効です
+内层压缩包临时空间超过 64 GiB|Nested archives need more than 64 GiB of temporary storage|一時ファイルの合計が 64 GiB を超えます
+请先解压镜像再挂载|Extract the disc image before mounting|マウントする前にイメージを展開してください
 叠卷|FoldArc|FoldArc
 就绪|Ready|準備完了
 系统默认|System default|システム既定
@@ -282,6 +316,8 @@ const catalog = `
 解压所选到|Extract selection|選択を展開
 全部解压到|Extract all|すべて展開
 校验压缩包|Test archive|アーカイブをテスト
+复制路径|Copy path|パスをコピー
+已复制路径|Path copied|パスをコピーしました
 复制包内路径|Copy archive paths|パスをコピー
 浏览图片文件夹|Choose image folder|画像フォルダーを選択
 选择解压位置，将自动创建子目录|Choose destination folder|展開先を選択
