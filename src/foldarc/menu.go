@@ -11,6 +11,7 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
+	"removeSources": {"removeSources", "从清单移除", "close", "Del"},
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
 	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},
@@ -49,7 +50,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu"}
 
 type menuNode struct {
 	menuAction
@@ -122,6 +123,17 @@ func menuTree(kind string, portable bool) []menuNode {
 		add("external", "chooseViewer", "photo", "")
 	case "filesMenu":
 		add("editFile", "chooseEditor", "peek", "")
+	case "sourceEmptyMenu":
+		selectMenu()
+		return items
+	case "sourcesMenu", "sourceChildMenu":
+		add("openLocal")
+		copyMenu()
+		if kind == "sourcesMenu" {
+			add("removeSources")
+		}
+		selectMenu()
+		return items
 	case "emptyMenu":
 		add("up", "", "insert", "insertDir", "paste", "", "unpackAll", "smart", "test", "")
 		selectMenu()
@@ -199,6 +211,18 @@ func nativeMenus() string {
 	return out.String()
 }
 func (a *app) menuFor(id int) string {
+	if a.sources != nil {
+		if id < 0 || id >= len(a.b.items) {
+			return "sourceEmptyMenu"
+		}
+		if !a.selection[id] {
+			a.act(command{Op: "select", Index: id})
+		}
+		if a.nav.dir != rootID {
+			return "sourceChildMenu"
+		}
+		return "sourcesMenu"
+	}
 	if a.b == nil || id < 0 || id >= len(a.b.items) {
 		if len(a.selection) > 0 {
 			a.act(command{Op: "none"})
@@ -261,6 +285,8 @@ func (a *app) copyText(base bool) string {
 			name := a.b.items[id].name
 			if base {
 				name = path.Base(name)
+			} else if a.sources != nil {
+				name = a.sources.paths[id]
 			} else if a.b.local {
 				name = filepath.Join(a.b.file, name)
 			}

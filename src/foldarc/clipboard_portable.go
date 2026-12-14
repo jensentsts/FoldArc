@@ -43,10 +43,10 @@ end run`
 	return cmd.Run()
 }
 func (a *app) copyPortable() {
-	if a.v.Busy || a.v.Dialog != nil || a.b == nil || (a.v.Screen != "list" && a.v.Screen != "gallery") || len(a.actionSelection()) == 0 {
+	if a.v.Busy || a.v.Dialog != nil || a.b == nil || (!a.v.listing() && a.v.Screen != "gallery") || len(a.actionSelection()) == 0 {
 		return
 	}
-	snapshot := &app{b: a.b, selection: maps.Clone(a.actionSelection())}
+	snapshot := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.actionSelection())}
 	a.run("正在复制…", func(ctx context.Context, notify progress) (func(), error) {
 		batch, err := snapshot.prepareTransfer(ctx, notify)
 		if err != nil {

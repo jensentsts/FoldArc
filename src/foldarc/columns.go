@@ -128,6 +128,14 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 			continue
 		}
 		spec := fileColumns[id]
+		if a.v.Screen == "create" {
+			if id == 5 {
+				continue
+			}
+			if id == 3 {
+				spec.key, spec.field, spec.label, spec.width = "origin", "Origin", "原位置", 168
+			}
+		}
 		w := p.Table.Width[id]
 		if w == 0 {
 			w = spec.width
@@ -165,7 +173,11 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 	if p.Table.Mode == 0 && p.Table.Width[0] > 0 {
 		name.Width = min(p.Table.Width[0], left)
 	}
-	for _, id := range []int{5, 3, 4, 1, 2} {
+	priority := [...]int{5, 3, 4, 1, 2}
+	if a.v.Screen == "create" {
+		priority = [...]int{5, 4, 1, 3, 2}
+	}
+	for _, id := range priority {
 		if sum() <= left {
 			break
 		}

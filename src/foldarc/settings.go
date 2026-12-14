@@ -147,7 +147,7 @@ func (a *app) configure(key string, index int) {
 		return
 	}
 	a.cfg = p
-	if a.v.Screen == "list" {
+	if a.v.listing() {
 		switch key {
 		case "tree", "reset":
 			a.treeRows()

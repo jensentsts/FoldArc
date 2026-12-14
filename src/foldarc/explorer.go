@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 )
 
@@ -90,6 +91,10 @@ func folderLabel(dir string) string {
 func (a *app) fileManager(op string) {
 	b := a.b
 	if op == "explore" {
+		if runtime.GOOS == "windows" && a.v.Screen == "home" {
+			a.explore(pcPath, "", "start")
+			return
+		}
 		folder, err := os.UserHomeDir()
 		if a.disk.last != "" {
 			folder = a.disk.last
@@ -274,6 +279,9 @@ func (a *app) localRows() {
 	for p := b.file; ; p = filepath.Dir(p) {
 		v.Crumbs = append(v.Crumbs, nodeView{ID: place(p), Name: folderLabel(p), Active: p == b.file})
 		if p == filepath.Dir(p) {
+			if len(p) == 3 && p[1] == ':' {
+				v.Crumbs[len(v.Crumbs)-1].Icon = "drive"
+			}
 			break
 		}
 	}

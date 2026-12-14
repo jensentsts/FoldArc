@@ -32,7 +32,7 @@ func (m *listMouse) first() uintptr {
 	return m.find("firstrow")
 }
 func (m *listMouse) sizeTable() {
-	if m.expanded || m.a.v.Screen != "list" || m.a.v.Opening || m.a.b == nil {
+	if m.expanded || !m.a.v.listing() || m.a.v.Opening || m.a.b == nil {
 		return
 	}
 	r := m.rect(m.find("grid"))

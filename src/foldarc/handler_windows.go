@@ -170,7 +170,7 @@ func (h *previewWindow) sync(m *listMouse, disabled, dark bool) {
 		h.serial = 0
 	}
 	d := a.peek.data
-	if disabled || a.cfg.HidePreview || a.v.Screen != "list" || d == nil || d.provider == "" || d.Pages > 1 || h.proc == nil {
+	if disabled || a.cfg.HidePreview || !a.v.listing() || d == nil || d.provider == "" || d.Pages > 1 || h.proc == nil {
 		h.stop(m.setField)
 		h.serial = 0
 		return

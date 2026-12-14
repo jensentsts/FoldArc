@@ -1,9 +1,12 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,6 +83,33 @@ func setShellKey(key, value string) error {
 // PackageFamilyNameFromId for the publisher in AppxManifest.xml. Windows
 // returns the family even when it canonicalizes the OID in the publisher.
 const shellFamily = "FoldArc.Explorer_719ajf77w0jmc"
+const localShellFamily = "FoldArc.Explorer_vgfznf4ctfhqa"
+
+// Local test packages are signed under CN=FoldArc Local Test. Keep the
+// unsigned distribution's identity separate and never trust a key here.
+func menuFamily(dir string) string {
+	z, err := zip.OpenReader(filepath.Join(dir, shellComponent+".msix"))
+	if err != nil {
+		return shellFamily
+	}
+	defer z.Close()
+	manifest, err := z.Open("AppxManifest.xml")
+	if err != nil {
+		return shellFamily
+	}
+	defer manifest.Close()
+	var pkg struct {
+		Identity struct {
+			Name      string `xml:"Name,attr"`
+			Publisher string `xml:"Publisher,attr"`
+		} `xml:"Identity"`
+	}
+	if xml.NewDecoder(io.LimitReader(manifest, 128<<10)).Decode(&pkg) == nil &&
+		pkg.Identity.Name == "FoldArc.Explorer" && pkg.Identity.Publisher == "CN=FoldArc Local Test" {
+		return localShellFamily
+	}
+	return shellFamily
+}
 
 const (
 	menuOff     = "未启用"
@@ -113,7 +143,7 @@ func classicStatus(dir string) string {
 // Query the current user's package catalog only when viewing Settings or
 // changing registration. Do not start PowerShell to paint a status label.
 func modernStatus(dir string) (string, error) {
-	family, err := windows.UTF16PtrFromString(shellFamily)
+	family, err := windows.UTF16PtrFromString(menuFamily(dir))
 	if err != nil {
 		return menuUnknown, err
 	}
@@ -292,7 +322,9 @@ try {
     } elseif ($env:FOLDARC_SHELL_ACTION -eq 'add') {
         $loc=$env:FOLDARC_SHELL_BASE
         $package=Join-Path $loc $env:FOLDARC_SHELL_PACKAGE
-        Add-AppxPackage -Path $package -ExternalLocation $loc -AllowUnsigned -DeferRegistrationWhenPackagesAreInUse
+        $options=@{}
+        if ($env:FOLDARC_SHELL_FAMILY -ne '` + localShellFamily + `') { $options.AllowUnsigned=$true }
+        Add-AppxPackage -Path $package -ExternalLocation $loc -DeferRegistrationWhenPackagesAreInUse @options
         $current=Get-FoldArcIdentity
         if (!$current -or [version]$current.Version -ne [version]$env:FOLDARC_SHELL_VERSION) { throw 'Registration pending' }
         $xml=Get-AppxPackageManifest -Package $current.PackageFullName
@@ -303,6 +335,7 @@ try {
 } catch {
     $msg=$_.Exception.Message
     $code=[regex]::Match($msg,'0x[0-9a-fA-F]{8}').Value
+    if ($code -eq '0x80073D2B') { $msg='Windows 拒绝未签名的菜单包，请安装带受信任签名的菜单组件。经典菜单可从「显示更多选项」打开。' }
     [Console]::Error.WriteLine(($code+' '+$msg.Split([char]10)[0]).Trim())
     exit 1
 }`
@@ -318,7 +351,7 @@ func deployShell(parent context.Context, dir string, remove bool) error {
 	}
 	cmd.Env = append(os.Environ(), "FOLDARC_SHELL_BASE="+dir,
 		"FOLDARC_SHELL_PACKAGE="+shellComponent+".msix", "FOLDARC_SHELL_VERSION="+version+".0",
-		"FOLDARC_SHELL_CLASS="+modernClass, "FOLDARC_SHELL_FAMILY="+shellFamily, "FOLDARC_SHELL_ACTION="+action)
+		"FOLDARC_SHELL_CLASS="+modernClass, "FOLDARC_SHELL_FAMILY="+menuFamily(dir), "FOLDARC_SHELL_ACTION="+action)
 	hideHelper(cmd)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {

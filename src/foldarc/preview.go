@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/csv"
@@ -157,7 +158,7 @@ func (a *app) cancelPreview() {
 func (a *app) refreshPreview() {
 	a.stopTiles()
 	a.cancelPreview()
-	if a.v.Screen != "list" || a.b == nil || a.cfg.HidePreview || a.v.Busy {
+	if !a.v.listing() || a.b == nil || a.cfg.HidePreview || a.v.Busy {
 		return
 	}
 	b := a.b
@@ -208,8 +209,10 @@ func (a *app) refreshPreview() {
 		}
 		p.pair("文件", fmt.Sprint(d.files))
 		p.pair("文件夹", fmt.Sprint(d.folders))
-		if b.local {
-			p.pair("大小", size(d.bytes))
+		if b.local || b.sources {
+			if !b.sources {
+				p.pair("大小", size(d.bytes))
+			}
 		} else {
 			p.pair("解压后", size(d.bytes))
 		}
@@ -222,7 +225,7 @@ func (a *app) refreshPreview() {
 		if id != rootID && len(a.selection) == 1 {
 			p.Note = "双击打开文件夹"
 		}
-		if b.local && id >= 0 {
+		if (b.local || b.sources) && id >= 0 {
 			p.Lines = nil
 		}
 		if id == rootID && b.kind != "folder" {
@@ -279,15 +282,20 @@ func (a *app) refreshPreview() {
 		if err != nil {
 			data.Kind = "info"
 			data.Note = err.Error()
+			if errors.Is(err, zip.ErrChecksum) && b.recoverableVideo(id) {
+				data.Note = "视频校验失败，双击可尝试用默认播放器打开"
+			}
 			if nestedArchive(e.name) {
 				data.Note = "双击打开压缩包"
 			}
-			if b.local && oneOf(ext, "exe dll msi") {
+			if (b.local || b.sources) && oneOf(ext, "exe dll msi") {
 				data.Note = ""
 				data.add("section", "详细信息")
 				data.pair("类型", strings.ToUpper(ext))
 				data.pair("大小", size(e.size))
-				data.pair("文件位置", b.file)
+				if !b.sources {
+					data.pair("文件位置", b.file)
+				}
 				if data.Modified != "" {
 					data.pair("修改时间", data.Modified)
 				}
@@ -352,7 +360,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		return nil
 	}
 	outline := outlineKind(e.name)
-	if b.local && outline != "" && e.open != nil {
+	if (b.local || b.sources) && outline != "" && e.open != nil {
 		src, x := e.open()
 		if x != nil {
 			return x
@@ -391,7 +399,15 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	cut := errors.New("preview prefix")
 	err = b.each(ctx, map[int]bool{id: true}, func(_ int, _ entry, r io.Reader) error {
 		var x error
-		raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, min(e.size+1, limit)))
+		if d.mime != "" && e.size > 0 {
+			// A known-size video should not grow a series of intermediate buffers.
+			// Preserve the reader's final checksum and short-read errors.
+			buf := bytes.NewBuffer(make([]byte, 0, e.size+bytes.MinRead+1))
+			_, x = buf.ReadFrom(io.LimitReader(cancelReader{ctx, r}, e.size+1))
+			raw = buf.Bytes()
+		} else {
+			raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, min(e.size+1, limit)))
+		}
 		if x != nil {
 			return x
 		}

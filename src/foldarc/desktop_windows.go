@@ -153,6 +153,7 @@ func desktop(a *app) error {
 	var dialogInput uintptr
 	var revealed string
 	var maskPasswords = func() {}
+	lastPageNumber, lastPageCount := 0, 0
 	push := func() {
 		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
@@ -175,6 +176,10 @@ func desktop(a *app) error {
 		v := a.present()
 		assets.decorate(a, &v)
 		set("v", v)
+		if v.Preview.Page != lastPageNumber || v.Preview.Pages != lastPageCount {
+			lastPageNumber, lastPageCount = v.Preview.Page, v.Preview.Pages
+			set("pageDraft", fmt.Sprint(lastPageNumber))
+		}
 		if focus && dialogInput != 0 {
 			ui("window_relayout", win)
 			ui("window_focus_widget", win, dialogInput)
@@ -237,12 +242,13 @@ func desktop(a *app) error {
 	}
 	syncCaption := installCaption(ui, win, bar, enqueue)
 	syncCaption(a, dark, inSettings)
-	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "list" }, enqueue)
+	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.listing() }, enqueue)
 	if mouseErr != nil {
 		return mouseErr
 	}
 	mouse.setField = set
 	mouse.installViewPicker()
+	mouse.installHomeGlow()
 	mouse.installScrollLayer()
 	mouse.assets = assets
 	mouse.installAddress()
@@ -431,7 +437,7 @@ func desktop(a *app) error {
 			assets.update(&a.tiles)
 		}
 		mouse.autoScroll()
-		if a.v.Screen == "list" && !inSettings && last == a.revision {
+		if a.v.listing() && !inSettings && last == a.revision {
 			before := a.v.Offset
 			mouse.updateWindow()
 			if before != a.v.Offset && mouse.glideRows(before, dark) {
@@ -473,7 +479,7 @@ func desktop(a *app) error {
 		area := mouse.rect(root)
 		// An idle tick only needs to drain worker updates and observe geometry.
 		// Keep a second layout pass after state changes for Core UI flex inputs.
-		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || inSettings || a.v.Screen == "create" || a.v.Dialog != nil
+		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || inSettings || mouse.sourceInput != 0 || a.v.Dialog != nil
 		if area.r-area.l != lastArea.r-lastArea.l {
 			set("windowWidth", int(area.r-area.l))
 			inset := 0
@@ -486,7 +492,7 @@ func desktop(a *app) error {
 		lastArea = area
 		needsLayout := layout || layoutNext
 		layoutNext = layout
-		if d := a.peek.data; d != nil && d.animation != nil && !inSettings && a.v.Screen == "list" && !a.cfg.HidePreview && previewSerial == d.Serial {
+		if d := a.peek.data; d != nil && d.animation != nil && !inSettings && a.v.listing() && !a.cfg.HidePreview && previewSerial == d.Serial {
 			g := d.animation
 			if i := g.advance(time.Now()); i != g.displayed {
 				g.displayed = i
@@ -508,6 +514,7 @@ func desktop(a *app) error {
 				ui("window_invalidate", win)
 			}
 		}
+		mouse.tickGlow(a.v.Screen == "home" && !inSettings && a.v.Dialog == nil, dark)
 		if !needsLayout && hosted.child == 0 && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
 			return 0
 		}
@@ -556,6 +563,9 @@ func desktop(a *app) error {
 				mouse.closeViewPicker()
 			}
 			switch c.Op {
+			case "jumpPreview":
+				lastPageNumber = -1
+				a.act(c)
 			case "editAddress":
 				if mouse.enabled() {
 					mouse.editAddress(true)
@@ -676,14 +686,14 @@ func desktop(a *app) error {
 				a.act(c)
 				ui("debug_scroll_set", find("previewScroll"), 0)
 			case "copyPaths", "copyNames":
-				if !a.v.Busy && (a.v.Screen == "list" || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
+				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
 					if err := copyPathText(a.copyText(c.Op == "copyNames")); err != nil {
 						a.status(err.Error(), true)
 					} else {
 						if c.Op == "copyNames" {
 							a.status("已复制文件名", false)
 						} else {
-							if a.b.local {
+							if a.b.local || a.sources != nil {
 								a.status("已复制路径", false)
 							} else {
 								a.status("已复制包内路径", false)
@@ -692,7 +702,7 @@ func desktop(a *app) error {
 					}
 				}
 			case "dragFiles", "copyFiles":
-				if !a.v.Busy && (a.v.Screen == "list" || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
+				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
 					a.transfer(c.Op == "copyFiles", func() {
 						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
 							user.NewProc("ReleaseCapture").Call()
@@ -740,12 +750,12 @@ func desktop(a *app) error {
 			if a.v.Dialog != nil && inSettings {
 				showSettings(false)
 			}
-			switched := a.v.Screen == "list" && lastBook != a.b
+			switched := a.v.listing() && lastBook != a.b
 			if switched || !mouse.enabled() {
 				mouse.closeViewPicker()
 				mouse.editAddress(false)
 			}
-			if switched || a.v.Screen != "list" || a.cfg.HidePreview {
+			if switched || !a.v.listing() || a.cfg.HidePreview {
 				mouse.setExpanded(false)
 			}
 			if revealed == "secret" && a.v.Screen != "create" {
@@ -758,7 +768,7 @@ func desktop(a *app) error {
 			}
 			setup(false)
 			push()
-			if a.v.Screen == "list" || a.v.Screen == "create" {
+			if a.v.listing() {
 				mouse.setPadding()
 				if resetScroll {
 					offset := float32(0)
@@ -779,11 +789,14 @@ func desktop(a *app) error {
 		if inSettings {
 			mouse.sizeInput("pwd")
 		} else if a.v.Screen == "create" {
+			mouse.sizePanels()
+			mouse.sizeInput("query")
+			mouse.sizePath()
 			mouse.sizeInput("secret")
 			if revealed == "secret" && ui("debug_widget_is_visible", find("secret")) == 0 {
 				maskPasswords()
 			}
-		} else if a.v.Screen == "list" {
+		} else if a.v.listing() {
 			mouse.sizePanels()
 			mouse.sizeInput("query")
 			mouse.sizePath()
@@ -797,7 +810,7 @@ func desktop(a *app) error {
 				ui("window_relayout", win)
 			}
 		}
-		if inSettings || a.v.Dialog != nil || a.v.Screen != "list" || a.cfg.HidePreview || player.serial != a.peek.serial {
+		if inSettings || a.v.Dialog != nil || !a.v.listing() || a.cfg.HidePreview || player.serial != a.peek.serial {
 			if player.player != nil {
 				player.close()
 				set("canSeek", false)
@@ -805,7 +818,7 @@ func desktop(a *app) error {
 				set("mediaTime", "00:00  /  --:--")
 			}
 		}
-		if !inSettings && a.v.Screen == "list" {
+		if !inSettings && a.v.listing() {
 			mouse.sizeTable()
 			if !a.cfg.HideTree && !mouse.expanded {
 				treeFocus.sync(mouse)
@@ -822,7 +835,7 @@ func desktop(a *app) error {
 			}
 		}
 		hosted.sync(mouse, inSettings || a.v.Dialog != nil || a.v.Busy, dark)
-		if a.v.Screen != "list" || a.cfg.HidePreview || a.peek.data == nil {
+		if !a.v.listing() || a.cfg.HidePreview || a.peek.data == nil {
 			if previewSerial != 0 {
 				ui("gh_img_view_clear", peekCanvas)
 				previewSerial = 0
@@ -852,7 +865,7 @@ func desktop(a *app) error {
 			lastPage = d
 			previewSerial = a.peek.serial
 		}
-		if !inSettings && a.v.Screen == "list" && !a.cfg.HidePreview && a.peek.data != nil && a.peek.data.frame != nil {
+		if !inSettings && a.v.listing() && !a.cfg.HidePreview && a.peek.data != nil && a.peek.data.frame != nil {
 			if r := mouse.rect(peekCanvas); r != lastPeekRect {
 				mouse.layoutPage(peekCanvas, a.peek.data, lastPeekRect, r, false, 0)
 				lastPeekRect = r
@@ -1317,7 +1330,7 @@ func desktop(a *app) error {
 		// is ready before first paint, without sleeping or blocking on I/O.
 		tickFn(0, 0, 0, 0)
 		ui("window_relayout", win)
-		if a.v.Screen == "list" && !a.v.Opening {
+		if a.v.listing() && !a.v.Opening {
 			tickFn(0, 0, 0, 0)
 		}
 	}

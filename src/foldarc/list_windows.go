@@ -25,6 +25,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	glow                        homeGlow
 	glide                       scrollLayer
 	picker                      viewPicker
 	assets                      *desktopAssets
@@ -364,6 +365,13 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if m.creating != nil && m.creating() && (m.typing || m.sourceInput != 0) {
+		return false
+	}
+	if k == 46 && m.creating != nil && m.creating() {
+		m.enqueue(command{Op: "removeSources"})
+		return true
+	}
 	if k == 'V' && ctrl && !alt && m.creating != nil && m.creating() {
 		if m.sourceInput != 0 && m.ui("debug_widget_is_visible", m.sourceInput) != 0 {
 			return false
@@ -385,7 +393,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 	if !m.enabled() {
 		return false
 	}
-	if ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D' {
+	if m.a.sources == nil && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
 		m.enqueue(command{Op: "editAddress"})
 		return true
 	}
@@ -507,6 +515,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
+	pageNumber := find("previewNumber")
+	ui("widget_on_focus", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; ui("text_input_select_all", pageNumber); return 0 }), 0)
+	ui("widget_on_blur", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
 	ui("widget_on_focus", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
 	ui("widget_on_blur", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
 	comctl := syscall.NewLazyDLL("comctl32.dll")
@@ -541,6 +552,15 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if m.a.v.Screen == "home" && m.a.v.Dialog == nil {
+			if msg == 0x200 {
+				scale := scaleFor(hwnd)
+				m.homeMove(float32(int16(lp))*scale, float32(int16(lp>>16))*scale)
+			}
+			if msg == 0x2a3 || msg == 8 {
+				m.homeMove(-1, -1)
+			}
+		}
 		if m.a.v.Dialog != nil && msg >= 0x201 && msg <= 0x20e {
 			if msg >= 0x20a {
 				return 0
@@ -704,7 +724,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 }
 
 func (m *listMouse) rowHeight() float32 {
-	if m.geometry.Height > 0 && m.a.v.Screen == "list" {
+	if m.geometry.Height > 0 && m.a.v.listing() {
 		return float32(m.geometry.Height)
 	}
 	if m.a.cfg.Compact {
@@ -715,7 +735,7 @@ func (m *listMouse) rowHeight() float32 {
 func (m *listMouse) setPadding() {
 	a := m.a
 	top, bottom := 0, 0
-	if a.v.Screen == "list" {
+	if a.v.listing() {
 		cols := m.across()
 		top = a.v.firstSlot() / cols
 		mounted := (len(a.v.Rows) + a.v.mountedLead() + cols - 1) / cols

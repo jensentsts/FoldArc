@@ -69,6 +69,18 @@ func TestPreviewTurnCacheAndCancel(t *testing.T) {
 	if reads != 2 || a.v.Preview.Page != 2 || a.peek.data.frame.pos != 2 {
 		t.Fatal("page cache", reads)
 	}
+	for _, text := range []string{"4", "1", "3", "2", "0", "5", "bad"} {
+		a.act(command{Op: "jumpPreview", Text: text})
+		waitView(t, a, func() bool { return !a.v.Preview.Turning })
+		want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4}[text]
+		if want == 0 {
+			want = 2
+		}
+		if a.v.Preview.Page != want || a.peek.data.frame.pos != want {
+			t.Fatalf("jump %q got %d/%d", text, a.v.Preview.Page, a.peek.data.frame.pos)
+		}
+	}
+	a.peek.data.source.next = nil
 	done := make(chan struct{})
 	a.peek.data.source.read = func(ctx context.Context, n int) (*frame, error) { <-ctx.Done(); close(done); return nil, ctx.Err() }
 	a.act(command{Op: "previewPage", Index: 1})

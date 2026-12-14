@@ -40,7 +40,7 @@ type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
 	drives                       []driveView
-	local, nested                bool
+	local, nested, sources       bool
 	outerFile, tempDir, password string
 	tempBytes                    int64
 	section                      *io.SectionReader

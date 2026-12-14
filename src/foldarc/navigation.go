@@ -159,7 +159,10 @@ func (a *app) initNav() {
 	a.query = ""
 }
 func (a *app) browse(id int, history bool) {
-	if a.v.Screen != "list" || a.b.tree.dirs[id] == nil {
+	if !a.v.listing() || a.b.tree.dirs[id] == nil {
+		return
+	}
+	if a.sources != nil && !a.loadSourceChildren(id, func() { a.browse(id, history) }) {
 		return
 	}
 	if a.v.Failed {
@@ -182,7 +185,7 @@ func (a *app) browse(id int, history bool) {
 	a.reorder()
 }
 func (a *app) navigate(c command) {
-	if a.v.Screen != "list" || a.b.tree == nil {
+	if !a.v.listing() || a.b.tree == nil {
 		return
 	}
 	n, t := &a.nav, a.b.tree
@@ -202,6 +205,14 @@ func (a *app) navigate(c command) {
 			}
 		}
 		if id < 0 || id >= len(a.b.items) {
+			return
+		}
+		if a.sources != nil {
+			if t.dirs[id] != nil {
+				a.browse(id, true)
+			} else {
+				a.openSource(id)
+			}
 			return
 		}
 		if a.cfg.InternalViewer && a.b.items[id].picture {
@@ -260,7 +271,7 @@ func (a *app) navigate(c command) {
 			a.browse(id, false)
 		}
 	case "expand":
-		if t.dirs[c.Index] != nil {
+		if t.dirs[c.Index] != nil && a.loadSourceChildren(c.Index, func() { a.navigate(c) }) {
 			n.expanded[c.Index] = !n.expanded[c.Index]
 			a.treeRows()
 		}
@@ -274,6 +285,9 @@ func (a *app) navigate(c command) {
 	}
 }
 func (a *app) upFromRoot() {
+	if a.sources != nil {
+		return
+	}
 	if len(a.parents) > 0 {
 		a.returnTo(len(a.parents) - 1)
 		return
@@ -293,6 +307,11 @@ func (a *app) treeRows() {
 	v.CanUp = true
 	v.CanBack = len(n.past) > 0 || len(a.parents) > 0 || a.b.kind != "folder"
 	v.CanForward = len(n.future) > 0 || n.reenter != 0
+	if a.sources != nil {
+		v.CanUp = n.dir != rootID || a.query != ""
+		v.CanBack = len(n.past) > 0
+		v.ArchiveRoot = false
+	}
 	v.Address = a.currentAddress()
 	v.Crumbs = nil
 	v.Tree = nil
@@ -335,7 +354,7 @@ func (a *app) treeRows() {
 			name = path.Base(a.b.items[id].name)
 		}
 		dirs := t.dirs[id].dirs
-		v.Tree = append(v.Tree, nodeView{ID: id, Name: name, Depth: depth, Indent: fmt.Sprintf("indent%d", min(depth, 6)), Active: id == n.dir, Open: n.expanded[id], Branch: len(dirs) > 0})
+		v.Tree = append(v.Tree, nodeView{ID: id, Name: name, Depth: depth, Indent: fmt.Sprintf("indent%d", min(depth, 6)), Active: id == n.dir, Open: n.expanded[id], Branch: len(dirs) > 0 || a.sources != nil && !a.sources.loaded[id]})
 		if !n.expanded[id] {
 			return
 		}

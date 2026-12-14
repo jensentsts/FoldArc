@@ -16,23 +16,6 @@ import (
 const version = "1.5.2"
 const pageSize = 48
 
-func sourceRow(id int, file string) row {
-	name := filepath.Base(file)
-	r := row{ID: id, Name: file, Display: name, Origin: filepath.Dir(file), Size: "—", Date: "—", Class: "entry", Type: "文件", Icon: "file"}
-	if st, err := os.Stat(file); err == nil {
-		r.Date = st.ModTime().Format("2006-01-02 15:04")
-		r.Type = typeName(entry{name: name, dir: st.IsDir()})
-		r.Icon = fileIcon(r)
-		if !st.IsDir() {
-			r.Size = size(st.Size())
-			if nestedArchive(name) {
-				r.Icon = "archive"
-			}
-		}
-	}
-	return r
-}
-
 type row struct {
 	Origin                                                            string `json:",omitempty"`
 	Thumb                                                             string `json:",omitempty"`
@@ -81,6 +64,8 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	rowSpare                 []row
+	sources                  *sourceBrowser
 	pasted                   pasteFiles
 	site                     *archiveSite
 	tiles                    tileState
@@ -119,6 +104,7 @@ func newApp() *app {
 	return a
 }
 func (a *app) home() {
+	a.leaveSources()
 	a.pasted.clear()
 	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
 }
@@ -191,7 +177,7 @@ func (a *app) run(title string, fn job) {
 		return
 	}
 	// Keep a completed preview and its scroll position behind an edit prompt.
-	if a.v.Screen != "list" || a.v.Preview.Kind == "loading" {
+	if !a.v.listing() || a.v.Preview.Kind == "loading" {
 		a.stop()
 	}
 	a.savedPassword = ""
@@ -233,7 +219,7 @@ func (a *app) run(title string, fn job) {
 			} else if after != nil {
 				after()
 			}
-			if a.v.Screen == "list" && a.v.Preview.Kind == "" {
+			if a.v.listing() && a.v.Preview.Kind == "" {
 				a.refreshPreview()
 			}
 		}
@@ -250,6 +236,7 @@ func (a *app) open(file, pw string) {
 	a.openInput(&archiveInput{file: file, member: -1}, pw)
 }
 func (a *app) list() {
+	a.leaveSources()
 	a.pasted.clear()
 	if a.b == nil {
 		a.home()
@@ -318,47 +305,56 @@ func (a *app) reorder() {
 				types[id] = typeName(items[id])
 			}
 		}
-		slices.SortFunc(a.order, func(i, j int) int {
-			l, r := &items[i], &items[j]
-			if l.dir != r.dir {
-				if l.dir {
-					return -1
-				}
-				return 1
-			}
-			if a.descending {
-				l, r = r, l
-			}
-			switch a.sortBy {
-			case "type":
-				if d := strings.Compare(types[i], types[j]); d != 0 {
-					if a.descending {
-						return -d
+		if a.sortBy != "source" {
+			slices.SortFunc(a.order, func(i, j int) int {
+				l, r := &items[i], &items[j]
+
+				if l.dir != r.dir {
+					if l.dir {
+						return -1
 					}
+					return 1
+				}
+				if a.descending {
+					l, r = r, l
+				}
+				switch a.sortBy {
+				case "type":
+					if d := strings.Compare(types[i], types[j]); d != 0 {
+						if a.descending {
+							return -d
+						}
+						return d
+					}
+				case "origin":
+					if a.sources != nil {
+						if d := naturalCompare(filepath.Dir(a.sources.paths[l.id]), filepath.Dir(a.sources.paths[r.id])); d != 0 {
+							return d
+						}
+					}
+				case "ratio":
+					if d := cmp.Compare(savings(*l), savings(*r)); d != 0 {
+						return d
+					}
+				case "packed":
+					if l.packed != r.packed {
+						return cmp.Compare(l.packed, r.packed)
+					}
+				case "size":
+					if l.size != r.size {
+						return cmp.Compare(l.size, r.size)
+					}
+				case "date":
+					if d := l.mod.Compare(r.mod); d != 0 {
+						return d
+					}
+				}
+				if d := naturalCompare(path.Base(l.name), path.Base(r.name)); d != 0 {
 					return d
 				}
-			case "ratio":
-				if d := cmp.Compare(savings(*l), savings(*r)); d != 0 {
-					return d
-				}
-			case "packed":
-				if l.packed != r.packed {
-					return cmp.Compare(l.packed, r.packed)
-				}
-			case "size":
-				if l.size != r.size {
-					return cmp.Compare(l.size, r.size)
-				}
-			case "date":
-				if d := l.mod.Compare(r.mod); d != 0 {
-					return d
-				}
-			}
-			if d := naturalCompare(path.Base(l.name), path.Base(r.name)); d != 0 {
-				return d
-			}
-			return cmp.Compare(i, j)
-		})
+				return cmp.Compare(i, j)
+			})
+		}
 		if cache && len(a.order) > pageSize {
 			a.nav.cachedOrder, a.nav.cachedDir = a.order, a.nav.dir
 		}
@@ -371,7 +367,7 @@ func (a *app) reorder() {
 // The up link occupies one visual slot. Offsets, selections and archive
 // operations always refer to real entries in order, never to this slot.
 func (v *view) leadingSlots() int {
-	if v.Screen == "list" && v.CanUp {
+	if v.listing() && v.CanUp {
 		return 1
 	}
 	return 0
@@ -396,7 +392,7 @@ func (a *app) windowStart(index int) int {
 }
 
 func (a *app) rowCapacity() int {
-	if a.v.Screen == "list" && a.tileCols > 1 {
+	if a.v.listing() && a.tileCols > 1 {
 		return a.tileCols * max(18, (pageSize+a.tileCols-1)/a.tileCols)
 	}
 	return pageSize
@@ -408,9 +404,7 @@ func (a *app) rows() { a.renderRows(false) }
 func (a *app) renderRows(scroll bool) {
 	v := &a.v
 	n := len(a.order)
-	if v.Screen == "create" {
-		n = len(a.files)
-	}
+
 	pages := max(1, (n+pageSize-1)/pageSize)
 	a.page = min(max(a.page, 0), pages-1)
 	v.Prev = a.page > 0
@@ -418,9 +412,15 @@ func (a *app) renderRows(scroll bool) {
 	v.Pages = pages
 	v.PageText = fmt.Sprintf("%d / %d", a.page+1, pages)
 	prev, oldStart := v.Rows, v.Offset
-	v.Rows = make([]row, 0, min(n, a.rowCapacity()))
+	capacity := min(n, a.rowCapacity())
+	if scroll && cap(a.rowSpare) >= capacity {
+		v.Rows = a.rowSpare[:0]
+	} else {
+		v.Rows = make([]row, 0, capacity)
+	}
+	a.rowSpare = prev
 	start := a.page * pageSize
-	if v.Screen == "list" {
+	if v.listing() {
 		start = min(max(0, a.nav.offset), max(0, n-1))
 		if a.tileCols > 1 {
 			start = a.windowStart(start)
@@ -429,14 +429,6 @@ func (a *app) renderRows(scroll bool) {
 		v.ScrollRow = start
 	}
 	for j := start; j < min(n, start+a.rowCapacity()); j++ {
-		if v.Screen == "create" {
-			r := sourceRow(j, a.files[j])
-			if _, ok := a.pasted[a.files[j]]; ok {
-				r.Origin = a.translate("剪贴板")
-			}
-			v.Rows = append(v.Rows, r)
-			continue
-		}
 		id := a.order[j]
 		if k := j - oldStart; scroll && k >= 0 && k < len(prev) && prev[k].ID == id {
 			v.Rows = append(v.Rows, prev[k])
@@ -453,19 +445,34 @@ func (a *app) renderRows(scroll bool) {
 		if !e.mod.IsZero() {
 			r.Date = e.mod.Format("2006-01-02 15:04")
 		}
-		r.Icon = fileIcon(r)
 		r.Picture = e.picture
-		r.Archive = !e.dir && nestedArchive(e.name)
-		if r.Archive {
-			r.Icon = "archive"
+		if e.picture {
+			r.Icon = "image"
+			r.CanOpen = true
+		} else {
+			r.Icon = fileIcon(r)
+			r.Archive = !e.dir && nestedArchive(e.name)
+			if r.Archive {
+				r.Icon = "archive"
+			}
+			r.CanOpen = !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))
 		}
 		if b := a.b; b.local && e.dir {
 			r.Size = "—"
 		}
-		r.CanOpen = !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
+		}
+		if v.Screen == "create" {
+			r.Name = a.sources.paths[id]
+			r.Origin = filepath.Dir(r.Name)
+			if _, ok := a.pasted[r.Name]; ok {
+				r.Origin = a.translate("剪贴板")
+			}
+			if e.dir {
+				r.Size = "—"
+			}
 		}
 		if a.selection[id] {
 			r.Mark = "✓"
@@ -479,10 +486,7 @@ func (a *app) renderRows(scroll bool) {
 	if scroll {
 		return
 	}
-	if v.Screen == "create" {
-		v.Summary = fmt.Sprintf("共 %d 个来源", n)
-		v.CanAdd = n > 0
-	} else {
+	{
 		v.Selected = len(a.selection)
 		v.MatchCount = n
 		v.AllSelected = n > 0 && v.Selected >= n
@@ -536,6 +540,11 @@ func (a *app) renderRows(scroll bool) {
 					}
 				}
 			}
+		}
+		if v.Screen == "create" {
+			v.CanAdd = len(a.files) > 0
+			v.Summary = fmt.Sprintf("共 %d 个来源", len(a.files))
+			v.Estimate = ""
 		}
 		if v.Selected > 0 {
 			v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
@@ -654,8 +663,7 @@ func (a *app) stage(files []string) {
 			a.files = append(a.files, p)
 		}
 	}
-	a.v = view{Screen: "create", Title: "新建压缩包", Status: "就绪", HasBook: a.b != nil}
-	a.rows()
+	a.loadSources()
 }
 func (a *app) drop(paths []string) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
@@ -754,12 +762,14 @@ func (a *app) act(c command) {
 		if p := a.pick(c.Op, ""); len(p) > 0 {
 			a.stage(p)
 		}
+	case "removeSources":
+		a.removeSources()
 	case "remove":
 		i := c.Index
 		if a.v.Screen == "create" && i >= 0 && i < len(a.files) {
 			a.pasted.remove(a.files[i])
 			a.files = append(a.files[:i], a.files[i+1:]...)
-			a.rows()
+			a.loadSources()
 		}
 	case "save":
 		if len(a.files) == 0 {
@@ -830,7 +840,7 @@ func (a *app) act(c command) {
 	case "page":
 		if a.v.Screen == "list" || a.v.Screen == "create" {
 			a.page = min(max(a.page+c.Index, 0), max(0, a.v.Pages-1))
-			if a.v.Screen == "list" {
+			if a.v.listing() {
 				a.nav.offset = a.page * pageSize
 			}
 			a.rows()
@@ -868,7 +878,7 @@ func (a *app) act(c command) {
 		}
 		switch c.Op {
 		case "scroll":
-			if a.v.Screen == "list" {
+			if a.v.listing() {
 				if c.Request > 0 && c.Request <= 12 {
 					a.tileCols = c.Request
 				}
@@ -911,14 +921,16 @@ func (a *app) act(c command) {
 			}
 		case "browseOutline":
 			a.navigateOutline(c)
+		case "jumpPreview":
+			a.jumpPreview(c.Text)
 		case "previewPage":
 			a.pagePreview(c.Index)
 		case "peek":
-			if a.v.Screen == "list" && len(a.selection) > 0 && a.cfg.HidePreview {
+			if a.v.listing() && len(a.selection) > 0 && a.cfg.HidePreview {
 				a.configure("preview", 0)
 			}
 		case "search":
-			if a.v.Screen != "list" {
+			if !a.v.listing() {
 				return
 			}
 			if a.query != strings.TrimSpace(c.Text) {

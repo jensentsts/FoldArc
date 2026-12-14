@@ -150,7 +150,7 @@ type downloadTicket struct {
 }
 
 func (t downloadTicket) valid(a *app) bool {
-	return t.Revision == a.revision && a.v.Screen == "list" && !a.v.Busy &&
+	return t.Revision == a.revision && a.v.listing() && !a.v.Busy &&
 		a.b != nil && a.v.HasArchive && t.Index >= 0 && t.Index < len(a.b.items) &&
 		len(a.selection) == 1 && a.selection[t.Index] && !a.b.items[t.Index].dir &&
 		a.b.items[t.Index].size <= maxExpand
@@ -242,7 +242,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ext := ""
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&c) == nil && a.b != nil && !a.v.Busy && a.v.Dialog == nil && c.Index >= 0 && c.Index < len(a.b.items) {
 			allowed := a.actionSelection()[c.Index]
-			if a.v.Screen == "list" {
+			if a.v.listing() {
 				for _, row := range a.v.Rows {
 					if row.ID == c.Index {
 						allowed = true
@@ -273,7 +273,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/paths" || r.URL.Path == "/names" {
 		content := ""
-		if (a.v.Screen == "list" || a.v.Screen == "gallery") && a.b != nil && !a.v.Busy {
+		if (a.v.listing() || a.v.Screen == "gallery") && a.b != nil && !a.v.Busy {
 			content = a.copyText(r.URL.Path == "/names")
 		}
 		s.mu.Unlock()
@@ -287,7 +287,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Key string
 		}
 		var data []byte
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&req) == nil && a.tiles.book == a.b && a.v.Screen == "list" && a.cfg.Table.Mode >= 2 {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&req) == nil && a.tiles.book == a.b && a.v.listing() && a.cfg.Table.Mode >= 2 {
 			if tile, ok := a.tiles.items[req.ID]; ok && tile.key == req.Key {
 				data = tile.data
 			}
@@ -307,7 +307,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/preview" {
 		d := a.peek.data
-		ready := a.v.Screen == "list" && !a.cfg.HidePreview && d != nil && r.URL.Query().Get("id") == fmt.Sprint(d.Serial)
+		ready := a.v.listing() && !a.cfg.HidePreview && d != nil && r.URL.Query().Get("id") == fmt.Sprint(d.Serial)
 		s.mu.Unlock()
 		if !ready {
 			w.WriteHeader(204)

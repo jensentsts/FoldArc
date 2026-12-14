@@ -162,10 +162,13 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 			fill(bounds{x + sz*.24, y + sz*.56, x + sz*.61, y + sz*.66}, ink(0xffffff))
 		}
 		if tile {
-			text(row.Name, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, 13, 2)
+			text(row.Display, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, 13, 2)
 			continue
 		}
 		fields := [6]string{row.Display, row.Type, row.Size, row.Packed, row.Date, row.Ratio}
+		if m.a.sources != nil {
+			fields[3] = row.Origin
+		}
 		if row.Type == "目录" || row.Type == "文件" {
 			fields[1] = m.a.translate(row.Type)
 		}

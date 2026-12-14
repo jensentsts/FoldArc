@@ -333,6 +333,7 @@ func (a *app) openInput(s *archiveInput, pw string) {
 }
 
 func (a *app) closeBooks() {
+	a.leaveSources()
 	a.site.close()
 	a.site = nil
 	a.pending.discard()

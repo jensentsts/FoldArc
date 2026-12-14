@@ -88,7 +88,7 @@ func watchDrag(ctx context.Context, cancel context.CancelCauseFunc) {
 }
 
 func (a *app) transfer(copyOnly bool, ready func()) {
-	if a.v.Busy || a.b == nil || (a.v.Screen != "list" && (!copyOnly || a.v.Screen != "gallery")) {
+	if a.v.Busy || a.b == nil || (!a.v.listing() && (!copyOnly || a.v.Screen != "gallery")) {
 		return
 	}
 	if ready == nil {
@@ -104,7 +104,7 @@ func (a *app) transfer(copyOnly bool, ready func()) {
 		a.status("一次最多传送 10 万项，请分批选择", true)
 		return
 	}
-	snapshot := &app{b: a.b, selection: maps.Clone(a.actionSelection())}
+	snapshot := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.actionSelection())}
 	title := "准备拖出，请按住鼠标…"
 	if copyOnly {
 		title = "正在复制…"

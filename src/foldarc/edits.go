@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha3"
 	"errors"
@@ -253,6 +254,13 @@ func (a *app) editAction(c command) {
 const editorLimit = 512 << 20
 
 func (b *book) workingCopy(ctx context.Context, id int, notify progress) (addition, error) {
+	return b.copyForOpen(ctx, id, notify, false)
+}
+func (b *book) recoverableVideo(id int) bool {
+	return b.rawZIP != nil && !b.encrypted && strings.HasPrefix(mediaTypes[strings.TrimPrefix(strings.ToLower(path.Ext(b.items[id].name)), ".")], "video/")
+}
+
+func (b *book) copyForOpen(ctx context.Context, id int, notify progress, allowBadCRC bool) (addition, error) {
 	var item addition
 	e := b.items[id]
 	name, err := canonicalName(e.name)
@@ -287,7 +295,14 @@ func (b *book) workingCopy(ctx context.Context, id int, notify progress) (additi
 	}
 	h := sha3.New256()
 	m := meter{ctx: ctx, total: e.size, notify: notify}
-	err = b.each(ctx, map[int]bool{id: true}, func(_ int, e entry, r io.Reader) error { return m.copy(io.MultiWriter(h, w), r, e) })
+	err = b.each(ctx, map[int]bool{id: true}, func(_ int, e entry, r io.Reader) error {
+		err := m.copy(io.MultiWriter(h, w), r, e)
+		// Only an explicitly confirmed, complete video copy may be handed to the player.
+		if err == zip.ErrChecksum && allowBadCRC && b.recoverableVideo(id) && m.done == e.size {
+			return ctx.Err()
+		}
+		return err
+	})
 	err = errors.Join(err, w.Close())
 	if err != nil {
 		return item, err
@@ -346,13 +361,29 @@ func (a *app) openEditor(choose bool) {
 		a.status("此类型请先解压后打开", true)
 		return
 	}
-	open := func() {
-		a.run("正在准备编辑副本…", func(ctx context.Context, notify progress) (func(), error) {
-			item, err := b.workingCopy(ctx, id, notify)
+	var open func(bool)
+	open = func(recoverVideo bool) {
+		a.run("正在准备临时副本…", func(ctx context.Context, notify progress) (func(), error) {
+			item, err := b.copyForOpen(ctx, id, notify, recoverVideo)
+			if errors.Is(err, zip.ErrChecksum) && !recoverVideo && !choose && b.recoverableVideo(id) {
+				return func() {
+					a.ask(decision{Title: "视频校验失败", Detail: b.items[id].name, Note: "视频可能损坏或被改动。仅在信任来源时尝试播放临时副本，原压缩包保持不变。", Primary: "仍用默认播放器打开"}, func(_ int, _ string) { open(true) })
+				}, nil
+			}
 			if err != nil {
 				return nil, err
 			}
 			return func() {
+				if recoverVideo {
+					if err := openAssociated(item.file, false, a.edit.launch, a.edit.choose); err != nil {
+						_ = os.Remove(item.file)
+						_ = os.Remove(filepath.Dir(item.file))
+						a.status(err.Error(), true)
+					} else {
+						a.status("已交给默认播放器，视频校验失败，部分内容可能无法播放", false)
+					}
+					return
+				}
 				if a.edit.copies == nil {
 					a.edit.copies = map[int]addition{}
 				}
@@ -362,9 +393,9 @@ func (a *app) openEditor(choose bool) {
 		})
 	}
 	if b.encrypted {
-		a.ask(decision{Title: "打开明文副本？", Detail: b.items[id].name, Note: "编辑副本会以明文存入临时目录。", Primary: "打开副本"}, func(_ int, _ string) { open() })
+		a.ask(decision{Title: "打开明文副本？", Detail: b.items[id].name, Note: "编辑副本会以明文存入临时目录。", Primary: "打开副本"}, func(_ int, _ string) { open(false) })
 	} else {
-		open()
+		open(false)
 	}
 }
 

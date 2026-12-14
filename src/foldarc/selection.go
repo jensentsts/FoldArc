@@ -9,7 +9,7 @@ import (
 // Selection keys are stable archive entry IDs. Ranges use the current sorted,
 // filtered order and may span more than one rendered page.
 func (a *app) selectEntries(c command) {
-	if a.v.Screen != "list" || a.b == nil {
+	if !a.v.listing() || a.b == nil {
 		return
 	}
 	defer a.refreshPreview()

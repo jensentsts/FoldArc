@@ -36,29 +36,30 @@ var paths = map[string]string{
 	"sheet": "M3 4h18v16H3zM3 9h18M3 14h18M10 9v11",
 	"slide": "M3 4h18v13H3zM8 21l4-4 4 4M8 8h8M8 12h4",
 
-	"file":     "M5 2h9l5 5v15H5ZM14 2v6h5",
-	"text":     "M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h6",
-	"app":      "M3 4h18v16H3zM3 9h18M6 6.5h.5M9 6.5h.5M7 13h3v3H7z",
-	"play":     "M3 4h18v16H3zM10 8l6 4-6 4z",
-	"copy":     "M8 10q0-2 2-2h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2ZM4 16q-1 0-1-2V5q0-2 2-2h9q2 0 2 1",
-	"invert":   "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z M4 20 20 4M11 18l7-7m-2 7 2-2",
-	"minus":    "M6 12h12",
-	"gear":     "M10 2h4l.7 2.8 2 .9 2.5-1.4 2.2 3.5-2.1 2V14l2.1 2.1-2.2 3.5-2.5-1.3-2 .9L14 22h-4l-.7-2.8-2-.9-2.5 1.3-2.2-3.5L4.7 14V9.8l-2.1-2 2.2-3.5 2.5 1.4 2-.9ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z",
-	"sun":      "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.8V4M12 20v2.2M1.8 12H4M20 12h2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6",
-	"moon":     "M21 13.2A9.3 9.3 0 1 1 10.8 3a7.1 7.1 0 0 0 10.2 10.2Z",
-	"display":  "M4 3.5h16q2 0 2 2V15q0 2-2 2H4q-2 0-2-2V5.5q0-2 2-2ZM12 17v4M8 21h8",
-	"home":     "M3 10.5 10.6 3a2 2 0 0 1 2.8 0l7.6 7.5V19a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z",
-	"folder":   "M2 18V6q0-2 2-2h5l2 2.5h9q2 0 2 2V18q0 2-2 2H4q-2 0-2-2ZM2 10h20",
-	"zip":      "M4 4q0-2 2-2h12q2 0 2 2v16q0 2-2 2H6q-2 0-2-2ZM11 3h2m-2 3h2m-2 3h2m-2 3h2M10 15h4v4h-4z",
-	"box":      "M3 8v9l9 5 9-5V7l-9-5-9 5 9 5 9-5M12 12v10M7.5 4.5l9 5v4",
-	"picture":  "M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 17l5-5 4 4 3-3 6 6M17 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z",
-	"fit":      "M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m4-7h10v8H7z",
-	"actual":   "M3 8l3-2v12M18 8l3-2v12M12 9v.5M12 15v.5",
-	"rotate":   "M19 7a9 9 0 1 0 1.5 8M19 2v5h-5M8 10h7v6H8Z",
-	"external": "M13 4h7v7M20 4 10 14M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4",
-	"list":     "M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12",
-	"search":   "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
-	"left":     "M15 5l-7 7 7 7", "right": "M9 5l7 7-7 7", "back": "M20 12H4m7-7-7 7 7 7",
+	"file":       "M5 2h9l5 5v15H5ZM14 2v6h5",
+	"text":       "M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h6",
+	"app":        "M3 4h18v16H3zM3 9h18M6 6.5h.5M9 6.5h.5M7 13h3v3H7z",
+	"play":       "M3 4h18v16H3zM10 8l6 4-6 4z",
+	"copy":       "M8 10q0-2 2-2h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2ZM4 16q-1 0-1-2V5q0-2 2-2h9q2 0 2 1",
+	"invert":     "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z M4 20 20 4M11 18l7-7m-2 7 2-2",
+	"minus":      "M6 12h12",
+	"gear":       "M10 2h4l.7 2.8 2 .9 2.5-1.4 2.2 3.5-2.1 2V14l2.1 2.1-2.2 3.5-2.5-1.3-2 .9L14 22h-4l-.7-2.8-2-.9-2.5 1.3-2.2-3.5L4.7 14V9.8l-2.1-2 2.2-3.5 2.5 1.4 2-.9ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z",
+	"sun":        "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.8V4M12 20v2.2M1.8 12H4M20 12h2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6",
+	"moon":       "M21 13.2A9.3 9.3 0 1 1 10.8 3a7.1 7.1 0 0 0 10.2 10.2Z",
+	"display":    "M4 3.5h16q2 0 2 2V15q0 2-2 2H4q-2 0-2-2V5.5q0-2 2-2ZM12 17v4M8 21h8",
+	"home":       "M3 10.5 10.6 3a2 2 0 0 1 2.8 0l7.6 7.5V19a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z",
+	"folder":     "M2 18V6q0-2 2-2h5l2 2.5h9q2 0 2 2V18q0 2-2 2H4q-2 0-2-2ZM2 10h20",
+	"zip":        "M4 4q0-2 2-2h12q2 0 2 2v16q0 2-2 2H6q-2 0-2-2ZM11 3h2m-2 3h2m-2 3h2m-2 3h2M10 15h4v4h-4z",
+	"box":        "M3 8v9l9 5 9-5V7l-9-5-9 5 9 5 9-5M12 12v10M7.5 4.5l9 5v4",
+	"parentTurn": "M19 18v-5a4 4 0 0 0-4-4H5m5-5L5 9l5 5",
+	"picture":    "M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 17l5-5 4 4 3-3 6 6M17 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z",
+	"fit":        "M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m4-7h10v8H7z",
+	"actual":     "M3 8l3-2v12M18 8l3-2v12M12 9v.5M12 15v.5",
+	"rotate":     "M19 7a9 9 0 1 0 1.5 8M19 2v5h-5M8 10h7v6H8Z",
+	"external":   "M13 4h7v7M20 4 10 14M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4",
+	"list":       "M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12",
+	"search":     "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
+	"left":       "M15 5l-7 7 7 7", "right": "M9 5l7 7-7 7", "back": "M20 12H4m7-7-7 7 7 7",
 	"plus": "M12 4v16M4 12h16", "close": "M5 5l14 14M19 5 5 19",
 	"check": "M4 12l5 5L20 6", "verify": "M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5ZM8 12l3 3 5-6",
 	"extract": "M3 14v5q0 2 2 2h14q2 0 2-2v-5M12 3v12M7 10l5 5 5-5",
@@ -80,7 +81,7 @@ func nativeMarkup(s string) string {
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var cells strings.Builder
 	for i := range fileColumns {
-		fmt.Fprintf(&cells, `<div class="cellBox" v-show="v.Screen=='list' && gridLayout.Slots[%[1]d].Width>0" :width="gridLayout.Slots[%[1]d].Width"><label class="fileCell" :class="gridLayout.Slots[%[1]d].Key=='name'?'filename':'sub'">{{r[gridLayout.Slots[%[1]d].Field]}}</label></div>`, i)
+		fmt.Fprintf(&cells, `<div class="cellBox" v-show="gridLayout.Slots[%[1]d].Width>0" :width="gridLayout.Slots[%[1]d].Width"><label class="fileCell" :class="gridLayout.Slots[%[1]d].Key=='name'?'filename':'sub'">{{r[gridLayout.Slots[%[1]d].Field]}}</label></div>`, i)
 	}
 	s = strings.Replace(s, "<!--@columnCells-->", cells.String(), 1)
 	var opts strings.Builder
@@ -114,6 +115,7 @@ func nativeMarkup(s string) string {
 		}
 		repl = append(repl, "<!--@"+name+"-->", "<svg class=\"glyph\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\""+d+"\"/></svg>")
 	}
+	repl = append(repl, "<!--@photoLine-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="`+paths["picture"]+`"/></svg>`)
 	parentBody := fileGlyphs["folder"] + `<path d="M8 14.5l4-4 4 4m-4-4v7" stroke="#67430c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
 	repl = append(repl,
 		"<!--@parentFolder-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24">`+parentBody+"</svg>",

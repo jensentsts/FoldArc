@@ -46,7 +46,7 @@ func (a *app) present() view {
 		v.Tree = append(append([]nodeView(nil), v.Places...), v.Tree...)
 		v.Places = nil
 	}
-	if a.b != nil && (v.Screen == "list" || v.Screen == "gallery") {
+	if a.b != nil && (v.listing() || v.Screen == "gallery") {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
 				e := a.b.items[id]

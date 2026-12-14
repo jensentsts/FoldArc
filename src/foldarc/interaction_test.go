@@ -61,6 +61,12 @@ func TestContextMenuCommands(t *testing.T) {
 			if ops["chooseEditor"] != (kind == "filesMenu") || ops["chooseViewer"] != (kind == "photosMenu" || kind == "galleryMenu") {
 				t.Fatalf("wrong Open With action in %s", kind)
 			}
+			if strings.HasPrefix(kind, "source") {
+				if ops["extract"] || ops["delete"] || !ops["all"] || ops["removeSources"] != (kind == "sourcesMenu") {
+					t.Fatal(kind, ops)
+				}
+				continue
+			}
 			if strings.HasPrefix(kind, "local") {
 				if ops["delete"] || ops["extract"] || !ops["systemFolder"] || ops["packSelection"] != (kind != "localEmptyMenu") {
 					t.Fatal(kind, ops)

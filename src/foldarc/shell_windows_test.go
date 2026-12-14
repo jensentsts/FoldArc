@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"os"
 	"os/exec"
@@ -9,6 +10,33 @@ import (
 	"testing"
 	"time"
 )
+
+func TestMenuPackageIdentity(t *testing.T) {
+	for publisher, want := range map[string]string{"CN=FoldArc Local Test": localShellFamily, "CN=Other": shellFamily} {
+		dir := t.TempDir()
+		f, err := os.Create(filepath.Join(dir, shellComponent+".msix"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := zip.NewWriter(f)
+		w, err := z.Create("AppxManifest.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte(`<Package><Identity Name="FoldArc.Explorer" Publisher="` + publisher + `"/></Package>`)); err != nil {
+			t.Fatal(err)
+		}
+		if err = z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err = f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := menuFamily(dir); got != want {
+			t.Fatal(got)
+		}
+	}
+}
 
 func TestShellOwnerAcrossUpgrades(t *testing.T) {
 	dir := "C:\\Apps\\叠卷"

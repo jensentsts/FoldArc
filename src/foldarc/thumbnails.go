@@ -41,12 +41,12 @@ func (a *app) stopTiles() {
 }
 func (a *app) tileView(v *view) {
 	t := &a.tiles
-	if v.Screen != "list" || a.cfg.Table.Mode < 2 || t.book != a.b {
+	if !v.listing() || a.cfg.Table.Mode < 2 || t.book != a.b {
 		return
 	}
 	v.ThumbRev = t.next
 	v.ThumbBusy = t.cancel != nil
-	v.Rows = append([]row(nil), v.Rows...)
+	v.Rows = append([]row{}, v.Rows...)
 	for i, r := range v.Rows {
 		v.Rows[i].Thumb = t.items[r.ID].key
 	}
@@ -59,7 +59,7 @@ func (a *app) syncTiles() {
 		t.items = nil
 		t.slots = [thumbnailSlots]int{}
 	}
-	if a.b == nil || a.cfg.Table.Mode < 2 || a.v.Screen != "list" || a.v.Busy || a.v.Dialog != nil || a.v.Preview.Kind == "loading" {
+	if a.b == nil || a.cfg.Table.Mode < 2 || !a.v.listing() || a.v.Busy || a.v.Dialog != nil || a.v.Preview.Kind == "loading" {
 		if t.cancel != nil {
 			a.stopTiles()
 		}

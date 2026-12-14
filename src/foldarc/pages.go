@@ -39,9 +39,17 @@ func (d *previewData) usePages(ctx context.Context, n int, read pageReader) bool
 	d.source = pageSet{count: n, read: read}
 	return true
 }
+func (a *app) jumpPreview(text string) {
+	n, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || n < 1 || n > a.v.Preview.Pages {
+		a.status("请输入 1 到 "+strconv.Itoa(a.v.Preview.Pages)+" 之间的页码", false)
+		return
+	}
+	a.pagePreview(n - a.v.Preview.Page)
+}
 func (a *app) pagePreview(step int) {
 	d := a.peek.data
-	if d == nil || d.source.read == nil || a.v.Preview.Turning || step != 1 && step != -1 || d.Page+step < 1 || d.Page+step > d.source.count {
+	if d == nil || d.source.read == nil || a.v.Preview.Turning || step == 0 || d.Page+step < 1 || d.Page+step > d.source.count {
 		return
 	}
 	if a.peek.stop != nil {
@@ -59,6 +67,9 @@ func (a *app) pagePreview(step int) {
 		if step < 0 {
 			next.frame = d.source.back
 			next.source.back, next.source.next = nil, d.frame
+		}
+		if step != 1 && step != -1 {
+			next.frame, next.source.back, next.source.next = nil, nil, nil
 		}
 		if next.frame == nil {
 			func() {

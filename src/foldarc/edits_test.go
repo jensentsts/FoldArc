@@ -238,3 +238,39 @@ func TestRenameCopyAndRollback(t *testing.T) {
 	}
 	b.snapshot = fi
 }
+
+func TestZipVideoRecoveryRequiresConsent(t *testing.T) {
+	a := demoBook(t, "movie.mp4", "note.txt")
+	a.b.rawZIP.File[0].CRC32 ^= 1
+	a.b.rawZIP.File[1].CRC32 ^= 1
+	var opened string
+	a.edit.launch = func(file string) error { opened = file; return nil }
+	enter := func(id int) { a.act(command{Op: "enter", Index: id}); waitView(t, a, func() bool { return !a.v.Busy }) }
+	a.act(command{Op: "enter", Index: 1})
+	deadline := time.Now().Add(5 * time.Second)
+	for a.v.Busy && time.Now().Before(deadline) {
+		a.drain()
+		time.Sleep(time.Millisecond)
+	}
+	if !a.v.Failed || a.v.Dialog != nil || opened != "" {
+		t.Fatal("unexpected document recovery")
+	}
+	enter(0)
+	if opened != "" {
+		t.Fatal("automatic recovery")
+	}
+	reply(t, a, 0, "")
+	if opened != "" {
+		t.Fatal("cancel ignored")
+	}
+	enter(0)
+	reply(t, a, 1, "")
+	data, err := os.ReadFile(opened)
+	must(t, err)
+	if string(data) != "movie.mp4" || len(a.edit.copies) != 0 {
+		t.Fatal("unexpected recovered copy")
+	}
+	if _, err = a.b.workingCopy(context.Background(), 0, nil); !errors.Is(err, zip.ErrChecksum) {
+		t.Fatal("normal verification changed", err)
+	}
+}

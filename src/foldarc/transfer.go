@@ -155,6 +155,16 @@ func (selection *app) prepareTransfer(ctx context.Context, notify progress) (*tr
 	if len(selection.selection) > maxTransferItems {
 		return nil, errors.New("一次最多传送 10 万项，请分批选择")
 	}
+	if selection.sources != nil {
+		batch := &transferBatch{}
+		for id := range selection.selection {
+			if id < 0 || id >= len(selection.sources.paths) {
+				return nil, errors.New("无效的来源")
+			}
+			batch.paths = append(batch.paths, selection.sources.paths[id])
+		}
+		return batch, nil
+	}
 	roots, err := transferRoots(b, selection.selection)
 	if err != nil {
 		return nil, err
