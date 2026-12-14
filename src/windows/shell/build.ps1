@@ -30,6 +30,10 @@ Copy-Item -LiteralPath "$PSScriptRoot\AppxManifest.xml","$PSScriptRoot\..\..\ui\
 if ($LASTEXITCODE) {throw 'Explorer identity package build failed'}
 & cl.exe @flags "/Fo$work\probe.obj" "/Fe$work\probe.exe" "$PSScriptRoot\probe.cpp" /link @libs
 if ($LASTEXITCODE) {throw 'Shell probe build failed'}
-Compress-Archive -LiteralPath $package -DestinationPath "$work\test.zip" -Force
-& "$work\probe.exe" "$Bin\$component.dll" "$work\test.zip" "$work\probe.exe"
+# Make the shell display name differ from the on-disk parent of both inputs.
+$fixture = New-Item -ItemType Directory -Force "$work\Downloads"
+Set-Content -LiteralPath "$fixture\desktop.ini" -Value @('[.ShellClassInfo]', 'LocalizedResourceName=Localized') -Encoding Unicode
+$fixture.Attributes = $fixture.Attributes -bor [IO.FileAttributes]::ReadOnly
+Compress-Archive -LiteralPath $package -DestinationPath "$fixture\test.zip" -Force
+& "$work\probe.exe" "$Bin\$component.dll" "$fixture\test.zip" "$fixture\desktop.ini"
 if ($LASTEXITCODE) {throw 'Shell contracts failed'}

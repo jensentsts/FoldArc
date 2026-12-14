@@ -11,6 +11,7 @@
 #include <wrl/client.h>
 #include <atomic>
 #include <string>
+#include <string_view>
 #include <new>
 #include <algorithm>
 #include <vector>
@@ -63,6 +64,16 @@ struct Selection{
  DWORD count=0;
  bool archive=false,iso=false;
  wstring stem;
+ // Match shellName in the app: multi-selection uses the physical parent
+ // of the first file, never Explorer's localized desktop.ini alias.
+ static wstring parentStem(const wstring& path){
+  if(!PathIsUNCW(path.c_str())&&
+     (path.size()<3||path[1]!=L':'||path[2]!=L'\\'))return {};
+  auto parent=std::wstring_view(path).substr(0,path.rfind(L'\\'));
+  auto slash=parent.rfind(L'\\');
+  if(slash==wstring::npos)return L"FoldArc"; // files at a drive root
+  return wstring(parent.substr(slash+1));
+ }
  // GetTitle can run on Explorer's UI thread. Use only cached properties
  // from the first item. Providers without them get a plain format label.
  static Selection cached(IShellItemArray* a){
@@ -74,15 +85,11 @@ struct Selection{
   if(FAILED(a->GetItemAt(0,&first))||FAILED(first.As(&item))||
      FAILED(item->GetPropertyStore(GPS_FASTPROPERTIESONLY,IID_PPV_ARGS(&props))))return s;
   PROPVARIANT v={};
-  if(SUCCEEDED(props->GetValue(s.count>1?PKEY_ItemPathDisplay:PKEY_FileName,&v))&&
+  if(SUCCEEDED(props->GetValue(s.count>1?PKEY_ParsingPath:PKEY_FileName,&v))&&
      v.vt==VT_LPWSTR&&v.pwszVal)s.stem=v.pwszVal;
   PropVariantClear(&v);
   if(s.count>1){
-   auto slash=s.stem.rfind(L'\\');
-   if(slash==wstring::npos){s.stem.clear();return s;}
-   s.stem.resize(slash);
-   s.stem=s.stem.substr(s.stem.rfind(L'\\')+1);
-   if(s.stem.find(L':')!=wstring::npos)s.stem=L"FoldArc";
+   s.stem=parentStem(s.stem);
   }else{
    auto dot=s.stem.rfind(L'.');
    if(dot!=wstring::npos&&dot){
@@ -98,9 +105,7 @@ struct Selection{
   wstring p;
   if(FAILED(pathOf(a,0,p))){count=0;return;}
   if(count>1){
-   p=p.substr(0,p.find_last_of(L'\\'));
-   stem=p.substr(p.find_last_of(L'\\')+1);
-   if(stem.find(L':')!=wstring::npos)stem=L"FoldArc";
+   stem=parentStem(p);
    return;
   }
   stem=p.substr(p.find_last_of(L'\\')+1);

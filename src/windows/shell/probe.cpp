@@ -7,6 +7,7 @@
 #include <shlwapi.h>
 #include <propsys.h>
 #include <commctrl.h>
+#include <string>
 using Microsoft::WRL::ComPtr;
 #define CHECK(e) do{if(!(e)){fprintf(stderr,"Failed shell check at line %d: %s\n",__LINE__,#e);return 1;}}while(false)
 int wmain(int argc,wchar_t** argv){
@@ -67,6 +68,8 @@ int wmain(int argc,wchar_t** argv){
    GUID canonical;
    CHECK(SUCCEEDED(root->GetCanonicalName(&canonical))&&canonical==modern);
    int visible=0,deferred=0,index=0;
+   std::wstring titles[2];
+   UINT ids[2]{};
    while(true){
     ComPtr<IExplorerCommand> item;
     if(list->Next(1,&item,nullptr)!=S_OK)break;
@@ -82,9 +85,11 @@ int wmain(int argc,wchar_t** argv){
     PWSTR label=nullptr;
     CHECK(SUCCEEDED(item->GetTitle(files.Get(),&label))&&label&&*label);
     if(index==6||index==7){
-     const wchar_t* name=n==1?L"test.":L"shell-build.";
-     if(!wcsstr(label,name))fwprintf(stderr,L"Unexpected label %s for %s\n",label,name);
-     CHECK(wcsstr(label,name)&&wcsstr(label,index==6?L".zip":L".7z"));
+     std::wstring dest=n==1?L"test":L"Downloads";
+     dest+=index==6?L".zip":L".7z";
+     CHECK(wcsstr(label,dest.c_str()));
+     titles[index-6]=label;
+     ids[index-6]=1+visible;
     }
     CHECK(SUCCEEDED(item->GetFlags(&flags))&&bool(flags&ECF_SEPARATORBEFORE)==(index==9));
     PWSTR icon=nullptr;
@@ -109,6 +114,11 @@ int wmain(int argc,wchar_t** argv){
    HMENU sub=GetSubMenu(menu,0);
    int count=GetMenuItemCount(sub);
    CHECK(count==visible+(n==1?2:1));
+   for(int i=0;i<2;i++){
+    wchar_t text[256]{};
+    CHECK(GetMenuStringW(sub,ids[i],text,256,MF_BYCOMMAND)>0);
+    CHECK(titles[i]==text);
+   }
    CHECK(GetMenuState(sub,count-2,MF_BYPOSITION)&MF_SEPARATOR);
    CHECK(GetMenuItemID(sub,count-1)==UINT(visible));
    DestroyMenu(menu);
