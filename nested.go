@@ -42,13 +42,13 @@ func nestedArchive(name string) bool {
 // The input survives a wrong password, avoiding another pass over a large
 // compressed parent. After success the book owns the backing store.
 type archiveInput struct {
-	action   string
-	file     string
-	member   int // -1 for an ordinary filesystem open
-	section  *io.SectionReader
-	prompted bool
-	temp     string
-	bytes    int64
+	action, inside string
+	file           string
+	member         int // -1 for an ordinary filesystem open
+	section        *io.SectionReader
+	prompted       bool
+	temp           string
+	bytes          int64
 }
 
 func (s *archiveInput) discard() {
@@ -171,7 +171,8 @@ func mapIDs(names map[int]string) map[int]bool {
 	return ids
 }
 
-func (a *app) openMember(id int) {
+func (a *app) openMember(id int) { a.openMemberAt(id, "") }
+func (a *app) openMemberAt(id int, inside string) {
 	b := a.b
 	if b == nil || a.v.Screen != "list" || id < 0 || id >= len(b.items) || b.items[id].dir || !nestedArchive(b.items[id].name) {
 		return
@@ -184,12 +185,12 @@ func (a *app) openMember(id int) {
 		name := b.items[id].name
 		a.review(func() {
 			if a.b == b {
-				a.openMember(id)
+				a.openMemberAt(id, inside)
 				return
 			}
 			for i, e := range a.b.items {
 				if e.name == name {
-					a.openMember(i)
+					a.openMemberAt(i, inside)
 					return
 				}
 			}
@@ -199,7 +200,7 @@ func (a *app) openMember(id int) {
 	if !a.selection[id] || len(a.selection) != 1 {
 		a.selectEntries(command{Op: "select", Index: id})
 	}
-	a.openInput(&archiveInput{member: id}, "")
+	a.openInput(&archiveInput{member: id, inside: inside}, "")
 }
 
 func (a *app) askPassword(s *archiveInput, retry bool) {
@@ -298,6 +299,10 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			a.pos, a.page = 0, 0
 			a.sortBy, a.descending = "", false
 			a.list()
+			if s.inside != "" {
+				a.jumpInside(s.inside)
+				return
+			}
 			if s.action != "" && s.action != "open" {
 				a.act(command{Op: s.action, Index: -1})
 			}

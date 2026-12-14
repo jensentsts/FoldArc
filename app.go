@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,12 +9,11 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 )
 
-const version = "1.3.2"
+const version = "1.4.0"
 const pageSize = 48
 
 type row struct {
@@ -34,6 +34,7 @@ type view struct {
 	Tree, Crumbs                         []nodeView
 	Dir, Offset, ScrollRow               int
 	CanUp, CanBack, CanForward, MoreDirs bool
+	Address                              string
 	Query, Estimate                      string
 	Preview                              preview
 
@@ -266,31 +267,55 @@ func (a *app) list() {
 func (a *app) reorder() {
 	a.page = 0
 	a.nav.offset = 0
-	a.order = a.visibleItems()
+	cache := a.query == "" && !a.descending && (a.sortBy == "" || a.sortBy == "name")
+	if cache && a.nav.cachedOrder != nil && a.nav.cachedDir == a.nav.dir {
+		a.order = a.nav.cachedOrder
+	} else {
+		a.order = a.visibleItems()
+		items := a.b.items
+		slices.SortFunc(a.order, func(i, j int) int {
+			l, r := &items[i], &items[j]
+			if l.dir != r.dir {
+				if l.dir {
+					return -1
+				}
+				return 1
+			}
+			if a.descending {
+				l, r = r, l
+			}
+			switch a.sortBy {
+			case "packed":
+				if l.packed != r.packed {
+					return cmp.Compare(l.packed, r.packed)
+				}
+			case "size":
+				if l.size != r.size {
+					return cmp.Compare(l.size, r.size)
+				}
+			case "date":
+				if d := l.mod.Compare(r.mod); d != 0 {
+					return d
+				}
+			}
+			if d := naturalCompare(path.Base(l.name), path.Base(r.name)); d != 0 {
+				return d
+			}
+			return cmp.Compare(i, j)
+		})
+		if cache && len(a.order) > pageSize {
+			a.nav.cachedOrder, a.nav.cachedDir = a.order, a.nav.dir
+		}
+	}
 	a.treeRows()
-	sort.SliceStable(a.order, func(i, j int) bool {
-		if a.b.items[a.order[i]].dir != a.b.items[a.order[j]].dir {
-			return a.b.items[a.order[i]].dir
-		}
-		if a.descending {
-			i, j = j, i
-		}
-		l, r := &a.b.items[a.order[i]], &a.b.items[a.order[j]]
-		if a.sortBy == "packed" && l.packed != r.packed {
-			return l.packed < r.packed
-		}
-		if a.sortBy == "size" && l.size != r.size {
-			return l.size < r.size
-		}
-		if a.sortBy == "date" && !l.mod.Equal(r.mod) {
-			return l.mod.Before(r.mod)
-		}
-		return natural(path.Base(l.name), path.Base(r.name))
-	})
 	a.rows()
 	a.refreshPreview()
 }
-func (a *app) rows() {
+func (a *app) rows() { a.renderRows(false) }
+
+// Scrolling cannot change selection, order or totals. Reuse the overlap of
+// consecutive windows and format only the newly exposed entries.
+func (a *app) renderRows(scroll bool) {
 	v := &a.v
 	n := len(a.order)
 	if v.Screen == "create" {
@@ -302,7 +327,8 @@ func (a *app) rows() {
 	v.Next = a.page+1 < pages
 	v.Pages = pages
 	v.PageText = fmt.Sprintf("%d / %d", a.page+1, pages)
-	v.Rows = []row{}
+	prev, oldStart := v.Rows, v.Offset
+	v.Rows = make([]row, 0, min(n, pageSize))
 	start := a.page * pageSize
 	if v.Screen == "list" {
 		start = min(max(0, a.nav.offset), max(0, n-1))
@@ -315,6 +341,13 @@ func (a *app) rows() {
 			continue
 		}
 		id := a.order[j]
+		if k := j - oldStart; scroll && k >= 0 && k < len(prev) && prev[k].ID == id {
+			v.Rows = append(v.Rows, prev[k])
+			if len(a.selection) == 1 && prev[k].Mark != "" {
+				v.ScrollRow = max(start, j-5)
+			}
+			continue
+		}
 		e := a.b.items[id]
 		r := row{ID: id, Name: e.name, Type: strings.ToUpper(strings.TrimPrefix(path.Ext(e.name), ".")), Size: size(e.size), Packed: size(e.packed), Date: "—", Class: "entry", Mark: ""}
 		if a.query == "" {
@@ -351,6 +384,9 @@ func (a *app) rows() {
 			r.Class = "entry chosen"
 		}
 		v.Rows = append(v.Rows, r)
+	}
+	if scroll {
+		return
 	}
 	if v.Screen == "create" {
 		v.Summary = fmt.Sprintf("共 %d 个来源", n)
@@ -578,6 +614,8 @@ func (a *app) act(c command) {
 	}
 	b := a.b
 	switch c.Op {
+	case "address":
+		a.jump(c.Text)
 	case "explore", "packSelection", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
@@ -726,7 +764,7 @@ func (a *app) act(c command) {
 			if a.v.Screen == "list" {
 				a.nav.offset = min(max(c.Index, 0), max(0, len(a.order)-pageSize))
 				a.page = a.nav.offset / pageSize
-				a.rows()
+				a.renderRows(true)
 			}
 		case "dir", "up", "backDir", "forwardDir", "enter", "expand", "moreDirs", "collapse":
 			a.navigate(c)

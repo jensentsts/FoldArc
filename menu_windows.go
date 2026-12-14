@@ -79,7 +79,7 @@ func (m *listMouse) keyboardMenu() bool {
 		r := m.rect(m.find("canvas"))
 		return m.popup("galleryMenu", (r.l+r.r)/2, (r.t+r.b)/2)
 	}
-	if !m.enabled() || m.typing {
+	if !m.enabled() || m.typing || m.pathBar.focused {
 		return false
 	}
 	clip := m.rect(m.scroll)

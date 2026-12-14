@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const rootID = -1
@@ -36,6 +39,9 @@ type navigator struct {
 	past, future []int
 	expanded     map[int]bool
 	treeLimit    int
+	// Keep one large default order per open level. Other sorts never mutate it.
+	cachedDir   int
+	cachedOrder []int
 }
 
 // Reconstruct missing folder headers without renumbering physical entries.
@@ -120,8 +126,11 @@ func (b *book) buildTree(ctx context.Context) error {
 				}
 			}
 		}
-		sort.SliceStable(d.dirs, func(i, j int) bool {
-			return natural(path.Base(b.items[d.dirs[i]].name), path.Base(b.items[d.dirs[j]].name))
+		slices.SortFunc(d.dirs, func(i, j int) int {
+			if v := naturalCompare(path.Base(b.items[i].name), path.Base(b.items[j].name)); v != 0 {
+				return v
+			}
+			return cmp.Compare(i, j)
 		})
 	}
 	for i := len(order) - 1; i > 0; i-- {
@@ -151,6 +160,9 @@ func (a *app) initNav() {
 func (a *app) browse(id int, history bool) {
 	if a.v.Screen != "list" || a.b.tree.dirs[id] == nil {
 		return
+	}
+	if a.v.Failed {
+		a.status("就绪", false)
 	}
 	n := &a.nav
 	if history && id != n.dir {
@@ -275,6 +287,7 @@ func (a *app) treeRows() {
 	v.CanUp = true
 	v.CanBack = len(n.past) > 0 || len(a.parents) > 0 || a.b.kind != "folder"
 	v.CanForward = len(n.future) > 0 || n.reenter != 0
+	v.Address = a.currentAddress()
 	v.Crumbs = nil
 	v.Tree = nil
 	if a.b.local {
@@ -292,18 +305,10 @@ func (a *app) treeRows() {
 		}
 	}
 	slices.Reverse(v.Crumbs)
-	if len(v.Crumbs) > 5 {
-		v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-4:]...)
-	}
-	if levels := len(a.parents); levels > 0 {
-		var trail []nodeView
+	if len(a.parents) > 0 {
+		trail := make([]nodeView, 0, len(a.parents)+len(v.Crumbs))
 		for i, p := range a.parents {
-			if i == 0 || i == levels-1 {
-				trail = append(trail, nodeView{ID: -2 - i, Name: filepath.Base(p.b.file)})
-			}
-		}
-		if len(v.Crumbs) > 3 {
-			v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-2:]...)
+			trail = append(trail, nodeView{ID: -2 - i, Name: filepath.Base(p.b.file)})
 		}
 		v.Crumbs = append(trail, v.Crumbs...)
 	}
@@ -338,29 +343,63 @@ func (a *app) visibleItems() []int {
 		return slices.Clone(d.children)
 	}
 	q := strings.ToLower(a.query)
+	full := strings.Contains(q, "/")
 	var ids []int
-	stack := slices.Clone(d.children)
+	stack := []int{a.nav.dir}
+	// Only stack subdirectories. A flat list, however large, needs no copy.
 	for len(stack) > 0 {
-		i := len(stack) - 1
-		id := stack[i]
-		stack = stack[:i]
-		e := a.b.items[id]
-		name := path.Base(e.name)
-		if strings.Contains(q, "/") {
-			name = e.name
-		}
-		if strings.Contains(strings.ToLower(name), q) {
-			ids = append(ids, id)
-		}
-		if e.dir {
-			stack = append(stack, a.b.tree.dirs[id].children...)
+		k := len(stack) - 1
+		children := a.b.tree.dirs[stack[k]].children
+		stack = stack[:k]
+		for _, id := range children {
+			e := &a.b.items[id]
+			name := e.name
+			if !full {
+				name = path.Base(name)
+			}
+			if containsLower(name, q) {
+				ids = append(ids, id)
+			}
+			if e.dir {
+				stack = append(stack, id)
+			}
 		}
 	}
 	return ids
 }
+
+// Keep common ASCII and multilingual filenames on the stack. Use the
+// standard library for oversized names or expanding Unicode mappings.
+func containsLower(name, q string) bool {
+	var buf [256]byte
+	if len(name) > len(buf) {
+		return strings.Contains(strings.ToLower(name), q)
+	}
+	n := 0
+	for _, r := range name {
+		if r < utf8.RuneSelf {
+			if r >= 'A' && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			buf[n] = byte(r)
+			n++
+			continue
+		}
+		lower := unicode.ToLower(r)
+		if r == utf8.RuneError || utf8.RuneLen(lower) > utf8.RuneLen(r) {
+			return strings.Contains(strings.ToLower(name), q)
+		}
+		n += utf8.EncodeRune(buf[n:], lower)
+	}
+	return bytes.Contains(buf[:n], []byte(q))
+}
 func (a *app) selectedSize() int64 {
 	if len(a.selection) == 0 {
 		return a.b.total
+	}
+	// Outside search, all visible rows are disjoint children of one directory.
+	if a.query == "" && a.v.AllSelected && len(a.order) == len(a.selection) {
+		return a.b.tree.dirs[a.nav.dir].bytes
 	}
 	var sum int64
 outer:

@@ -24,6 +24,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	pathBar                     pathBar
 	treeGrip, peekGrip          uintptr
 	gallery                     func() bool
 	menus                       map[string]uintptr
@@ -349,6 +350,23 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 	}
 	if !m.enabled() {
 		return false
+	}
+	if ctrl && k == 'L' || k == 0x73 && !keyDown(18) || keyDown(18) && k == 'D' {
+		m.enqueue(command{Op: "editAddress"})
+		return true
+	}
+	if m.pathBar.focused {
+		if k == 27 {
+			m.enqueue(command{Op: "endAddress"})
+			return true
+		}
+		if !ctrl || k != 'F' {
+			return false
+		}
+	}
+	if ctrl && k == 'C' && keyDown(16) && !m.typing {
+		m.enqueue(command{Op: "copyAddress"})
+		return true
 	}
 	op := ""
 	if ctrl {

@@ -8,19 +8,19 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-## Download 1.3.2
+## Download 1.4.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll`, `FoldArcShell.dll` and `FoldArcShell.msix` next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.3.2-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.4.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -31,6 +31,12 @@ On macOS and Linux the interface runs in your browser at a random local port on 
 ![Where to select English on first launch](language.png)
 
 Select the gear → first tab (外观) → **English**, then restart FoldArc. You can also choose a light or dark theme or follow the system. Theme changes fade smoothly unless you prefer reduced motion.
+
+### Address bar
+
+Select a folder to go back to it. The ellipsis and down arrow reveal all parent folders. Click the current folder, blank space or pencil to edit. Press `Enter` to navigate or `Esc` to cancel. The copy button saves the full location, such as `D:\books.zip!/2026/images.7z!/covers`. Paste it back into FoldArc to revisit nested archives. Each encrypted level prompts separately.
+
+Windows shortcuts include `Ctrl+L`, `Alt+D` or `F4` to edit and `Ctrl+Shift+C` to copy. Browser shortcuts may take precedence on macOS and Linux.
 
 ### File manager and nested archives
 

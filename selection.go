@@ -28,6 +28,9 @@ func (a *app) selectEntries(c command) {
 		clear(a.selection)
 		a.anchor = -1
 	case "all", "invert":
+		if len(a.selection) == 0 && len(a.order) > pageSize {
+			a.selection = make(map[int]bool, len(a.order))
+		}
 		for _, id := range a.order {
 			if c.Op == "invert" {
 				toggle(id)

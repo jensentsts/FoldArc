@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -76,7 +77,9 @@ func (b *book) Close() {
 		}
 	}
 }
-func natural(a, b string) bool {
+func natural(a, b string) bool { return naturalCompare(a, b) < 0 }
+
+func naturalCompare(a, b string) int {
 	for i, j := 0, 0; i < len(a) && j < len(b); {
 		x, y := a[i], b[j]
 		if x >= '0' && x <= '9' && y >= '0' && y <= '9' {
@@ -87,15 +90,21 @@ func natural(a, b string) bool {
 			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
 				j++
 			}
-			u, v := strings.TrimLeft(a[l:i], "0"), strings.TrimLeft(b[r:j], "0")
-			if len(u) != len(v) {
-				return len(u) < len(v)
+			u, v := l, r
+			for u < i && a[u] == '0' {
+				u++
 			}
-			if u != v {
-				return u < v
+			for v < j && b[v] == '0' {
+				v++
+			}
+			if i-u != j-v {
+				return (i - u) - (j - v)
+			}
+			if d := strings.Compare(a[u:i], b[v:j]); d != 0 {
+				return d
 			}
 			if i-l != j-r {
-				return i-l < j-r
+				return (i - l) - (j - r)
 			}
 			continue
 		}
@@ -106,15 +115,15 @@ func natural(a, b string) bool {
 			y += 32
 		}
 		if x != y {
-			return x < y
+			return int(x) - int(y)
 		}
 		i++
 		j++
 	}
 	if len(a) != len(b) {
-		return len(a) < len(b)
+		return len(a) - len(b)
 	}
-	return a < b
+	return strings.Compare(a, b)
 }
 func (b *book) add(e entry) error {
 	if len(b.items) >= maxEntries || e.size < 0 || e.size > 1<<62-b.total {
@@ -224,12 +233,24 @@ func (b *book) finishIndex(ctx context.Context, pw string) (*book, error) {
 	return b, nil
 }
 func (b *book) sortPhotos() {
-	for i, e := range b.items {
-		if e.picture {
+	count := 0
+	for i := range b.items {
+		if b.items[i].picture {
+			count++
+		}
+	}
+	b.photos = make([]int, 0, count)
+	for i := range b.items {
+		if b.items[i].picture {
 			b.photos = append(b.photos, i)
 		}
 	}
-	sort.SliceStable(b.photos, func(i, j int) bool { return natural(b.items[b.photos[i]].name, b.items[b.photos[j]].name) })
+	slices.SortFunc(b.photos, func(i, j int) int {
+		if d := naturalCompare(b.items[i].name, b.items[j].name); d != 0 {
+			return d
+		}
+		return cmp.Compare(i, j)
+	})
 }
 func (b *book) index(ctx context.Context, pw string) error {
 	kind := archiveKinds[b.kind]
@@ -243,6 +264,11 @@ func (b *book) index(ctx context.Context, pw string) error {
 		if err != nil {
 			return err
 		}
+		if len(z.File) > maxEntries {
+			return errors.New("条目数或展开大小超出限制")
+		}
+		// Leave room for implicit folders without another full entry-slice copy.
+		b.items = make([]entry, 0, min(maxEntries, len(z.File)+len(z.File)/32))
 		b.rawZIP = z
 		registerZIPReaders(z)
 		var encrypted *securezip.Reader

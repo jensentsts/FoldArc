@@ -495,6 +495,12 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 已拖出|Exported|転送しました
 项，按 Ctrl+V 粘贴|items. Press Ctrl+V to paste|項目。Ctrl+V で貼り付け
 项|items|項目
+路径无效|Invalid path|無効なパスです
+找不到包内目录|Folder not found in archive|書庫内にフォルダーが見つかりません
+编辑路径|Edit path|パスを編集
+复制当前路径|Copy current path|現在のパスをコピー
+上级目录列表|Parent folders|親フォルダーの一覧
+转到路径|Go to path|パスに移動
 剪贴板没有文件|No files on clipboard|クリップボードにファイルはありません
 需要密码，请在「设置 → 密码与缓存」中打开|Password required. Use Settings → Privacy.|パスワードが必要です。設定から開いてください。
 无法识别压缩格式|Unknown archive format|不明な形式

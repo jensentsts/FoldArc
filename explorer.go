@@ -124,6 +124,22 @@ func (a *app) explore(dir, focus, op string) {
 		if err != nil {
 			return nil, err
 		}
+		if op == "address" {
+			info, err := os.Stat(dir)
+			if err != nil {
+				return nil, err
+			}
+			if !info.IsDir() {
+				if !info.Mode().IsRegular() {
+					return nil, errors.New("路径无效")
+				}
+				if nestedArchive(dir) {
+					return func() { a.open(dir, "") }, nil
+				}
+				dir, focus = filepath.Dir(dir), filepath.Base(dir)
+			}
+			op = "dir"
+		}
 		b, err := readDirectory(ctx, dir)
 		if err != nil {
 			return nil, err
@@ -222,9 +238,6 @@ func (a *app) localRows() {
 		}
 	}
 	slices.Reverse(v.Crumbs)
-	if len(v.Crumbs) > 5 {
-		v.Crumbs = append(v.Crumbs[:1], v.Crumbs[len(v.Crumbs)-4:]...)
-	}
 	if a.cfg.HideTree {
 		return
 	}

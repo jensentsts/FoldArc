@@ -15,9 +15,9 @@ type uiCall func(name string, args ...uintptr) uintptr
 func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*app, bool, bool) {
 	ui("titlebar_set_title_weight", bar, 600)
 	setIcon := func(w uintptr, name string, dark bool) {
-		ink := "#30423e"
+		ink := "#344e65"
 		if dark {
-			ink = "#e7eeeb"
+			ink = "#dce7f4"
 		}
 		svg := cstr(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="` + paths[name] + `" fill="none" stroke="` + ink + `" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 		ui("titlebar_caption_button_set_svg", w, uintptr(unsafe.Pointer(svg)))
@@ -78,6 +78,13 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			return
 		}
 		prev = key
+		// UiColor is passed by reference on Win64 (four floats).
+		bg := [4]float32{243.0 / 255, 246.0 / 255, 250.0 / 255, 1}
+		if dark {
+			bg = [4]float32{21.0 / 255, 29.0 / 255, 39.0 / 255, 1}
+		}
+		ui("titlebar_set_bg_color", bar, uintptr(unsafe.Pointer(&bg)))
+		runtime.KeepAlive(&bg)
 		t := wide(title)
 		ui("titlebar_set_title", bar, uintptr(unsafe.Pointer(t)))
 		ui("window_set_title", win, uintptr(unsafe.Pointer(t)))

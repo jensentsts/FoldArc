@@ -8,21 +8,21 @@
 
 Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
 
-[下载 1.3.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.3.2)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
+[下载 1.4.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.4.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.3.2/FoldArc-1.3.2-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`、`FoldArcShell.dll` 和 `FoldArcShell.msix`。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.3.2-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.4.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -58,6 +58,21 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 - 打开压缩包、输入内层密码和创建加密包时，可点眼睛图标临时查看密码。切换窗口或重试时会重新隐藏。
 
 ## 操作
+
+### 路径栏
+
+![深层目录、可点击的路径栏和 Markdown 预览](docs/address.png)
+
+| 操作 | 方法 |
+| --- | --- |
+| 返回任意上级 | 单击目录名。点击 `…` 或右侧下拉箭头查看完整的上级目录列表 |
+| 编辑路径 | 点击当前目录名、空白处或铅笔图标。Windows 还支持 `Ctrl+L`、`Alt+D` 和 `F4` |
+| 跳转或取消 | `Enter` 确认，`Esc` 取消。包内可输入 `/图片/原图`、`../文档` |
+| 复制当前位置 | 点击右端复制图标，Windows 可按 `Ctrl+Shift+C` |
+
+完整路径用 `!/` 分隔压缩包层级，例如 `D:\资料.zip!/往期/图集.7z!/封面`。可粘贴到叠卷路径栏重新定位。加密包仍按层询问密码。
+
+[大目录性能对比与复现方法](docs/performance.md)
 
 ### 文件管理器与嵌套压缩包
 

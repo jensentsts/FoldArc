@@ -63,7 +63,7 @@ func desktop(a *app) error {
 		return errors.New("Core UI 初始化失败")
 	}
 	defer ui("shutdown")
-	accent := cstr("#008467")
+	accent := cstr("#008777")
 	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
 	runtime.KeepAlive(accent)
 	brandKey := cstr("foldarc.png")
@@ -186,10 +186,20 @@ func desktop(a *app) error {
 		}
 	}
 	root := ui("page_root", page)
+	// Only fixed template slots can be retained. Repeated rows and menu
+	// widgets may be recreated by a reactive update.
+	stable := map[string]uintptr{}
 	find := func(id string) uintptr {
+		if w := stable[id]; w != 0 {
+			return w
+		}
 		p := cstr(id)
 		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
+		switch id {
+		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "pwd", "pwdSlot", "query", "querySlot", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
+			stable[id] = w
+		}
 		return w
 	}
 	dialogInput = find("editInput")
@@ -212,6 +222,7 @@ func desktop(a *app) error {
 		return mouseErr
 	}
 	mouse.setField = set
+	mouse.installAddress()
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
 	for _, name := range menuTypes {
@@ -357,7 +368,8 @@ func desktop(a *app) error {
 		}
 		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
 	}
-	var lastModal bounds
+	var lastModal, lastArea bounds
+	var layoutNext bool
 	tick := syscall.NewCallback(func(_, _, _, _ uintptr) uintptr {
 		if ticking {
 			return 0
@@ -373,6 +385,7 @@ func desktop(a *app) error {
 		if a.v.Screen == "list" && !inSettings && last == a.revision {
 			mouse.updateWindow()
 		}
+		themeBefore := dark
 		if a.cfg.Theme == 0 && time.Since(lastMode) > 1500*time.Millisecond {
 			applyTheme(false)
 			lastMode = time.Now()
@@ -396,6 +409,16 @@ func desktop(a *app) error {
 		}
 		queue := commands
 		commands = nil
+		area := mouse.rect(root)
+		// An idle tick only needs to drain worker updates and observe geometry.
+		// Keep a second layout pass after state changes for Core UI flex inputs.
+		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || inSettings || a.v.Screen == "create" || a.v.Dialog != nil
+		lastArea = area
+		needsLayout := layout || layoutNext
+		layoutNext = layout
+		if !needsLayout && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
+			return 0
+		}
 		for i, c := range queue {
 			// Send at most one decoder update per group of slider events in this tick.
 			if (c.Op == "seekMedia" || c.Op == "volumeMedia") && i+1 < len(queue) && queue[i+1].Op == c.Op {
@@ -426,17 +449,39 @@ func desktop(a *app) error {
 			if a.v.Dialog != nil && c.Op != "answer" || a.edit.exit {
 				continue
 			}
+			// A focus change into the list can start a drag in the same tick.
+			if c.Op == "endAddress" {
+				mouse.editAddress(false)
+				continue
+			}
 			if mouse.gesture != nil {
 				mouse.finish(true)
 			}
 			switch c.Op {
-			case "page", "sort", "search", "dir", "up", "enter", "backDir", "forwardDir":
+			case "editAddress":
+				if mouse.enabled() {
+					mouse.editAddress(true)
+				}
+			case "parentsMenu":
+				if mouse.enabled() {
+					mouse.parentsMenu()
+				}
+			case "copyAddress":
+				if mouse.enabled() {
+					if err := copyPathText(a.v.Address); err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.status("已复制路径", false)
+					}
+				}
+			case "page", "sort", "search", "dir", "up", "enter", "backDir", "forwardDir", "address":
+				mouse.editAddress(false)
 				before := a.nav.dir
 				a.act(c)
 				if c.Op == "search" || before != a.nav.dir {
 					mouse.setExpanded(false)
 				}
-				if c.Op != "enter" || before != a.nav.dir {
+				if (c.Op != "address" || !a.v.Failed) && (c.Op != "enter" || before != a.nav.dir) {
 					resetScroll = true
 				}
 				if c.Op != "sort" && c.Op != "page" {
@@ -575,6 +620,9 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			switched := a.v.Screen == "list" && lastBook != a.b
+			if switched || !mouse.enabled() {
+				mouse.editAddress(false)
+			}
 			if switched || a.v.Screen != "list" || a.cfg.HidePreview {
 				mouse.setExpanded(false)
 			}
@@ -616,6 +664,7 @@ func desktop(a *app) error {
 			}
 		} else if a.v.Screen == "list" {
 			mouse.sizeInput("query")
+			mouse.sizePath()
 		}
 		if a.v.Dialog != nil {
 			area := mouse.rect(root)

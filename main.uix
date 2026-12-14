@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -31,7 +31,7 @@ export default {
 .sub{font-size:14px;color:var(--fg-2);white-space:nowrap;}
 .green{font-size:13px;color:#007b62;font-weight:600;}
 .night .green{color:#75dfbb;}
-button{border-radius:8px;font-size:14px;background:#00765d;color:#ffffff;padding:8px 17px;cursor:pointer;}
+button{border-radius:8px;font-size:14px;background:#007668;color:#ffffff;padding:8px 17px;cursor:pointer;}
 button:hover{background:#006651;}
 button:disabled{background:var(--disabled-bg);color:var(--disabled-text);cursor:default;}
 button.flat{background:var(--card-bg);color:var(--fg);padding:8px 14px;}
@@ -43,16 +43,16 @@ button.flat:hover{background:var(--btn-hover);}
 .tool:hover{background:var(--btn-hover);}
 .tool:pressed{background:var(--border);}
 .tool:hover .glyph{color:#009672;}
-.primary{height:36px;padding:0 16px;background:#00795f;cursor:pointer;}
-.primary:hover{background:#00644e;}
+.primary{height:36px;padding:0 16px;background:#007668;cursor:pointer;}
+.primary:hover{background:#006459;}
 .primary .glyph{color:#ffffff;}
 .primary label{color:#ffffff;font-weight:600;font-size:14px;}
 .large{height:44px;padding:0 22px;}
 .large label{font-size:15px;}
 .rule{width:1px;height:19px;background:var(--border);margin:0 6px;}
 .home{flex:1;gap:18px;padding:12px 32px 24px 32px;}
-.hero{flex-direction:row;align-items:center;background:#dff3e9;border-radius:18px;padding:24px 40px;flex:1.5;gap:16px;}
-.night .hero{background:#153e35;}
+.hero{flex-direction:row;align-items:center;border-radius:18px;padding:24px 40px;flex:1.5;gap:16px;}
+
 .art{width:276px;height:204px;}
 .text{flex:1;gap:14px;}
 .title{font-size:30px;font-weight:700;color:#103c34;}
@@ -80,9 +80,7 @@ button.flat:hover{background:var(--btn-hover);}
 .entry{height:33px;flex-direction:row;align-items:center;gap:10px;padding:0 14px;cursor:pointer;border-bottom:1px solid var(--border-subtle);}
 .entry.dense{height:26px;}
 .entry:hover{background:var(--btn-hover);}
-.chosen{background:#dcf2ea;}
-.night .chosen{background:#16483c;}
-.chosen:hover{background:#82d4b755;}
+
 .box{width:19px;height:19px;border-radius:5px;border:1px solid var(--border);font-weight:700;padding:0 2px;}
 .type{width:60px;font-size:12px;white-space:nowrap;}
 .filename{flex:1;min-width:0;white-space:nowrap;font-size:14px;color:var(--fg);}
@@ -114,7 +112,7 @@ button.flat:hover{background:var(--btn-hover);}
 .tab:hover{background:var(--btn-hover);}
 .active{background:#d5f1e6;}
 .active label,.active .glyph{color:#00694e;font-weight:600;}
-.night .active{background:#164539;}
+
 .night .active label,.night .active .glyph{color:#86e7c6;}
 .pane{flex:1;min-width:0;gap:14px;}
 .caption{font-size:13px;color:var(--fg-3);padding:8px 0 0 2px;}
@@ -168,7 +166,11 @@ button.flat:hover{background:var(--btn-hover);}
 .browser{flex:1;min-height:0;flex-direction:row;gap:0;}
 .grid{min-width:0;border-top:0;}
 .actions{height:43px;gap:4px;padding:0 11px;}
-.pathbar{height:35px;flex-direction:row;align-items:center;gap:2px;padding:0 12px;background:var(--card-bg);border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border);}
+.location{flex:1;min-width:0;height:30px;flex-direction:row;align-items:center;gap:2px;padding:0 3px 0 9px;background:#ffffff;border-radius:7px;}
+.crumbSpace{flex:1;min-width:0;height:28px;flex-direction:row;align-items:center;gap:0;}
+.addressBlank{flex:1;min-width:0;height:26px;cursor:text;}
+.addressInput{height:30px;min-width:0;}
+.pathbar{height:39px;flex-direction:row;align-items:center;}
 .pathbar .tool{width:28px;height:27px;border-radius:5px;}
 .pathbar .glyph,.columnHead .iconSlot,.columnHead .glyph{width:16px;height:16px;}
 .crumb{height:26px;padding:0 5px;align-items:center;flex-direction:row;gap:4px;cursor:pointer;border-radius:5px;}
@@ -177,18 +179,13 @@ button.flat:hover{background:var(--btn-hover);}
 .crumbArrow .glyph{width:14px;height:14px;color:var(--fg-3);}
 .crumb label{height:24px;font-size:13px;white-space:nowrap;}
 .pathbar .itemIcon{height:18px;}
-.pathbar .tool:disabled .glyph{color:#929c9a;}
-.night .pathbar .tool:disabled .glyph{color:#707b78;}
+
 .directory{gap:0;background:var(--bg-2);border-bottom:1px solid var(--border);}
 .columnHead{height:32px;align-items:center;flex-direction:row;gap:6px;padding:0 10px 0 15px;background:var(--bg-3);}
-.cols,.columnHead{height:34px;background:#f5f5f5;border-bottom:1px solid #dedede;}
-.night .cols,.night .columnHead{background:#2b2b2b;border-bottom:1px solid #484848;}
-.cols label,.columnHead label{font-size:13px;font-weight:600;color:#445953;}
-.night .cols label,.night .columnHead label{color:#c1cdca;}
+.cols,.columnHead{height:34px;}
+.cols label,.columnHead label{font-size:13px;font-weight:600;}
 .grip{width:1px;align-items:center;gap:0;}
-.gripLine{width:1px;flex:1;background:#dedede;}
-.night .gripLine{background:#484848;}
-.grip:hover .gripLine,.night .grip:hover .gripLine{background:#009778;width:1px;}
+.gripLine{width:1px;flex:1;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
 
 .treeList{gap:1px;padding:7px 6px;}
@@ -201,10 +198,7 @@ button.flat:hover{background:var(--btn-hover);}
 .nodeName .pin{width:18px;height:18px;align-items:center;justify-content:center;}
 .nodeName .pin .glyph{color:var(--fg-2);}
 .nodeName .glyph{width:18px;height:18px;}.nodeName label{font-size:13px;color:var(--fg);white-space:nowrap;}
-.branch.current{background:#d7efe8;}
-.night .branch.current{background:#16473d;}
-.current label{color:#00694e;font-weight:600;}
-.night .current label{color:#98f5d3;}
+.current label{font-weight:600;}
 .inspector{background:var(--card-bg);border-bottom:1px solid var(--border);gap:0;}
 .pInfo{padding:9px 15px;gap:3px;border-bottom:1px solid var(--border-subtle);}
 .pTitle{font-size:15px;font-weight:600;color:var(--fg);}
@@ -223,7 +217,7 @@ button.flat:hover{background:var(--btn-hover);}
 .pvquote,.pvmono{padding:4px 7px;background:var(--bg-2);border-left:2px solid #16a783;}
 .pvhead,.pvcell{padding:6px 5px;border-bottom:1px solid var(--border-subtle);}
 .pvhead,.pvrecord{background:#e8f3ef;border-radius:5px;}
-.night .pvhead,.night .pvrecord{background:#263f39;}
+
 .pvrecord{padding:5px 8px;}
 .pvhead label,.pvrecord label{font-weight:600;color:#17664e;}
 .night .pvhead label,.night .pvrecord label{color:#9ce7cd;}
@@ -231,7 +225,8 @@ button.flat:hover{background:var(--btn-hover);}
 .pvfield{padding:0 4px;}
 .previewPicture{flex:1;min-height:0;background:var(--bg-2);}
 .pMedia{flex:1;min-height:0;background:#101414;align-items:center;justify-content:center;cursor:pointer;}
-.audioHost{background:var(--bg-2);}
+.audioHost{background:#f0f4f8;}
+.night .audioHost{background:#111a24;}
 .audioHost .glyph{color:#19ab84;}
 .mediaBar{padding:5px 10px 10px;gap:2px;}
 .mediaClock{flex-direction:row;align-items:center;gap:6px;height:32px;}
@@ -245,7 +240,7 @@ button.flat:hover{background:var(--btn-hover);}
 .itemIcon.sheet .glyph{color:#31906f;}.itemIcon.slide .glyph{color:#dd7a49;}
 .bytes{width:76px;}.type{width:48px;}.date{width:127px;}
 .pager{gap:8px;height:32px;}
-.actions .active{background:#d5eee5;}.night .actions .active{background:#19483e;}
+
  .confirmPage{position:absolute;left:0;top:36px;align-items:center;justify-content:center;background:#10151c52;}
 .night .confirmPage{background:#00000070;}
 .confirmBox{width:624px;padding:26px;gap:17px;background:var(--card-bg);border:1px solid var(--border-subtle);border-radius:15px;}
@@ -260,6 +255,67 @@ button.flat:hover{background:var(--btn-hover);}
 .parentRow .glyph{color:var(--fg-2);}
 .parentDots{font-size:17px;font-weight:700;color:var(--fg);}
 .langRow{flex-direction:row;align-items:center;gap:10px;height:38px;}
+.shell{background:#f3f6fa;}
+.night{background:#151d27;}
+.actions,.pathbar,.pager,.foot{background:#f3f6fa;}
+.night .actions,.night .pathbar,.night .pager,.night .foot{background:#151d27;}
+.grid,.inspector,.card,.panel,.tile,.confirmBox{background:#ffffff;border-bottom:1px solid #dbe4ec;}
+.night .grid,.night .inspector,.night .card,.night .panel,.night .tile,.night .confirmBox{background:#1d2733;border-bottom:1px solid #32404e;}
+.directory{background:#f7f9fc;border-bottom:1px solid #dbe4ec;}
+.night .directory{background:#19232e;border-bottom:1px solid #32404e;}
+.pathbar{border-top:0;border-bottom:1px solid #dbe4ec;padding:0 11px 4px 11px;gap:3px;}
+.night .pathbar{border-top:0;border-bottom:1px solid #32404e;}
+.location{border:1px solid #cedae5;}
+.night .location{background:#202c39;border:1px solid #3c4b5c;}
+.location:hover,.night .location:hover{border:1px solid #42b6a4;}
+.location .tool .glyph{color:#52667b;}
+.night .location .tool .glyph{color:#adbecf;}
+.cols,.columnHead{background:#edf2f7;border-bottom:1px solid #dbe4ec;}
+.night .cols,.night .columnHead{background:#222f3e;border-bottom:1px solid #354455;}
+.cols label,.columnHead label{color:#40536b;}
+.night .cols label,.night .columnHead label{color:#cedbea;}
+.gripLine,.rule{background:#dbe4ec;}
+.night .gripLine,.night .rule{background:#354455;}
+.grip:hover .gripLine,.night .grip:hover .gripLine{background:#11a78e;}
+.entry{border-bottom:1px solid #eff3f7;}
+.night .entry{border-bottom:1px solid #25323f;}
+.small,.note,.detail,.pNote,.pvpair .key,.crumbArrow .glyph,.triangle .glyph{color:#5b6f82;}
+.night .small,.night .note,.night .detail,.night .pNote,.night .pvpair .key,.night .crumbArrow .glyph,.night .triangle .glyph{color:#adbed0;}
+.filename,.nodeName label,.pLine label,.pTitle,.h2,.h3{color:#182d40;}
+.night .filename,.night .nodeName label,.night .pLine label,.night .pTitle,.night .h2,.night .h3{color:#eaf1fa;}
+.bytes,.date,.sub,.tool .glyph{color:#405669;}
+.night .bytes,.night .date,.night .sub,.night .tool .glyph{color:#c8d5e3;}
+.green,.current label,.chosen .filename,.pathbar .current label,.active .glyph{color:#006b60;}
+.night .green,.night .current label,.night .chosen .filename,.night .pathbar .current label,.night .active .glyph{color:#79e6d0;}
+.tool:hover,.entry:hover,.branch:hover,.crumb:hover,.parentRow:hover,.triangle:hover,.seg:hover{background:#e6eef6;}
+.night .tool:hover,.night .entry:hover,.night .branch:hover,.night .crumb:hover,.night .parentRow:hover,.night .triangle:hover,.night .seg:hover{background:#2c3b4d;}
+.chosen,.branch.current,.actions .active,.active{background:#d7f2ec;}
+.night .chosen,.night .branch.current,.night .actions .active,.night .active{background:#164b4b;}
+.chosen:hover,.branch.current:hover{background:#c3ebe3;}
+.night .chosen:hover,.night .branch.current:hover{background:#205859;}
+.itemIcon.dir .glyph,.nodeName .glyph{color:#bb7c17;}
+.night .itemIcon.dir .glyph,.night .nodeName .glyph{color:#efb753;}
+.itemIcon.archive .glyph{color:#067f87;}
+.night .itemIcon.archive .glyph{color:#65d9d7;}
+.itemIcon.file .glyph{color:#688198;}
+.night .itemIcon.file .glyph{color:#a9bcd0;}
+.itemIcon.image .glyph{color:#7865c6;}
+.night .itemIcon.image .glyph{color:#b5a2fb;}
+.itemIcon.text .glyph,.itemIcon.app .glyph{color:#337cbc;}
+.night .itemIcon.text .glyph,.night .itemIcon.app .glyph{color:#79baf8;}
+
+.seg{border:1px solid #d2dfe8;}
+.night .seg{border:1px solid #3e5061;}
+.hero{background:#ddf4ee;}
+.night .hero{background:#133d40;}
+.previewPicture{background:#f0f4f8;}
+.night .previewPicture{background:#111a24;}
+.pInfo,.pvpair,.pvcell{border-bottom:1px solid #e6edf4;}
+.night .pInfo,.night .pvpair,.night .pvcell{border-bottom:1px solid #2b3a49;}
+.night .pvmono,.night .pvquote{background:#16202a;}
+.night .pvrecord,.night .pvhead{background:#1c4144;}
+.pathbar .tool:disabled .glyph,.mutedTool .glyph{color:#93a2b3;}
+.night .pathbar .tool:disabled .glyph,.night .mutedTool .glyph{color:#71859a;}
 </style>
 <template>
 <div class="shell" :class="night?'night':'day'">
@@ -274,7 +330,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.3.2</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.4.0</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -343,7 +399,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="card" id="new" @click="doIt('new')">
     <div class="row"><div class="badge"><!--@box--></div><div class="flex"/><!--@right--></div>
     <div class="flex"/><label class="h2">新建压缩包</label>
-    <label class="small">ZIP    ·    TAR.ZST    ·    CBZ</label>
+    <label class="small">ZIP    ·    7Z    ·    RAR    ·    ISO</label>
    </div>
    <div class="card" id="explore" @click="doIt('explore')">
     <div class="row"><div class="badge purple"><!--@folder--></div><div class="flex"/><!--@right--></div>
@@ -401,11 +457,21 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="backDir" :enabled="v.CanBack" @click="doIt('backDir')"><!--@left--></div>
    <div class="tool" id="forwardDir" :enabled="v.CanForward" @click="doIt('forwardDir')"><!--@right--></div>
    <div class="tool" id="up" :enabled="v.CanUp" @click="doIt('up')"><!--@up--></div>
-   <div class="rule"/><div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon" v-show="v.Local"><!--@folder--></div>
-   <div class="crumb" v-for="crumb in v.Crumbs" :key="crumb.ID" @click="doIt('dir',crumb.ID)">
-    <div class="crumbArrow" v-show="crumb.ID!=v.Crumbs[0].ID"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name.length>20?crumb.Name.slice(0,17)+'…':crumb.Name}}</label>
+   <div class="location" v-show="!editingPath">
+    <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
+    <div class="crumbSpace" id="crumbSpace">
+     <div class="crumb" v-for="crumb in trail" :key="crumb.ID" :class="crumb.Active?'current':''" @click="doIt(crumb.ID==-1000001?'parentsMenu':(crumb.Active?'editAddress':'dir'),crumb.ID)">
+      <div class="crumbArrow" v-show="crumb.ID!=trail[0].ID"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name}}</label>
+     </div>
+     <div id="addressBlank" class="addressBlank" @click="doIt('editAddress')"/>
+    </div>
+    <div id="pathParents" class="tool" v-show="v.Crumbs.length>1" @click="doIt('parentsMenu')"><!--@down--></div>
+    <div id="editAddress" class="tool" @click="doIt('editAddress')"><!--@rename--></div>
    </div>
-   <div class="flex"/><div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">检查修改 ({{v.Editing}})</label></div><label class="small" v-show="!v.Local && v.Query!=''">包含子目录</label>
+   <div id="addressSlot" class="flex" v-show="editingPath"><input id="address" class="addressInput" v-model="draft" @submit="doIt('address',0,draft)"/></div>
+   <div id="goAddress" class="tool" v-show="editingPath" @click="doIt('address',0,draft)"><!--@right--></div>
+   <div id="copyAddress" class="tool" @click="doIt('copyAddress')"><!--@copy--></div>
+   <div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">检查修改 ({{v.Editing}})</label></div><label class="small" v-show="!v.Local && v.Query!=''">包含子目录</label>
   </div>
   <div class="browser" id="browser">
    <div class="directory" id="directory" :width="treeWidth" v-show="v.Screen=='list' && !cfg.HideTree && !peekExpanded">
