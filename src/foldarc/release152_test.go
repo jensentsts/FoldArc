@@ -57,8 +57,28 @@ func TestDirectoryPreviewReadsCentralDirectory(t *testing.T) {
 	d := &previewData{}
 	r := &directoryReader{context.Background(), bytes.NewReader(buf.Bytes()), 100 << 10}
 	must(t, d.zipDirectory(context.Background(), r, int64(buf.Len())))
-	if len(d.Lines) < 3 || d.Lines[1].Text != "large/" {
-		t.Fatal(d.Lines)
+	if d.Zip == nil || len(d.Zip.Rows) != 1 || d.Zip.Rows[0].Name != "large" || d.Zip.Rows[0].Icon != "dir" {
+		t.Fatal(d.Zip)
+	}
+	a := newApp()
+	defer a.shutdown()
+	a.v.Screen = "list"
+	a.peek.data = d
+	a.navigateZip(command{Index: 1, Text: "0"})
+	if d.Zip.Path != "/large" || len(d.Zip.Rows) != 1 || d.Zip.Rows[0].Name != "file.bin" {
+		t.Fatal(d.Zip)
+	}
+	a.navigateZip(command{Index: 2, Text: "0"})
+	if d.Zip.Picked != -1 {
+		t.Fatal("stale selection")
+	}
+	a.navigateZip(command{Index: 2, Text: "1"})
+	if d.Zip.Picked != 2 || d.Zip.Detail == "" {
+		t.Fatal(d.Zip)
+	}
+	a.navigateZip(command{Index: -1, Text: "1"})
+	if d.Zip.Dir != 0 || d.Zip.Picked != -1 {
+		t.Fatal(d.Zip)
 	}
 }
 func TestSourceRemovalKeepsOriginal(t *testing.T) {

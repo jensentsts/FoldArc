@@ -39,7 +39,7 @@ func (m *listMouse) sizeTable() {
 		return
 	}
 	g := tableGeometry{Width: w, Mode: p.Table.Mode, Zoom: p.Table.scale(), Count: 1}
-	g.Height = 33
+	g.Height = 29
 	if p.Compact {
 		g.Height = 26
 	}

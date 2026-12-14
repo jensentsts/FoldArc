@@ -262,3 +262,39 @@ func TestTreeBatches(t *testing.T) {
 		t.Fatal("last batch")
 	}
 }
+
+func TestFocusPastFirstTreeBatch(t *testing.T) {
+	names := make([]string, 360)
+	for i := range names {
+		names[i] = fmt.Sprintf("dir%03d/", i)
+	}
+	a := demoBook(t, names...)
+	a.browse(275, true)
+	assertFocus := func(tree []nodeView) {
+		t.Helper()
+		for i, node := range tree {
+			if node.Active && node.Name == "dir275" {
+				if i < 16 || len(tree)-i < 16 || !a.v.MoreDirs {
+					t.Fatalf("missing context for row %d/%d", i, len(tree))
+				}
+				return
+			}
+		}
+		t.Fatal("missing active directory")
+	}
+	assertFocus(a.v.Tree)
+	a.act(command{Op: "expand", Index: rootID})
+	if len(a.v.Tree) != 1 {
+		t.Fatal("explicit collapse ignored")
+	}
+	root := t.TempDir()
+	current := filepath.Join(root, "dir275")
+	a.disk.remember(&book{file: current, tree: &directoryIndex{dirs: map[int]*branch{rootID: {}}}})
+	a.disk.folder(root).children = nil
+	for _, name := range names {
+		n := a.disk.folder(root)
+		n.children = append(n.children, path.Base(name))
+	}
+	a.v.MoreDirs = false
+	assertFocus(a.folderRows(current))
+}

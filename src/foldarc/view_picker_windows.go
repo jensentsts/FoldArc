@@ -1,0 +1,189 @@
+//go:build !portable
+
+package main
+
+import (
+	"fmt"
+	"math"
+	"runtime"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// Four tiny layout samples. The glint moves across the file and text
+// silhouettes only, so the selected frame and labels stay easy to read.
+const sketchW, sketchH = 260, 100
+
+type sketchDot struct {
+	at, beam int
+	tone     byte
+}
+type viewPicker struct {
+	open, moving, dark bool
+	focus              int
+	started, last      time.Time
+	dots               [4][]sketchDot
+	pixels             []byte
+}
+
+func (p *viewPicker) makeSketch(mode int) {
+	block := func(x, y, w, h, r int, tone byte) {
+		x *= 2
+		y *= 2
+		w *= 2
+		h *= 2
+		r *= 2
+		for j := 0; j < h; j++ {
+			for i := 0; i < w; i++ {
+				dx := max(0, 2*r-1-2*min(i, w-1-i))
+				dy := max(0, 2*r-1-2*min(j, h-1-j))
+				if dx*dx+dy*dy > 4*r*r {
+					continue
+				}
+				p.dots[mode] = append(p.dots[mode], sketchDot{((y+j)*sketchW + x + i) * 4, x + i + (y+j)/3, tone})
+			}
+		}
+	}
+	switch mode {
+	case 0, 1:
+		for i, n := range []int{46, 36, 52, 41} {
+			y := 3 + i*12
+			block(4, y, 8, 8, 2, 1)
+			if mode == 0 {
+				block(17, y+2, n, 4, 2, 0)
+				block(77, y+2, 17, 4, 2, 2)
+				block(102, y+2, 23, 4, 2, 2)
+			} else {
+				block(17, y+2, 2*n, 4, 2, 0)
+			}
+		}
+	case 2:
+		for i := 0; i < 8; i++ {
+			x, y := 8+32*(i%4), 1+26*(i/4)
+			block(x, y, 17, 15, 3, byte(1-i%3/2))
+			block(x-2, y+18, 21, 3, 1, 2)
+		}
+	case 3:
+		for i := 0; i < 3; i++ {
+			x := 5 + i*44
+			block(x, 4, 32, 31, 5, byte(1-i%2))
+			block(x+1, 40, 30, 4, 2, 2)
+		}
+	}
+}
+func (p *viewPicker) draw(m *listMouse, ctx, rect uintptr, mode int) {
+	if !p.open {
+		return
+	}
+	if p.pixels == nil {
+		p.pixels = make([]byte, sketchW*sketchH*4)
+	}
+	if p.dots[mode] == nil {
+		p.makeSketch(mode)
+	}
+	// Palette in BGR order. Only a single narrow band is bright at a time.
+	base := [3][3]int{{174, 158, 139}, {216, 149, 76}, {203, 193, 180}}
+	target := [3]int{255, 238, 213}
+	if p.dark {
+		base = [3][3]int{{142, 133, 124}, {213, 153, 91}, {106, 100, 94}}
+		target = [3]int{255, 244, 221}
+	}
+	var ramp [sketchW + sketchH/3][3][3]byte
+	phase := float64(time.Since(p.started)%(2600*time.Millisecond)) / float64(2600*time.Millisecond)
+	center := phase*960 - 100 - float64(mode%2)*310 - float64(mode/2)*45
+	for i := range ramp {
+		v := 0.
+		if dist := math.Abs(float64(i) - center); p.moving && dist < 94 {
+			v = 0.35 * (1 + math.Cos(math.Pi*dist/94))
+		}
+		for j, c := range base {
+			for k, b := range c {
+				ramp[i][j][k] = byte(b + int(float64(target[k]-b)*v))
+			}
+		}
+	}
+	clear(p.pixels)
+	for _, d := range p.dots[mode] {
+		color := ramp[d.beam][d.tone]
+		dst := p.pixels[d.at : d.at+4]
+		dst[0], dst[1], dst[2], dst[3] = color[0], color[1], color[2], 255
+	}
+	m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&p.pixels[0])), sketchW, sketchH, sketchW*4, rect)
+	runtime.KeepAlive(p)
+}
+func (m *listMouse) installViewPicker() {
+	draw := syscall.NewCallback(func(_, ctx, rect, mode uintptr) uintptr {
+		m.picker.draw(m, ctx, rect, int(mode))
+		return 0
+	})
+	for i := 0; i < 4; i++ {
+		m.ui("custom_on_draw", m.find(fmt.Sprintf("viewSketch%d", i)), draw, uintptr(i))
+	}
+}
+func (m *listMouse) closeViewPicker() {
+	if !m.picker.open {
+		return
+	}
+	m.picker.open = false
+	m.setField("viewPanel", false)
+	m.ui("window_invalidate", m.win)
+}
+func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
+	if m.picker.open {
+		m.closeViewPicker()
+		return
+	}
+	if !m.enabled() {
+		return
+	}
+	m.ui("window_focus_widget", m.win, 0)
+	m.hover(-1, -1)
+	anchor := m.rect(m.find("viewMode"))
+	left, top := anchor.l-12, anchor.b+6
+	if c.Text == "header" {
+		left, top = float32(c.Index), float32(c.End)+4
+	}
+	p := &m.picker
+	p.open, p.dark, p.moving, p.focus, p.started = true, dark, clientAnimations(), -1, time.Now()
+	m.setField("viewLeft", max(8, min(left, area.r-358)))
+	m.setField("viewTop", max(38, min(top, area.b-454)))
+	m.setField("viewFocus", -1)
+	m.setField("viewPanel", true)
+	m.ui("window_relayout", m.win)
+	m.ui("window_invalidate", m.win)
+}
+func (m *listMouse) pickerKey(k uintptr) bool {
+	p := &m.picker
+	if !p.open {
+		return false
+	}
+	switch k {
+	case 27:
+		m.closeViewPicker()
+	case 13, 32:
+		if p.focus >= 0 {
+			m.enqueue(command{Op: "pref", Index: p.focus, Text: "mode"})
+		}
+	case 37, 38, 39, 40, 9:
+		if p.focus < 0 {
+			p.focus = m.a.cfg.Table.Mode
+		}
+		switch k {
+		case 38, 40:
+			p.focus ^= 2
+		case 37, 39:
+			p.focus ^= 1
+		case 9:
+			if keyDown(16) {
+				p.focus = (p.focus + 3) % 4
+			} else {
+				p.focus = (p.focus + 1) % 4
+			}
+		}
+		m.setField("viewFocus", p.focus)
+	default:
+		return false
+	}
+	return true
+}

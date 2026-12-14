@@ -185,6 +185,23 @@ jobs:
               }
               Write-Host 'Locked extension and busy editor checks passed'
             }
+            # ZIP preview has its own opt-in and must be discoverable by the
+            # Windows association API without making FoldArc the default app.
+            $zipClass = '{D80222E5-73EF-44B8-9E45-A8EFD7116043}'
+            $zipServer = "HKCU:\Software\Classes\CLSID\$zipClass\InprocServer32"
+            $zipAssoc = 'HKCU:\Software\Classes\.zip\shellex\{8895b1c6-b41f-4c1c-a562-0d564250836f}'
+            if (Test-Path -LiteralPath $zipServer) { throw 'Unexpected automatic ZIP preview registration' }
+            $proc = Start-Process -FilePath "$target\FoldArc.exe" -ArgumentList '--register-zip-preview' -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw 'ZIP preview registration failed' }
+            if ((Get-Item -LiteralPath $zipServer).GetValue('') -ne "$target\FoldArcShell-$version.dll") { throw 'Wrong preview location' }
+            $env:FOLDARC_TEST_ZIP_PREVIEW = $target
+            go test -count=1 -v -run '^TestInstalledZipPreview$' ./src/foldarc
+            if ($LASTEXITCODE) { throw 'Windows did not resolve the ZIP handler' }
+            Remove-Item Env:FOLDARC_TEST_ZIP_PREVIEW
+            if ($lang -ne 'zh') {
+              $proc = Start-Process -FilePath "$target\FoldArc.exe" -ArgumentList '--unregister-zip-preview' -WindowStyle Hidden -Wait -PassThru
+              if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath $zipServer)) { throw 'ZIP preview removal failed' }
+            }
             # This is an explicit user action, separate from the install.
             $proc = Start-Process -FilePath "$target\FoldArc.exe" -ArgumentList '--register-shell' -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw 'Opt-in menu registration failed' }
@@ -195,7 +212,7 @@ jobs:
             $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$removeLog""" -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed ($lang)" }
             if (Test-Path -LiteralPath 'HKCU:\Software\Classes\FoldArc.Archive') { throw "Archive class not removed" }
-            foreach ($key in ($handlers + $server)) {
+            foreach ($key in ($handlers + $server + $zipServer + $zipAssoc)) {
               if (Test-Path -LiteralPath $key) { throw "Shell menu not removed $key" }
             }
             # A missing /LANG can silently fall back. Verify the text loaded by the built executables.

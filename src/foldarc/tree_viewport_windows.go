@@ -1,0 +1,51 @@
+//go:build !portable
+
+package main
+
+// A new directory gets the middle of the viewport. A refreshed tree at
+// the same path keeps its screen anchor, including a manual scroll offset.
+type treeViewport struct {
+	address string
+	index   int
+	height  float32
+}
+
+func (t *treeViewport) sync(m *listMouse) {
+	v := &m.a.v
+	if len(v.Tree) == 0 || v.Opening {
+		return
+	}
+	scroll := m.find("treeScroll")
+	clip := m.rect(scroll)
+	height := clip.b - clip.t
+	index := -1
+	for i, node := range v.Tree {
+		if node.Active {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		*t = treeViewport{}
+		return
+	}
+	next := treeViewport{v.Address, index, height}
+	if *t == next || height <= 0 {
+		return
+	}
+	// Flush v-for changes before asking Core UI to clamp against content height.
+	m.ui("window_relayout", m.win)
+	first := m.rect(m.find("treeNode"))
+	row := first.b - first.t
+	if row < 10 {
+		return
+	}
+	const inset = 7
+	step := row + 2
+	y := inset + float32(index)*step + (row-height)/2
+	if t.address == next.address && t.height == height {
+		y = clip.t + inset - first.t + float32(index-t.index)*step
+	}
+	m.ui("debug_scroll_set", scroll, dip(max(0, y)))
+	*t = next
+}

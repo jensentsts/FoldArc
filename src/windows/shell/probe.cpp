@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <shlwapi.h>
 #include <propsys.h>
+#include <commctrl.h>
 using Microsoft::WRL::ComPtr;
 #define CHECK(e) do{if(!(e)){fprintf(stderr,"Failed shell check at line %d: %s\n",__LINE__,#e);return 1;}}while(false)
 int wmain(int argc,wchar_t** argv){
@@ -26,8 +27,22 @@ int wmain(int argc,wchar_t** argv){
   HWND host=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,320,240,nullptr,nullptr,nullptr,nullptr);
   RECT r={0,0,320,240};CHECK(host&&SUCCEEDED(handler->SetWindow(host,&r)));
   CHECK(SUCCEEDED(handler->DoPreview()));
-  wchar_t text[1024]={};GetWindowTextW(GetWindow(host,GW_CHILD),text,1024);
-  CHECK(wcsstr(text,L"AppxManifest.xml"));
+  HWND tree=GetWindow(host,GW_CHILD);
+  CHECK(tree&&TreeView_GetCount(tree)>=4&&TreeView_GetImageList(tree,TVSIL_NORMAL));
+  auto root=TreeView_GetRoot(tree);
+  auto dir=TreeView_GetChild(tree,root);
+  CHECK(root&&dir&&TreeView_Expand(tree,dir,TVE_EXPAND));
+  bool found=false;
+  for(auto i=TreeView_GetChild(tree,dir);i;i=TreeView_GetNextSibling(tree,i)){
+   wchar_t text[1024]{};
+   TVITEMW item{};item.mask=TVIF_TEXT;item.hItem=i;item.pszText=text;item.cchTextMax=1024;
+   CHECK(TreeView_GetItem(tree,&item));
+   if(wcsstr(text,L"AppxManifest.xml"))found=true;
+  }
+  CHECK(found&&TreeView_Expand(tree,dir,TVE_COLLAPSE));
+  r.right=500;CHECK(SUCCEEDED(handler->SetRect(&r)));
+  RECT actual{};CHECK(GetClientRect(tree,&actual)&&actual.right==500);
+  printf("ZIP preview: tree, system icons, expand, member name, collapse and resize OK\n");
   CHECK(SUCCEEDED(handler->Unload()));DestroyWindow(host);
  }
  CHECK(SUCCEEDED(CLSIDFromString(L"{7E2713EF-BD3A-490A-92B0-60C2CFE48ABA}",&modern)));

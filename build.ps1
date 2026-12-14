@@ -41,7 +41,7 @@ Initialize-BuildDependency $ui "https://github.com/ghboke/core-ui.git" "v1.9.0" 
 Initialize-BuildDependency $qjs "https://github.com/quickjs-ng/quickjs.git" "v0.14.0" "3c051980ab7e783dfbfb1c70c014ce5e05ecf24c"
 $theme = Join-Path $PSScriptRoot "src\windows\theme.cmake"
 $runtime = Get-Item -LiteralPath "$build\core-ui.dll" -ErrorAction SilentlyContinue
-if (!$runtime -or (Get-Item -LiteralPath $theme, "$PSScriptRoot\src\windows\theme.cpp" | Where-Object { $_.LastWriteTimeUtc -gt $runtime.LastWriteTimeUtc })) {
+if (!$runtime -or (Get-Item -LiteralPath $theme, "$PSScriptRoot\src\windows\theme.cpp", "$PSScriptRoot\src\windows\preview_host.h" | Where-Object { $_.LastWriteTimeUtc -gt $runtime.LastWriteTimeUtc })) {
     Invoke-CheckedProcess cmake @("-S",$ui,"-B",$build,"-G","Ninja","-DCMAKE_PROJECT_core-ui-project_INCLUDE:FILEPATH=$theme","-DUI_CORE_MSVC_STATIC_CRT=ON","-DUI_CORE_BUILD_STATIC_ARCHIVE=OFF","-DFETCHCONTENT_SOURCE_DIR_QUICKJS:PATH=$qjs","-DCMAKE_BUILD_TYPE=Release","-DCMAKE_TRY_COMPILE_CONFIGURATION=Release")
     Invoke-CheckedProcess cmake @("--build",$build,"--target","core-ui","-j","5")
 }

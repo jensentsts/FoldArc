@@ -126,9 +126,8 @@ extern "C" __declspec(dllexport) unsigned ui_foldarc_zoom(UiWidget w) {
     return unsigned(ui_gh_img_view_get_zoom(w) * 1000000.f + .5f);
 }
 
-// Preview providers run in a short-lived child, never in the UI process.
-// The only input is a memory stream. No document paths or system associations
-// are changed, and thumbnail providers cannot ask the shell to open a file.
+// Thumbnail requests run in a short-lived child using memory streams.
+// Interactive previews use a separate out-of-process COM server.
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Data.Pdf.h>
@@ -137,6 +136,7 @@ extern "C" __declspec(dllexport) unsigned ui_foldarc_zoom(UiWidget w) {
 #include <shlobj.h>
 #include <cmath>
 #include <lunasvg.h>
+#include "preview_host.h"
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "shlwapi.lib")
 

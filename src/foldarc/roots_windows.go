@@ -42,6 +42,10 @@ func driveInfo(i int, p string) driveView {
 	d := driveView{ID: i, Name: p}
 	ptr, err := windows.UTF16PtrFromString(p)
 	if err == nil && windows.GetDriveType(ptr) == windows.DRIVE_FIXED {
+		var label [261]uint16
+		if windows.GetVolumeInformation(ptr, &label[0], uint32(len(label)), nil, nil, nil, nil, 0) == nil {
+			d.Label = windows.UTF16ToString(label[:])
+		}
 		var free, total uint64
 		if windows.GetDiskFreeSpaceEx(ptr, &free, &total, nil) == nil && total > 0 {
 			d.Info = size(int64(free)) + " 可用，共 " + size(int64(total))

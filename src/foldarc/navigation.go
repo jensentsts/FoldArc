@@ -323,27 +323,25 @@ func (a *app) treeRows() {
 		return
 	}
 	// Archive navigation is confined to this book.
-	stack := []nodeView{{ID: rootID, Name: filepath.Base(a.b.file)}}
-	for len(stack) > 0 && len(v.Tree) < n.treeLimit {
-		k := len(stack) - 1
-		node := stack[k]
-		stack = stack[:k]
-		node.Indent = fmt.Sprintf("indent%d", min(6, node.Depth))
-		node.Active = node.ID == n.dir
-		node.Open = n.expanded[node.ID]
-		dirs := t.dirs[node.ID].dirs
-		node.Branch = len(dirs) > 0
-		v.Tree = append(v.Tree, node)
-		if node.Open {
-			// At most one batch plus a lookahead item can be displayed.
-			limit := min(len(dirs), n.treeLimit-len(v.Tree)+1)
-			for j := limit - 1; j >= 0; j-- {
-				id := dirs[j]
-				stack = append(stack, nodeView{ID: id, Name: path.Base(a.b.items[id].name), Depth: node.Depth + 1})
-			}
-		}
+	route := make(map[int]int)
+	for child := n.dir; child != rootID; child = t.parents[child] {
+		route[t.parents[child]] = child
 	}
-	v.MoreDirs = v.MoreDirs || len(stack) > 0
+	var walk func(int, int)
+	walk = func(id, depth int) {
+		name := filepath.Base(a.b.file)
+		if id != rootID {
+			name = path.Base(a.b.items[id].name)
+		}
+		dirs := t.dirs[id].dirs
+		v.Tree = append(v.Tree, nodeView{ID: id, Name: name, Depth: depth, Indent: fmt.Sprintf("indent%d", min(depth, 6)), Active: id == n.dir, Open: n.expanded[id], Branch: len(dirs) > 0})
+		if !n.expanded[id] {
+			return
+		}
+		child, onRoute := route[id]
+		walkSiblings(dirs, child, onRoute, n.treeLimit, &v.MoreDirs, func() int { return n.treeLimit - len(v.Tree) }, func(next int) { walk(next, depth+1) })
+	}
+	walk(rootID, 0)
 }
 func (a *app) visibleItems() []int {
 	d := a.b.tree.dirs[a.nav.dir]

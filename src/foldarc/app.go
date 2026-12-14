@@ -43,6 +43,7 @@ type row struct {
 }
 type view struct {
 	Computer                             bool
+	DrivePicked                          int
 	Drives                               []driveView `json:",omitempty"`
 	ThumbRev                             uint64
 	ThumbBusy                            bool
@@ -855,6 +856,19 @@ func (a *app) act(c command) {
 					}
 				}
 			}
+		case "pickDrive":
+			if a.v.Computer && b.local && c.Index >= 0 && c.Index < len(b.drives) {
+				d := b.drives[c.Index]
+				a.v.DrivePicked = c.Index + 1
+				p := preview{Title: d.Name, Info: d.Info, Kind: "summary", Serial: a.peek.serial}
+				if d.Label != "" {
+					p.Title = d.Label + " (" + strings.TrimRight(d.Name, "\\") + ")"
+				}
+				p.Note = "双击打开文件夹"
+				a.v.Preview = p
+			}
+		case "zipBrowse":
+			a.navigateZip(c)
 		case "previewPage":
 			a.pagePreview(c.Index)
 		case "peek":

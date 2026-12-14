@@ -12,9 +12,9 @@ import (
 const pcPath = "shell:MyComputerFolder"
 
 type driveView struct {
-	ID         int
-	Name, Info string
-	Used       int
+	ID                int
+	Name, Label, Info string
+	Used              int
 }
 type shortcut struct {
 	dir, label, icon string

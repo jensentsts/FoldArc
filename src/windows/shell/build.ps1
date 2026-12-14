@@ -30,6 +30,6 @@ Copy-Item -LiteralPath "$PSScriptRoot\AppxManifest.xml","$PSScriptRoot\..\..\ui\
 if ($LASTEXITCODE) {throw 'Explorer identity package build failed'}
 & cl.exe @flags "/Fo$work\probe.obj" "/Fe$work\probe.exe" "$PSScriptRoot\probe.cpp" /link @libs
 if ($LASTEXITCODE) {throw 'Shell probe build failed'}
-Compress-Archive -LiteralPath "$PSScriptRoot\AppxManifest.xml" -DestinationPath "$work\test.zip" -Force
+Compress-Archive -LiteralPath $package -DestinationPath "$work\test.zip" -Force
 & "$work\probe.exe" "$Bin\$component.dll" "$work\test.zip" "$work\probe.exe"
 if ($LASTEXITCODE) {throw 'Shell contracts failed'}

@@ -36,7 +36,7 @@ Select the gear → first tab (外观) → **English**, then restart FoldArc. Yo
 
 ### Address bar
 
-Select a folder to go back to it. The ellipsis and down arrow reveal all parent folders. Click the current folder, blank space or pencil to edit. Press `Enter` to navigate or `Esc` to cancel. The copy button saves the full location, such as `D:\books.zip!/2026/images.7z!/covers`. Paste it back into FoldArc to revisit nested archives. Each encrypted level prompts separately.
+Select a folder to go back to it. The ellipsis and down arrow reveal all parent folders. Click the current folder or the blank space in the address bar to edit. Press `Enter` to navigate or `Esc` to cancel. The copy button saves the full location, such as `D:\books.zip!/2026/images.7z!/covers`. Paste it back into FoldArc to revisit nested archives. Each encrypted level prompts separately.
 
 Windows shortcuts include `Ctrl+L`, `Alt+D` or `F4` to edit and `Ctrl+Shift+C` to copy. Browser shortcuts may take precedence on macOS and Linux.
 

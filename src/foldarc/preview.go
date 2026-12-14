@@ -25,7 +25,9 @@ import (
 
 type previewLine struct{ Kind, Text, Right, Third string }
 type preview struct {
-	FrameEnds                         []int64 `json:",omitempty"`
+	Zip                               *zipView `json:",omitempty"`
+	FileIcon                          string   `json:",omitempty"`
+	FrameEnds                         []int64  `json:",omitempty"`
 	Animated                          bool
 	Page, Pages                       int
 	Turning                           bool
@@ -35,10 +37,13 @@ type preview struct {
 	Serial                            uint64
 }
 type previewData struct {
-	animation *gifTimeline
-	source    pageSet
-	options   preferences
-	reverse   bool
+	catalog             *zipCatalog
+	provider, localFile string
+	input               []byte
+	animation           *gifTimeline
+	source              pageSet
+	options             preferences
+	reverse             bool
 	preview
 	frame     *frame
 	media     []byte
@@ -274,6 +279,16 @@ func (a *app) refreshPreview() {
 		if err != nil {
 			data.Kind = "info"
 			data.Note = err.Error()
+			if b.local && oneOf(ext, "exe dll msi") {
+				data.Note = ""
+				data.add("section", "详细信息")
+				data.pair("类型", strings.ToUpper(ext))
+				data.pair("大小", size(e.size))
+				data.pair("文件位置", b.file)
+				if data.Modified != "" {
+					data.pair("修改时间", data.Modified)
+				}
+			}
 		}
 		select {
 		case a.update <- func() {
@@ -348,6 +363,11 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	legacy := oneOf(ext, "doc ppt pps xls vsd")
 	limit := int64(256 << 10)
 	d.mime = mediaTypes[ext]
+	if !d.options.DisableSystemPreview && d.mime == "" && !webDocument(e.name) &&
+		!oneOf(ext, "zip cbz jar apk pdf txt md markdown xml json csv tsv") &&
+		!(d.options.DisableDrawings && (engineering || oneOf(ext, "vsd vsdx vsdm"))) {
+		d.provider, d.localFile = previewProvider(b, e, ext)
+	}
 	switch {
 	case webDocument(e.name):
 		limit = 256 << 10
@@ -355,7 +375,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		limit = 96 << 20
 	case office || legacy || engineering || ext == "pdf" || oneOf(ext, "zip cbz jar apk"):
 		limit = 32 << 20
-	case !d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext):
+	case d.provider != "" || (!d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext)):
 		limit = 32 << 20
 	case oneOf(ext, "exe dll so bin dat 7z rar gz xz zst iso"):
 		return errors.New("二进制文件 · 仅显示属性")
@@ -392,6 +412,9 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if d.provider != "" && !b.local && err != cut {
+		d.input = raw
 	}
 	switch {
 	case webDocument(e.name):

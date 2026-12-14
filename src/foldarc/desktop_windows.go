@@ -69,6 +69,11 @@ func desktop(a *app) error {
 	assets := &desktopAssets{ui: ui}
 	assets.update(&a.tiles)
 	defer assets.clear()
+	defer func() {
+		if assets.stopIcons != nil {
+			assets.stopIcons()
+		}
+	}()
 	src := cstr(a.translate(nativeMarkup(markup)))
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
@@ -167,7 +172,9 @@ func desktop(a *app) error {
 			lastDialog = 0
 			set("newName", "")
 		}
-		set("v", a.present())
+		v := a.present()
+		assets.decorate(a, &v)
+		set("v", v)
 		if focus && dialogInput != 0 {
 			ui("window_relayout", win)
 			ui("window_focus_widget", win, dialogInput)
@@ -235,6 +242,7 @@ func desktop(a *app) error {
 		return mouseErr
 	}
 	mouse.setField = set
+	mouse.installViewPicker()
 	mouse.assets = assets
 	mouse.installAddress()
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
@@ -261,6 +269,9 @@ func desktop(a *app) error {
 	var lastPage *previewData
 	player := mediaPlayer{level: 75}
 	defer player.close()
+	var hosted previewWindow
+	hosted.proc, _ = lib.FindProc("ui_foldarc_host_preview")
+	defer hosted.stop(set)
 	var previewSerial uint64
 	var playing bool
 
@@ -318,6 +329,9 @@ func desktop(a *app) error {
 			if k == 27 {
 				commands = append(commands, command{Op: "settings"})
 			}
+			return 0
+		}
+		if mouse.pickerKey(k) {
 			return 0
 		}
 		if mouse.shortcut(k, keyDown(17), keyDown(16), keyDown(18)) {
@@ -385,13 +399,11 @@ func desktop(a *app) error {
 		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
 	}
 	var lastModal, lastArea bounds
-	var treeTarget int
-	var treeSpace float32
-	var treeBook *book
+	var treeFocus treeViewport
 	rounded := windows.RtlGetVersion().BuildNumber >= 22000
 	maximized := user.NewProc("IsZoomed")
 	var layoutNext bool
-	viewPanel := false
+
 	tickFn := func(_, _, _, _ uintptr) uintptr {
 		if ticking {
 			return 0
@@ -447,6 +459,7 @@ func desktop(a *app) error {
 			}
 			set("railInset", inset)
 		}
+		areaChanged := lastArea != area
 		lastArea = area
 		needsLayout := layout || layoutNext
 		layoutNext = layout
@@ -464,7 +477,15 @@ func desktop(a *app) error {
 				set("mediaTime", fmt.Sprintf("%.2f / %.2f s", g.elapsed.Seconds(), g.total.Seconds()))
 			}
 		}
-		if !needsLayout && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
+		if p := &mouse.picker; p.open {
+			if !mouse.enabled() || areaChanged {
+				mouse.closeViewPicker()
+			} else if p.dark != dark || p.moving && time.Since(p.last) >= 32*time.Millisecond {
+				p.last, p.dark = time.Now(), dark
+				ui("window_invalidate", win)
+			}
+		}
+		if !needsLayout && hosted.child == 0 && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
 			return 0
 		}
 		for i, c := range queue {
@@ -508,14 +529,16 @@ func desktop(a *app) error {
 			if mouse.gesture != nil {
 				mouse.finish(true)
 			}
+			if mouse.picker.open && c.Op != "viewMenu" && !(c.Op == "pref" && (c.Text == "column" || c.Text == "zoom" || c.Text == "compact" || c.Text == "columnsReset")) {
+				mouse.closeViewPicker()
+			}
 			switch c.Op {
 			case "editAddress":
 				if mouse.enabled() {
 					mouse.editAddress(true)
 				}
 			case "viewMenu":
-				viewPanel = !viewPanel
-				set("viewPanel", viewPanel)
+				mouse.toggleViewPicker(area, c, dark)
 			case "parentsMenu":
 				if mouse.enabled() {
 					mouse.parentsMenu()
@@ -693,11 +716,8 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			switched := a.v.Screen == "list" && lastBook != a.b
-			if viewPanel && (switched || !mouse.enabled()) {
-				viewPanel = false
-				set("viewPanel", false)
-			}
 			if switched || !mouse.enabled() {
+				mouse.closeViewPicker()
 				mouse.editAddress(false)
 			}
 			if switched || a.v.Screen != "list" || a.cfg.HidePreview {
@@ -719,7 +739,6 @@ func desktop(a *app) error {
 					offset := float32(0)
 					if switched {
 						offset = float32(a.v.ScrollRow/mouse.across()) * mouse.rowHeight()
-						treeBook = nil
 					}
 					ui("debug_scroll_set", mouse.scroll, uintptr(math.Float32bits(offset)))
 					resetScroll = false
@@ -764,40 +783,9 @@ func desktop(a *app) error {
 			mouse.sizePanels()
 			mouse.sizeTable()
 			if !a.cfg.HideTree && !mouse.expanded {
-				scroll := find("treeScroll")
-				r := mouse.rect(scroll)
-				height := r.b - r.t
-				if treeBook != a.b || treeTarget != a.nav.dir || treeSpace != height {
-					idx := -1
-					for i, n := range a.v.Tree {
-						if n.Active {
-							idx = i + len(a.v.Places)
-							break
-						}
-					}
-					if idx >= 0 && height > 0 {
-						first := mouse.rect(find("treeNode"))
-						step := first.b - first.t + 2
-						if step < 10 {
-							step = 32
-						}
-						offset := max(float32(0), r.t+7-first.t)
-						if treeBook != a.b {
-							offset = 0
-						}
-						top := float32(idx) * step
-						if top < offset {
-							offset = top
-						} else if top+step+12 > offset+height {
-							offset = max(0, top+step+12-height)
-						}
-						ui("debug_scroll_set", scroll, dip(offset))
-
-						treeBook, treeTarget, treeSpace = a.b, a.nav.dir, height
-					}
-				}
+				treeFocus.sync(mouse)
 			} else {
-				treeBook = nil
+				treeFocus = treeViewport{}
 			}
 			if player.player != nil {
 				player.resize(mouse.rect(find("mediaHost")))
@@ -808,6 +796,7 @@ func desktop(a *app) error {
 				set("playing", on)
 			}
 		}
+		hosted.sync(mouse, inSettings || a.v.Dialog != nil || a.v.Busy, dark)
 		if a.v.Screen != "list" || a.cfg.HidePreview || a.peek.data == nil {
 			if previewSerial != 0 {
 				ui("gh_img_view_clear", peekCanvas)
@@ -820,7 +809,11 @@ func desktop(a *app) error {
 			if d.Page > 0 && lastPage != nil && lastPage.frame != nil && lastPeekRect.r > lastPeekRect.l && (d.source.back == lastPage.frame || d.source.next == lastPage.frame) {
 				relative = mouse.zoomOf(peekCanvas) * float32(lastPage.frame.w) / (lastPeekRect.r - lastPeekRect.l)
 			}
-			ui("debug_scroll_set", find("previewScroll"), 0)
+			if d.Zip != nil {
+				ui("debug_scroll_set", find("zipScroll"), 0)
+			} else {
+				ui("debug_scroll_set", find("previewScroll"), 0)
+			}
 			ui("gh_img_view_clear", peekCanvas)
 			if f := a.peek.data.frame; f != nil {
 				info := [8]uint32{uint32(f.w), uint32(f.h), 256, 1}
@@ -867,6 +860,9 @@ func desktop(a *app) error {
 				fmt.Println("click", id, w, int32(ui("debug_click", win, w)))
 			}
 			if os.Getenv("FOLDARC_QA152") == "1" {
+				if a.v.Preview.Kind == "loading" {
+					return 0
+				}
 				switch stage {
 				case 0:
 					snap("home")
@@ -879,10 +875,16 @@ func desktop(a *app) error {
 					a.explore(smoke, "demo.zip", "dir")
 				case 3:
 					snap("zip")
+					if a.v.Preview.Zip == nil {
+						smokeErr = errors.New("ZIP directory missing")
+					}
 					click("viewMode")
 				case 4:
 					snap("panel")
-					click("viewMode")
+					if !mouse.picker.open {
+						smokeErr = errors.New("picker not visible")
+					}
+					mouse.closeViewPicker()
 					a.explore(smoke, "motion.gif", "dir")
 				case 5:
 					snap("motion")

@@ -25,6 +25,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	picker                      viewPicker
 	assets                      *desktopAssets
 	hoverFile, searchWidth      int
 	lastTurn                    time.Time
@@ -350,7 +351,7 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	grid := m.rect(m.find("grid"))
 	if x >= grid.l && x < grid.r && y >= grid.t && y < grid.t+34 {
-		m.enqueue(command{Op: "viewMenu"})
+		m.enqueue(command{Op: "viewMenu", Text: "header", Index: int(x), End: int(y)})
 		return true
 	}
 	if m.a.v.CanUp && y < m.rect(m.find("parentRow")).b {
@@ -531,7 +532,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		if m.splitter != nil || m.column != nil && m.column.resize {
 			return true
 		}
-		if !m.enabled() || m.gesture != nil {
+		if m.picker.open || !m.enabled() || m.gesture != nil {
 			return false
 		}
 		var pt [2]int32
@@ -557,6 +558,42 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			b := m.rect(m.find("modalBox"))
 			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
 				return 0
+			}
+		}
+		if m.picker.open {
+			switch msg {
+			case 5, 0x1f, 0x02:
+				m.closeViewPicker()
+			case 0x1c, 0x06:
+				if uint16(wp) == 0 {
+					m.closeViewPicker()
+				}
+			case 0x100, 0x104:
+				if m.pickerKey(wp) {
+					return 0
+				}
+				m.closeViewPicker()
+			case 0x20a, 0x20e, 0x7b, 0x204, 0x205, 0x207, 0x208:
+				return 0
+			case 0x201, 0x203, 0x200, 0x202:
+				scale := scaleFor(hwnd)
+				x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+				if msg == 0x201 || msg == 0x203 {
+					if !within(m.rect(m.find("viewBox")), x, y) {
+						m.closeViewPicker()
+						return 0
+					}
+					// The custom canvases own pointer input in Core UI. Route clicks
+					// on the entire card, including its graphic, to the same action.
+					for i := 0; i < 4; i++ {
+						if within(m.rect(m.find("viewCard"+string(rune('0'+i)))), x, y) {
+							m.enqueue(command{Op: "pref", Text: "mode", Index: i})
+							return 0
+						}
+					}
+				}
+				ret, _, _ := next.Call(hwnd, msg, wp, lp)
+				return ret
 			}
 		}
 		if m.historyButton(msg, wp, lp) {
@@ -667,7 +704,7 @@ func (m *listMouse) rowHeight() float32 {
 	if m.a.cfg.Compact {
 		return 26
 	}
-	return 33
+	return 29
 }
 func (m *listMouse) setPadding() {
 	a := m.a

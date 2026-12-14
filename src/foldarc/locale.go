@@ -595,6 +595,10 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 中等图标|Medium icons|中アイコン
 大图标|Large icons|大アイコン
 视图与列设置|View and columns|表示と列
+视图|View|表示
+显示列|Columns|表示する列
+压缩包根目录|Archive root|書庫のルート
+此文件夹为空。|This folder is empty.|このフォルダーは空です。
 按类型排序|Sort by type|種類で並べ替え
 还原默认列|Reset columns|列をリセット
 重置缩放|Reset zoom|ズームをリセット
@@ -602,7 +606,7 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 工程图与电路板|Drawings and circuit boards|図面とプリント基板
 关闭工程图预览|Disable drawing previews|図面のプレビューを無効にする
 工程图预览已关闭|Drawing previews are off|図面のプレビューは無効です
-系统缩略图与 PDF|System thumbnails and PDF|システムのサムネイルと PDF
+系统预览、缩略图与 PDF|System previews, thumbnails and PDF|システムプレビュー・サムネイル・PDF
 系统缩略图|System thumbnail|システムのサムネイル
 可选组件 · 需在本机安装|Optional components · install locally|オプション · 別途インストール
 滚轮滚动 · Ctrl + 滚轮缩放|Wheel to scroll · Ctrl + wheel to zoom|ホイールでスクロール · Ctrl + ホイールで拡大縮小

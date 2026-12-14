@@ -89,7 +89,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		// UiColor is passed by reference on Win64 (four floats).
 		bg := [4]float32{245.0 / 255, 247.0 / 255, 251.0 / 255, 1}
 		if dark {
-			bg = [4]float32{27.0 / 255, 30.0 / 255, 37.0 / 255, 1}
+			bg = [4]float32{32.0 / 255, 32.0 / 255, 32.0 / 255, 1}
 		}
 		ui("titlebar_set_bg_color", bar, uintptr(unsafe.Pointer(&bg)))
 		runtime.KeepAlive(&bg)

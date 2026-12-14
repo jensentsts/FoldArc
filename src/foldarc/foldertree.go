@@ -50,6 +50,39 @@ func (d *diskNavigation) remember(b *book) {
 	d.pcClosed = false
 }
 
+// Use a bounded slice around the active path rather than always showing
+// the first page. An expanded sibling can consume the remaining budget,
+// but must never make the selected path disappear.
+func walkSiblings[T comparable](children []T, focus T, onRoute bool, limit int, more *bool, remaining func() int, visit func(T)) {
+	if len(children) == 0 {
+		return
+	}
+	pos := -1
+	if onRoute {
+		pos = slices.Index(children, focus)
+	}
+	count := min(len(children), limit, max(remaining(), 0))
+	if pos >= 0 {
+		count = max(1, count)
+	}
+	start := min(max(0, pos-count/2), len(children)-count)
+	if count < len(children) {
+		*more = true
+	}
+	for i := start; i < start+count; i++ {
+		if remaining() <= 0 {
+			if i != pos {
+				*more = true
+			}
+			if i > pos {
+				break
+			}
+			i = pos
+		}
+		visit(children[i])
+	}
+}
+
 func (a *app) folderRows(current string) []nodeView {
 	d := &a.disk
 	if d.shortcuts == nil {
@@ -73,6 +106,10 @@ func (a *app) folderRows(current string) []nodeView {
 	if d.pcClosed {
 		return nodes
 	}
+	route := make(map[string]string)
+	for p := current; p != "" && filepath.Dir(p) != p; p = filepath.Dir(p) {
+		route[filepath.Dir(p)] = filepath.Base(p)
+	}
 	var walk func(string, string, string, int)
 	walk = func(p, label, icon string, depth int) {
 		n := d.folders[p]
@@ -81,17 +118,10 @@ func (a *app) folderRows(current string) []nodeView {
 		if !open || depth >= 64 {
 			return
 		}
-		shown := min(n.limit, len(n.children))
-		if shown < len(n.children) {
-			a.v.MoreDirs = true
-		}
-		for _, child := range n.children[:shown] {
-			if len(nodes) >= a.nav.treeLimit+len(d.shortcuts)+32 {
-				a.v.MoreDirs = true
-				break
-			}
-			walk(filepath.Join(p, child), child, "", depth+1)
-		}
+		child, onRoute := route[p]
+		walkSiblings(n.children, child, onRoute, n.limit, &a.v.MoreDirs, func() int { return a.nav.treeLimit + len(d.shortcuts) + 32 - len(nodes) }, func(next string) {
+			walk(filepath.Join(p, next), next, "", depth+1)
+		})
 	}
 	roots := diskRoots()
 	if current != "" {

@@ -29,10 +29,11 @@ func clientAnimations() bool {
 }
 
 var hints = map[string]string{
-	"prevPreviewPage": "上一页", "nextPreviewPage": "下一页", "openPreview": "用默认程序打开", "viewMode": "视图与列设置", "cut": "剪切（暂不可用）",
-	"modernOn":    "Win11 新版菜单 · 可在「自定义菜单」调整位置",
-	"shellOn":     "经典右键菜单 · Shift+F10",
-	"editAddress": "编辑路径  Ctrl+L / F4", "copyAddress": "复制当前路径  Ctrl+Shift+C", "goAddress": "转到路径  Enter", "pathParents": "上级目录列表",
+	"zipRoot": "压缩包根目录", "zipUp": "返回上一级目录", "zipPrev": "上一页", "zipNext": "下一页",
+	"viewSmaller": "缩小", "viewLarger": "放大", "viewResetZoom": "重置缩放", "prevPreviewPage": "上一页", "nextPreviewPage": "下一页", "openPreview": "用默认程序打开", "viewMode": "视图与列设置", "cut": "剪切（暂不可用）",
+	"modernOn":     "Win11 新版菜单 · 可在「自定义菜单」调整位置",
+	"shellOn":      "经典右键菜单 · Shift+F10",
+	"addressBlank": "编辑路径  Ctrl+L / F4", "copyAddress": "复制当前路径  Ctrl+Shift+C", "goAddress": "转到路径  Enter", "pathParents": "上级目录列表",
 	"refreshDir": "刷新  F5", "systemFolder": "在系统文件管理器中打开", "packSelection": "压缩所选…",
 	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除（暂不可用）", "review": "检查修改",
 	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",

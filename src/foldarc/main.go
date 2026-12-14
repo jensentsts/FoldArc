@@ -93,8 +93,12 @@ func main() {
 				os.Exit(2)
 			}
 			return
-		case "--register-shell", "--unregister-shell":
-			msg, err := registerShell(context.Background(), args[0] == "--unregister-shell", shellBoth)
+		case "--register-shell", "--unregister-shell", "--register-zip-preview", "--unregister-zip-preview":
+			scope := shellBoth
+			if args[0] == "--register-zip-preview" || args[0] == "--unregister-zip-preview" {
+				scope = shellPreview
+			}
+			msg, err := registerShell(context.Background(), args[0] == "--unregister-shell" || args[0] == "--unregister-zip-preview", scope)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)

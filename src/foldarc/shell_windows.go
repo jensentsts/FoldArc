@@ -335,7 +335,7 @@ func deployShell(parent context.Context, dir string, remove bool) error {
 const zipClass = "{D80222E5-73EF-44B8-9E45-A8EFD7116043}"
 const zipKey = "Software\\Classes\\CLSID\\" + zipClass
 const zipServer = zipKey + "\\InprocServer32"
-const zipAssoc = "Software\\Classes\\.zip\\shellex\\{8895b1c6-b41f-4c1c-a562-0d564250836f}"
+const zipAssoc = "Software\\Classes\\.zip\\shellex\\" + previewIID
 const previewList = "Software\\Microsoft\\Windows\\CurrentVersion\\PreviewHandlers"
 
 func zipStatus(dir string) string {
