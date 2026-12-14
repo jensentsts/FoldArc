@@ -135,6 +135,10 @@ func applicationFor(ext, override string) application {
 }
 
 func shellPNG(name string, flags uintptr) []byte {
+	return shellArtwork(name, flags, nil)
+}
+
+func shellArtwork(name string, flags uintptr, pixels **frame) []byte {
 	p, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return nil
@@ -194,6 +198,9 @@ func shellPNG(name string, flags uintptr) []byte {
 				rgba.Pix[i+3] = 255
 			}
 		}
+	}
+	if pixels != nil {
+		*pixels = previewImage(rgba)
 	}
 	var buf bytes.Buffer
 	if png.Encode(&buf, rgba) != nil {

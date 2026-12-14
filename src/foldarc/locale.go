@@ -598,6 +598,8 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 视图|View|表示
 显示列|Columns|表示する列
 压缩包根目录|Archive root|書庫のルート
+按解压后大小查看占用|Show space by unpacked size|展開後のサイズ順に表示
+占用|Usage|使用量
 此文件夹为空。|This folder is empty.|このフォルダーは空です。
 按类型排序|Sort by type|種類で並べ替え
 还原默认列|Reset columns|列をリセット

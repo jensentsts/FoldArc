@@ -25,9 +25,9 @@ import (
 
 type previewLine struct{ Kind, Text, Right, Third string }
 type preview struct {
-	Zip                               *zipView `json:",omitempty"`
-	FileIcon                          string   `json:",omitempty"`
-	FrameEnds                         []int64  `json:",omitempty"`
+	Outline                           *outlineView `json:",omitempty"`
+	FileIcon                          string       `json:",omitempty"`
+	FrameEnds                         []int64      `json:",omitempty"`
 	Animated                          bool
 	Page, Pages                       int
 	Turning                           bool
@@ -37,7 +37,7 @@ type preview struct {
 	Serial                            uint64
 }
 type previewData struct {
-	catalog             *zipCatalog
+	catalog             *outlineCatalog
 	provider, localFile string
 	input               []byte
 	animation           *gifTimeline
@@ -246,7 +246,7 @@ func (a *app) refreshPreview() {
 	e := b.items[id]
 	ext := strings.ToLower(strings.TrimPrefix(path.Ext(e.name), "."))
 	p.Info = strings.ToUpper(shorten(ext, 12)) + "  ·  " + size(e.size)
-	if nestedArchive(e.name) && (!oneOf(ext, "zip cbz jar apk") || (!b.local && e.size > 32<<20)) {
+	if nestedArchive(e.name) && (outlineKind(e.name) == "" || (!b.local && e.size > 32<<20)) {
 		p.Kind = "info"
 		p.Note = "双击打开压缩包"
 		if e.packed >= 0 {
@@ -279,6 +279,9 @@ func (a *app) refreshPreview() {
 		if err != nil {
 			data.Kind = "info"
 			data.Note = err.Error()
+			if nestedArchive(e.name) {
+				data.Note = "双击打开压缩包"
+			}
 			if b.local && oneOf(ext, "exe dll msi") {
 				data.Note = ""
 				data.add("section", "详细信息")
@@ -348,14 +351,15 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		d.Kind = "image"
 		return nil
 	}
-	if b.local && oneOf(ext, "zip cbz jar apk") && e.open != nil {
+	outline := outlineKind(e.name)
+	if b.local && outline != "" && e.open != nil {
 		src, x := e.open()
 		if x != nil {
 			return x
 		}
 		defer src.Close()
 		if r, ok := src.(io.ReaderAt); ok {
-			return d.zipDirectory(ctx, r, e.size)
+			return d.archiveDirectory(ctx, r, e.size, outline)
 		}
 	}
 	engineering := oneOf(ext, graphics.EngineeringExtensions)
@@ -363,7 +367,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	legacy := oneOf(ext, "doc ppt pps xls vsd")
 	limit := int64(256 << 10)
 	d.mime = mediaTypes[ext]
-	if !d.options.DisableSystemPreview && d.mime == "" && !webDocument(e.name) &&
+	if outline == "" && !d.options.DisableSystemPreview && d.mime == "" && !webDocument(e.name) &&
 		!oneOf(ext, "zip cbz jar apk pdf txt md markdown xml json csv tsv") &&
 		!(d.options.DisableDrawings && (engineering || oneOf(ext, "vsd vsdx vsdm"))) {
 		d.provider, d.localFile = previewProvider(b, e, ext)
@@ -373,7 +377,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		limit = 256 << 10
 	case d.mime != "":
 		limit = 96 << 20
-	case office || legacy || engineering || ext == "pdf" || oneOf(ext, "zip cbz jar apk"):
+	case office || legacy || engineering || ext == "pdf" || outline != "":
 		limit = 32 << 20
 	case d.provider != "" || (!d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext)):
 		limit = 32 << 20
@@ -456,8 +460,8 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 			return textErr
 		}
 		return d.legacyDocument(raw)
-	case oneOf(ext, "zip cbz jar apk"):
-		return d.zipDirectory(ctx, bytes.NewReader(raw), int64(len(raw)))
+	case outline != "":
+		return d.archiveDirectory(ctx, bytes.NewReader(raw), int64(len(raw)), outline)
 	default:
 		if err != cut && !oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex srt ass go rs java c cpp cc h hpp py js css html") && d.systemThumbnail(ctx, raw) {
 			return nil

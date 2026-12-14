@@ -14,6 +14,24 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Retain the 32px pixels for direct painting during a thumb drag. These
+// share the same bounded lifetime as the corresponding UIX icon.
+type shellTile struct {
+	tileImage
+	bitmap *frame
+}
+
+func (a *app) iconKey(name string) string {
+	ext := strings.ToLower(filepath.Ext(name))
+	if len(ext) < 2 || len(ext) > 18 || strings.ContainsAny(ext, "/\\:") {
+		return ""
+	}
+	if a.v.Local && ext == ".exe" && a.b != nil && !strings.HasPrefix(a.b.file, "\\") {
+		return filepath.Join(a.b.file, name)
+	}
+	return "type" + ext
+}
+
 // Core UI borrows blob bytes until asset_reset. Keep them pinned across
 // lazy paints and replace the registry as one snapshot on the UI thread.
 type desktopAssets struct {
@@ -22,7 +40,7 @@ type desktopAssets struct {
 	book        *book
 	revision    uint64
 	opener      tileImage
-	icons       map[string]tileImage
+	icons       map[string]shellTile
 	stopIcons   context.CancelFunc
 	iconRequest string
 	counter     uint64
@@ -73,13 +91,9 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 		if row.Icon == "dir" || row.Thumb != "" {
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(row.Name))
-		if len(ext) < 2 || len(ext) > 18 || strings.ContainsAny(ext, "/\\:") {
+		key := a.iconKey(row.Name)
+		if key == "" {
 			continue
-		}
-		key := "type" + ext
-		if v.Local && ext == ".exe" && a.b != nil && !strings.HasPrefix(a.b.file, "\\") {
-			key = filepath.Join(a.b.file, row.Name)
 		}
 		if item, ok := r.icons[key]; ok {
 			v.Rows[i].Thumb = item.key
@@ -115,7 +129,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 		if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil {
 			defer windows.CoUninitialize()
 		}
-		batch := map[string][]byte{}
+		batch := map[string]shellTile{}
 		for _, k := range missing {
 			if ctx.Err() != nil {
 				return
@@ -124,7 +138,9 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 			if filepath.IsAbs(k) {
 				flags = 0x100
 			}
-			batch[k] = shellPNG(k, flags)
+			var icon shellTile
+			icon.data = shellArtwork(k, flags, &icon.bitmap)
+			batch[k] = icon
 		}
 		select {
 		case <-ctx.Done():
@@ -133,7 +149,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 				return
 			}
 			if r.icons == nil {
-				r.icons = map[string]tileImage{}
+				r.icons = map[string]shellTile{}
 			}
 			if len(r.icons)+len(batch) > 256 {
 				for k := range r.icons {
@@ -142,11 +158,10 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 					}
 				}
 			}
-			for k, data := range batch {
-				var item tileImage
-				if len(data) > 0 {
+			for k, item := range batch {
+				if len(item.data) > 0 {
 					r.counter++
-					item = tileImage{key: fmt.Sprintf("type-%d.png", r.counter), data: data}
+					item.key = fmt.Sprintf("type-%d.png", r.counter)
 				}
 				r.icons[k] = item
 			}

@@ -313,7 +313,20 @@ body:has(main .nav) footer{display:none}
 @media(max-width:700px){.where .searchGroup{width:32vw}.where .searchGroup button{display:none}}
 .files.icons .name img{height:calc(var(--row-h,100px) - 38px);width:100%;object-fit:contain}
 .files.icons .name img:not([hidden])+.glyph{display:none}
-.zipNav{justify-content:flex-start;padding:3px 12px;height:36px}
+.zipNav{justify-content:flex-start;padding:3px 9px;height:36px;gap:5px}
+.peekBody:has(.zipNav){container-type:inline-size}
+@container (max-width:380px){.zipNav .zipTotal{display:none}}
+@container (max-width:280px){.zipNav i{display:none}}
+.zipNav .zipStat{color:var(--text);display:flex;align-items:center;gap:4px;font-size:13px;padding:0 6px;min-width:max-content}
+.zipStat .glyph{width:15px;color:var(--accent)}
+.zipStat[aria-pressed=true]{background:var(--selected)}
+.zipList button.zipRank{height:41px}
+.zipLine{display:grid;flex:1;gap:4px;min-width:0}
+.zipLabels{display:flex;align-items:center;gap:6px}
+.zipMeter{display:block;background:var(--edge);height:4px;border-radius:2px;overflow:hidden}
+.zipMeter b{display:block;background:var(--accent);height:100%;border-radius:2px}
+.zipList{container-type:inline-size}
+@container (max-width:300px){.zipLabels .zipShare{display:none}}
 .zipNav span,.zipList span,.zipDetail span{overflow:hidden;text-overflow:ellipsis;flex:1;white-space:nowrap;min-width:0}
 .zipList{flex:1;min-height:0;overflow:auto;padding:5px 8px}
 .zipList button{align-items:center;display:flex;background:none;border:0;width:100%;font-size:13px;height:30px;padding:0 7px;gap:8px;text-align:left}
@@ -759,13 +772,18 @@ function mediaControls(el){
  el.ontimeupdate=el.onloadedmetadata=el.ondurationchange=clock;
  volume();clock()
 }
-function zipPane(z){
- let html='<div class="zipNav">'+btn('zipBrowse','archive','压缩包根目录',-2)+btn('zipBrowse','up','返回上一级目录',-1)+'<span title="'+esc(z.Path)+'">'+esc(z.Path)+'</span><i>'+z.Count+' 项</i></div><div class="zipList">';
- for(const r of z.Rows||[])html+='<button data-do="zipBrowse" data-id="'+r.ID+'" class="'+r.Icon+'" aria-pressed="'+(r.ID===z.Picked)+'">'+svg(r.Icon)+'<span title="'+esc(r.Name)+'">'+esc(r.Name)+'</span>'+(r.Icon==='dir'?svg('right'):'<i>'+esc(r.Size)+'</i>')+'</button>';
+function outlinePane(z){
+ const usage='<button class="zipStat" data-do="browseOutline" data-id="-5" title="按解压后大小查看占用" aria-pressed="'+z.BySize+'"><svg class="glyph" viewBox="0 0 16 16"><path d="M2 3h12M2 8h8M2 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>占用</button>';
+ let html='<div class="zipNav">'+btn('browseOutline','archive','压缩包根目录',-2)+btn('browseOutline','up','返回上一级目录',-1)+'<span title="'+esc(z.Path)+'">'+esc(z.Path)+'</span><i>'+(z.BySize?'<span class="zipTotal">解压后 </span>'+esc(z.Total):z.Count+' 项')+'</i>'+usage+'</div><div class="zipList">';
+ for(const r of z.Rows||[]){
+  const meter=z.BySize?'<div class="zipMeter"><b style="width:'+(100*r.Fraction)+'%"></b></div>':'';
+  const line='<div class="zipLabels"><span title="'+esc(r.Name)+'">'+esc(r.Name)+'</span>'+(r.Share?'<i class="zipShare">'+esc(r.Share)+'</i>':'')+(r.Size?'<i>'+esc(r.Size)+'</i>':'')+'</div>';
+  html+='<button data-do="browseOutline" data-id="'+r.ID+'" class="'+r.Icon+(z.BySize?' zipRank':'')+'" aria-pressed="'+(r.ID===z.Picked)+'">'+svg(r.Icon)+'<div class="zipLine">'+line+meter+'</div>'+(r.Icon==='dir'?svg('right'):z.BySize?'<div class="glyph"></div>':'')+'</button>';
+ }
  if(!z.Count)html+='<div class="note">此文件夹为空。</div>';
  html+='</div>';
  if(z.Picked>=0)html+='<div class="zipDetail"><span>'+esc(z.Title)+'</span><i>大小　'+esc(z.Detail)+'</i>'+(z.Date?'<i>修改时间　'+esc(z.Date)+'</i>':'')+'</div>';
- if(z.Pages>1)html+='<div class="pageSwitch">'+btn('zipBrowse','left','上一页',-3)+z.Page+' / '+z.Pages+btn('zipBrowse','right','下一页',-4)+'</div>';
+ if(z.Pages>1)html+='<div class="pageSwitch">'+btn('browseOutline','left','上一页',-3)+z.Page+' / '+z.Pages+btn('browseOutline','right','下一页',-4)+'</div>';
  return html
 }
 function inspector(p){
@@ -774,7 +792,7 @@ function inspector(p){
   const grid=['cell','head'].includes(l.Kind);
   return '<div class="'+esc(l.Kind)+'"><span>'+esc(l.Text)+'</span>'+(grid||l.Kind==='pair'?'<span>'+esc(l.Right)+'</span>':'')+(grid?'<span>'+esc(l.Third)+'</span>':'')+'</div>'
  }).join('');
- const media=p.Zip?zipPane(p.Zip):p.Kind==='image'?'<div class="viewport"><img draggable="false" alt="图片预览"></div>':['audio','video'].includes(p.Kind)?mediaView(p.Kind):'';
+ const media=p.Outline?outlinePane(p.Outline):p.Kind==='image'?'<div class="viewport"><img draggable="false" alt="图片预览"></div>':['audio','video'].includes(p.Kind)?mediaView(p.Kind):'';
  const imageTools=p.Kind==='image'?btn('peekFit','fit','适应窗口')+btn('peekActual','actual','预览原始比例'):'';
  return '<aside class="peek"><div class="subhead">预览'+space+(view.Current?.CanOpen&&!view.Current.Archive?btn(view.Current.Picture?(view.Local?'openLocalFile':'external'):'enter','external','用默认程序打开',view.Current.ID):'')+imageTools+btn('expandPeek',peekExpanded?'shrink':'expand',peekExpanded?'还原预览  Esc':'放大预览')+btn('preview','close','收起预览')+'</div><div class="peekBody'+(media?' visual':'')+'"><strong>'+esc(p.Title)+'</strong><small>'+esc(p.Info)+'</small>'+(p.Modified?'<small>修改时间　'+esc(p.Modified)+'</small>':'')+
  media+(p.Pages>1?'<div class="pageSwitch">'+btn('previewPage','left','上一页',-1)+p.Page+' / '+p.Pages+btn('previewPage','right','下一页',1)+'</div>':'')+(p.Kind==='loading'?'正在读取…':'')+(media?'':lines)+'<div class="note">'+esc(p.Note)+'</div></div></aside>';
@@ -1082,7 +1100,7 @@ async function renderView(data){
  if(cfg.HidePreview||v.Screen!=='list'||v.Title!==oldView.Title)peekExpanded=false;
  if(v.Preview.Title!==oldView.Preview?.Title||v.Visit!==oldView.Visit)previousPage=0;
  const zTop=$('.zipList')?.scrollTop||0;
- const samePeek=v.Preview.Zip?.Picked===oldView.Preview?.Zip?.Picked&&tab<0&&v.Screen==='list'&&v.Preview.Serial===oldView.Preview?.Serial&&v.Preview.Kind===oldView.Preview?.Kind&&!cfg.HidePreview&&$('.peek');
+ const samePeek=v.Preview.Outline?.Picked===oldView.Preview?.Outline?.Picked&&tab<0&&v.Screen==='list'&&v.Preview.Serial===oldView.Preview?.Serial&&v.Preview.Kind===oldView.Preview?.Kind&&!cfg.HidePreview&&$('.peek');
  if(!samePeek&&previewURL){const old=$('.mediaStage :is(audio,video)');if(old&&!old.paused)old.pause();URL.revokeObjectURL(previewURL);previewURL=''}
  if(tab>=0){paintSettings();screenName='settings';return}
  if(v.Busy&&screenName===v.Screen){if($('.nav'))$('.nav .stats').after($('#notice'),$('progress'),$('#actions'));return}
@@ -1201,7 +1219,7 @@ async function refresh(){
 }
 function send(op,index=-1,sort=''){
  if(op==='enter'&&index===-1&&view.Current)index=view.Current.ID;
- if(op==='zipBrowse'){queue.push({Op:op,Index:index,Text:String(view.Preview.Serial)});refresh();return}
+ if(op==='browseOutline'){queue.push({Op:op,Index:index,Text:String(view.Preview.Serial)});refresh();return}
  if(op==='viewMode'){const r=$('[data-do=viewMode]').getBoundingClientRect();viewMenu(r.left-12,r.bottom);return}
  if(op==='typeSort'){send('sort',-1,'type');return}
  if(op==='parentsMenu'){parentsMenu();return}

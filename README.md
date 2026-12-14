@@ -46,7 +46,9 @@ macOS 和 Linux 版在默认浏览器中打开本地界面。文件在本机处�
 
 ### 预览能力
 
-单击 ZIP，可以在右栏逐层浏览目录、翻页和查看文件大小。Windows 资源管理器的 ZIP 目录树预览可在设置中单独启用。[ZIP 预览示例](docs/zip-preview.png) · [视图面板](docs/view-panel.png)
+1.5.2 正式版中，单击 ZIP，可以在右栏逐层浏览目录、翻页和查看文件大小。Windows 资源管理器的 ZIP 目录树预览可在设置中单独启用。[ZIP 预览示例](docs/zip-preview.png) · [视图面板](docs/view-panel.png)
+
+**开发版**　右栏目录预览已扩展到 7Z、RAR、ISO 和 TAR 等格式。点「占用」按解压后大小排序，查看文件夹和文件占当前目录的比例。[占用视图示例](docs/archive-usage.png)
 
 右侧预览显示修改时间。SVG 和 SVGZ 支持文字、渐变、复用图形和缩放。Windows 版优先使用系统 PDF 渲染器。其他平台可安装 Poppler。内置简化预览支持 PPTX、XLSX、VSDX、ASCII DXF、KiCad 和 Gerber 的部分内容。**简图可能省略图层、标注或版式，核对工程细节请用原应用打开。** LibreOffice 与 KiCad 可按需启用，安装包不捆绑这两个程序。[预览范围](docs/guide.zh-CN.md#预览)
 

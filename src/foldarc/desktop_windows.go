@@ -243,6 +243,7 @@ func desktop(a *app) error {
 	}
 	mouse.setField = set
 	mouse.installViewPicker()
+	mouse.installScrollLayer()
 	mouse.assets = assets
 	mouse.installAddress()
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
@@ -420,7 +421,18 @@ func desktop(a *app) error {
 		}
 		mouse.autoScroll()
 		if a.v.Screen == "list" && !inSettings && last == a.revision {
+			before := a.v.Offset
 			mouse.updateWindow()
+			if before != a.v.Offset && mouse.glideRows(before, dark) {
+				// This revision only changes the visible rows. The layer reads
+				// them directly until the scroll thumb comes to rest.
+				last = a.revision
+			}
+		}
+		if mouse.glide.active && (a.revision != last || len(commands)+len(drops) != 0 || !mouse.enabled() ||
+			mouse.gesture != nil || mouse.splitter != nil || mouse.column != nil ||
+			mouse.rect(root) != lastArea || time.Since(mouse.glide.changed) > 85*time.Millisecond) {
+			mouse.endGlide()
 		}
 		a.syncTiles()
 		themeBefore := dark
@@ -809,7 +821,7 @@ func desktop(a *app) error {
 			if d.Page > 0 && lastPage != nil && lastPage.frame != nil && lastPeekRect.r > lastPeekRect.l && (d.source.back == lastPage.frame || d.source.next == lastPage.frame) {
 				relative = mouse.zoomOf(peekCanvas) * float32(lastPage.frame.w) / (lastPeekRect.r - lastPeekRect.l)
 			}
-			if d.Zip != nil {
+			if d.Outline != nil {
 				ui("debug_scroll_set", find("zipScroll"), 0)
 			} else {
 				ui("debug_scroll_set", find("previewScroll"), 0)
@@ -875,30 +887,36 @@ func desktop(a *app) error {
 					a.explore(smoke, "demo.zip", "dir")
 				case 3:
 					snap("zip")
-					if a.v.Preview.Zip == nil {
+					if a.v.Preview.Outline == nil {
 						smokeErr = errors.New("ZIP directory missing")
 					}
-					click("viewMode")
+					click("zipUsage")
 				case 4:
+					snap("zip-usage")
+					if z := a.v.Preview.Outline; z == nil || !z.BySize || a.v.Selected != 1 {
+						smokeErr = errors.New("archive size preview lost selection")
+					}
+					click("viewMode")
+				case 5:
 					snap("panel")
 					if !mouse.picker.open {
 						smokeErr = errors.New("picker not visible")
 					}
 					mouse.closeViewPicker()
 					a.explore(smoke, "motion.gif", "dir")
-				case 5:
+				case 6:
 					snap("motion")
 					if a.peek.data == nil || a.peek.data.animation == nil {
 						smokeErr = errors.New("GIF missing")
 					}
 					click("playMedia")
-				case 6:
+				case 7:
 					snap("paused")
 					if d := a.peek.data; d != nil && d.animation != nil && !d.animation.paused {
 						smokeErr = errors.New("pause failed")
 					}
 					enqueue(command{Op: "seekMedia", Index: 8500})
-				case 7:
+				case 8:
 					snap("seek")
 					if d := a.peek.data; d == nil || d.animation == nil || d.animation.displayed != 1 {
 						smokeErr = errors.New("seek failed")

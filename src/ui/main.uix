@@ -451,12 +451,25 @@ button.flat:hover{background:var(--btn-hover);}
 .viewPick:hover,.viewZoom:hover,.viewFoot:hover{background:#e9eef6;}
 .night .viewPick:hover,.night .viewZoom:hover,.night .viewFoot:hover{background:#393939;}
 .zipInspector{flex:1;min-height:0;gap:0;}
+.zipStat{height:26px;padding:0 6px;gap:4px;flex-direction:row;align-items:center;cursor:pointer;border-radius:5px;}
+.zipStat:hover{background:#e1e6ed;}
+.night .zipStat:hover{background:#373737;}
+.zipStat.on{background:#d9e8fc;}
+.night .zipStat.on{background:#33445a;}
+.zipStat .glyph{width:15px;height:15px;color:#35649e;}
+.night .zipStat .glyph{color:#9bc7ff;}
+.zipLine{flex:1;min-width:0;gap:4px;}
+.zipLabels{flex-direction:row;align-items:center;gap:6px;}
+.zipMeter{height:4px;border-radius:2px;background:#e4e9ef;}
+.night .zipMeter{background:#343434;}
+.zipShare{height:4px;border-radius:2px;background:#3879c4;}
+.night .zipShare{background:#77b3fa;}
 .zipNav{height:36px;flex-direction:row;align-items:center;gap:4px;padding:0 10px;background:#f1f4f8;}
 .night .zipNav{background:#232323;}
 .zipNav .tool{width:26px;height:26px;}
 .zipNav .tool.dimmed .glyph{color:#9b9b9b;}
-.zipRows{padding:5px 8px;gap:1px;}
-.zipItem{height:30px;flex-direction:row;align-items:center;gap:7px;padding:0 7px;cursor:pointer;border-radius:5px;}
+.outlineRows{padding:5px 8px;gap:1px;}
+.zipItem{flex-direction:row;align-items:center;gap:7px;padding:0 7px;cursor:pointer;border-radius:5px;}
 .zipItem:hover{background:#edf1f7;}
 .night .zipItem:hover{background:#2c2c2c;}
 .zipItem.pickedZip{background:#e0ebff;}
@@ -465,15 +478,15 @@ button.flat:hover{background:var(--btn-hover);}
 .night .zipName{color:#efefef;}
 .zipMore{width:16px;height:16px;align-items:center;justify-content:center;}
 .zipMore .glyph{width:13px;height:13px;color:#8995a2;}
-.zipRows.textStep0 .zipName{font-size:10px;}
-.zipRows.textStep1 .zipName{font-size:11px;}
-.zipRows.textStep2 .zipName{font-size:12px;}
-.zipRows.textStep4 .zipName{font-size:14px;}
-.zipRows.textStep5 .zipName{font-size:15px;}
-.zipRows.textStep6 .zipName{font-size:16px;}
-.zipRows.textStep7 .zipName{font-size:17px;}
-.zipRows.textStep8 .zipName{font-size:18px;}
-.zipRows.textStep9 .zipName{font-size:20px;}
+.outlineRows.textStep0 .zipName{font-size:10px;}
+.outlineRows.textStep1 .zipName{font-size:11px;}
+.outlineRows.textStep2 .zipName{font-size:12px;}
+.outlineRows.textStep4 .zipName{font-size:14px;}
+.outlineRows.textStep5 .zipName{font-size:15px;}
+.outlineRows.textStep6 .zipName{font-size:16px;}
+.outlineRows.textStep7 .zipName{font-size:17px;}
+.outlineRows.textStep8 .zipName{font-size:18px;}
+.outlineRows.textStep9 .zipName{font-size:20px;}
 .zipDetail{gap:3px;padding:8px 14px;border-top:1px solid #d6dbe3;}
 .night .zipDetail{border-top:1px solid #373737;}
 </style>
@@ -705,7 +718,9 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <div class="cols tableHead" v-show="v.Screen=='create'"><div style="width:48px;"/><label class="col flex">名称</label><label class="col flex">原位置</label><label class="col" style="width:92px;">大小</label><label class="col" style="width:78px;">类型</label><label class="col" style="width:152px;">修改时间</label></div>
    <ScrollView class="scroll" id="scroll" v-show="!v.Computer&&v.Rows.length>0">
-    <div class="rowStack">
+    <div style="gap:0;">
+    <custom id="glide" style="height:0;"/>
+    <div class="rowStack" id="steadyRows">
      <div id="topGap" style="height:0;"/>
      <div class="detailRows" v-if="v.Screen=='create'||gridLayout.Mode<2">
      <div id="firstrow" v-for="(r,slot) in v.Rows" :key="slot" class="entry" :height="v.Screen=='create'?33:gridLayout.Height" v-show="v.Screen=='create'||gridLayout.Mode<2" :class="(r.Mark=='✓'?'chosen ':'')+(gridLayout.Zoom>155?'zoomXL':gridLayout.Zoom>120?'zoomL':gridLayout.Zoom<90?'zoomS':cfg.Compact?'dense':'flatrow')" @click="v.Screen=='list' && doIt('select',r.ID)" @dblclick="v.Screen=='list' && doIt('enter',r.ID)">
@@ -746,6 +761,7 @@ button.flat:hover{background:var(--btn-hover);}
       </div>
      </div>
      <div id="endGap" style="height:0;"/>
+    </div>
     </div>
    </ScrollView>
    <div class="empty" v-show="v.Opening"><div class="iconSlot"><!--@zip--></div><label class="sub">{{v.Title}}</label></div>
@@ -793,16 +809,22 @@ button.flat:hover{background:var(--btn-hover);}
       <label class="detail" :width="39" v-show="!v.Preview.Animated&&peekWidth>=310">{{soundLevel}}%</label>
      </div>
     </div>
-    <div class="zipInspector" v-if="v.Preview.Zip">
+    <div class="zipInspector" v-if="v.Preview.Outline">
      <div class="zipNav">
-      <div class="tool" id="zipRoot" @click="adjust('zipBrowse',-2)"><!--@zip--></div>
-      <div class="tool" id="zipUp" :class="v.Preview.Zip.Dir?'':'dimmed'" @click="adjust('zipBrowse',-1)"><!--@up--></div>
-      <label class="zipName flex">{{v.Preview.Zip.Path}}</label>
-      <label class="detail">{{v.Preview.Zip.Count}} 项</label>
+      <div class="tool" id="zipRoot" @click="adjust('browseOutline',-2)"><!--@zip--></div>
+      <div class="tool" id="zipUp" :class="v.Preview.Outline.Dir?'':'dimmed'" @click="adjust('browseOutline',-1)"><!--@up--></div>
+      <label class="zipName flex">{{v.Preview.Outline.Path}}</label>
+      <label class="detail" v-show="!v.Preview.Outline.BySize">{{v.Preview.Outline.Count}} 项</label>
+      <label class="detail" v-show="v.Preview.Outline.BySize&&peekWidth>380">解压后</label>
+      <label class="detail" v-show="v.Preview.Outline.BySize&&peekWidth>280">{{v.Preview.Outline.Total}}</label>
+      <div id="zipUsage" class="zipStat" :class="v.Preview.Outline.BySize?'on':''" @click="adjust('browseOutline',-5)">
+       <svg class="glyph" width="15" height="15" viewBox="0 0 16 16"><path d="M2 3h12M2 8h8M2 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+       <label class="zipName">占用</label>
+      </div>
      </div>
      <ScrollView id="zipScroll" class="scroll">
-      <div class="zipRows" :class="'textStep'+(3+textStep)">
-       <div class="zipItem" id="zipItem" v-for="z in v.Preview.Zip.Rows" :key="z.ID" :class="z.ID==v.Preview.Zip.Picked?'pickedZip':''" @click="adjust('zipBrowse',z.ID)">
+      <div class="outlineRows" :class="'textStep'+(3+textStep)">
+       <div class="zipItem" id="zipItem" :height="v.Preview.Outline.BySize?41:30" v-for="z in v.Preview.Outline.Rows" :key="z.ID" :class="z.ID==v.Preview.Outline.Picked?'pickedZip':''" @click="adjust('browseOutline',z.ID)">
        <div class="itemIcon" :class="z.Icon">
         <div v-show="z.Icon=='dir'"><!--@folder--></div>
         <div v-show="z.Icon=='archive'"><!--@zip--></div>
@@ -814,25 +836,31 @@ button.flat:hover{background:var(--btn-hover);}
         <div v-show="z.Icon=='slide'"><!--@slide--></div>
         <div v-show="z.Icon=='file'"><!--@file--></div>
        </div>
-        <label class="zipName flex">{{z.Name}}</label>
-        <label class="detail" v-show="z.Icon!='dir'">{{z.Size}}</label>
-        <div class="zipMore" v-show="z.Icon=='dir'"><!--@right--></div>
+        <div class="zipLine">
+         <div class="zipLabels">
+          <label class="zipName flex">{{z.Name}}</label>
+          <label class="detail" v-show="v.Preview.Outline.BySize&&peekWidth>320">{{z.Share}}</label>
+          <label class="detail" v-show="!!z.Size">{{z.Size}}</label>
+         </div>
+         <div class="zipMeter" v-show="v.Preview.Outline.BySize"><div class="zipShare" v-show="z.Fraction>0" :width="Math.max(1,Math.round((peekWidth-80)*z.Fraction))"/></div>
+        </div>
+        <div class="zipMore" v-show="z.Icon=='dir'||v.Preview.Outline.BySize"><div v-show="z.Icon=='dir'"><!--@right--></div></div>
        </div>
-       <label class="detail" style="margin:14px;" v-show="!v.Preview.Zip.Count">此文件夹为空。</label>
+       <label class="detail" style="margin:14px;" v-show="!v.Preview.Outline.Count">此文件夹为空。</label>
       </div>
      </ScrollView>
-     <div class="zipDetail" v-show="v.Preview.Zip.Picked>=0">
-      <label class="zipName" :width="peekWidth-30" :wrap="true">{{v.Preview.Zip.Title}}</label>
-      <label class="detail">大小　{{v.Preview.Zip.Detail}}</label>
-      <label class="detail" v-show="!!v.Preview.Zip.Date">修改时间　{{v.Preview.Zip.Date}}</label>
+     <div class="zipDetail" v-show="v.Preview.Outline.Picked>=0">
+      <label class="zipName" :width="peekWidth-30" :wrap="true">{{v.Preview.Outline.Title}}</label>
+      <label class="detail">大小　{{v.Preview.Outline.Detail}}</label>
+      <label class="detail" v-show="!!v.Preview.Outline.Date">修改时间　{{v.Preview.Outline.Date}}</label>
      </div>
-     <div class="zipNav" v-show="v.Preview.Zip.Pages>1"><div class="flex"/>
-      <div class="tool" id="zipPrev" @click="adjust('zipBrowse',-3)"><!--@left--></div>
-      <label class="sub">{{v.Preview.Zip.Page}} / {{v.Preview.Zip.Pages}}</label>
-      <div class="tool" id="zipNext" @click="adjust('zipBrowse',-4)"><!--@right--></div><div class="flex"/>
+     <div class="zipNav" v-show="v.Preview.Outline.Pages>1"><div class="flex"/>
+      <div class="tool" id="zipPrev" @click="adjust('browseOutline',-3)"><!--@left--></div>
+      <label class="sub">{{v.Preview.Outline.Page}} / {{v.Preview.Outline.Pages}}</label>
+      <div class="tool" id="zipNext" @click="adjust('browseOutline',-4)"><!--@right--></div><div class="flex"/>
      </div>
     </div>
-    <ScrollView id="previewScroll" class="scroll" v-show="v.Preview.Kind!='zip' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
+    <ScrollView id="previewScroll" class="scroll" v-show="v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
      <div class="pBody" :class="'textStep'+(3+textStep)">
       <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">
        <label class="pText" :width="peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>

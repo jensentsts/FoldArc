@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -56,29 +57,29 @@ func TestDirectoryPreviewReadsCentralDirectory(t *testing.T) {
 	must(t, z.Close())
 	d := &previewData{}
 	r := &directoryReader{context.Background(), bytes.NewReader(buf.Bytes()), 100 << 10}
-	must(t, d.zipDirectory(context.Background(), r, int64(buf.Len())))
-	if d.Zip == nil || len(d.Zip.Rows) != 1 || d.Zip.Rows[0].Name != "large" || d.Zip.Rows[0].Icon != "dir" {
-		t.Fatal(d.Zip)
+	must(t, d.archiveDirectory(context.Background(), r, int64(buf.Len()), "zip"))
+	if d.Outline == nil || len(d.Outline.Rows) != 1 || d.Outline.Rows[0].Name != "large" || d.Outline.Rows[0].Icon != "dir" {
+		t.Fatal(d.Outline)
 	}
 	a := newApp()
 	defer a.shutdown()
 	a.v.Screen = "list"
 	a.peek.data = d
-	a.navigateZip(command{Index: 1, Text: "0"})
-	if d.Zip.Path != "/large" || len(d.Zip.Rows) != 1 || d.Zip.Rows[0].Name != "file.bin" {
-		t.Fatal(d.Zip)
+	a.navigateOutline(command{Index: 1, Text: "0"})
+	if d.Outline.Path != "/large" || len(d.Outline.Rows) != 1 || d.Outline.Rows[0].Name != "file.bin" {
+		t.Fatal(d.Outline)
 	}
-	a.navigateZip(command{Index: 2, Text: "0"})
-	if d.Zip.Picked != -1 {
+	a.navigateOutline(command{Index: 2, Text: "0"})
+	if d.Outline.Picked != -1 {
 		t.Fatal("stale selection")
 	}
-	a.navigateZip(command{Index: 2, Text: "1"})
-	if d.Zip.Picked != 2 || d.Zip.Detail == "" {
-		t.Fatal(d.Zip)
+	a.navigateOutline(command{Index: 2, Text: "1"})
+	if d.Outline.Picked != 2 || d.Outline.Detail == "" {
+		t.Fatal(d.Outline)
 	}
-	a.navigateZip(command{Index: -1, Text: "1"})
-	if d.Zip.Dir != 0 || d.Zip.Picked != -1 {
-		t.Fatal(d.Zip)
+	a.navigateOutline(command{Index: -1, Text: "1"})
+	if d.Outline.Dir != 0 || d.Outline.Picked != -1 {
+		t.Fatal(d.Outline)
 	}
 }
 func TestSourceRemovalKeepsOriginal(t *testing.T) {
@@ -115,5 +116,95 @@ func TestVirtualComputerHasNoFileEntries(t *testing.T) {
 	must(t, e)
 	if len(b.items) != 0 || len(b.drives) != len(diskRoots()) {
 		t.Fatal(b.drives)
+	}
+}
+
+func TestInteractiveArchiveOutlines(t *testing.T) {
+	ctx := context.Background()
+	dir := images(t)
+	for _, format := range []string{"zip", "7z", "rar", "iso", "tar", "tar.gz", "tar.zst"} {
+		t.Run(format, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "sample."+format)
+			must(t, pack(ctx, []string{dir}, p, "fast", nil))
+			b, err := readDirectory(ctx, filepath.Dir(p))
+			must(t, err)
+			defer b.Close()
+			d := &previewData{ext: filepath.Ext(p)[1:]}
+			must(t, d.load(ctx, b, 0))
+			if d.Outline == nil || d.Outline.Count == 0 || len(d.catalog.nodes) < 3 {
+				t.Fatalf("missing preview for %s: %v", format, d.Outline)
+			}
+			outer := filepath.Join(t.TempDir(), "outer.zip")
+			must(t, pack(ctx, []string{p}, outer, "fast", nil))
+			nested, err := openBook(ctx, outer, "")
+			must(t, err)
+			defer nested.Close()
+			inner := &previewData{ext: d.ext}
+			must(t, inner.load(ctx, nested, 0))
+			if inner.Outline == nil || inner.Outline.Total != d.Outline.Total || inner.Outline.Count != d.Outline.Count {
+				t.Fatalf("nested preview mismatch for %s: %v", format, inner.Outline)
+			}
+		})
+	}
+}
+
+func TestOutlineUsageAndPagination(t *testing.T) {
+	var data bytes.Buffer
+	w := zip.NewWriter(&data)
+	add := func(name string, n int) {
+		f, err := w.Create(name)
+		must(t, err)
+		_, err = f.Write(make([]byte, n))
+		must(t, err)
+	}
+	add("top.dat", 100)
+	add("figures/set/one.png", 60)
+	add("figures/extra.png", 40)
+	add("empty/", 0)
+	for i := 0; i < outlinePageSize; i++ {
+		add(fmt.Sprintf("item%02d", i), 0)
+	}
+	must(t, w.Close())
+	d := &previewData{}
+	must(t, d.archiveDirectory(context.Background(), bytes.NewReader(data.Bytes()), int64(data.Len()), "zip"))
+	a := newApp()
+	defer a.shutdown()
+	a.v.Screen = "list"
+	a.peek.data = d
+	click := func(id int) { a.navigateOutline(command{Index: id, Text: fmt.Sprint(d.Serial)}) }
+	if d.Outline.Rows[0].Name != "empty" || d.Outline.Pages != 2 {
+		t.Fatal(d.Outline)
+	}
+	click(-4)
+	if d.Outline.Page != 2 {
+		t.Fatal("next page")
+	}
+	click(-2)
+	if d.Outline.Page != 1 || d.Outline.Dir != 0 {
+		t.Fatal("root must return to its first page")
+	}
+	click(-4)
+	click(-5)
+	v := d.Outline
+	if v.Page != 1 || !v.BySize || v.Total != "200 B" || v.Rows[0].Name != "figures" || v.Rows[1].Name != "top.dat" || v.Rows[0].Fraction != .5 || v.Rows[0].Size != "100 B" {
+		t.Fatal(v)
+	}
+	click(v.Rows[0].ID)
+	if !d.Outline.BySize || d.Outline.Total != "100 B" || d.Outline.Rows[0].Share != "60.0%" {
+		t.Fatal(d.Outline)
+	}
+	click(-1)
+	click(-5)
+	if d.Outline.BySize || d.Outline.Rows[0].Name != "empty" {
+		t.Fatal(d.Outline)
+	}
+	click(d.Outline.Rows[0].ID)
+	click(-5)
+	if len(d.Outline.Rows) != 0 || d.Outline.Total != "0 B" {
+		t.Fatal(d.Outline)
+	}
+	click(-2)
+	if d.Outline.Dir != 0 || !d.Outline.BySize {
+		t.Fatal(d.Outline)
 	}
 }

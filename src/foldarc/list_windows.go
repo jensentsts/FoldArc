@@ -25,6 +25,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	glide                       scrollLayer
 	picker                      viewPicker
 	assets                      *desktopAssets
 	hoverFile, searchWidth      int
@@ -100,7 +101,7 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	if x < clip.l || y < m.marqueeTop(clip) || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 {
 		return false
 	}
-	first := m.rect(m.first())
+	first := m.firstRect()
 	h := first.b - first.t
 	if h <= 0 {
 		return false
@@ -271,10 +272,9 @@ func (m *listMouse) autoScroll() {
 	if delta == 0 {
 		return
 	}
-	first := m.first()
-	y := m.rect(first).t
+	y := m.firstRect().t
 	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.Offset/m.across())*g.h+delta)))
-	top := m.rect(first).t
+	top := m.firstRect().t
 	if top != y {
 		if !g.parent {
 			g.y += top - y
@@ -362,7 +362,7 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	id := -1
 	if len(m.a.v.Rows) > 0 {
-		first := m.rect(m.first())
+		first := m.firstRect()
 		if first.b > first.t {
 			i := m.rowAt(x, y, first)
 			if i >= 0 && i < len(m.a.v.Rows) {
@@ -731,7 +731,7 @@ func (m *listMouse) setPadding() {
 	m.ui("window_relayout", m.win)
 }
 func (m *listMouse) scrollPosition() float32 {
-	return max(0, m.rect(m.scroll).t-m.rect(m.first()).t+float32(m.a.v.Offset/m.across())*m.rowHeight())
+	return max(0, m.rect(m.scroll).t-m.firstRect().t+float32(m.a.v.Offset/m.across())*m.rowHeight())
 }
 func (m *listMouse) updateWindow() {
 	a := m.a
@@ -808,7 +808,7 @@ func (m *listMouse) hover(x, y float32) {
 	id := -1
 	if x >= 0 && m.enabled() && !m.expanded && len(m.a.v.Rows) > 0 {
 		if b := m.rect(m.scroll); x >= b.l && x < b.r-listGutter && y >= b.t && y < b.b {
-			if i := m.rowAt(x, y, m.rect(m.first())); i >= 0 && i < len(m.a.v.Rows) {
+			if i := m.rowAt(x, y, m.firstRect()); i >= 0 && i < len(m.a.v.Rows) {
 				id = m.a.v.Rows[i].ID
 			}
 		}

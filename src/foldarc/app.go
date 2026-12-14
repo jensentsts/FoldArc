@@ -867,8 +867,8 @@ func (a *app) act(c command) {
 				p.Note = "双击打开文件夹"
 				a.v.Preview = p
 			}
-		case "zipBrowse":
-			a.navigateZip(c)
+		case "browseOutline":
+			a.navigateOutline(c)
 		case "previewPage":
 			a.pagePreview(c.Index)
 		case "peek":
