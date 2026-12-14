@@ -2,6 +2,14 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: "macOS runner for tests and packaging (both architectures are built)"
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15-intel
   push:
     branches: [main]
     paths: [tools/release.py]
@@ -23,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, "${{ inputs.mac_runner || 'macos-latest' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -275,7 +283,7 @@ jobs:
 
   mac:
     needs: build
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
     timeout-minutes: 12
     env:
       VERSION: ${{ needs.build.outputs.version }}
