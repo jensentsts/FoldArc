@@ -35,11 +35,11 @@ type nodeView struct {
 	Active, Open, Branch bool
 }
 type navigator struct {
-	dir, offset  int
-	reenter      int
-	past, future []int
-	expanded     map[int]bool
-	treeLimit    int
+	dir, offset int
+	reenter     int
+	top         int
+	expanded    map[int]bool
+	treeLimit   int
 	// Keep one large default order per open level. Other sorts never mutate it.
 	cachedDir   int
 	cachedOrder []int
@@ -170,9 +170,7 @@ func (a *app) browse(id int, history bool) {
 	}
 	n := &a.nav
 	if history && id != n.dir {
-		n.past = append(n.past, n.dir)
-		n.future = nil
-		n.reenter = 0
+		a.remember()
 	}
 	n.dir = id
 	for p := id; p != -1; p = a.b.tree.parents[p] {
@@ -250,26 +248,6 @@ func (a *app) navigate(c command) {
 		} else {
 			a.upFromRoot()
 		}
-	case "backDir", "forwardDir":
-		if c.Op == "backDir" && len(n.past) == 0 {
-			a.upFromRoot()
-			return
-		}
-		if c.Op == "forwardDir" && n.reenter != 0 {
-			a.openMember(n.reenter - 1)
-			return
-		}
-		n.reenter = 0
-		src, dst := &n.past, &n.future
-		if c.Op == "forwardDir" {
-			src, dst = dst, src
-		}
-		if k := len(*src); k > 0 {
-			id := (*src)[k-1]
-			*src = (*src)[:k-1]
-			*dst = append(*dst, n.dir)
-			a.browse(id, false)
-		}
 	case "expand":
 		if t.dirs[c.Index] != nil && a.loadSourceChildren(c.Index, func() { a.navigate(c) }) {
 			n.expanded[c.Index] = !n.expanded[c.Index]
@@ -305,11 +283,9 @@ func (a *app) treeRows() {
 	v.Query = a.query
 	v.ArchiveRoot = n.dir == rootID && a.query == "" && a.b.kind != "folder"
 	v.CanUp = true
-	v.CanBack = len(n.past) > 0 || len(a.parents) > 0 || a.b.kind != "folder"
-	v.CanForward = len(n.future) > 0 || n.reenter != 0
+	a.historyFlags()
 	if a.sources != nil {
 		v.CanUp = n.dir != rootID || a.query != ""
-		v.CanBack = len(n.past) > 0
 		v.ArchiveRoot = false
 	}
 	v.Address = a.currentAddress()

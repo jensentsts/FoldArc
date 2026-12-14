@@ -424,11 +424,19 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var c struct {
 		command
+		Top      *int
+		Options  *creationOptions
 		Revision uint64
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&c) != nil {
 		w.WriteHeader(400)
 		return
+	}
+	if c.Top != nil && a.v.listing() && !a.v.Busy && a.v.Settings == 0 {
+		a.nav.top = min(max(0, *c.Top), len(a.order))
+	}
+	if opt := c.Options; opt != nil && a.v.Options != nil && opt.Format >= 0 && opt.Format < len(createFormats) && len(opt.VolumeSize) <= 12 {
+		*a.v.Options = *opt
 	}
 	if c.Op == "copyFiles" {
 		a.copyPortable()

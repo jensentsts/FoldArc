@@ -51,16 +51,11 @@ func (m *listMouse) sizePanels() {
 	} else if d := m.splitter; d != nil {
 		tree, peek = d.tree, d.peek
 	}
-	// Leave room for the path even when the preview fills the window.
-	search := peek
-	if search == 0 || m.expanded {
-		search = 300
-	}
-	search = min(search-11, int(r.r-r.l)*2/5)
+	bar := toolbarSize(int(r.r-r.l), peek, m.a.lang)
 	changed := false
-	if search != m.searchWidth {
-		m.searchWidth = search
-		m.setField("searchWidth", search)
+	if bar != m.toolbar {
+		m.toolbar = bar
+		m.setField("barSize", bar)
 		changed = true
 	}
 	if tree > 0 && m.lastTree != tree {
@@ -182,10 +177,19 @@ func (m *listMouse) endSplitter(cancel bool) {
 	m.sizePanels()
 }
 
+func (m *listMouse) historyKey(forward bool) {
+	if forward && m.a.v.CanForward {
+		m.enqueue(command{Op: "forwardDir"})
+	}
+	if !forward && m.a.v.CanBack {
+		m.enqueue(command{Op: "backDir"})
+	}
+}
+
 // Consume both halves of XBUTTON to stop DefWindowProc from turning the same
 // click into a second browser command. Some drivers send only WM_APPCOMMAND.
 func (m *listMouse) historyButton(msg, wp, lp uintptr) bool {
-	if !m.enabled() || m.gesture != nil || m.splitter != nil {
+	if m.a.v.Dialog != nil || m.a.v.Busy || (!m.enabled() && m.a.v.listing() && m.a.v.Settings == 0) || m.gesture != nil || m.splitter != nil {
 		return false
 	}
 	var button uintptr
@@ -198,6 +202,10 @@ func (m *listMouse) historyButton(msg, wp, lp uintptr) bool {
 	case 0x319:
 		button = (lp >> 16) & 0xfff
 	case 0x100, 0x104:
+		if (wp == 37 || wp == 39) && (lp&(1<<29) != 0 || keyDown(18)) {
+			m.historyKey(wp == 39)
+			return true
+		}
 		if wp != 0xa6 && wp != 0xa7 {
 			return false
 		}
@@ -205,17 +213,9 @@ func (m *listMouse) historyButton(msg, wp, lp uintptr) bool {
 	default:
 		return false
 	}
-	switch button {
-	case 1:
-		if m.a.v.CanBack {
-			m.enqueue(command{Op: "backDir"})
-		}
-	case 2:
-		if m.a.v.CanForward {
-			m.enqueue(command{Op: "forwardDir"})
-		}
-	default:
+	if button != 1 && button != 2 {
 		return false
 	}
+	m.historyKey(button == 2)
 	return true
 }

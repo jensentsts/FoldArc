@@ -11,9 +11,47 @@ import (
 
 func (v *view) listing() bool { return v.Screen == "list" || v.Screen == "create" }
 
+// These values belong to an individual draft, not the global preferences.
+// Field values use persisted format IDs, independent of menu order.
+type creationOptions struct {
+	Format, Level, StreamLevel, Volume, ZipStyle, RarMode int
+	VolumeSize                                            string
+}
+
+type sourceDraft struct {
+	files   []string
+	options creationOptions
+	result  string
+}
+
+// Only the active draft owns temporary clipboard data. Navigation through
+// the file manager keeps it alive. Home, a replacement draft or exit expires it.
+func (a *app) expirePastes() {
+	if d := a.history.draft; d != nil && len(a.pasted) > 0 {
+		d.files = slices.DeleteFunc(d.files, func(file string) bool { _, ok := a.pasted[file]; return ok })
+	}
+	a.pasted.clear()
+}
+
+func (a *app) startDraft(d *sourceDraft) {
+	if a.history.draft != d {
+		a.expirePastes()
+	}
+	if d == nil {
+		d = &sourceDraft{options: creationOptions{Format: a.cfg.Format, Level: a.cfg.Level, VolumeSize: "100"}}
+		if a.cfg.Level != 3 {
+			d.options.StreamLevel = a.cfg.Level
+		}
+	}
+	a.history.draft = d
+	a.files, d.files = d.files, nil
+	a.savedPassword = ""
+}
+
 // IDs at the root correspond to a.files. Descendants are read on demand
 // for browsing only and never become extra inputs to the compressor.
 type sourceBrowser struct {
+	draft    *sourceDraft
 	previous archiveLevel
 	parents  []archiveLevel
 	paths    []string
@@ -26,6 +64,8 @@ func (a *app) leaveSources() {
 		return
 	}
 	a.stop()
+	s.draft.files = a.files
+	a.savedPassword = ""
 	l := s.previous
 	a.b, a.nav, a.selection, a.order = l.b, l.nav, l.selection, l.order
 	a.pos, a.page, a.anchor = l.pos, l.page, l.anchor
@@ -40,19 +80,22 @@ func (a *app) leaveSources() {
 func (a *app) loadSources() {
 	a.stop()
 	if a.sources == nil {
-		a.sources = &sourceBrowser{previous: archiveLevel{b: a.b, nav: a.nav, selection: a.selection, order: a.order, anchor: a.anchor, page: a.page, pos: a.pos, query: a.query, sortBy: a.sortBy, descending: a.descending}, parents: a.parents}
+		a.sources = &sourceBrowser{draft: a.history.draft, previous: archiveLevel{b: a.b, nav: a.nav, selection: a.selection, order: a.order, anchor: a.anchor, page: a.page, pos: a.pos, query: a.query, sortBy: a.sortBy, descending: a.descending}, parents: a.parents}
 		a.parents = nil
 		a.sortBy = "source"
 		a.descending = false
 	}
 	s := a.sources
+	if a.b != nil && a.b.sources {
+		s.draft.result = ""
+	}
 	previous := a.b
 	old := s.paths
 	s.paths = slices.Clone(a.files)
 	s.loaded = map[int]bool{rootID: true}
 	a.initNav()
 	a.visit++
-	a.v = view{Screen: "create", Title: "新建压缩包", Kind: "待压缩", Status: "就绪", HasBook: s.previous.b != nil, Visit: a.visit, Description: fmt.Sprintf("%d 个来源", len(a.files))}
+	a.v = view{Screen: "create", Options: &s.draft.options, Result: s.draft.result, Title: "新建压缩包", Kind: "待压缩", Status: "就绪", HasBook: s.previous.b != nil, Visit: a.visit, Description: fmt.Sprintf("%d 个来源", len(a.files))}
 	b := &book{sources: true, kind: "folder", file: "待压缩文件", items: make([]entry, 0, len(a.files)), tree: &directoryIndex{dirs: map[int]*branch{rootID: {}}, parents: make([]int, 0, len(a.files))}}
 	a.b = b
 	cursor := 0
@@ -159,6 +202,10 @@ func (a *app) removeSources() {
 }
 func (a *app) openSource(id int) {
 	file := a.sources.paths[id]
+	if nestedArchive(file) || (a.cfg.InternalViewer && picture(file)) {
+		a.open(file, "")
+		return
+	}
 	if canChooseEditor(filepath.Base(file)) || localProgram(file) {
 		if err := openAssociated(file, false, a.edit.launch, a.edit.choose); err != nil {
 			a.status(err.Error(), true)

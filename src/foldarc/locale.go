@@ -303,6 +303,11 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 解压到|Extract to|展開先
 智能解压|Smart extract|自動展開
 搜索当前目录及子目录|Search folders|フォルダーを検索
+浏览添加|Browse|参照して追加
+加入清单|Add to draft|リストに追加
+返回清单|Back to draft|リストに戻る
+在文件管理器中继续选取|Select more items in the file manager|ファイルマネージャーで追加する
+回到正在制作的压缩包，加入所选文件|Return to the draft and add selected items|選択項目を追加してリストに戻る
 添加文件|Add files|ファイルを追加
 开始压缩|Create|圧縮開始
 可选密码|Optional password|パスワード（任意）

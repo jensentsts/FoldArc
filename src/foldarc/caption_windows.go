@@ -28,7 +28,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		h            uintptr
 	}
 	localView := false
-	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "new", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}}
+	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "new", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}, {"historyNext", "right", "forwardDir", 0}, {"historyBack", "left", "backDir", 0}}
 	for i := range buttons {
 		b := &buttons[i]
 		b.h = ui("titlebar_add_caption_button", bar, 0)
@@ -76,6 +76,14 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		if v.Dialog != nil {
 			key += "?"
 		}
+		if !v.listing() {
+			if v.CanBack {
+				key += "<"
+			}
+			if v.CanForward {
+				key += ">"
+			}
+		}
 		if v.HasBook {
 			key += "+"
 		}
@@ -104,6 +112,10 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 				show = dark
 			case "dark":
 				show = !dark
+			case "backDir":
+				show = show && !v.listing() && v.CanBack
+			case "forwardDir":
+				show = show && !v.listing() && v.CanForward
 			case "home":
 				show = show && v.Screen != "home"
 			case "list":

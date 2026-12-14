@@ -80,6 +80,11 @@ func TestPasteImageAndTextIntoZip(t *testing.T) {
 		}
 	}
 	snapshot := a.files[1]
+	stepHistory(t, a, "browseSources", "list")
+	stepHistory(t, a, "joinDraft", "create")
+	if len(a.files) != 5 || len(a.pasted) != 4 || a.files[1] != snapshot {
+		t.Fatal("clipboard items lost while browsing")
+	}
 	a.act(command{Op: "remove", Index: 1})
 	if _, err := os.Stat(snapshot); !os.IsNotExist(err) {
 		t.Fatal("removed snapshot left behind")
@@ -87,6 +92,10 @@ func TestPasteImageAndTextIntoZip(t *testing.T) {
 	a.act(command{Op: "home"})
 	if _, err := os.Stat(filepath.Dir(snapshot)); !os.IsNotExist(err) {
 		t.Fatal("paste folder left behind")
+	}
+	stepHistory(t, a, "backDir", "create")
+	if len(a.files) != 1 || a.files[0] != path {
+		t.Fatal("expired paste appeared in history")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
 		t.Fatal("changed real input")

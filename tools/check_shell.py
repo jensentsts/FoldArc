@@ -60,4 +60,22 @@ with tempfile.TemporaryDirectory() as temp:
     run("--shell", "create", first, second)
     assert before == set(docs.iterdir()), "More options wrote a file"
     assert snapshot.is_file(), "More options failed to open the editor"
+    widgets = dict(visible_widgets(json.loads(snapshot.read_text(encoding="utf-8"))))
+    def center(key):
+        x, y, right, bottom = widgets[key]["rect"]
+        assert x < right and y < bottom, key
+        return (y + bottom) / 2
+    assert abs(center("secret") - center("save")) < 3
+    assert abs(center("secretEye") - center("secret")) < 3
+    assert abs(center("volume") - center("query")) < 3
+    assert center("browseSources") < center("backDir")
+    assert "location" not in widgets
+    encrypted = root / "shell-create-encrypted.json"
+    custom = dict(visible_widgets(json.loads(encrypted.read_text(encoding="utf-8"))))
+    for key in ("passwordRow", "secret", "secretEye", "createFormat", "save", "query", "backDir"):
+        assert widgets[key]["rect"] == custom[key]["rect"], key
+    assert widgets["createLevel"]["rect"] == custom["cipherLevel"]["rect"]
+    assert custom["zipStyle"]["rect"][2] < custom["query"]["rect"][0]
+    if "inspector" in custom:
+        assert abs(custom["query"]["rect"][0] - custom["inspector"]["rect"][0]) <= 1
     print("Explorer ZIP, 7z, separate ZIPs, collisions, progress and staging passed")

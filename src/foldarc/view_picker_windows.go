@@ -139,7 +139,11 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 	}
 	m.ui("window_focus_widget", m.win, 0)
 	m.hover(-1, -1)
-	anchor := m.rect(m.find("viewMode"))
+	button := "viewMode"
+	if m.a.v.Screen == "create" {
+		button = "sourceView"
+	}
+	anchor := m.rect(m.find(button))
 	left, top := anchor.l-12, anchor.b+6
 	if c.Text == "header" {
 		left, top = float32(c.Index), float32(c.End)+4

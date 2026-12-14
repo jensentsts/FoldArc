@@ -25,6 +25,9 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	Settings, HistoryPos                 int
+	HasDraft                             bool
+	Options                              *creationOptions `json:",omitempty"`
 	Computer                             bool
 	DrivePicked                          int
 	Drives                               []driveView `json:",omitempty"`
@@ -64,6 +67,7 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	history                  navigationHistory
 	rowSpare                 []row
 	sources                  *sourceBrowser
 	pasted                   pasteFiles
@@ -105,8 +109,9 @@ func newApp() *app {
 }
 func (a *app) home() {
 	a.leaveSources()
-	a.pasted.clear()
+	a.expirePastes()
 	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
+	a.historyFlags()
 }
 func size(n int64) string {
 	if n < 0 {
@@ -209,6 +214,9 @@ func (a *app) run(title string, fn job) {
 			a.v.Busy = false
 			a.v.ProgressName = ""
 			a.v.Progress = 0
+			if err != nil {
+				a.abortVisit(err)
+			}
 			if a.v.Opening && err != nil {
 				a.home()
 			}
@@ -237,7 +245,6 @@ func (a *app) open(file, pw string) {
 }
 func (a *app) list() {
 	a.leaveSources()
-	a.pasted.clear()
 	if a.b == nil {
 		a.home()
 		return
@@ -287,11 +294,22 @@ func (a *app) list() {
 		a.treeRows()
 		a.rows()
 		a.refreshPreview()
+		if a.nav.top > 0 {
+			a.v.ScrollRow = a.nav.top
+		}
 	}
 }
 func (a *app) reorder() {
+	a.orderEntries()
+	a.treeRows()
+	a.rows()
+	a.refreshPreview()
+}
+
+func (a *app) orderEntries() {
 	a.page = 0
 	a.nav.offset = 0
+	a.nav.top = 0
 	cache := a.query == "" && !a.descending && (a.sortBy == "" || a.sortBy == "name")
 	if cache && a.nav.cachedOrder != nil && a.nav.cachedDir == a.nav.dir {
 		a.order = a.nav.cachedOrder
@@ -359,9 +377,6 @@ func (a *app) reorder() {
 			a.nav.cachedOrder, a.nav.cachedDir = a.order, a.nav.dir
 		}
 	}
-	a.treeRows()
-	a.rows()
-	a.refreshPreview()
 }
 
 // The up link occupies one visual slot. Offsets, selections and archive
@@ -580,6 +595,7 @@ func (a *app) show(pos int) {
 	}
 	a.pos = pos
 	a.v.Screen = "gallery"
+	a.historyFlags()
 	a.galleryArrows()
 	a.v.Rows = []row{}
 	a.v.Number = fmt.Sprintf("%d / %d", pos+1, n)
@@ -648,11 +664,15 @@ func (a *app) show(pos int) {
 func (a *app) stage(files []string) {
 	a.revision++
 	a.stop()
-	if a.v.Screen != "create" {
-		a.pasted.clear()
-		a.files = nil
-		a.page = 0
+	if a.sources == nil {
+		a.remember()
+		a.startDraft(nil)
 	}
+	a.appendFiles(files)
+	a.loadSources()
+}
+
+func (a *app) appendFiles(files []string) {
 	seen := make(map[string]bool, len(a.files)+len(files))
 	for _, p := range a.files {
 		seen[p] = true
@@ -663,7 +683,6 @@ func (a *app) stage(files []string) {
 			a.files = append(a.files, p)
 		}
 	}
-	a.loadSources()
 }
 func (a *app) drop(paths []string) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
@@ -725,7 +744,9 @@ func (a *app) act(c command) {
 	switch c.Op {
 	case "address":
 		a.jump(c.Text)
-	case "explore", "packSelection", "systemFolder", "refreshDir":
+	case "browseSources":
+		a.browseSources()
+	case "explore", "packSelection", "joinDraft", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
 		a.setupShell(c.Op == "shellOff", shellClassic)
@@ -741,10 +762,31 @@ func (a *app) act(c command) {
 		a.edit.exit = true
 	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
+	case "settings":
+		if a.v.Settings != 0 {
+			a.travel(false)
+		} else {
+			a.remember()
+			a.v.Settings = 1
+			a.historyFlags()
+		}
+	case "tab":
+		if a.v.Settings != 0 && c.Index >= 0 && c.Index < 5 {
+			a.v.Settings = c.Index + 1
+		}
+	case "backDir", "forwardDir":
+		a.travel(c.Op == "forwardDir")
 	case "home":
+		if a.v.Screen == "home" {
+			return
+		}
+		a.remember()
 		a.stop()
 		a.home()
 	case "list":
+		if a.v.Screen != "list" && a.v.HasBook {
+			a.remember()
+		}
 		a.list()
 	case "open", "folder":
 		if p := a.pick(c.Op, ""); len(p) > 0 {
@@ -755,9 +797,14 @@ func (a *app) act(c command) {
 			}
 		}
 	case "new":
-		a.files = nil
-		a.pasted.clear()
-		a.stage(nil)
+		if a.sources != nil {
+			a.remember()
+			a.leaveSources()
+			a.startDraft(nil)
+			a.loadSources()
+		} else {
+			a.stage(nil)
+		}
 	case "add", "adddir":
 		if p := a.pick(c.Op, ""); len(p) > 0 {
 			a.stage(p)
@@ -819,6 +866,7 @@ func (a *app) act(c command) {
 				if limit > 0 && !c.Spanned {
 					a.v.Result = volumePath(out, 1)
 				}
+				a.sources.draft.result = a.v.Result
 				a.status("已创建  "+a.v.Result, false)
 			}, nil
 		})
@@ -886,7 +934,7 @@ func (a *app) act(c command) {
 				a.page = a.nav.offset / pageSize
 				a.renderRows(true)
 			}
-		case "dir", "up", "backDir", "forwardDir", "enter", "expand", "moreDirs", "collapse":
+		case "dir", "up", "enter", "expand", "moreDirs", "collapse":
 			a.navigate(c)
 		case "openLocalFile":
 			if b.local {
@@ -958,6 +1006,9 @@ func (a *app) act(c command) {
 			if c.Op == "photo" {
 				if c.Index >= 0 && (a.v.Screen != "list" || c.Index >= len(b.items) || !b.items[c.Index].picture) {
 					return
+				}
+				if a.v.Screen == "list" && len(b.photos) > 0 {
+					a.remember()
 				}
 				a.show(pos)
 				return

@@ -22,13 +22,13 @@ type shortcut struct {
 }
 
 type diskNavigation struct {
-	shortcuts    []shortcut
-	folders      map[string]*folderBranch
-	nodes        map[int]string
-	pcClosed     bool
-	past, future []string
-	places       []string
-	last         string
+	shortcuts []shortcut
+	folders   map[string]*folderBranch
+	nodes     map[int]string
+	pcClosed  bool
+
+	places []string
+	last   string
 }
 
 // Read only this level. Local entries identify actual files, never
@@ -88,6 +88,40 @@ func folderLabel(dir string) string {
 	return filepath.Base(dir)
 }
 
+// Prefer the exact list that supplied this draft, including its selection
+// and filter. Shell-created drafts do not have a previous list.
+func (a *app) browseSources() {
+	if a.sources == nil {
+		return
+	}
+	if prev := a.sources.previous.b; prev != nil && prev.local {
+		a.act(command{Op: "list"})
+		return
+	}
+	dir := a.disk.last
+	if len(a.files) > 0 {
+		for _, f := range a.files {
+			if _, temp := a.pasted[f]; !temp {
+				dir = filepath.Dir(f)
+				break
+			}
+		}
+	}
+	if dir == "" {
+		if runtime.GOOS == "windows" {
+			dir = pcPath
+		} else {
+			var err error
+			dir, err = os.UserHomeDir()
+			if err != nil {
+				a.status(err.Error(), true)
+				return
+			}
+		}
+	}
+	a.explore(dir, "", "start")
+}
+
 func (a *app) fileManager(op string) {
 	b := a.b
 	if op == "explore" {
@@ -124,14 +158,21 @@ func (a *app) fileManager(op string) {
 		}
 	case "refreshDir":
 		a.explore(b.file, "", "refresh")
-	case "packSelection":
+	case "packSelection", "joinDraft":
 		var inputs []string
 		for _, id := range a.order {
 			if a.selection[id] {
 				inputs = append(inputs, filepath.Join(b.file, b.items[id].name))
 			}
 		}
-		if len(inputs) > 0 {
+		if op == "joinDraft" {
+			if d := a.history.draft; d != nil && d.result == "" {
+				a.remember()
+				a.startDraft(d)
+				a.appendFiles(inputs)
+				a.loadSources()
+			}
+		} else if len(inputs) > 0 {
 			a.stage(inputs)
 		}
 	}
@@ -184,24 +225,11 @@ func (a *app) explore(dir, focus, op string) {
 		return func() {
 			d := &a.disk
 			d.shortcuts = shortcuts
-			if op == "start" {
-				d.past, d.future = nil, nil
+			if op != "refresh" && (op != "archive" || len(a.history.past) > 0) && (a.v.Screen != "list" || old == nil || !old.local || old.file != dir) {
+				a.remember()
 			}
-			if old != nil && old.local && dir != old.file {
-				if filepath.Dir(old.file) == dir && focus == "" {
-					focus = filepath.Base(old.file)
-				}
-				switch op {
-				case "backDir":
-					d.past = d.past[:len(d.past)-1]
-					d.future = append(d.future, old.file)
-				case "forwardDir":
-					d.future = d.future[:len(d.future)-1]
-					d.past = append(d.past, old.file)
-				case "dir", "up", "enter":
-					d.past = append(d.past, old.file)
-					d.future = nil
-				}
+			if old != nil && old.local && old.file != dir && filepath.Dir(old.file) == dir && focus == "" {
+				focus = filepath.Base(old.file)
 			}
 			d.last = dir
 			if dir != pcPath {
@@ -217,6 +245,10 @@ func (a *app) explore(dir, focus, op string) {
 			a.page, a.pos, a.current = 0, 0, nil
 			a.cache = frames{}
 			a.list()
+			if a.history.moving != nil {
+				a.resumeVisit()
+				return
+			}
 			if focus != "" {
 				for i, id := range a.order {
 					if b.items[id].name != focus {
@@ -250,12 +282,11 @@ func (a *app) localSelectionSize() int64 {
 }
 
 func (a *app) localRows() {
-	v, b, n, d := &a.v, a.b, &a.nav, &a.disk
+	v, b, d := &a.v, a.b, &a.disk
 	v.CanUp = b.file != pcPath
 	v.Computer = b.file == pcPath
 	v.Drives = b.drives
-	v.CanBack = len(d.past) > 0
-	v.CanForward = n.reenter != 0 || len(d.future) > 0
+
 	v.MoreDirs = false
 	d.places = nil
 	place := func(p string) int {
@@ -296,18 +327,6 @@ func (a *app) localRows() {
 func (a *app) navigateDisk(c command) bool {
 	d, b := &a.disk, a.b
 	switch c.Op {
-	case "backDir", "forwardDir":
-		list := d.past
-		if c.Op == "forwardDir" {
-			if a.nav.reenter > 0 {
-				a.enterLocal(a.nav.reenter - 1)
-				return true
-			}
-			list = d.future
-		}
-		if len(list) > 0 {
-			a.explore(list[len(list)-1], "", c.Op)
-		}
 	case "up":
 		if a.query != "" {
 			a.browse(rootID, false)

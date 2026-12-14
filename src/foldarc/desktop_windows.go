@@ -98,13 +98,56 @@ func desktop(a *app) error {
 		}
 		set("streamLevel", level)
 	}
-	resetCreation := func() {
-		set("fmt", formatPosition(a.cfg.Format))
-		setLevel()
+	// Bind only non-sensitive form fields to a draft. Mouse side buttons and
+	// keyboard shortcuts bypass doIt(), so watch the fields themselves.
+	var bound *creationOptions
+	bindCreation := func(opt *creationOptions) {
+		if bound == opt {
+			return
+		}
+		bound = nil
 		set("secret", "")
-		set("volume", 0)
-		set("zipStyle", 0)
-		set("rarMode", 0)
+		if opt != nil {
+			set("fmt", formatPosition(opt.Format))
+			set("level", opt.Level)
+			set("streamLevel", opt.StreamLevel)
+			set("volume", opt.Volume)
+			set("volumeSize", opt.VolumeSize)
+			set("zipStyle", opt.ZipStyle)
+			set("rarMode", opt.RarMode)
+		}
+		bound = opt
+	}
+	formWatch := syscall.NewCallback(func(_ uintptr, name, value *byte, _ uintptr) uintptr {
+		if bound == nil {
+			return 0
+		}
+		data := readC(value)
+		switch string(readC(name)) {
+		case "fmt":
+			var i int
+			if json.Unmarshal(data, &i) == nil && i >= 0 && i < len(formatOrder) {
+				bound.Format = formatOrder[i]
+			}
+		case "level":
+			json.Unmarshal(data, &bound.Level)
+		case "streamLevel":
+			json.Unmarshal(data, &bound.StreamLevel)
+		case "volume":
+			json.Unmarshal(data, &bound.Volume)
+		case "volumeSize":
+			json.Unmarshal(data, &bound.VolumeSize)
+		case "zipStyle":
+			json.Unmarshal(data, &bound.ZipStyle)
+		case "rarMode":
+			json.Unmarshal(data, &bound.RarMode)
+		}
+		return 0
+	})
+	for _, name := range []string{"fmt", "level", "streamLevel", "volume", "volumeSize", "zipStyle", "rarMode"} {
+		field := cstr(name)
+		ui("page_watch", page, uintptr(unsafe.Pointer(field)), formWatch, 0)
+		runtime.KeepAlive(field)
 	}
 	var prevCfg preferences
 	lastMode := time.Now()
@@ -133,10 +176,12 @@ func desktop(a *app) error {
 				applyTheme(force)
 			}
 			if force || prevCfg.Format != a.cfg.Format {
-				set("fmt", formatPosition(a.cfg.Format))
+				if bound == nil {
+					set("fmt", formatPosition(a.cfg.Format))
+				}
 				set("defaultFmt", formatPosition(a.cfg.Format))
 			}
-			if force || prevCfg.Level != a.cfg.Level {
+			if bound == nil && (force || prevCfg.Level != a.cfg.Level) {
 				setLevel()
 			}
 			set("cfg", a.cfg)
@@ -214,7 +259,7 @@ func desktop(a *app) error {
 		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
 		switch id {
-		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "pwd", "pwdSlot", "query", "querySlot", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
+		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
 			stable[id] = w
 		}
 		return w
@@ -304,7 +349,8 @@ func desktop(a *app) error {
 		inSettings = on
 		set("settings", on)
 		if on {
-			set("tab", 0)
+			set("tab", max(0, a.v.Settings-1))
+			refreshMenus = a.v.Settings == 2
 		} else {
 			set("password", "")
 		}
@@ -342,6 +388,10 @@ func desktop(a *app) error {
 				commands = append(commands, command{Op: "settings"})
 				return 0
 			}
+		}
+		if keyDown(18) && (k == 37 || k == 39) {
+			mouse.historyKey(k == 39)
+			return 0
 		}
 		if inSettings {
 			if k == 27 {
@@ -416,6 +466,7 @@ func desktop(a *app) error {
 		}
 		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
 	}
+	var lastVisit uint64
 	var lastModal, lastArea bounds
 	var treeFocus treeViewport
 	rounded := windows.RtlGetVersion().BuildNumber >= 22000
@@ -462,13 +513,16 @@ func desktop(a *app) error {
 			user.NewProc("PostMessageW").Call(owner, 16, 0, 0)
 			return 0
 		}
+		if a.v.listing() && mouse.enabled() && !mouse.expanded && len(a.order) > 0 && (len(commands) > 0 || len(drops) > 0) {
+			a.nav.top = max(0, int(mouse.scrollPosition()/mouse.rowHeight())*mouse.across()-a.v.leadingSlots())
+		}
 		if len(drops) > 0 {
 			if inSettings {
+				a.act(command{Op: "settings"})
 				showSettings(false)
 			}
 			mouse.finish(true)
 			if a.v.Screen != "create" && !a.v.Busy {
-				resetCreation()
 				set("q", "")
 			}
 			a.drop(drops)
@@ -524,6 +578,11 @@ func desktop(a *app) error {
 				continue
 			}
 			if c.Op == "maskPasswords" {
+				maskPasswords()
+				continue
+			}
+			if c.Op == "tab" {
+				a.act(c)
 				if inSettings && c.Index == 1 {
 					refreshMenus = true
 				}
@@ -584,7 +643,9 @@ func desktop(a *app) error {
 						a.status("已复制路径", false)
 					}
 				}
-			case "page", "sort", "search", "dir", "up", "enter", "backDir", "forwardDir", "address":
+			case "backDir", "forwardDir":
+				a.act(c)
+			case "page", "sort", "search", "dir", "up", "enter", "address":
 				mouse.editAddress(false)
 				before := a.nav.dir
 				a.act(c)
@@ -662,11 +723,6 @@ func desktop(a *app) error {
 				a.act(c)
 				refreshMenus = true
 			case "settings":
-				showSettings(!inSettings)
-			case "new", "packSelection":
-				if !a.v.Busy {
-					resetCreation()
-				}
 				a.act(c)
 			case "answer":
 				maskPasswords()
@@ -679,6 +735,7 @@ func desktop(a *app) error {
 				set("action", nil)
 			case "open":
 				if inSettings {
+					a.act(command{Op: "settings"})
 					showSettings(false)
 				}
 				a.act(c)
@@ -734,6 +791,9 @@ func desktop(a *app) error {
 				a.act(c)
 			}
 		}
+		if (a.v.Settings != 0) != inSettings {
+			showSettings(a.v.Settings != 0)
+		}
 		if refreshMenus && inSettings && !a.v.Busy {
 			refreshMenus = false
 			if program, err := os.Executable(); err == nil {
@@ -748,9 +808,11 @@ func desktop(a *app) error {
 		}
 		if last != a.revision {
 			if a.v.Dialog != nil && inSettings {
+				a.v.Settings = 0
 				showSettings(false)
 			}
-			switched := a.v.listing() && lastBook != a.b
+			switched := a.v.listing() && (lastBook != a.b || lastVisit != a.v.Visit)
+			lastVisit = a.v.Visit
 			if switched || !mouse.enabled() {
 				mouse.closeViewPicker()
 				mouse.editAddress(false)
@@ -760,6 +822,10 @@ func desktop(a *app) error {
 			}
 			if revealed == "secret" && a.v.Screen != "create" {
 				maskPasswords()
+			}
+			bindCreation(a.v.Options)
+			if !a.v.listing() {
+				lastBook = nil
 			}
 			if switched {
 				lastBook = a.b
@@ -790,15 +856,12 @@ func desktop(a *app) error {
 			mouse.sizeInput("pwd")
 		} else if a.v.Screen == "create" {
 			mouse.sizePanels()
-			mouse.sizeInput("query")
-			mouse.sizePath()
 			mouse.sizeInput("secret")
 			if revealed == "secret" && ui("debug_widget_is_visible", find("secret")) == 0 {
 				maskPasswords()
 			}
 		} else if a.v.listing() {
 			mouse.sizePanels()
-			mouse.sizeInput("query")
 			mouse.sizePath()
 		}
 		if a.v.Dialog != nil {
@@ -965,6 +1028,11 @@ func desktop(a *app) error {
 				if a.v.Screen == "create" && len(a.files) > 0 {
 					// A staged Explorer selection should still be editable and idle.
 					snap("shell-create")
+					set("secret", "layout-sample")
+					set("volume", 6)
+					ui("window_relayout", win)
+					mouse.sizeInput("secret")
+					snap("shell-create-encrypted")
 					if a.v.Failed || a.v.Result != "" || a.edit.exit {
 						smokeErr = errors.New("unexpected shell create result")
 					}

@@ -221,6 +221,8 @@ func (a *app) askPassword(s *archiveInput, retry bool) {
 	a.ask(d, func(choice int, pw string) {
 		a.pending = nil
 		if choice == 0 {
+			a.history.moving = nil
+			a.history.launching = false
 			if a.v.Opening {
 				a.home()
 			}
@@ -252,7 +254,7 @@ func (a *app) openInput(s *archiveInput, pw string) {
 	}
 	// Set the target before the native window or HTTP session is created.
 	// While switching between open archives, keep the previous list on screen.
-	if parent == nil && s.member < 0 && (a.v.Screen == "home" || a.v.Opening) {
+	if a.history.moving == nil && parent == nil && s.member < 0 && (a.v.Screen == "home" || a.v.Opening) {
 		name := filepath.Base(s.file)
 		a.v = view{Screen: "list", Opening: true, Title: name, Address: s.file,
 			Rows: []row{}, Crumbs: []nodeView{{ID: rootID, Name: name, Active: true}},
@@ -292,6 +294,7 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			return nil, errors.Join(err, ctx.Err())
 		}
 		return func() {
+			a.remember()
 			if s.member < 0 {
 				if parent == nil || !parent.local || filepath.Dir(b.file) != parent.file {
 					a.disk = diskNavigation{}
@@ -311,6 +314,10 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			a.pos, a.page = 0, 0
 			a.sortBy, a.descending = "", false
 			a.list()
+			if a.history.moving != nil {
+				a.resumeVisit()
+				return
+			}
 			if s.inside != "" {
 				a.jumpInside(s.inside)
 				return
@@ -358,6 +365,7 @@ func (a *app) returnTo(level int) {
 	}
 	a.stop()
 	restore := func() {
+		a.remember()
 		l := a.parents[level]
 		a.site.close()
 		a.site = nil
@@ -375,6 +383,9 @@ func (a *app) returnTo(level int) {
 		a.cache = frames{}
 		a.current = nil
 		a.list()
+		if a.history.moving != nil {
+			a.resumeVisit()
+		}
 	}
 	if a.worker.TryLock() {
 		defer a.worker.Unlock()

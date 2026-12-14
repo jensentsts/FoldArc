@@ -29,7 +29,8 @@ type listMouse struct {
 	glide                       scrollLayer
 	picker                      viewPicker
 	assets                      *desktopAssets
-	hoverFile, searchWidth      int
+	hoverFile                   int
+	toolbar                     toolbarMetrics
 	lastTurn                    time.Time
 	textStep                    int
 	geometry                    tableGeometry

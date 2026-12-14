@@ -132,6 +132,7 @@ func main() {
 			args[i] = s
 		}
 	}
+	a.history.launching = len(args) > 0
 	if action != "" {
 		a.shellAction(action, args)
 	} else if len(args) == 1 {

@@ -29,6 +29,9 @@ func clientAnimations() bool {
 }
 
 var hints = map[string]string{
+	"removeSources": "从清单移除", "sourceTree": "显示 / 隐藏目录树", "sourcePreview": "显示 / 隐藏预览  Alt+P", "sourceCopy": "复制为文件  Ctrl+C", "sourceInvert": "反选  Ctrl+I", "sourceView": "视图与列设置",
+	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",
+	"browseSources": "在文件管理器中继续选取", "joinDraft": "回到正在制作的压缩包，加入所选文件",
 	"pasteSource": "粘贴文件、图片或文字  Ctrl+V",
 	"zipUsage":    "按解压后大小查看占用", "zipRoot": "压缩包根目录", "zipUp": "返回上一级目录", "zipPrev": "上一页", "zipNext": "下一页",
 	"viewSmaller": "缩小", "viewLarger": "放大", "viewResetZoom": "重置缩放", "prevPreviewPage": "上一页", "nextPreviewPage": "下一页", "openPreview": "用默认程序打开", "viewMode": "视图与列设置", "cut": "剪切（暂不可用）",
@@ -40,6 +43,7 @@ var hints = map[string]string{
 	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",
 	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",
 	"treeSwitch": "显示 / 隐藏目录树", "previewSwitch": "显示 / 隐藏预览  Alt+P", "hidePreview": "收起预览", "collapse": "折叠全部",
+	"historyBack": "后退  Alt+←", "historyNext": "前进  Alt+→",
 	"up": "上一级  Backspace", "backDir": "后退  Alt+← · 鼠标侧键 1", "forwardDir": "前进  Alt+→ · 鼠标侧键 2",
 	"pwdEye": "显示 / 隐藏密码", "secretEye": "显示 / 隐藏密码", "editInputEye": "显示 / 隐藏密码",
 	"pickTemp": "选择临时解压根目录", "showTemp": "打开临时目录", "resetTemp": "恢复系统默认目录",
