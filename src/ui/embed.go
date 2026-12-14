@@ -1,0 +1,17 @@
+// Package ui embeds FoldArc's Core UI and portable layouts. Each binary
+// retains only the assets referenced by its frontend.
+package ui
+
+import _ "embed"
+
+//go:embed main.uix
+var Desktop string
+
+//go:embed assets/foldarc.png
+var Icon []byte
+
+//go:embed portable.html
+var Portable string
+
+//go:embed assets/mark-small.svg
+var SmallIcon []byte

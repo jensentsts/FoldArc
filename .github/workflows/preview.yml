@@ -41,7 +41,7 @@ jobs:
           mkdir -p sample
           printf FoldArc > sample/readme.txt
           hdiutil makehybrid -o sample.iso -iso -joliet -default-volume-name FoldArcTest sample
-          FOLDARC_TEST_ISO="$PWD/sample.iso" go test -count=1 -v -run '^TestSystemDisc$' .
+          FOLDARC_TEST_ISO="$PWD/sample.iso" go test -count=1 -v -run '^TestSystemDisc$' ./src/foldarc
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS'
         with:
@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           $env:FOLDARC_TEST_ISO = (Resolve-Path -LiteralPath 'sample.iso').Path
-          go test -count=1 -v -run '^TestSystemDisc$' .
+          go test -count=1 -v -run '^TestSystemDisc$' ./src/foldarc
 
   build:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
@@ -283,7 +283,7 @@ jobs:
             chmod +x "$app/Contents/MacOS/foldarc"
             cpu="$arch"
             if [[ "$arch" == x64 ]]; then cpu=x86_64; fi
-            xcrun clang -arch "$cpu" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices tools/finder.m -o "$app/Contents/MacOS/FoldArcLauncher"
+            xcrun clang -arch "$cpu" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices src/macos/finder.m -o "$app/Contents/MacOS/FoldArcLauncher"
             plutil -replace CFBundleExecutable -string FoldArcLauncher "$app/Contents/Info.plist"
             codesign --force --sign - "$app/Contents/MacOS/foldarc"
             codesign --force --sign - "$app"

@@ -39,9 +39,9 @@ function Initialize-BuildDependency {
 # Use an x64 Native Tools shell with CMake and Ninja on PATH for the first build.
 Initialize-BuildDependency $ui "https://github.com/ghboke/core-ui.git" "v1.9.0" "1840d689b51a32d392dbf06b8d594aef96696a80"
 Initialize-BuildDependency $qjs "https://github.com/quickjs-ng/quickjs.git" "v0.14.0" "3c051980ab7e783dfbfb1c70c014ce5e05ecf24c"
-$theme = Join-Path $PSScriptRoot "tools\theme.cmake"
+$theme = Join-Path $PSScriptRoot "src\windows\theme.cmake"
 $runtime = Get-Item -LiteralPath "$build\core-ui.dll" -ErrorAction SilentlyContinue
-if (!$runtime -or (Get-Item -LiteralPath $theme, "$PSScriptRoot\tools\theme.cpp" | Where-Object { $_.LastWriteTimeUtc -gt $runtime.LastWriteTimeUtc })) {
+if (!$runtime -or (Get-Item -LiteralPath $theme, "$PSScriptRoot\src\windows\theme.cpp" | Where-Object { $_.LastWriteTimeUtc -gt $runtime.LastWriteTimeUtc })) {
     Invoke-CheckedProcess cmake @("-S",$ui,"-B",$build,"-G","Ninja","-DCMAKE_PROJECT_core-ui-project_INCLUDE:FILEPATH=$theme","-DUI_CORE_MSVC_STATIC_CRT=ON","-DUI_CORE_BUILD_STATIC_ARCHIVE=OFF","-DFETCHCONTENT_SOURCE_DIR_QUICKJS:PATH=$qjs","-DCMAKE_BUILD_TYPE=Release","-DCMAKE_TRY_COMPILE_CONFIGURATION=Release")
     Invoke-CheckedProcess cmake @("--build",$build,"--target","core-ui","-j","5")
 }
@@ -49,12 +49,12 @@ Invoke-CheckedProcess go @("test","-count=1","./...")
 Invoke-CheckedProcess go @("vet","./...")
 New-Item -Type Directory -Force $bin | Out-Null
 Copy-Item -LiteralPath "$build\core-ui.dll" -Destination $bin
-& "$PSScriptRoot\tools\shell\build.ps1" -Bin $bin
+& "$PSScriptRoot\src\windows\shell\build.ps1" -Bin $bin
 if ($ReleaseAll) {
     Invoke-CheckedProcess python @("tools/release.py")
 } else {
-    Invoke-CheckedProcess go @("build","-trimpath","-buildvcs=false","-ldflags","-s -w -H=windowsgui","-o","$bin\FoldArc.exe",".")
-    Invoke-CheckedProcess mt.exe @("-nologo","-manifest","tools\shell\FoldArc.manifest","-outputresource:$bin\FoldArc.exe;#1")
+    Invoke-CheckedProcess go @("build","-trimpath","-buildvcs=false","-ldflags","-s -w -H=windowsgui","-o","$bin\FoldArc.exe","./src/foldarc")
+    Invoke-CheckedProcess mt.exe @("-nologo","-manifest","src\windows\shell\FoldArc.manifest","-outputresource:$bin\FoldArc.exe;#1")
 }
 Copy-Item -LiteralPath "$PSScriptRoot\LICENSE", "$PSScriptRoot\THIRD_PARTY.txt" -Destination $bin
 Write-Output "$bin\FoldArc.exe"

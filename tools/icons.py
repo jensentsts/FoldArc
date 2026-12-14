@@ -1,10 +1,15 @@
 """Build FoldArc's platform icons from the SVG masters with resvg-py 0.5.0."""
+import argparse
 from pathlib import Path
 import struct
 
 import resvg_py
 
-assets = Path(__file__).resolve().parents[1] / "assets"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--optimize", action="store_true", help="Compress PNG streams using pyoxipng")
+optimize = parser.parse_args().optimize
+
+assets = Path(__file__).resolve().parents[1] / "src" / "ui" / "assets"
 mark = (assets / "mark.svg").read_text(encoding="utf-8")
 small = (assets / "mark-small.svg").read_text(encoding="utf-8")
 windows = (16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256)
@@ -17,6 +22,10 @@ images = {
                              width=n, height=n, skip_system_fonts=True)
     for n in set(windows).union(mac.values())
 }
+
+if optimize:
+    import oxipng
+    images = {size: oxipng.optimize_from_memory(png, level=3) for size, png in images.items()}
 
 index = struct.pack("<HHH", 0, 1, len(windows))
 offset = len(index) + len(windows) * 16

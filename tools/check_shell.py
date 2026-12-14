@@ -1,4 +1,5 @@
 """Run the built Explorer commands in a temporary folder, without registration."""
+import json
 import os
 import subprocess
 import sys
@@ -25,6 +26,22 @@ with tempfile.TemporaryDirectory() as temp:
 
     run("--shell", "zip", first, second)
     check(docs / "PSPC_26.zip", first, second)
+    def visible_widgets(node):
+        if node.get("visible", True):
+            if "id" in node:
+                yield node["id"], node
+            for child in node.get("children", []):
+                yield from visible_widgets(child)
+
+    for prefix in ((), ("--shell", "open")):
+        archive = docs / "PSPC_26.zip"
+        run(*prefix, archive)
+        tree = root / "first-paint.json"
+        widgets = dict(visible_widgets(json.loads(tree.read_text(encoding="utf-8"))))
+        assert archive.name in widgets["caption"]["title"]
+        assert "grid" in widgets and "open" not in widgets, "Home screen flashed before the archive"
+        tree.unlink()
+    print("Direct and Explorer open both start on the requested archive")
     run("--shell", "7z", first, second)
     run("test", docs / "PSPC_26.7z")
     run("--shell", "separate", first, second)

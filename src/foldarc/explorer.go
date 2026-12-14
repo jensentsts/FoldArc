@@ -1,0 +1,306 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+)
+
+type shortcut struct {
+	dir, label, icon string
+}
+
+type diskNavigation struct {
+	shortcuts    []shortcut
+	folders      map[string]*folderBranch
+	nodes        map[int]string
+	pcClosed     bool
+	past, future []string
+	places       []string
+	last         string
+}
+
+// Read only this level. Local entries identify actual files, never
+// synthesized archive directories.
+func readDirectory(ctx context.Context, dir string) (*book, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := &book{file: dir, kind: "folder", local: true}
+	for {
+		files, x := f.ReadDir(512)
+		for _, de := range files {
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			fi, err := de.Info()
+			if err != nil || !(fi.Mode().IsRegular() || fi.IsDir()) {
+				continue
+			}
+			p := filepath.Join(dir, de.Name())
+			e := entry{name: de.Name(), dir: fi.IsDir(), packed: -1, mod: fi.ModTime()}
+			if !e.dir {
+				e.size = fi.Size()
+				e.open = func() (io.ReadCloser, error) { return os.Open(p) }
+			}
+			if err = b.add(e); err != nil {
+				return nil, err
+			}
+		}
+		if x == io.EOF {
+			break
+		}
+		if x != nil {
+			return nil, x
+		}
+	}
+	b.sortPhotos()
+	return b, nil
+}
+
+func folderLabel(dir string) string {
+	if filepath.Dir(dir) == dir {
+		return dir
+	}
+	return filepath.Base(dir)
+}
+
+func (a *app) fileManager(op string) {
+	b := a.b
+	if op == "explore" {
+		folder, err := os.UserHomeDir()
+		if a.disk.last != "" {
+			folder = a.disk.last
+			err = nil
+		}
+		if b != nil {
+			folder = b.outputFile()
+			if b.kind != "folder" {
+				folder = filepath.Dir(folder)
+			}
+			err = nil
+		}
+		if err != nil {
+			a.status(err.Error(), true)
+			return
+		}
+		a.explore(folder, "", "start")
+		return
+	}
+	if b == nil || !b.local || a.v.Screen != "list" {
+		return
+	}
+	switch op {
+	case "systemFolder":
+		if err := launch(b.file); err != nil {
+			a.status(err.Error(), true)
+		}
+	case "refreshDir":
+		a.explore(b.file, "", "refresh")
+	case "packSelection":
+		var inputs []string
+		for _, id := range a.order {
+			if a.selection[id] {
+				inputs = append(inputs, filepath.Join(b.file, b.items[id].name))
+			}
+		}
+		if len(inputs) > 0 {
+			a.stage(inputs)
+		}
+	}
+}
+
+func (a *app) explore(dir, focus, op string) {
+	if len(a.edit.copies) > 0 {
+		a.review(func() { a.explore(dir, focus, op) })
+		return
+	}
+	old := a.b
+	shortcuts := a.disk.shortcuts
+	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
+		dir, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		if op == "address" {
+			info, err := os.Stat(dir)
+			if err != nil {
+				return nil, err
+			}
+			if !info.IsDir() {
+				if !info.Mode().IsRegular() {
+					return nil, errors.New("路径无效")
+				}
+				if nestedArchive(dir) {
+					return func() { a.open(dir, "") }, nil
+				}
+				dir, focus = filepath.Dir(dir), filepath.Base(dir)
+			}
+			op = "dir"
+		}
+		b, err := readDirectory(ctx, dir)
+		if err != nil {
+			return nil, err
+		}
+		if err = b.buildTree(ctx); err != nil {
+			return nil, err
+		}
+		if shortcuts == nil || op == "refresh" {
+			shortcuts = folderShortcuts()
+		}
+		return func() {
+			d := &a.disk
+			d.shortcuts = shortcuts
+			if op == "start" {
+				d.past, d.future = nil, nil
+			}
+			if old != nil && old.local && dir != old.file {
+				if filepath.Dir(old.file) == dir && focus == "" {
+					focus = filepath.Base(old.file)
+				}
+				switch op {
+				case "backDir":
+					d.past = d.past[:len(d.past)-1]
+					d.future = append(d.future, old.file)
+				case "forwardDir":
+					d.future = d.future[:len(d.future)-1]
+					d.past = append(d.past, old.file)
+				case "dir", "up", "enter":
+					d.past = append(d.past, old.file)
+					d.future = nil
+				}
+			}
+			d.last = dir
+			d.remember(b)
+			a.closeBooks()
+			a.initNav()
+			a.b = b
+			a.visit++
+			a.sortBy, a.descending = "", false
+			a.page, a.pos, a.current = 0, 0, nil
+			a.cache = frames{}
+			a.list()
+			if focus != "" {
+				for i, id := range a.order {
+					if b.items[id].name != focus {
+						continue
+					}
+					a.nav.offset = min(max(0, i-10), max(0, len(a.order)-pageSize))
+					if nestedArchive(focus) {
+						a.nav.reenter = id + 1
+					}
+					a.selectEntries(command{Op: "select", Index: id})
+					a.treeRows()
+					break
+				}
+			}
+		}, nil
+	})
+}
+
+// Directories are read lazily. A partial sum would imply their contents
+// were included in the total.
+func (a *app) localSelectionSize() int64 {
+	var n int64
+	for id := range a.selection {
+		e := a.b.items[id]
+		if e.dir {
+			return -1
+		}
+		n += e.size
+	}
+	return n
+}
+
+func (a *app) localRows() {
+	v, b, n, d := &a.v, a.b, &a.nav, &a.disk
+	v.CanUp = a.query != "" || filepath.Dir(b.file) != b.file
+	v.CanBack = len(d.past) > 0
+	v.CanForward = n.reenter != 0 || len(d.future) > 0
+	v.MoreDirs = false
+	d.places = nil
+	place := func(p string) int {
+		if p == b.file {
+			return rootID
+		}
+		i := slices.Index(d.places, p)
+		if i < 0 {
+			i = len(d.places)
+			d.places = append(d.places, p)
+		}
+		return -2 - i
+	}
+	for p := b.file; ; p = filepath.Dir(p) {
+		v.Crumbs = append(v.Crumbs, nodeView{ID: place(p), Name: folderLabel(p), Active: p == b.file})
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
+	slices.Reverse(v.Crumbs)
+	if a.cfg.HideTree {
+		return
+	}
+	v.Tree = a.folderRows(b.file)
+
+}
+
+func (a *app) navigateDisk(c command) bool {
+	d, b := &a.disk, a.b
+	switch c.Op {
+	case "backDir", "forwardDir":
+		list := d.past
+		if c.Op == "forwardDir" {
+			if a.nav.reenter > 0 {
+				a.enterLocal(a.nav.reenter - 1)
+				return true
+			}
+			list = d.future
+		}
+		if len(list) > 0 {
+			a.explore(list[len(list)-1], "", c.Op)
+		}
+	case "up":
+		if a.query != "" {
+			a.browse(rootID, false)
+		} else if up := filepath.Dir(b.file); up != b.file {
+			a.explore(up, "", c.Op)
+		}
+	case "dir":
+		if c.Index == rootID {
+			a.browse(rootID, false)
+		} else if c.Index <= -2 && c.Index >= -1-len(d.places) {
+			a.explore(d.places[-2-c.Index], "", c.Op)
+		} else if c.Index >= 0 && c.Index < len(b.items) && b.items[c.Index].dir {
+			a.enterLocal(c.Index)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (a *app) enterLocal(id int) {
+	b := a.b
+	if id < 0 || id >= len(b.items) {
+		return
+	}
+	e := b.items[id]
+	p := filepath.Join(b.file, e.name)
+	switch {
+	case e.dir:
+		a.explore(p, "", "enter")
+	case nestedArchive(e.name):
+		a.open(p, "")
+	case canChooseEditor(e.name):
+		if err := openAssociated(p, false, a.edit.launch, a.edit.choose); err != nil {
+			a.status(err.Error(), !errors.Is(err, errOpenCanceled))
+		}
+	default:
+		a.status("请在系统文件管理器中打开此文件", false)
+	}
+}

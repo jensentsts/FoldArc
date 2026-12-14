@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.4.2'
+VER='1.5.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -17,9 +17,9 @@ def build(platform):
     filename='FoldArc.exe' if system=='windows' else 'foldarc'
     params='-s -w'+(' -H=windowsgui' if system=='windows' else '')
     env=dict(os.environ,GOOS=system,GOARCH=arch,CGO_ENABLED='0',GOMAXPROCS='5')
-    subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags',params,'-o',dest/filename,'.'],check=True,env=env)
+    subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags',params,'-o',dest/filename,'./src/foldarc'],check=True,env=env)
     if system=='windows':
-        subprocess.run(['mt.exe','-nologo','-manifest','tools/shell/FoldArc.manifest',f'-outputresource:{dest/filename};#1'],check=True)
+        subprocess.run(['mt.exe','-nologo','-manifest','src/windows/shell/FoldArc.manifest',f'-outputresource:{dest/filename};#1'],check=True)
         # The unpackaged EXE must also start before Explorer registration.
         subprocess.run([str(dest/filename),'--help'],check=True,stdout=subprocess.DEVNULL,timeout=15)
     print(platform, (dest/filename).stat().st_size,flush=True)
@@ -103,7 +103,7 @@ def zipfile_with_mode(z,filename,data,mode=0o644):
     item=zipfile.ZipInfo(filename)
     item.create_system=3
     item.external_attr=(0o100000|mode)<<16
-    z.writestr(item,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=7)
+    z.writestr(item,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
 def debian(package_path, arch, binary, notices):
     """Portable ar writer so a Windows build also produces Debian packages."""
     import io
@@ -121,8 +121,8 @@ MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;applica
     files = [
         ('usr/bin/foldarc', binary.read_bytes(), 0o755),
         ('usr/share/applications/foldarc.desktop', desktop.encode(), 0o644),
-        ('usr/share/pixmaps/foldarc.png', (ROOT/'assets/foldarc.png').read_bytes(), 0o644),
-        ('usr/share/icons/hicolor/scalable/apps/foldarc.svg', (ROOT/'assets/mark.svg').read_bytes(), 0o644),
+        ('usr/share/pixmaps/foldarc.png', (ROOT/'src/ui/assets/foldarc.png').read_bytes(), 0o644),
+        ('usr/share/icons/hicolor/scalable/apps/foldarc.svg', (ROOT/'src/ui/assets/mark.svg').read_bytes(), 0o644),
         ('usr/share/doc/foldarc/copyright', (ROOT/'LICENSE').read_bytes()+b'\n'+notices, 0o644),
         ('usr/share/doc/foldarc/README.md', (ROOT/'README.md').read_bytes(), 0o644),
     ]
@@ -140,7 +140,7 @@ Description: Local archive manager and image viewer
 """
     def payload(entries):
         buf=io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=7, format=tarfile.GNU_FORMAT) as t:
+        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9, format=tarfile.GNU_FORMAT) as t:
             for name, data, mode in entries:
                 f=tarfile.TarInfo('./'+name)
                 f.size=len(data)
@@ -163,15 +163,15 @@ def package(platform,notices):
     (d/'THIRD_PARTY.txt').write_bytes(notices)
     if platform.startswith('linux'):
         debian(OUT/(tag+'.deb'),platform.split('-')[1],d/'foldarc',notices)
-        with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=7) as tar:
-            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'assets/foldarc.png',ROOT/'assets/mark.svg']:
+        with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=9) as tar:
+            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'src/ui/assets/foldarc.png',ROOT/'src/ui/assets/mark.svg']:
                 info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
                 info.mode=0o755 if f.name=='foldarc' else 0o644
                 info.uid=info.gid=0
                 info.uname=info.gname=''
                 with f.open('rb') as s: tar.addfile(info,s)
         return
-    with zipfile.ZipFile(OUT/(tag+'.zip'),'w',compression=zipfile.ZIP_DEFLATED,compresslevel=7) as z:
+    with zipfile.ZipFile(OUT/(tag+'.zip'),'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         if platform.startswith('windows'):
             ui=Path(os.environ.get('CORE_UI_DLL',ROOT.parent/'build-staticcrt/core-ui.dll'))
             z.write(d/'FoldArc.exe','FoldArc/FoldArc.exe')
@@ -189,7 +189,7 @@ def package(platform,notices):
                             LSHandlerRank="Alternate",CFBundleTypeExtensions="zip zipx 7z rar tar gz tgz gzip bz2 bzip2 tbz tbz2 xz txz lzma tlz zst zstd tzst lz4 tlz4 br tbr zlib sz cpio cbz cbr cb7 cbt".split())])
             zipfile_with_mode(z,app+'Info.plist',plistlib.dumps(plist))
             zipfile_with_mode(z,app+'MacOS/foldarc',(d/'foldarc').read_bytes(),0o755)
-            zipfile_with_mode(z,app+'Resources/foldarc.icns',(ROOT/'assets/foldarc.icns').read_bytes())
+            zipfile_with_mode(z,app+'Resources/foldarc.icns',(ROOT/'src/ui/assets/foldarc.icns').read_bytes())
             prefix=''
         z.write(ROOT/'LICENSE',prefix+'LICENSE')
         z.write(ROOT/'README.md',prefix+'README.md')
@@ -199,13 +199,14 @@ def source():
     # Include only build inputs, project documents and assets.
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", "RELEASE.md", ".gitignore", ".gitattributes",
-        "*.go", "go.mod", "go.sum", "*.syso", "*.uix", "*.html", "build.ps1",
-        "tools/shell/*", "tools/*.m", "tools/*.cpp", "tools/*.cmake", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "assets/*.png", "assets/*.ico", "assets/*.icns",
-        "assets/*.json", "assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
+        "src/**/*.go", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
+        "src/windows/*.cmake", "src/windows/*.cpp", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
+        "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
+        "src/ui/assets/*.json", "src/ui/assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
     with zipfile.ZipFile(OUT / (BASE + "-source.zip"), "w", compression=zipfile.ZIP_DEFLATED,
-                         compresslevel=7) as archive:
+                         compresslevel=9) as archive:
         for path in sorted(files):
             archive.write(path, "FoldArc/" + path.relative_to(ROOT).as_posix())
 

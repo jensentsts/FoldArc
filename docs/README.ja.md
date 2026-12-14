@@ -1,4 +1,4 @@
-# <img src="../assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
+# <img src="../src/ui/assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
@@ -8,19 +8,19 @@
 
 Windows 版のネイティブ UI には、果核（Guohe）が公開している [Core UI](https://github.com/ghboke/core-ui) を採用しています。macOS 版と Linux 版では、端末内のローカルサーバーを通じてブラウザーに画面を表示します。
 
-## 1.4.2 をダウンロード
+## 1.5.0 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll` とバージョン番号付きの `FoldArcShell-*` 3 ファイルを同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.4.2-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.5.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -59,10 +59,14 @@ Windows では `Ctrl+L`、`Alt+D`、`F4` で編集、`Ctrl+Shift+C` でコピー
 | パネル | 境界線をドラッグして幅を変更。ダブルクリックで初期化。`Alt+P` でプレビューを切り替え |
 | 選択 | チェックボックス、範囲ドラッグ、Shift、Ctrl に対応。`Ctrl+A` ですべて選択、`Ctrl+I` で反転 |
 | コピー | `Ctrl+C` でファイルをコピーし、ファイルマネージャーに貼り付け。Windows では `Ctrl+V` で確認後にアーカイブへ追加 |
-| 画像 | ダブルクリックで開き、矢印キーで前後に移動。ホイールで拡大・縮小。`Esc` で一覧に戻る |
+| 画像 | 右クリックから内蔵ビューアーを開き、矢印キーで移動。Esc で一覧に戻る |
 | 自動展開 | 元のファイルの隣に展開。最上位に複数の項目がある場合だけ新しいフォルダーにまとめます。同名ファイルは上書きしません |
 
-Markdown、コード、JSON、表、画像、文書やスライドのテキストをプレビューできます。PDF には任意の Poppler ツールを使います。音声と動画の再生はコーデックに依存します。アーカイブの検索にはサブフォルダーも含まれます。ローカルでは現在のフォルダーだけを検索します。画面下部に選択サイズと展開後の合計サイズが表示されます。
+文書や画像をダブルクリックすると既定のアプリで開きます。関連付けがない場合はアプリを選択できます。内蔵ビューアーは画像の右クリックから開けます。ホイールでスクロール、`Ctrl + ホイール` で拡大・縮小します。列見出しをドラッグすると順番、境界をドラッグすると幅が変わります。見出しの右クリックで列を選べます。詳細、一覧、中・大アイコンの表示に対応しています。
+
+PDF の複数ページ表示には Windows 標準の機能、または Poppler を使用します。PPTX、XLSX、VSDX、ASCII DXF、KiCad、Gerber は簡易表示に対応します。図層や注記、書式の確認には元のアプリをお使いください。LibreOffice と KiCad による変換は別途インストールが必要で、既定では無効です。
+
+![一覧と PDF プレビュー](foldarc-light.png)
 
 ## 分割圧縮、ディスクイメージ、関連付け
 
@@ -89,7 +93,7 @@ Markdown、コード、JSON、表、画像、文書やスライドのテキス�
 | GZ、XZ、ZST、LZ4、BR、BZ2、LZMA、ZLIB、SZ | 単一ファイルの圧縮、展開 |
 | 読み込み可能な 7Z、RAR、暗号化されたアーカイブ、その他の読み取り専用形式 | 展開または**暗号化されていない新しい ZIP** に保存 |
 
-[対応する拡張子](../formats.go)には別名も含まれます。ZIP と CBZ の新規作成では AES-256 を選択できます。ファイル名は暗号化されません。
+[対応する拡張子](../src/foldarc/formats.go)には別名も含まれます。ZIP と CBZ の新規作成では AES-256 を選択できます。ファイル名は暗号化されません。
 
 ### 外部アプリで文書を編集する
 
@@ -121,10 +125,10 @@ foldarc album photos.zip ordered-images
 
 `extract` と `album` の出力先に新しいディレクトリ名を指定します。パスワードは環境変数 `FOLDARC_PASSWORD` から読み込みます。Windows では `FoldArc.exe` を使います。
 
-Go 1.26 以降を使用します。Linux と macOS では `go test ./...`、`go vet ./...`、`go build -trimpath .` を実行します。Windows では Git、MSVC、CMake、Ninja を用意し、x64 Native Tools 環境で `./build.ps1` を実行します。Python 3.11 以降と `-ReleaseAll` オプションでポータブル版、DEB、ソース一式を生成します。インストーラの作成手順は[リリース用ワークフロー](../.github/workflows/preview.yml)を参照してください。
+Go 1.26 以降を使用します。Linux と macOS では `go test ./...`、`go vet ./...`、`go build -trimpath ./src/foldarc` を実行します。Windows では Git、MSVC、CMake、Ninja を用意し、x64 Native Tools 環境で `./build.ps1` を実行します。Python 3.11 以降と `-ReleaseAll` オプションでポータブル版、DEB、ソース一式を生成します。インストーラの作成手順は[リリース用ワークフロー](../.github/workflows/preview.yml)を参照してください。
 
 ## 謝辞とライセンス
 
-[果核（ghboke）](https://github.com/ghboke) と Core UI の開発に携わる皆さまに感謝します。Windows 版では [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)（[MIT ライセンス](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE)）を使用しています。画面のレイアウトや操作の定義は [main.uix](../main.uix) をご覧ください。
+[果核（ghboke）](https://github.com/ghboke) と Core UI の開発に携わる皆さまに感謝します。Windows 版では [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)（[MIT ライセンス](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE)）を使用しています。画面のレイアウトや操作の定義は [main.uix](../src/ui/main.uix) をご覧ください。
 
 FoldArc は果核チームから独立した [MIT ライセンス](../LICENSE) のオープンソースプロジェクトです。各ライブラリの著作権とライセンスは [THIRD_PARTY.txt](../THIRD_PARTY.txt) に記載しています。

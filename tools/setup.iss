@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.4.2"
+  #define Version "1.5.0"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
@@ -16,9 +16,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.16299
 OutputDir=..\..\releases
 OutputBaseFilename=FoldArc-{#Version}-windows-x64-setup
-SetupIconFile=..\assets\foldarc.ico
+SetupIconFile=..\src\ui\assets\foldarc.ico
 UninstallDisplayIcon={app}\FoldArc.exe
-Compression=lzma2/fast
+Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 ChangesAssociations=yes

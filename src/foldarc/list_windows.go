@@ -1,0 +1,747 @@
+//go:build !portable
+
+package main
+
+import (
+	"errors"
+	"maps"
+	"math"
+	"path"
+	"runtime"
+	"slices"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+type bounds struct{ l, t, r, b float32 }
+type gesture struct {
+	parent                     bool
+	pointerX, pointerY         float32
+	x, y, top, h, origin       float32
+	id                         int
+	ctrl, shift, check, boxing bool
+	original                   map[int]bool
+	lastLo, lastHi             int
+}
+type listMouse struct {
+	lastTurn                    time.Time
+	textStep                    int
+	geometry                    tableGeometry
+	column                      *columnDrag
+	pathBar                     pathBar
+	treeGrip, peekGrip          uintptr
+	gallery                     func() bool
+	menus                       map[string]uintptr
+	setField                    func(string, any)
+	lastTree, lastPeek          int
+	expanded                    bool
+	splitter                    *splitterDrag
+	a                           *app
+	ui                          uiCall
+	win, overlay, scroll, query uintptr
+	find                        func(string) uintptr
+	enqueue                     func(command)
+	enabled                     func() bool
+	gesture                     *gesture
+	typing                      bool
+}
+
+func (m *listMouse) rect(w uintptr) bounds {
+	// The Win64 ABI passes a hidden output buffer for a 16-byte structure.
+	var b bounds
+	m.ui("widget_get_rect", uintptr(unsafe.Pointer(&b)), w)
+	runtime.KeepAlive(&b)
+	return b
+}
+func (m *listMouse) finish(cancel bool) {
+	m.endHeader(cancel)
+	m.endSplitter(cancel)
+	g := m.gesture
+	if g == nil {
+		return
+	}
+	m.gesture = nil
+	if g.boxing {
+		m.ui("widget_set_visible", m.overlay, 0)
+		m.ui("window_invalidate", m.win)
+		if cancel {
+			m.a.selection = g.original
+			m.a.rows()
+			m.a.revision++
+		}
+	}
+	if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
+		user.NewProc("ReleaseCapture").Call()
+	}
+}
+
+// The pinned parent row shares the marquee surface, but has no entry ID.
+func (m *listMouse) marqueeTop(clip bounds) float32 {
+	if m.a.v.CanUp {
+		if row := m.rect(m.find("parentRow")); row.b > row.t && row.t < clip.t {
+			return row.t
+		}
+	}
+	return clip.t
+}
+func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
+	if !m.enabled() || m.expanded {
+		return false
+	}
+	if m.beginSplitter(x, y, double) || m.pressHeader(x, y, double) {
+		return true
+	}
+	a := m.a
+	clip := m.rect(m.scroll)
+	if x < clip.l || y < m.marqueeTop(clip) || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 {
+		return false
+	}
+	first := m.rect(m.first())
+	h := first.b - first.t
+	if h <= 0 {
+		return false
+	}
+	m.ui("window_focus_widget", m.win, 0)
+	id := -1
+	n := m.rowAt(x, y, first)
+	if y >= clip.t && n >= 0 && n < len(a.v.Rows) {
+		id = a.v.Rows[n].ID
+	}
+	check := x-clip.l <= 37 && m.geometry.Mode < 2
+	if double && id >= 0 && !check {
+		m.enqueue(command{Op: "enter", Index: id})
+		return true
+	}
+	m.gesture = &gesture{x: x, y: y, id: id, top: first.t - float32(a.v.Offset/m.across())*h, h: h, ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2}
+	m.gesture.parent = y < clip.t
+	m.gesture.origin = clip.t - m.gesture.top
+	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
+		user.NewProc("SetCapture").Call(owner)
+	}
+	return true
+}
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func (m *listMouse) move(x, y float32) {
+	if m.column != nil {
+		m.moveHeader(x)
+		return
+	}
+	if m.splitter != nil {
+		m.dragSplitter(x)
+		return
+	}
+	g := m.gesture
+	if g == nil {
+		return
+	}
+	if !m.enabled() {
+		m.finish(true)
+		return
+	}
+	a := m.a
+	clip := m.rect(m.scroll)
+	if !g.boxing {
+		dx, dy := abs32(x-g.x), abs32(y-g.y)
+		if dx < 4 && dy < 4 {
+			return
+		}
+		// A selected name is a drag source. The unused part of each row and
+		// the area below the last file are always available for a marquee.
+		if g.id >= 0 && !g.ctrl && !g.shift && !g.check {
+			r := a.b.items[g.id]
+			nameRight := clip.l + 74
+			for _, ch := range path.Base(r.name) {
+				if ch > 127 {
+					nameRight += 14
+				} else {
+					nameRight += 8
+				}
+			}
+			nameLeft := clip.l
+			for _, slot := range m.geometry.Slots {
+				if slot.Key == "name" {
+					break
+				}
+				nameLeft += float32(slot.Width)
+			}
+			onName := g.x >= nameLeft && g.x <= min(clip.r-12, nameRight+nameLeft-clip.l)
+			if (onName || m.geometry.Mode >= 2) && (a.selection[g.id] || dx >= dy) {
+				if !a.selection[g.id] {
+					a.act(command{Op: "select", Index: g.id})
+				}
+				m.gesture = nil
+				m.enqueue(command{Op: "dragFiles"})
+				return
+			}
+		}
+		g.boxing = true
+		g.original = a.selection
+		m.ui("widget_set_visible", m.overlay, 1)
+	}
+	g.pointerX, g.pointerY = x, y
+	x = min(clip.r, max(clip.l, x))
+	top := m.marqueeTop(clip)
+	y = min(clip.b, max(top, y))
+	box := bounds{min(x, g.x), min(y, g.y), max(x, g.x), max(y, g.y)}
+	box.r = max(box.l+1, box.r)
+	box.b = max(box.t+1, box.b)
+	paint := box
+	paint.t = max(top, paint.t)
+	paint.b = min(clip.b, paint.b)
+	m.ui("widget_set_rect", m.overlay, uintptr(unsafe.Pointer(&paint)))
+	runtime.KeepAlive(&paint)
+	m.ui("window_invalidate", m.win)
+	cols := m.across()
+	lo, hi := g.hits(y, clip.t, (len(a.order)+cols-1)/cols)
+	lo, hi = lo*cols, min(hi*cols, len(a.order))
+	if cols == 1 && lo == g.lastLo && hi == g.lastHi {
+		return
+	}
+	g.lastLo = lo
+	g.lastHi = hi
+	a.selection = map[int]bool{}
+	if g.ctrl || g.shift {
+		maps.Copy(a.selection, g.original)
+	}
+	for i := lo; i < hi; i++ {
+		if cols > 1 {
+			left := clip.l + float32(i%cols*m.geometry.Tile)
+			if left >= box.r || left+float32(m.geometry.Tile) <= box.l {
+				continue
+			}
+		}
+		id := a.order[i]
+		if g.ctrl && a.selection[id] {
+			delete(a.selection, id)
+		} else {
+			a.selection[id] = true
+		}
+	}
+	a.rows()
+	a.revision++
+}
+
+func (g *gesture) hits(y, first float32, count int) (int, int) {
+	start := g.y
+	if g.parent {
+		if y <= first {
+			return 0, 0
+		}
+		start = g.top + g.origin
+	}
+	end := max(first, y)
+	lo := max(0, int(math.Floor(float64((min(start, end)-g.top)/g.h))))
+	hi := min(count, int(math.Ceil(float64((max(start, end)-g.top)/g.h))))
+	return lo, hi
+}
+
+// Core UI exposes direct scroll positioning in its debug API. Keep the
+// anchor in content coordinates even while the viewport moves.
+func (m *listMouse) autoScroll() {
+	g := m.gesture
+	if g == nil || !g.boxing {
+		return
+	}
+	if !m.enabled() {
+		m.finish(true)
+		return
+	}
+	clip := m.rect(m.scroll)
+	delta := float32(0)
+	if g.pointerY > clip.b-10 {
+		delta = 12
+	} else if g.pointerY < clip.t+10 {
+		delta = -12
+	}
+	if delta == 0 {
+		return
+	}
+	first := m.first()
+	y := m.rect(first).t
+	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.Offset/m.across())*g.h+delta)))
+	top := m.rect(first).t
+	if top != y {
+		if !g.parent {
+			g.y += top - y
+		}
+		g.top += top - y
+		m.move(g.pointerX, g.pointerY)
+	}
+}
+
+func (m *listMouse) release() {
+	if m.column != nil {
+		m.endHeader(false)
+		return
+	}
+	if m.splitter != nil {
+		m.endSplitter(false)
+		return
+	}
+	g := m.gesture
+	if g == nil {
+		return
+	}
+	m.finish(false)
+	if g.boxing {
+		m.a.refreshPreview()
+		m.a.revision++
+	}
+	if !m.enabled() {
+		return
+	}
+	if g.boxing {
+		if g.lastLo >= 0 && g.lastLo < g.lastHi && g.lastLo < len(m.a.order) {
+			m.a.anchor = m.a.order[g.lastLo]
+		}
+		return
+	}
+	if g.parent {
+		m.enqueue(command{Op: "up"})
+		return
+	}
+	if g.id < 0 {
+		if !g.ctrl && !g.shift {
+			m.a.act(command{Op: "none"})
+		}
+		return
+	}
+	mode := ""
+	switch {
+	case g.ctrl && g.shift:
+		mode = "addRange"
+	case g.shift:
+		mode = "range"
+	case g.check || g.ctrl:
+		mode = "toggle"
+	}
+	m.a.act(command{Op: "select", Index: g.id, Mode: mode})
+}
+
+func (m *listMouse) context(x, y float32) bool {
+	if m.gallery != nil && m.gallery() {
+		r := m.rect(m.find("canvas"))
+		return x >= r.l && y >= r.t && x < r.r && y < r.b && m.popup("galleryMenu", x, y)
+	}
+	if !m.enabled() || m.splitter != nil || m.gesture != nil {
+		return false
+	}
+	if !m.a.cfg.HidePreview && len(m.a.selection) > 0 {
+		side := m.rect(m.find("inspector"))
+		if x >= side.l && x < side.r && y >= side.t+34 && y < side.b {
+			for id := range m.a.selection {
+				return m.popup(m.a.menuFor(id), x, y)
+			}
+		}
+	}
+	grid := m.rect(m.find("grid"))
+	if x >= grid.l && x < grid.r && y >= grid.t && y < grid.t+34 {
+		m.viewMenu(x, y)
+		return true
+	}
+	if m.a.v.CanUp && y < m.rect(m.find("parentRow")).b {
+		return false
+	}
+	if x < grid.l || x >= grid.r || y < grid.t+34 || y >= grid.b {
+		return false
+	}
+	id := -1
+	if len(m.a.v.Rows) > 0 {
+		first := m.rect(m.first())
+		if first.b > first.t {
+			i := m.rowAt(x, y, first)
+			if i >= 0 && i < len(m.a.v.Rows) {
+				id = m.a.v.Rows[i].ID
+			}
+		}
+	}
+	return m.popup(m.a.menuFor(id), x, y)
+}
+
+func keyDown(k uintptr) bool {
+	state, _, _ := user.NewProc("GetKeyState").Call(k)
+	return state&0x8000 != 0
+}
+
+func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if k == 0x5d || k == 0x79 && shift {
+		return m.keyboardMenu()
+	}
+	if m.gallery != nil && m.gallery() && ctrl && (k == 'C' || k == 'E') {
+		op := "copyFiles"
+		if k == 'E' {
+			op = "extract"
+		}
+		m.enqueue(command{Op: op})
+		return true
+	}
+	if !m.enabled() {
+		return false
+	}
+	if ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D' {
+		m.enqueue(command{Op: "editAddress"})
+		return true
+	}
+	if m.pathBar.focused {
+		if k == 27 {
+			m.enqueue(command{Op: "endAddress"})
+			return true
+		}
+		if !ctrl || k != 'F' {
+			return false
+		}
+	}
+	if ctrl && k == 'C' && shift && !m.typing {
+		m.enqueue(command{Op: "copyAddress"})
+		return true
+	}
+	op := ""
+	if ctrl {
+		if k == 'F' {
+			m.ui("window_focus_widget", m.win, m.query)
+			return true
+		}
+		if m.typing {
+			return false
+		}
+		switch k {
+		case 'A':
+			if shift {
+				op = "none"
+			} else {
+				op = "all"
+			}
+		case 'C':
+			op = "copyFiles"
+		case 'V':
+			if m.a.v.HasArchive {
+				op = "paste"
+			}
+		case 'I':
+			op = "invert"
+		case 'N':
+			op = "new"
+		case 'E':
+			if m.a.v.HasArchive {
+				op = "extract"
+			}
+		}
+	} else {
+		if m.typing && k != 27 {
+			return false
+		}
+		switch k {
+		case 27:
+			if m.expanded {
+				m.enqueue(command{Op: "collapsePeek"})
+				return true
+			}
+			if m.gesture != nil || m.splitter != nil {
+				m.finish(true)
+				return true
+			}
+			if m.typing {
+				m.ui("window_focus_widget", m.win, 0)
+				return true
+			}
+			op = "none"
+		case 8:
+			op = "up"
+		case 13:
+			op = "enter"
+		case 32:
+			if !m.a.cfg.HidePreview && (m.a.v.Preview.Kind == "audio" || m.a.v.Preview.Kind == "video") {
+				op = "playMedia"
+			} else {
+				op = "peek"
+			}
+		case 0x74:
+			if m.a.v.Local {
+				op = "refreshDir"
+			}
+		case 0x71:
+			op = "rename"
+		case 0x2e:
+			op = "delete"
+		case 38, 40, 36, 35, 33, 34:
+			m.moveFocus(k, shift)
+			return true
+		case 37, 39:
+			if !alt && m.geometry.Mode >= 2 {
+				m.moveFocus(k, shift)
+				return true
+			}
+			if !alt {
+				return false
+			}
+			if k == 37 {
+				op = "backDir"
+			} else {
+				op = "forwardDir"
+			}
+		case 'P':
+			if alt {
+				m.enqueue(command{Op: "pref", Text: "preview"})
+				return true
+			}
+		}
+	}
+	if op == "" {
+		return false
+	}
+	m.enqueue(command{Op: op, Index: -1})
+	return true
+}
+
+// Only subclass our own window. Leave the native scroll thumb, text fields,
+// controls, nonclient region and other windows to their default handlers.
+func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr, enabled func() bool, enqueue func(command)) (*listMouse, error) {
+	m := &listMouse{a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
+	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
+	ui("widget_set_visible", m.overlay, 0)
+	ui("widget_set_layout_pinned", m.overlay, 1)
+	ui("widget_on_focus", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
+	ui("widget_on_blur", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
+	comctl := syscall.NewLazyDLL("comctl32.dll")
+	next := comctl.NewProc("DefSubclassProc")
+	dpi := user.NewProc("GetDpiForWindow")
+	getPos := user.NewProc("GetCursorPos")
+	client := user.NewProc("ScreenToClient")
+	setCursor := user.NewProc("SetCursor")
+	resizeCursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32644) // IDC_SIZEWE
+	scaleFor := func(hwnd uintptr) float32 {
+		d, _, _ := dpi.Call(hwnd)
+		return float32(96) / float32(max(96, d))
+	}
+	atSplitter := func(hwnd uintptr) bool {
+		if m.splitter != nil || m.column != nil && m.column.resize {
+			return true
+		}
+		if !m.enabled() || m.gesture != nil {
+			return false
+		}
+		var pt [2]int32
+		if ok, _, _ := getPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
+			return false
+		}
+		if ok, _, _ := client.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok == 0 {
+			return false
+		}
+		scale := scaleFor(hwnd)
+		x, y := float32(pt[0])*scale, float32(pt[1])*scale
+		_, edge, _ := m.headerAt(x, y)
+		return edge || m.splitterAt(x, y) != ""
+	}
+	var proc uintptr
+	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if m.a.v.Dialog != nil && msg >= 0x201 && msg <= 0x20e {
+			if msg >= 0x20a {
+				return 0
+			}
+			scale := scaleFor(hwnd)
+			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+			b := m.rect(m.find("modalBox"))
+			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
+				return 0
+			}
+		}
+		if m.historyButton(msg, wp, lp) {
+			return 1
+		}
+		switch msg {
+		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
+			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
+				setCursor.Call(resizeCursor)
+				return 1
+			}
+		case 0x7b: // WM_CONTEXTMENU from a keyboard or touch driver
+			if int32(lp) == -1 {
+				if m.keyboardMenu() {
+					return 0
+				}
+			} else {
+				pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
+				user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&pt[0])))
+				scale := scaleFor(hwnd)
+				if m.context(float32(pt[0])*scale, float32(pt[1])*scale) {
+					return 0
+				}
+			}
+		case 0x1c: // WM_ACTIVATEAPP
+			if wp == 0 {
+				m.enqueue(command{Op: "maskPasswords"})
+			}
+		case 0x82: // WM_NCDESTROY
+			comctl.NewProc("RemoveWindowSubclass").Call(hwnd, proc, id)
+		case 0x1f, 0x215, 5:
+			m.finish(true)
+		case 0x20a:
+			pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
+			if ok, _, _ := client.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok != 0 {
+				scale := scaleFor(hwnd)
+				if m.gesture == nil && m.wheel(float32(pt[0])*scale, float32(pt[1])*scale, float32(int16(wp>>16))/120, wp&8 != 0) {
+					return 0
+				}
+			}
+			if m.gesture != nil {
+				return 0
+			}
+		case 0x100, 0x104:
+			if m.shortcut(wp, keyDown(17), keyDown(16), keyDown(18)) {
+				return 0
+			}
+		case 0x201, 0x203, 0x200, 0x202, 0x205:
+			if m.gesture == nil && m.column == nil && m.splitter == nil && (msg == 0x200 || msg == 0x202) {
+				break
+			}
+			scale := scaleFor(hwnd)
+			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+			switch msg {
+			case 0x205:
+				if m.context(x, y) {
+					return 0
+				}
+			case 0x201, 0x203:
+				if m.press(x, y, wp, msg == 0x203) {
+					if m.splitter != nil && resizeCursor != 0 {
+						setCursor.Call(resizeCursor)
+					}
+					return 0
+				}
+			case 0x200:
+				if wp&1 != 0 {
+					m.move(x, y)
+					// Captured mouse moves do not send WM_SETCURSOR.
+					if m.splitter != nil && resizeCursor != 0 {
+						setCursor.Call(resizeCursor)
+					}
+				} else {
+					m.finish(true)
+				}
+				return 0
+			case 0x202:
+				resizing := m.splitter != nil
+				m.release()
+				if resizing && m.splitterAt(x, y) == "" {
+					// Capture suppresses WM_SETCURSOR. Restore the control's
+					// usual cursor if the drag stopped at a width limit.
+					next.Call(hwnd, 0x20, hwnd, 1)
+				}
+				return 0
+			}
+		}
+		ret, _, _ := next.Call(hwnd, msg, wp, lp)
+		return ret
+	})
+	ok, _, _ := comctl.NewProc("SetWindowSubclass").Call(owner, proc, 0x475a, 0)
+	if ok == 0 {
+		return nil, errors.New("无法初始化列表鼠标操作")
+	}
+	return m, nil
+}
+
+func (m *listMouse) rowHeight() float32 {
+	if m.geometry.Height > 0 && m.a.v.Screen == "list" {
+		return float32(m.geometry.Height)
+	}
+	if m.a.cfg.Compact {
+		return 26
+	}
+	return 33
+}
+func (m *listMouse) setPadding() {
+	a := m.a
+	top, bottom := 0, 0
+	if a.v.Screen == "list" {
+		cols := m.across()
+		top = a.v.Offset / cols
+		bottom = max(0, (len(a.order)+cols-1)/cols-top-(len(a.v.Rows)+cols-1)/cols)
+		if cols > 1 || m.geometry.Mode >= 2 {
+			m.setField("tileRows", (len(a.v.Rows)+cols-1)/cols)
+		}
+	}
+	set := func(id string, n int) {
+		w := m.find(id)
+		if n == 0 {
+			m.ui("widget_set_visible", w, 0)
+			return
+		}
+		m.ui("widget_set_visible", w, 1)
+		m.ui("widget_set_height", w, uintptr(math.Float32bits(float32(n)*m.rowHeight())))
+	}
+	set("topGap", top)
+	set("endGap", bottom)
+	m.ui("window_relayout", m.win)
+}
+func (m *listMouse) scrollPosition() float32 {
+	return max(0, m.rect(m.scroll).t-m.rect(m.first()).t+float32(m.a.v.Offset/m.across())*m.rowHeight())
+}
+func (m *listMouse) updateWindow() {
+	a := m.a
+	if !m.enabled() || m.expanded || len(a.order) <= pageSize {
+		return
+	}
+	y := m.scrollPosition()
+	cols := m.across()
+	first := int(y/m.rowHeight()) * cols
+	if first >= a.v.Offset+max(6, cols) && first < a.v.Offset+m.a.rowCapacity()-max(32, cols*3) {
+		return
+	}
+	start := min(max(0, first-max(10, cols*2)), max(0, len(a.order)-m.a.rowCapacity()+cols-1)) / cols * cols
+	if start == a.v.Offset {
+		return
+	}
+	a.act(command{Op: "scroll", Index: start})
+}
+func (m *listMouse) moveFocus(k uintptr, shift bool) {
+	a := m.a
+	if len(a.order) == 0 {
+		return
+	}
+	clip := m.rect(m.scroll)
+	h := m.rowHeight()
+	idx := slices.Index(a.order, a.anchor)
+	cols := m.across()
+	step := max(1, int((clip.b-clip.t)/h)-1) * cols
+	switch k {
+	case 36:
+		idx = 0
+	case 35:
+		idx = len(a.order) - 1
+	case 37:
+		idx--
+	case 39:
+		idx++
+	case 38:
+		idx -= cols
+	case 40:
+		idx += cols
+	case 33:
+		idx -= step
+	case 34:
+		idx += step
+	}
+	idx = min(max(0, idx), len(a.order)-1)
+	mode := ""
+	if shift {
+		mode = "range"
+	}
+	a.act(command{Op: "select", Mode: mode, Index: a.order[idx]})
+	y := m.scrollPosition()
+	idx /= cols
+	if float32(idx)*h < y {
+		y = float32(idx) * h
+	}
+	if float32(idx+1)*h > y+clip.b-clip.t {
+		y = float32(idx+1)*h - (clip.b - clip.t)
+	}
+	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(max(0, y))))
+	m.updateWindow()
+}

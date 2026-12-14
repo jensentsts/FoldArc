@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <title>FoldArc · 叠卷</title>
+  <defs>
+    <linearGradient id="vellum" gradientUnits="userSpaceOnUse" x1="-29" y1="-84" x2="44" y2="75">
+      <stop stop-color="#eeb559"/>
+      <stop offset=".08" stop-color="#ffdf93"/>
+      <stop offset=".25" stop-color="#fff0bd"/>
+      <stop offset=".48" stop-color="#ffde95"/>
+      <stop offset=".68" stop-color="#e9b15a"/>
+      <stop offset=".86" stop-color="#cc8132"/>
+      <stop offset="1" stop-color="#90491d"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="-28" y1="-82" x2="46" y2="76">
+      <stop stop-color="#a45d25"/>
+      <stop offset=".44" stop-color="#cf8532"/>
+      <stop offset="1" stop-color="#6a331a"/>
+    </linearGradient>
+    <radialGradient id="paper" cx=".41" cy=".42" r=".6">
+      <stop stop-color="#fff3cd"/>
+      <stop offset=".67" stop-color="#ffe6ac"/>
+      <stop offset=".87" stop-color="#ffda8d"/>
+      <stop offset=".97" stop-color="#efaf55"/>
+      <stop offset="1" stop-color="#b96928"/>
+    </radialGradient>
+    <linearGradient id="turn" x1="0" y1="1" x2=".3" y2="0">
+      <stop stop-color="#b56424"/>
+      <stop offset=".38" stop-color="#834018"/>
+      <stop offset="1" stop-color="#974816"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1=".18" y1=".03" x2=".77" y2=".96">
+      <stop stop-color="#1c4846"/>
+      <stop offset=".17" stop-color="#438780"/>
+      <stop offset=".42" stop-color="#225e59"/>
+      <stop offset=".53" stop-color="#103c39"/>
+      <stop offset=".69" stop-color="#23635c"/>
+      <stop offset="1" stop-color="#102f2d"/>
+    </linearGradient>
+    <linearGradient id="brass" x1=".3" y1="0" x2=".45" y2="1">
+      <stop stop-color="#ffeca6"/>
+      <stop offset=".18" stop-color="#ffcc55"/>
+      <stop offset=".48" stop-color="#e58e20"/>
+      <stop offset=".85" stop-color="#ad5811"/>
+      <stop offset="1" stop-color="#ffbc3a"/>
+    </linearGradient>
+    <path id="curl" d="M76 1C74-49 43-84 4-84C-40-84-73-44-73 4S-39 83 0 83C38 83 64 48 64 6C64-33 38-59 6-59C-24-59-49-31-49 4S-25 59 1 59C23 59 42 38 42 9C42-15 26-32 6-32S-25-15-25 4C-25 23-13 34 2 34C14 34 22 23 22 10C22 0 15-9 6-9C-1-9-5-4-4 3"/>
+    <g id="roll" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-29-84 138-161A79 90 0 1 1 196 7L29 84Z" fill="url(#vellum)" stroke="url(#edge)" stroke-width="5"/>
+      <path d="M-26-82 138-158Q173-174 203-154" fill="none" stroke="#fff1ba" stroke-width="3" opacity=".78"/>
+      <path d="M66 23C114-6 194-32 247-79L245-91C193-48 120-20 66 8Z" fill="#9c4b17" opacity=".28"/>
+      <path d="M65 14C120-17 179-36 247-90" stroke="#bb6c21" stroke-width="4" fill="none"/>
+      <path d="M65 11C120-20 179-39 246-93" stroke="#ffe4a2" stroke-width="3" fill="none"/>
+      <path d="M34-77 98-105M178-86 225-112M148-105 173-117M92-41 115-53M163-5 194-20" stroke="#fff7da" opacity=".3" stroke-width="1.5"/>
+      <ellipse rx="79" ry="90" fill="url(#paper)" stroke="url(#edge)" stroke-width="5"/>
+      <use xlink:href="#curl" fill="none" stroke="#ffefbb" stroke-width="10" transform="translate(0 4)"/>
+      <use xlink:href="#curl" fill="none" stroke="url(#turn)" stroke-width="7.5"/>
+      <ellipse cx="3" cy="1" rx="8" ry="10" fill="#692c10"/>
+      <path d="M-66-43C-50-77-19-94 13-87C46-81 75-47 78 3" fill="none" stroke="#fff4c9" stroke-width="3.5"/>
+    </g>
+    <path id="strap" d="M221 94C272 71 328 114 329 180Q330 199 340 219L388 316Q421 389 349 420L407 393Q478 361 446 289L398 192Q388 172 387 153C386 87 330 44 279 67Z"/>
+  </defs>
+  <use xlink:href="#roll" x="96" y="352"/>
+  <use xlink:href="#roll" x="255" y="366"/>
+  <use xlink:href="#roll" x="185" y="208"/>
+  <use xlink:href="#strap" transform="translate(-4 5)" fill="#5f2c10" opacity=".5"/>
+  <use xlink:href="#strap" fill="url(#ribbon)" stroke="#153d39" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M229 91C280 68 336 111 337 177Q338 196 348 216L396 313Q429 386 357 417" fill="none" stroke="#82b4a2" stroke-width="3" opacity=".55"/>
+  <path d="M272 71C323 48 379 91 380 157Q381 176 391 196L439 293Q472 366 400 397" fill="none" stroke="#102f2d" stroke-width="3" opacity=".6"/>
+  <g transform="translate(363 199) rotate(-25)" stroke-linejoin="round">
+    <path d="M-31 21V1Q-31-7-24-7H25Q32-7 32 1V21H42V-5Q42-18 29-18H-29Q-42-18-42-5V21Z" fill="#44220e" opacity=".6" transform="translate(0 5)"/>
+    <path d="M-31 15Q-31 20-36 20Q-42 20-42 13V-7Q-42-20-29-20H29Q42-20 42-7V13Q42 20 36 20Q31 20 31 15V1H-31Z" fill="url(#brass)" stroke="#773b0d" stroke-width="3"/>
+    <path d="M-38 10V-6Q-38-16-29-16H29Q38-16 38-6" stroke="#fff0b1" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,4 +1,4 @@
-# <img src="../assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
+# <img src="../src/ui/assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
@@ -8,19 +8,19 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-## Download 1.4.2
+## Download 1.5.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` and all three versioned `FoldArcShell-*` files next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.4.2-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.5.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -59,10 +59,14 @@ In **Settings → Privacy**, choose a folder for temporary extraction. FoldArc c
 | Adjust the panes | Drag either divider. Double-click to reset. Toggle preview with `Alt+P`. |
 | Select | Check items, drag a rectangle or use Shift and Ctrl. Select all with `Ctrl+A`, invert with `Ctrl+I`. |
 | Copy | `Ctrl+C` copies files to the system clipboard. Paste into a file manager. On Windows, `Ctrl+V` adds files to the archive after confirmation. |
-| View images | Double-click a photo. Use the arrow keys, wheel and `Esc`. An external viewer can browse an ordered local album. |
+| View images | Right-click to view in FoldArc. The external viewer can browse an ordered local album. |
 | Smart extract | Extract next to the archive. A single file or top-level folder stands alone. Multiple roots go into a new folder named after the archive. Existing files are preserved. |
 
-Single-click to preview Markdown, code, JSON, tables, images and document or slide text. PDF support uses optional Poppler tools. Media playback depends on available codecs. Archive search includes subfolders. Local search covers the current folder. The status bar shows the selection size and total unpacked size.
+Double-click a document or image to open it in the default app. Files without an association use the system chooser. Right-click a photo to use the built-in gallery. Scroll with the wheel and zoom with `Ctrl+wheel`. Drag a header to reorder it, drag its edge to resize it, or right-click to choose columns. Switch between details, list and two icon sizes.
+
+Windows renders PDF pages with the system reader. Other platforms can use Poppler. FoldArc includes simplified views for PPTX, XLSX, VSDX, ASCII DXF, KiCad and Gerber. Layers, annotations and layout may be incomplete. For full detail, use the original application. LibreOffice and KiCad converters are optional, disabled by default and installed separately.
+
+![File list and PDF preview](foldarc-light.png)
 
 ## Volumes, images and file associations
 
@@ -89,7 +93,7 @@ Add files or folders, rename (`F2`), replace or delete (`Delete`) from the toolb
 | GZ, XZ, ZST, LZ4, BR, BZ2, LZMA, ZLIB, SZ | Create and read a single compressed file |
 | Readable 7Z, RAR, encrypted archives and other read-only formats | Extract or save edits as a new **unencrypted ZIP** |
 
-See [supported formats](../formats.go) for extensions and aliases. ZIP and CBZ creation also support AES-256. File names remain visible.
+See [supported formats](../src/foldarc/formats.go) for extensions and aliases. ZIP and CBZ creation also support AES-256. File names remain visible.
 
 ### Editing a document in another app
 
@@ -121,10 +125,10 @@ foldarc album photos.zip ordered-images
 
 Use new directories for `extract` and `album`. The CLI reads the optional password from `FOLDARC_PASSWORD`. On Windows use `FoldArc.exe`.
 
-Use Go 1.26 or later. Run `go test ./...`, `go vet ./...` and `go build -trimpath .` on Linux or macOS. Windows builds use `./build.ps1` from an x64 Native Tools shell with Git, MSVC, CMake and Ninja. Add `-ReleaseAll` with Python 3.11+ for portable packages, DEBs and source. See the [release workflow](../.github/workflows/preview.yml) for native installers.
+Use Go 1.26 or later. Run `go test ./...`, `go vet ./...` and `go build -trimpath ./src/foldarc` on Linux or macOS. Windows builds use `./build.ps1` from an x64 Native Tools shell with Git, MSVC, CMake and Ninja. Add `-ReleaseAll` with Python 3.11+ for portable packages, DEBs and source. See the [release workflow](../.github/workflows/preview.yml) for native installers.
 
 ## Acknowledgments and licenses
 
-Thanks to [Guohe (ghboke)](https://github.com/ghboke) and everyone who contributes to [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0). The framework is [MIT-licensed](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE). See [main.uix](../main.uix) for the Windows layout and interactions.
+Thanks to [Guohe (ghboke)](https://github.com/ghboke) and everyone who contributes to [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0). The framework is [MIT-licensed](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE). See [main.uix](../src/ui/main.uix) for the Windows layout and interactions.
 
 FoldArc is an independent [MIT-licensed](../LICENSE) project with no affiliation to Guohe. See [third-party notices](../THIRD_PARTY.txt) for dependency credits and licenses.

@@ -1,6 +1,6 @@
 # 浏览性能
 
-Windows x64，Intel Core Ultra 9 285H，Go 1.27.5。两版使用相同的 [基准代码](../performance_test.go) 和随机种子。每项运行三轮，表中为每次操作耗时的中位数。
+Windows x64，Intel Core Ultra 9 285H，Go 1.27.5。两版使用相同的 [基准代码](../src/foldarc/performance_test.go) 和随机种子。每项运行三轮，表中为每次操作耗时的中位数。
 
 | 操作 | 1.3.2 | 1.4.0 |
 | --- | ---: | ---: |
@@ -22,5 +22,5 @@ Windows x64，Intel Core Ultra 9 285H，Go 1.27.5。两版使用相同的 [基�
 在各版本源码目录中放置同一份 `performance_test.go`，执行以下命令。测试使用临时文件，不需要提供个人文件。
 
 ```sh
-go test -run '^$' -bench '^Benchmark(Browser|ZIPList)$' -benchtime=550ms -benchmem -count=3 .
+go test -run '^$' -bench '^Benchmark(Browser|ZIPList)$' -benchtime=550ms -benchmem -count=3 ./src/foldarc
 ```
