@@ -50,7 +50,7 @@ func (a *app) present() view {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
 				e := a.b.items[id]
-				v.Current = &row{ID: id, Archive: !e.dir && nestedArchive(e.name), Mark: "✓", Picture: e.picture, CanOpen: !e.dir && canChooseEditor(e.name)}
+				v.Current = &row{ID: id, Archive: !e.dir && nestedArchive(e.name), Mark: "✓", Picture: e.picture, CanOpen: !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))}
 				if e.dir {
 					v.Current.Icon = "dir"
 				}
@@ -319,6 +319,15 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 压缩后|Packed|圧縮後
 修改时间|Modified|更新日時
 待压缩的文件与目录|Files and folders to archive|圧縮するファイルとフォルダー
+拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字|Drop files or folders, or press Ctrl+V to paste files, images or text|ファイルやフォルダーをドロップ、または Ctrl+V でファイル・画像・テキストを貼り付け
+粘贴文件、图片或文字|Paste files, images or text|ファイル・画像・テキストを貼り付け
+剪贴板中没有可添加的内容|No supported clipboard content|貼り付ける内容がありません
+剪贴板图片无效或尺寸过大|Invalid or oversized clipboard image|クリップボード画像が無効または大きすぎます
+剪贴板文件名无效|Invalid clipboard file name|クリップボードのファイル名が無効です
+粘贴失败，请检查内容大小|Paste failed. Check the size.|貼り付けに失敗しました。サイズを確認してください
+剪贴板内容过大|Clipboard content too large|クリップボードの内容が大きすぎます
+正在粘贴…|Pasting…|貼り付けています…
+剪贴板|Clipboard|クリップボード
 拖入文件或文件夹|Drop files or folders|ファイルやフォルダーをドロップ
 没有匹配的条目|No matches|一致する項目はありません
 空文件夹|Empty folder|空のフォルダー

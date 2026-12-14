@@ -2,11 +2,6 @@
 <title>叠卷</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,/*FOLDARC_MARK*/">
 <style>
-.files .parentRow th{padding-block:0;background:var(--panel);text-align:left;cursor:pointer}
-.files .parentRow:hover th{background:var(--hover)}
-.files .parentRow b{display:inline-block;width:16px;text-align:center;font-size:16px;color:var(--text)}
-.files .parentRow button{width:100%;justify-content:flex-start;height:30px;gap:9px;background:none;border:0;padding:0;cursor:pointer}
-.files .parentRow small{font-size:13px;font-weight:400;color:var(--muted)}
 #volumeSize{max-width:90px}
 
 :root{color-scheme:light;--bg:#f3f6fa;--text:#182d40;--muted:#50677b;--panel:#fff;--edge:#dbe4ec;--hover:#e6eef6;--hero:#ddf4ee;--accent:#006b60;--selected:#d7f2ec;--warn:#a63830;--heads:#edf2f7;--rail:#f7f9fc;--line:#eff3f7}
@@ -131,8 +126,12 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .where button:hover,.tree button:hover{background:var(--hover)}
 .where .glyph{width:15px;height:15px}
 .where [hidden]{display:none}
-.location,.addressForm,.crumbs{display:flex;align-items:center;flex:1;min-width:0}
-.location{background:var(--panel);border:1px solid var(--edge);border-radius:7px;padding:1px 3px 1px 9px;height:32px;gap:3px}
+.pathBrowse,.location,.addressForm,.crumbs{display:flex;align-items:center;flex:1;min-width:0}
+.pathBrowse,.addressForm{gap:3px}
+.pathBrowse>.tool,.addressForm>.tool{width:28px;height:28px;justify-content:center}
+.location,#address,.searchGroup #query{border-radius:7px;height:32px;background:var(--panel);border:1px solid var(--edge)}
+.where #address:focus,.where #query:focus{outline:none;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.location{padding:1px 3px 1px 9px;gap:3px}
 .location:hover{border-color:#42b6a4}
 .location>.glyph{color:var(--accent);width:17px;height:17px}
 .where .segment{gap:5px;padding:5px 4px;color:var(--muted);max-width:28%;min-width:0}
@@ -141,7 +140,7 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .crumbs.measuring .segment[aria-current]{flex-shrink:0}
 .where .segment span,.parentMenu span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .where .addressBlank,.where .addressBlank:hover{cursor:text;flex:1;height:26px;background:none}
-#address{flex:1;width:0;min-width:0;max-width:none;height:32px;font-size:13px}
+#address{flex:1;width:0;min-width:0;max-width:none;font-size:13px}
 .parentMenu{max-width:min(510px,96vw)}
 @media(max-width:600px){.where{padding-inline:5px;gap:0}.where small,.where .location>.glyph{display:none}.where button{padding-inline:4px}}
 .tree,.peek{display:flex;flex-direction:column;min-height:0}
@@ -244,7 +243,7 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .treeRows,.files{scrollbar-gutter:stable;padding-right:3px}
 .files table{table-layout:fixed;min-width:100%;font-size:var(--list-font)}
 .browse .files td,.files th{min-width:0;max-width:none;width:auto;overflow:hidden;text-overflow:ellipsis;padding-inline:7px}
-.files tbody tr[data-id],.files tbody tr[data-id] td{height:var(--rh);padding-block:0}
+.files tbody tr:is([data-id],.parentRow),.files tbody tr:is([data-id],.parentRow) td{height:var(--rh);padding-block:0}
 .files th{position:relative}
 .files th button{width:100%;min-width:0;overflow:hidden;white-space:nowrap}
 .files th .resizeCol{position:absolute;top:0;bottom:0;width:9px;right:0;cursor:col-resize;background:linear-gradient(var(--edge),var(--edge)) center/1px 58% no-repeat}
@@ -255,10 +254,10 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .files.icons thead tr{display:flex;align-items:center}
 .files.icons th{flex:auto}.files.icons th:first-child{flex:0 0 40px}
 .files.icons tbody .pad{grid-column:1/-1}
-.files.icons tr[data-id]{display:flex;position:relative;border-radius:7px;align-items:center;justify-content:center}
-.files.icons tr[data-id] td{border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;max-width:100%}
-.files.icons tr[data-id] td:first-child{position:absolute;top:4px;left:2px;height:auto;opacity:0}
-.files.icons tr[data-id]:is(:hover,.chosen) td:first-child{opacity:1}
+.files.icons tr:is([data-id],.parentRow){display:flex;position:relative;border-radius:7px;align-items:center;justify-content:center}
+.files.icons tr:is([data-id],.parentRow) td{border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;max-width:100%}
+.files.icons tr:is([data-id],.parentRow) td:first-child{position:absolute;top:4px;left:2px;height:auto;opacity:0}
+.files.icons tr:is([data-id],.parentRow):is(:hover,.chosen) td:first-child{opacity:1}
 .files.icons td.name .glyph{width:var(--icon-size);height:var(--icon-size);margin:0}
 .files.icons td.name span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .files .pad td{border:0;padding:0}
@@ -307,9 +306,12 @@ body:has(main .nav) footer{display:none}
 .files tbody input[type=checkbox]{opacity:0}
 .files tbody tr:hover input[type=checkbox],.files tbody input[type=checkbox]:is(:checked,:focus-visible){opacity:1}
 .searchGroup{display:flex;align-items:center;width:min(289px,40vw);flex:none;gap:3px}
-.searchGroup #query{max-width:none;width:0;min-width:0;flex:1;height:30px;padding:5px 9px}
+.searchGroup #query{max-width:none;width:0;min-width:0;flex:1;padding:5px 9px}
 .where .location{min-width:0}
-.files th[data-key] button{padding-inline-start:0;justify-content:flex-start}
+.files th[data-key] button{padding-inline:7px;justify-content:flex-start;width:calc(100% + 14px);margin-inline:-7px;height:30px}
+.files th[data-key] button:hover{background:var(--hover)}
+.files th [data-direction]::before{content:"";position:absolute;left:calc(50% - 3px);top:4px;width:5px;height:5px;border:solid currentColor;border-width:1px 1px 0 0;transform:rotate(-45deg)}
+.files th [data-direction=down]::before{top:1px;transform:rotate(135deg)}
 @media(max-width:700px){.where .searchGroup{width:32vw}.where .searchGroup button{display:none}}
 .files.icons .name img{height:calc(var(--row-h,100px) - 38px);width:100%;object-fit:contain}
 .files.icons .name img:not([hidden])+.glyph{display:none}
@@ -349,6 +351,7 @@ icons.text??=icons.file+'M9 12h6M9 16h6';
 icons.app??='M3 4H21V20H3zM3 9H21M6 6.5h1';
 icons.play??='M4 4H20V20H4zM10 9l5 3-5 3z';
 icons.dir??=icons.folder;
+icons.parentFolder=icons.dir+'M9 15l3-3 3 3m-3-3v5';
 icons.image??=icons.picture;
 icons.archive??=icons.zip;
 icons.invert??='M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M4 20 20 4M10 20l10-10M16 20l4-4';
@@ -538,7 +541,7 @@ function insideMenu(t){return popup?.contains(t)||subMenu?.contains(t)}
 document.addEventListener('contextmenu',e=>{
  if(insideMenu(e.target)){e.preventDefault();return}
  if(e.target.closest('#stage'))fileMenu(e,null);
- else if(e.target.closest('.files')&&!e.target.closest('thead'))fileMenu(e,e.target.closest('tr[data-id]'));
+ else if(e.target.closest('.files')&&!e.target.closest('thead,.parentRow'))fileMenu(e,e.target.closest('tr[data-id]'));
  else if(e.target.closest('.mediaBar,.mediaStage'))return;
  else if(e.target.closest('.peekBody')&&(e.target.closest('img')||!String(window.getSelection()))&&view.Selected)fileMenu(e,null)
 });
@@ -643,8 +646,8 @@ function trail(v){
  const crumb=(n,i)=>'<button class="segment" data-do="'+(n.Active?'editAddress':'dir')+'" data-id="'+n.ID+'" title="'+esc(n.Name)+'"'+(n.Active?' aria-current="location"':'')+'>'+(i?svg('right'):'')+'<span>'+esc(n.Name)+'</span></button>';
  const more=btn('parentsMenu','down','上级目录列表');
  return '<div class="where">'+btn('backDir','left','后退')+btn('forwardDir','right','前进')+btn('up','up','上一级')+
-  '<div class="location">'+svg(v.Local?'folder':'zip')+'<div class="crumbs">'+parts.map((n,i)=>crumb(n,i)+(i===0?'<button class="ellipsis" data-do="parentsMenu" title="上级目录列表" hidden>…</button>':'')).join('')+
-  '<button class="addressBlank" title="'+esc(v.Address)+'" aria-label="编辑路径" data-do="editAddress"></button></div>'+(nodes.length>1?more:'')+btn('copyAddress','copy','复制当前路径')+'</div>'+
+  '<div class="pathBrowse"><div class="location">'+svg(v.Local?'folder':'zip')+'<div class="crumbs">'+parts.map((n,i)=>crumb(n,i)+(i===0?'<button class="ellipsis" data-do="parentsMenu" title="上级目录列表" hidden>…</button>':'')).join('')+
+  '<button class="addressBlank" title="'+esc(v.Address)+'" aria-label="编辑路径" data-do="editAddress"></button></div>'+(nodes.length>1?more:'')+'</div>'+btn('copyAddress','copy','复制当前路径')+'</div>'+
   '<div class="addressForm" hidden><input id="address" aria-label="编辑路径" autocomplete="off" spellcheck="false">'+btn('goAddress','right','转到路径  Enter')+'</div>'+
   (!v.Local&&v.Query?'<small>包含子目录</small>':'')+(v.Editing?btn('review','rename','检查修改 ('+v.Editing+')',-1,''):'')+'<div class="searchGroup">'+'<input type="search" id="query" value="'+esc(q)+'" aria-label="搜索" placeholder="'+(v.Local?'搜索当前目录':'搜索当前目录及子目录')+'">'+btn('search','search','搜索')+'</div></div>'
 }
@@ -664,7 +667,7 @@ function fitTrail(){
 }
 function editAddress(on){
  const input=$('#address');if(!input)return;
- $('.location').hidden=on;$('.addressForm').hidden=!on;
+ $('.pathBrowse').hidden=on;$('.addressForm').hidden=!on;
  if(on){input.value=view.Address;input.focus();input.select()}else{input.blur();fitTrail()}
 }
 function parentsMenu(){
@@ -843,6 +846,7 @@ const spec=[
  ['p','packed','Packed','压缩后',98,64],['d','date','Date','修改时间',152,92],['r','ratio','Ratio','节省空间',90,64]
 ];
 const gridMode=()=>cfg.Table?.Mode||0,ratio=()=>(cfg.Table?.Zoom||100)/100;
+const leadingSlots=v=>v.Screen==='list'&&v.CanUp?1:0;
 const across=()=>gridMode()>=2?Math.max(1,Math.min(12,Math.floor(($('.files')?.clientWidth||480)/Math.max(86,(gridMode()===3?156:112)*ratio())))):1;
 const rowH=()=>Math.max(gridMode()>=2?76:24,Math.round((gridMode()===3?144:gridMode()===2?100:gridMode()===1?28:cfg.Compact?26:33)*ratio()));
 function columns(all=false){
@@ -917,7 +921,7 @@ function layoutFiles(){
  if(gridMode()>=2){
   table.style.width='100%';
   if(n!==view.Across&&!queue.some(c=>c.Op==='scroll')){
-    queue.push({Op:'scroll',Request:n,Index:Math.floor(box.scrollTop/h)*n});refresh()
+    queue.push({Op:'scroll',Request:n,Index:Math.max(0,Math.floor(box.scrollTop/h)*n-leadingSlots(view))});refresh()
   }
  }else{
   const cols=columns(),space=box.clientWidth-4;
@@ -998,7 +1002,13 @@ function fillTiles(v){
 function tableRows(v,create){
  let txt='';
  const cols=columns(),spacer=n=>n>0?'<tr class="pad" aria-hidden="true"><td colspan="'+(cols.length+1)+'" style="height:'+Math.ceil(n/across())*rowH()+'px"></td></tr>':'';
- if(!create)txt+=spacer(v.Offset);
+ const lead=leadingSlots(v),n=across();
+ if(!create&&v.Offset)txt+=spacer(v.Offset+lead);
+ else if(lead){
+  const title=v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录';
+  txt+='<tr class="parentRow" id="parentRow" data-do="up" role="button" tabindex="0" aria-label="'+title+'"><td></td>'+
+   cols.map(c=>c.i?'<td></td>':'<td class="name type-dir">'+svg('parentFolder')+'<span>'+title+'</span></td>').join('')+'</tr>';
+ }
  for(const r of v.Rows){
   if(create){
    txt+='<tr><td>'+btn('remove','close','移除',r.ID)+'</td><td class="path" title="'+esc(r.Name)+'">'+svg(r.Icon)+esc(r.Display)+'</td>'+[r.Origin,r.Size,r.Type,r.Date].map(x=>'<td title="'+esc(x)+'">'+esc(x)+'</td>').join('')+'</tr>';
@@ -1010,7 +1020,7 @@ function tableRows(v,create){
    '<td><input type="checkbox" aria-label="选择 '+esc(r.Name)+'" '+(yes?'checked':'')+'></td>'+
    cols.map(c=>c.i?'<td class="'+([2,3,5].includes(c.i)?'numeric':'')+'" title="'+esc(r[c.field])+'">'+esc(r[c.field])+'</td>':'<td class="name type-'+esc(type)+'" title="'+esc(r.Name)+'">'+svg(type)+'<span'+(drag?' draggable="true" title="拖出单个文件 · Chromium"':'')+'>'+esc(r.Display)+'</span></td>').join('')+'</tr>';
  }
- if(!create)txt+=spacer(v.MatchCount-v.Offset-v.Rows.length);
+ if(!create)txt+=spacer((Math.ceil((v.MatchCount+lead)/n)-Math.ceil((v.Offset+v.Rows.length+lead)/n))*n);
  return txt;
 }
 function virtualRows(v){
@@ -1018,7 +1028,7 @@ function virtualRows(v){
  if(!box)return;
  box.onscroll=()=>{
   if(v.MatchCount<=v.Rows.length||!box.isConnected)return;
-  const h=rowH(),first=Math.floor(box.scrollTop/h)*across();
+  const h=rowH(),first=Math.floor(box.scrollTop/h)*across()-leadingSlots(v);
   const start=Math.min(Math.max(0,first-10),Math.max(0,v.MatchCount-v.Rows.length));
   if(start===v.Offset||pendingStart===start||first>=v.Offset+5&&first<v.Offset+v.Rows.length-30)return;
   pendingStart=start;
@@ -1146,16 +1156,17 @@ async function renderView(data){
  }
  const sortBy=(key,name)=>{
   const marker=v['Sort'+key[0].toUpperCase()+key.slice(1)];
-  return '<button data-do="sort" data-sort="'+key+'">'+name+(marker||'')+'</button>';
+  const dir=marker?marker.includes('↓')?'down':'up':'';
+  return '<button data-do="sort" data-sort="'+key+'"'+(dir?' data-direction="'+dir+'"':'')+'>'+name+'</button>';
  };
  const allTitle=v.AllSelected?'取消选择':'全选搜索结果';
  const checkAll='<input type="checkbox" data-do="all" title="'+allTitle+'" aria-label="'+allTitle+'" '+(v.AllSelected?'checked':'')+(v.MatchCount?'':' disabled')+'>';
  const titles=create?'<th></th><th>名称</th><th>原位置</th><th>大小</th><th>类型</th><th>修改时间</th>':
   '<th>'+checkAll+'</th>'+columns().map(c=>'<th data-key="'+c.id+'" data-id="'+c.pos+'">'+sortBy(c.key,c.label)+(gridMode()?'':'<i class="resizeCol"></i>')+'</th>').join('');
  const group=create?'':'<colgroup><col style="width:40px">'+columns().map(c=>'<col data-key="'+c.id+'">').join('')+'</colgroup>';
- txt+='</div>'+(create?'':trail(v)+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth')))+'<div class="box '+(create?'sources ':'files ')+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr>'+(!create&&v.CanUp?'<tr class="parentRow" data-do="up"><th aria-hidden="true"><b>..</b></th><th colspan="'+columns().length+'"><button data-do="up" id="parentRow">'+svg('up')+'<small>'+(v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录')+'</small></button></th></tr>':'')+'</thead><tbody>';
+ txt+='</div>'+(create?'':trail(v)+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth')))+'<div class="box '+(create?'sources ':'files ')+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';
  txt+=v.Computer?(v.Drives||[]).map(d=>'<tr><td colspan="7">'+btn('dir','drive',esc(d.Name+' '+d.Info),d.ID,'flat')+'</td></tr>').join(''):tableRows(v,create);
- const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(create?'adddir':'search')+(create?'添加文件或目录':v.MountOnly?'此镜像请挂载后浏览':'没有匹配的条目')+'</div>';
+ const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(create?'adddir':'search')+(create?'拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字':v.MountOnly?'此镜像请挂载后浏览':'没有匹配的条目')+'</div>';
  const selectTools=create?'':btn('invert','invert','反选')+(v.Selected?btn('none','close','取消选择'):'');
  const pager=create&&v.Pages>1?(v.Prev?btn('page','left','上一页',-1):'')+v.PageText+(v.Next?btn('page','right','下一页',1):''):'';
  main.innerHTML=txt+'</tbody></table>'+empty+'</div>'+(create?'':(cfg.HidePreview?'':splitter('previewWidth'))+inspector(v.Preview)+'</div>')+'<div class="nav">' +selectTools+'<span class="stats">'+esc(v.Summary)+'</span>'+space+'<span class="metadata">'+esc(v.Description)+'</span>'+space+'<strong>'+esc(v.Estimate)+'</strong>'+pager+'</div>';
@@ -1184,8 +1195,23 @@ async function renderView(data){
   $('.bar [data-do=preview]').classList.toggle('on',!cfg.HidePreview);
   sizePanes();fitTrail();pendingStart=-1;bindColumns();virtualRows(v);
  }
- $('.box').scrollTop=v.Visit!==oldView.Visit?Math.floor(v.ScrollRow/across())*rowH():(v.Dir!==oldView.Dir||v.Query!==oldView.Query||v.Title!==oldView.Title)?0:Math.floor(st/oldH*oldAcross/across())*rowH()+st%oldH;$('.box').scrollLeft=left;lastScroll=0;
+ $('.box').scrollTop=v.Visit!==oldView.Visit?Math.floor((v.ScrollRow+(v.ScrollRow?leadingSlots(v):0))/across())*rowH():(v.Dir!==oldView.Dir||v.Query!==oldView.Query||v.Title!==oldView.Title)?0:Math.floor(st/oldH*oldAcross/across())*rowH()+st%oldH;$('.box').scrollLeft=left;lastScroll=0;
 }
+// Read only an explicit paste event. Browser input fields keep their own paste behavior.
+document.addEventListener('paste',async e=>{
+ if(view.Screen!=='create'||tab>=0||view.Busy||view.Dialog||e.target.closest('input,textarea,[contenteditable]')||!e.clipboardData)return;
+ const files=[...e.clipboardData.files],text=e.clipboardData.getData('text/plain');
+ if(!files.length&&!text)return;
+ e.preventDefault();
+ const form=new FormData();
+ for(const file of files)form.append(file.type==='image/png'&&file.name==='image.png'?'png':'file',file);
+ if(text&&(!files.length||files.every(f=>f.type.startsWith('image/'))))form.append('text',text);
+ try{
+  const res=await fetch('/paste',{method:'POST',headers:{'X-FoldArc':key},body:form});
+  if(!res.ok)throw Error();
+  refresh()
+ }catch{$('#notice').textContent='粘贴失败，请检查内容大小'}
+});
 function updateFormat(){
  const zip=[0,4].includes(fmt);
  const single=!['zip','cbz','tar','7z','iso','rar'].includes(formats[fmt])&&!formats[fmt].startsWith('tar.');
@@ -1287,26 +1313,25 @@ function resizeBox(){
  const d=boxDrag;if(!d?.active)return;
  cancelAnimationFrame(d.timer);
  const box=d.box,rect=box.getBoundingClientRect(),limit=box.querySelector('thead').getBoundingClientRect().bottom;
- const edge=box.querySelector('.parentRow')?.getBoundingClientRect().top??limit;
  const bottom=rect.top+box.clientHeight;
  const scrolling=d.y<limit+20?-14:d.y>bottom-20?14:0;
  if(scrolling){const before=box.scrollTop;box.scrollTop+=scrolling;if(box.scrollTop!==before)d.timer=requestAnimationFrame(resizeBox)}
- const origin=d.parent?d.startY:d.origin-box.scrollTop+rect.top;
+ const origin=d.origin-box.scrollTop+rect.top;
  const low=Math.min(origin,d.y),high=Math.max(origin,d.y);
- const top=Math.max(edge,low),left=Math.max(rect.left,Math.min(d.x,d.startX));
+ const top=Math.max(limit,low),left=Math.max(rect.left,Math.min(d.x,d.startX));
  const width=Math.min(rect.left+box.clientWidth,Math.max(d.x,d.startX))-left;
  const band=$('#rectangle');
  band.hidden=false;
  Object.assign(band.style,{left:left+'px',top:top+'px',width:Math.max(width,1)+'px',height:Math.max(1,Math.min(bottom,high)-top)+'px'});
  const h=rowH();
  const a=d.startRow,b=box.scrollTop+Math.max(0,d.y-limit);
- d.lo=Math.min(view.MatchCount,Math.max(0,Math.floor(Math.min(a,b)/h)*across()));
- d.hi=Math.min(view.MatchCount,Math.ceil(Math.max(a,b)/h)*across());
- if(d.parent&&d.y<=limit)d.hi=d.lo;
- const n=across(),cw=box.clientWidth/n;
+ const n=across(),cw=box.clientWidth/n,lead=leadingSlots(view);
+ d.lo=Math.min(view.MatchCount,Math.max(0,Math.floor(Math.min(a,b)/h)*n-lead));
+ d.hi=Math.min(view.MatchCount,Math.max(0,Math.ceil(Math.max(a,b)/h)*n-lead));
  d.columns=[Math.max(0,Math.floor((left-rect.left)/cw)),Math.min(n,Math.ceil((left+width-rect.left)/cw))];
  d.rows.forEach((r,i)=>{
-  const hit=view.Offset+i>=d.lo&&view.Offset+i<d.hi&&(n===1||i%n>=d.columns[0]&&i%n<d.columns[1]);
+  const col=(view.Offset+i+lead)%n;
+  const hit=view.Offset+i>=d.lo&&view.Offset+i<d.hi&&(n===1||col>=d.columns[0]&&col<d.columns[1]);
   const prior=d.prior.has(r);
   const on=d.mode==='toggle'?prior!==hit:hit||d.mode==='add'&&prior;
   if(r.classList.contains('chosen')!==on)markRow(r,on);
@@ -1316,12 +1341,11 @@ document.onpointerdown=e=>{
  if(startResize(e))return;
  clickAfterDrag=false;
  const box=e.target.closest('.box');
- const parent=!!e.target.closest('.parentRow');
- if(!box||tab>=0||view.Screen!=='list'||view.Busy||e.pointerType==='touch'||e.button!==0||(!parent&&e.target.closest('thead,input,button,[draggable=true]')))return;
+ if(!box||tab>=0||view.Screen!=='list'||view.Busy||e.pointerType==='touch'||e.button!==0||e.target.closest('thead,input,button,[draggable=true]'))return;
  const rect=box.getBoundingClientRect();
  if(e.clientX>=rect.left+box.clientWidth||e.clientY>=rect.top+box.clientHeight)return;
  const startRow=box.scrollTop+Math.max(0,e.clientY-box.querySelector('thead').getBoundingClientRect().bottom);
- boxDrag={pointer:e.pointerId,box,parent,startRow,startX:e.clientX,startY:e.clientY,origin:e.clientY-rect.top+box.scrollTop,
+ boxDrag={pointer:e.pointerId,box,startRow,startX:e.clientX,startY:e.clientY,origin:e.clientY-rect.top+box.scrollTop,
   mode:e.ctrlKey||e.metaKey?'toggle':e.shiftKey?'add':'',rows:[...box.querySelectorAll('tbody tr[data-id]')],prior:new Set(box.querySelectorAll('.chosen'))};
 };
 document.onpointermove=e=>{
@@ -1392,6 +1416,7 @@ document.onkeydown=e=>{
   return
  }
  if(e.key==='Escape'&&resizeDrag){endResize(true);return}
+ if(e.target.id==='parentRow'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();send('up');return}
  if((e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey))&&!e.target.matches('input,textarea,select')){fileMenu(e,$('.files tr.chosen'));return}
  const mod=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
  if(key==='escape'&&boxDrag){stopBox(true);return}

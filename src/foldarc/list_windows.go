@@ -18,7 +18,7 @@ type bounds struct{ l, t, r, b float32 }
 type gesture struct {
 	parent                     bool
 	pointerX, pointerY         float32
-	x, y, top, h, origin       float32
+	x, y, top, h               float32
 	id                         int
 	ctrl, shift, check, boxing bool
 	original                   map[int]bool
@@ -35,7 +35,8 @@ type listMouse struct {
 	column                      *columnDrag
 	pathBar                     pathBar
 	treeGrip, peekGrip          uintptr
-	gallery                     func() bool
+	gallery, creating           func() bool
+	sourceInput                 uintptr
 	menus                       map[string]uintptr
 	setField                    func(string, any)
 	lastTree, lastPeek          int
@@ -80,15 +81,6 @@ func (m *listMouse) finish(cancel bool) {
 	}
 }
 
-// The pinned parent row shares the marquee surface, but has no entry ID.
-func (m *listMouse) marqueeTop(clip bounds) float32 {
-	if m.a.v.CanUp {
-		if row := m.rect(m.find("parentRow")); row.b > row.t && row.t < clip.t {
-			return row.t
-		}
-	}
-	return clip.t
-}
 func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	if !m.enabled() || m.expanded {
 		return false
@@ -98,7 +90,7 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	}
 	a := m.a
 	clip := m.rect(m.scroll)
-	if x < clip.l || y < m.marqueeTop(clip) || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 {
+	if x < clip.l || y < clip.t || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 && a.v.mountedLead() == 0 {
 		return false
 	}
 	first := m.firstRect()
@@ -109,22 +101,25 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	m.ui("window_focus_widget", m.win, 0)
 	id := -1
 	n := m.rowAt(x, y, first)
-	if y >= clip.t && n >= 0 && n < len(a.v.Rows) {
+	if n == parentSlot && double {
+		return true // A single click already requested the parent.
+	}
+	if n >= 0 && n < len(a.v.Rows) {
 		id = a.v.Rows[n].ID
 	}
 	check := x-clip.l <= 37 && m.geometry.Mode < 2
 	if id >= 0 && m.geometry.Mode >= 2 {
-		dx := x - first.l - float32(n%m.across()*m.geometry.Tile)
-		dy := y - first.t - float32(n/m.across())*h
+		slot := n + a.v.mountedLead()
+		dx := x - first.l - float32(slot%m.across()*m.geometry.Tile)
+		dy := y - first.t - float32(slot/m.across())*h
 		check = dx >= 0 && dx <= 27 && dy >= 0 && dy <= 27
 	}
 	if double && id >= 0 && !check {
 		m.enqueue(command{Op: "enter", Index: id})
 		return true
 	}
-	m.gesture = &gesture{x: x, y: y, id: id, top: first.t - float32(a.v.Offset/m.across())*h, h: h, ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2}
-	m.gesture.parent = y < clip.t
-	m.gesture.origin = clip.t - m.gesture.top
+	m.gesture = &gesture{x: x, y: y, id: id, top: first.t - float32(a.v.firstSlot()/m.across())*h, h: h, ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2}
+	m.gesture.parent = n == parentSlot
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
 		user.NewProc("SetCapture").Call(owner)
 	}
@@ -196,7 +191,7 @@ func (m *listMouse) move(x, y float32) {
 	}
 	g.pointerX, g.pointerY = x, y
 	x = min(clip.r, max(clip.l, x))
-	top := m.marqueeTop(clip)
+	top := clip.t
 	y = min(clip.b, max(top, y))
 	box := bounds{min(x, g.x), min(y, g.y), max(x, g.x), max(y, g.y)}
 	box.r = max(box.l+1, box.r)
@@ -208,8 +203,7 @@ func (m *listMouse) move(x, y float32) {
 	runtime.KeepAlive(&paint)
 	m.ui("window_invalidate", m.win)
 	cols := m.across()
-	lo, hi := g.hits(y, clip.t, (len(a.order)+cols-1)/cols)
-	lo, hi = lo*cols, min(hi*cols, len(a.order))
+	lo, hi := g.hits(y, clip.t, len(a.order), cols, a.v.leadingSlots())
 	if cols == 1 && lo == g.lastLo && hi == g.lastHi {
 		return
 	}
@@ -221,7 +215,7 @@ func (m *listMouse) move(x, y float32) {
 	}
 	for i := lo; i < hi; i++ {
 		if cols > 1 {
-			left := clip.l + float32(i%cols*m.geometry.Tile)
+			left := clip.l + float32((i+a.v.leadingSlots())%cols*m.geometry.Tile)
 			if left >= box.r || left+float32(m.geometry.Tile) <= box.l {
 				continue
 			}
@@ -237,18 +231,11 @@ func (m *listMouse) move(x, y float32) {
 	a.revision++
 }
 
-func (g *gesture) hits(y, first float32, count int) (int, int) {
-	start := g.y
-	if g.parent {
-		if y <= first {
-			return 0, 0
-		}
-		start = g.top + g.origin
-	}
+func (g *gesture) hits(y, first float32, count, cols, lead int) (int, int) {
 	end := max(first, y)
-	lo := max(0, int(math.Floor(float64((min(start, end)-g.top)/g.h))))
-	hi := min(count, int(math.Ceil(float64((max(start, end)-g.top)/g.h))))
-	return lo, hi
+	lo := int(math.Floor(float64((min(g.y, end) - g.top) / g.h)))
+	hi := int(math.Ceil(float64((max(g.y, end) - g.top) / g.h)))
+	return min(count, max(0, lo*cols-lead)), min(count, max(0, hi*cols-lead))
 }
 
 // Core UI exposes direct scroll positioning in its debug API. Keep the
@@ -273,12 +260,10 @@ func (m *listMouse) autoScroll() {
 		return
 	}
 	y := m.firstRect().t
-	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.Offset/m.across())*g.h+delta)))
+	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.firstSlot()/m.across())*g.h+delta)))
 	top := m.firstRect().t
 	if top != y {
-		if !g.parent {
-			g.y += top - y
-		}
+		g.y += top - y
 		g.top += top - y
 		m.move(g.pointerX, g.pointerY)
 	}
@@ -354,17 +339,17 @@ func (m *listMouse) context(x, y float32) bool {
 		m.enqueue(command{Op: "viewMenu", Text: "header", Index: int(x), End: int(y)})
 		return true
 	}
-	if m.a.v.CanUp && y < m.rect(m.find("parentRow")).b {
-		return false
-	}
 	if x < grid.l || x >= grid.r || y < grid.t+34 || y >= grid.b {
 		return false
 	}
 	id := -1
-	if len(m.a.v.Rows) > 0 {
+	if len(m.a.v.Rows) > 0 || m.a.v.mountedLead() > 0 {
 		first := m.firstRect()
 		if first.b > first.t {
 			i := m.rowAt(x, y, first)
+			if i == parentSlot {
+				return false
+			}
 			if i >= 0 && i < len(m.a.v.Rows) {
 				id = m.a.v.Rows[i].ID
 			}
@@ -379,6 +364,13 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if k == 'V' && ctrl && !alt && m.creating != nil && m.creating() {
+		if m.sourceInput != 0 && m.ui("debug_widget_is_visible", m.sourceInput) != 0 {
+			return false
+		}
+		m.enqueue(command{Op: "paste"})
+		return true
+	}
 	if k == 0x5d || k == 0x79 && shift {
 		return m.keyboardMenu()
 	}
@@ -625,6 +617,10 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		case 0x82: // WM_NCDESTROY
 			comctl.NewProc("RemoveWindowSubclass").Call(hwnd, proc, id)
 		case 0x1f, 0x215, 5:
+			if m.pathBar.pressingGo {
+				m.pathBar.pressingGo = false
+				m.enqueue(command{Op: "endAddress"})
+			}
 			m.finish(true)
 		case 0x20a:
 			pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
@@ -644,6 +640,16 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		case 0x2a3: // WM_MOUSELEAVE
 			m.hover(-1, -1)
 		case 0x201, 0x203, 0x200, 0x202, 0x205:
+			// Clicking Go blurs the input on mouse-down. Keep the draft and
+			// button alive through mouse-up even when a frame runs in between.
+			if m.pathBar.editing && (msg == 0x201 || msg == 0x203 || msg == 0x202 && m.pathBar.pressingGo) {
+				scale := scaleFor(hwnd)
+				inside := within(m.rect(m.find("goAddress")), float32(int16(lp))*scale, float32(int16(lp>>16))*scale)
+				m.pathBar.pressingGo = msg != 0x202 && inside
+				if msg == 0x202 && !inside {
+					m.enqueue(command{Op: "endAddress"})
+				}
+			}
 			if msg == 0x200 && m.gesture == nil {
 				factor := scaleFor(hwnd)
 				m.hover(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
@@ -711,10 +717,11 @@ func (m *listMouse) setPadding() {
 	top, bottom := 0, 0
 	if a.v.Screen == "list" {
 		cols := m.across()
-		top = a.v.Offset / cols
-		bottom = max(0, (len(a.order)+cols-1)/cols-top-(len(a.v.Rows)+cols-1)/cols)
-		if cols > 1 || m.geometry.Mode >= 2 {
-			m.setField("tileRows", (len(a.v.Rows)+cols-1)/cols)
+		top = a.v.firstSlot() / cols
+		mounted := (len(a.v.Rows) + a.v.mountedLead() + cols - 1) / cols
+		bottom = max(0, (len(a.order)+a.v.leadingSlots()+cols-1)/cols-top-mounted)
+		if m.geometry.Mode >= 2 {
+			m.setField("tileRows", mounted)
 		}
 	}
 	set := func(id string, n int) {
@@ -731,7 +738,7 @@ func (m *listMouse) setPadding() {
 	m.ui("window_relayout", m.win)
 }
 func (m *listMouse) scrollPosition() float32 {
-	return max(0, m.rect(m.scroll).t-m.firstRect().t+float32(m.a.v.Offset/m.across())*m.rowHeight())
+	return max(0, m.rect(m.scroll).t-m.firstRect().t+float32(m.a.v.firstSlot()/m.across())*m.rowHeight())
 }
 func (m *listMouse) updateWindow() {
 	a := m.a
@@ -740,11 +747,11 @@ func (m *listMouse) updateWindow() {
 	}
 	y := m.scrollPosition()
 	cols := m.across()
-	first := int(y/m.rowHeight()) * cols
+	first := int(y/m.rowHeight())*cols - a.v.leadingSlots()
 	if first >= a.v.Offset+max(6, cols) && first < a.v.Offset+m.a.rowCapacity()-max(32, cols*3) {
 		return
 	}
-	start := min(max(0, first-max(10, cols*2)), max(0, len(a.order)-m.a.rowCapacity()+cols-1)) / cols * cols
+	start := a.windowStart(first - max(10, cols*2))
 	if start == a.v.Offset {
 		return
 	}
@@ -789,7 +796,10 @@ func (m *listMouse) moveFocus(k uintptr, shift bool) {
 	}
 	a.act(command{Op: "select", Mode: mode, Index: a.order[idx]})
 	y := m.scrollPosition()
-	idx /= cols
+	idx = (idx + a.v.leadingSlots()) / cols
+	if k == 36 {
+		y = 0
+	}
 	if float32(idx)*h < y {
 		y = float32(idx) * h
 	}

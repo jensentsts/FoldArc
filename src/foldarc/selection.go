@@ -80,9 +80,13 @@ func (a *app) selectEntries(c command) {
 		if c.End > c.Index {
 			a.anchor = a.order[c.Index]
 		}
+		lead := 0
+		if a.cfg.Table.Mode >= 2 {
+			lead = a.v.leadingSlots()
+		}
 		for k, id := range a.order[c.Index:c.End] {
 			if c.Request > 1 && c.Request <= 12 && len(c.IDs) == 2 {
-				column := (c.Index + k) % c.Request
+				column := (c.Index + k + lead) % c.Request
 				if column < c.IDs[0] || column >= c.IDs[1] {
 					continue
 				}

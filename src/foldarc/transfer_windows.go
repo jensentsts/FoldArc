@@ -18,6 +18,10 @@ func clipboardFiles() ([]string, error) {
 		return nil, errors.New("剪贴板暂时不可用")
 	}
 	defer user.NewProc("CloseClipboard").Call()
+	return readDropFiles()
+}
+
+func readDropFiles() ([]string, error) {
 	h, _, _ := user.NewProc("GetClipboardData").Call(cfHDROP)
 	if h == 0 {
 		return nil, errors.New("剪贴板没有文件")

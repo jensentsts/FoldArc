@@ -336,6 +336,8 @@ func (a *app) enterLocal(id int) {
 	switch {
 	case e.dir:
 		a.explore(p, "", "enter")
+	case localProgram(e.name):
+		a.launchProgram(p, e.size)
 	case nestedArchive(e.name):
 		a.open(p, "")
 	case canChooseEditor(e.name):

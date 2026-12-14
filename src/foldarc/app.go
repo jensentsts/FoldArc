@@ -81,6 +81,7 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	pasted                   pasteFiles
 	site                     *archiveSite
 	tiles                    tileState
 	tileCols                 int
@@ -118,6 +119,7 @@ func newApp() *app {
 	return a
 }
 func (a *app) home() {
+	a.pasted.clear()
 	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
 }
 func size(n int64) string {
@@ -177,6 +179,7 @@ func (a *app) shutdown() {
 	}
 	a.worker.Lock()
 	defer a.worker.Unlock()
+	a.pasted.clear()
 	a.closeBooks()
 }
 
@@ -247,6 +250,7 @@ func (a *app) open(file, pw string) {
 	a.openInput(&archiveInput{file: file, member: -1}, pw)
 }
 func (a *app) list() {
+	a.pasted.clear()
 	if a.b == nil {
 		a.home()
 		return
@@ -363,6 +367,34 @@ func (a *app) reorder() {
 	a.rows()
 	a.refreshPreview()
 }
+
+// The up link occupies one visual slot. Offsets, selections and archive
+// operations always refer to real entries in order, never to this slot.
+func (v *view) leadingSlots() int {
+	if v.Screen == "list" && v.CanUp {
+		return 1
+	}
+	return 0
+}
+
+func (v *view) mountedLead() int {
+	if v.Offset == 0 {
+		return v.leadingSlots()
+	}
+	return 0
+}
+
+func (v *view) firstSlot() int {
+	return v.Offset + v.leadingSlots() - v.mountedLead()
+}
+
+// Align the virtual window with the start of a complete visual row.
+func (a *app) windowStart(index int) int {
+	cols, lead := max(1, a.tileCols), a.v.leadingSlots()
+	last := max(0, len(a.order)+lead-a.rowCapacity()+cols-1)
+	return max(0, min(max(0, index)+lead, last)/cols*cols-lead)
+}
+
 func (a *app) rowCapacity() int {
 	if a.v.Screen == "list" && a.tileCols > 1 {
 		return a.tileCols * max(18, (pageSize+a.tileCols-1)/a.tileCols)
@@ -390,12 +422,19 @@ func (a *app) renderRows(scroll bool) {
 	start := a.page * pageSize
 	if v.Screen == "list" {
 		start = min(max(0, a.nav.offset), max(0, n-1))
+		if a.tileCols > 1 {
+			start = a.windowStart(start)
+		}
 		v.Offset = start
 		v.ScrollRow = start
 	}
 	for j := start; j < min(n, start+a.rowCapacity()); j++ {
 		if v.Screen == "create" {
-			v.Rows = append(v.Rows, sourceRow(j, a.files[j]))
+			r := sourceRow(j, a.files[j])
+			if _, ok := a.pasted[a.files[j]]; ok {
+				r.Origin = a.translate("剪贴板")
+			}
+			v.Rows = append(v.Rows, r)
 			continue
 		}
 		id := a.order[j]
@@ -423,7 +462,7 @@ func (a *app) renderRows(scroll bool) {
 		if b := a.b; b.local && e.dir {
 			r.Size = "—"
 		}
-		r.CanOpen = !e.dir && canChooseEditor(e.name)
+		r.CanOpen = !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))
 		r.Display = r.Name
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
@@ -456,7 +495,7 @@ func (a *app) renderRows(scroll bool) {
 			}
 		}
 		marker := func(key string) string {
-			if key != a.sortBy {
+			if key != a.sortBy && !(key == "name" && a.sortBy == "") {
 				return ""
 			}
 			if a.descending {
@@ -601,6 +640,7 @@ func (a *app) stage(files []string) {
 	a.revision++
 	a.stop()
 	if a.v.Screen != "create" {
+		a.pasted.clear()
 		a.files = nil
 		a.page = 0
 	}
@@ -708,6 +748,7 @@ func (a *app) act(c command) {
 		}
 	case "new":
 		a.files = nil
+		a.pasted.clear()
 		a.stage(nil)
 	case "add", "adddir":
 		if p := a.pick(c.Op, ""); len(p) > 0 {
@@ -716,6 +757,7 @@ func (a *app) act(c command) {
 	case "remove":
 		i := c.Index
 		if a.v.Screen == "create" && i >= 0 && i < len(a.files) {
+			a.pasted.remove(a.files[i])
 			a.files = append(a.files[:i], a.files[i+1:]...)
 			a.rows()
 		}
@@ -830,7 +872,7 @@ func (a *app) act(c command) {
 				if c.Request > 0 && c.Request <= 12 {
 					a.tileCols = c.Request
 				}
-				a.nav.offset = min(max(c.Index, 0), max(0, len(a.order)-a.rowCapacity()+max(1, a.tileCols)-1)) / max(1, a.tileCols) * max(1, a.tileCols)
+				a.nav.offset = a.windowStart(c.Index)
 				a.page = a.nav.offset / pageSize
 				a.renderRows(true)
 			}
@@ -849,7 +891,7 @@ func (a *app) act(c command) {
 			if b.local && len(a.selection) == 1 {
 				for id := range a.selection {
 					e := b.items[id]
-					if !e.dir && canChooseEditor(e.name) {
+					if !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name)) {
 						if err := openAssociated(filepath.Join(b.file, e.name), true, a.edit.launch, a.edit.choose); err != nil {
 							a.status(err.Error(), !errors.Is(err, errOpenCanceled))
 						}

@@ -12,11 +12,11 @@ import (
 const overflowID = -1000001
 
 type pathBar struct {
-	visit            uint64
-	input            uintptr
-	editing, focused bool
-	address          string
-	width            int
+	visit                        uint64
+	input                        uintptr
+	editing, focused, pressingGo bool
+	address                      string
+	width                        int
 }
 
 // Estimate the label width in logical pixels. Budget for wide CJK/emoji
@@ -130,6 +130,7 @@ func (m *listMouse) editAddress(on bool) {
 		return
 	}
 	bar.editing = on
+	bar.pressingGo = false
 	if on {
 		m.setField("draft", m.a.v.Address)
 	} else if bar.focused {
@@ -184,7 +185,7 @@ func (m *listMouse) installAddress() {
 	}), 0)
 	m.ui("widget_on_blur", m.pathBar.input, syscall.NewCallback(func(_, _ uintptr) uintptr {
 		m.pathBar.focused = false
-		if m.pathBar.editing {
+		if m.pathBar.editing && !m.pathBar.pressingGo {
 			m.enqueue(command{Op: "endAddress"})
 		}
 		return 0

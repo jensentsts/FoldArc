@@ -7,9 +7,9 @@ import (
 )
 
 type tableGeometry struct {
-	First                                  int
-	Slots                                  [6]columnSlot
-	Width, Height, Count, Tile, Mode, Zoom int
+	First                                            int
+	Slots                                            [6]columnSlot
+	Width, Height, Count, Tile, Mode, Zoom, IconSize int
 }
 type columnDrag struct {
 	slot          columnSlot
@@ -20,6 +20,12 @@ type columnDrag struct {
 
 func (m *listMouse) across() int { return max(1, m.geometry.Count) }
 func (m *listMouse) first() uintptr {
+	if m.a.v.mountedLead() > 0 {
+		if m.geometry.Mode >= 2 {
+			return m.find("parentTile")
+		}
+		return m.find("parentRow")
+	}
 	if m.geometry.Mode >= 2 {
 		return m.find("firstTile")
 	}
@@ -55,6 +61,11 @@ func (m *listMouse) sizeTable() {
 		g.Count = min(12, max(1, (w-listGutter)/max(86, tile*g.Zoom/100)))
 		g.Tile = (w - listGutter) / g.Count
 		g.Height = max(76, (tile-12)*g.Zoom/100)
+		size := 42
+		if g.Mode == 3 {
+			size = 64
+		}
+		g.IconSize = min(g.Tile-16, g.Height-34, size*g.Zoom/100)
 	}
 	g.Slots = m.a.columnLayout(w, p)
 	for _, s := range g.Slots {
@@ -76,7 +87,7 @@ func (m *listMouse) sizeTable() {
 	m.setField("gridLayout", g)
 	// Keep the virtualized window aligned to a complete tile row.
 	if old.Count != g.Count || old.Mode != g.Mode {
-		m.a.nav.offset = m.a.v.Offset / g.Count * g.Count
+		m.a.nav.offset = m.a.windowStart(m.a.v.Offset)
 		m.a.renderRows(true)
 		m.a.revision++
 	}
@@ -87,12 +98,17 @@ func (m *listMouse) sizeTable() {
 	}
 	m.ui("window_invalidate", m.win)
 }
+
+// The text stays aligned to the cells. The hover and resize regions start
+// seven pixels before the text, at the physical column divider.
+const headerInset = 7
+
 func (m *listMouse) headerAt(x, y float32) (columnSlot, bool, bool) {
 	r := m.rect(m.find("tableHead"))
-	if m.expanded || !m.enabled() || x < r.l+checkWidth-26 || x >= r.r || y < r.t || y >= r.b {
+	if m.expanded || !m.enabled() || x < r.l+checkWidth-26-headerInset || x >= r.r || y < r.t || y >= r.b {
 		return columnSlot{}, false, false
 	}
-	left := r.l + checkWidth
+	left := r.l + checkWidth - headerInset
 	for _, slot := range m.geometry.Slots {
 		if slot.Width == 0 {
 			continue
@@ -155,17 +171,24 @@ func (m *listMouse) endHeader(cancel bool) {
 	}
 	m.sizeTable()
 }
+
+// Non-negative results index v.Rows. Keep the up link distinct from empty space.
+const (
+	parentSlot  = -1
+	outsideRows = -2
+)
+
 func (m *listMouse) rowAt(x, y float32, first bounds) int {
-	if first.b <= first.t {
-		return -1
+	if first.b <= first.t || y < first.t || x < first.l {
+		return outsideRows
 	}
 	row := int(math.Floor(float64((y - first.t) / (first.b - first.t))))
 	col := 0
 	if m.geometry.Mode >= 2 {
 		col = int((x - first.l) / float32(max(1, m.geometry.Tile)))
 		if col >= m.across() || col < 0 {
-			return -1
+			return outsideRows
 		}
 	}
-	return row*m.across() + col
+	return row*m.across() + col - m.a.v.mountedLead()
 }

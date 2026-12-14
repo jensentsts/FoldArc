@@ -136,6 +136,41 @@ func TestStreamFolderSizes(t *testing.T) {
 		t.Fatal(string(data))
 	}
 }
+func TestUpLinkAcrossVirtualTileWindows(t *testing.T) {
+	a := newApp()
+	defer a.shutdown()
+	a.b = &book{file: "tiles.zip", kind: "zip"}
+	for i := 0; i < 401; i++ {
+		must(t, a.b.add(entry{name: fmt.Sprintf("item-%d", i)}))
+	}
+	a.cfg.Table.Mode = 2
+	a.list()
+	for cols := 1; cols <= 12; cols++ {
+		for i := 0; i < len(a.order); i += 5 {
+			a.act(command{Op: "scroll", Index: i, Request: cols})
+			v := a.v
+			if v.firstSlot()%cols != 0 || v.Offset > i || i >= v.Offset+len(v.Rows) || v.Rows[i-v.Offset].ID != a.order[i] {
+				t.Fatal("shifted row", cols, i, v.Offset, len(v.Rows))
+			}
+			if (v.Offset == 0) != (v.mountedLead() == 1) {
+				t.Fatal("up link outside first page", v.Offset)
+			}
+		}
+		a.act(command{Op: "scroll", Index: 0, Request: cols})
+		if a.v.firstSlot() != 0 || a.v.mountedLead() != 1 {
+			t.Fatal("lost up link", cols)
+		}
+	}
+	a.act(command{Op: "marquee", Index: 0, End: 5, Request: 3, IDs: []int{1, 2}})
+	if len(a.selection) != 2 || !a.selection[a.order[0]] || !a.selection[a.order[3]] {
+		t.Fatal(a.selection)
+	}
+	a.act(command{Op: "all"})
+	if a.v.Selected != 401 || a.v.MatchCount != 401 {
+		t.Fatal("up link counted")
+	}
+}
+
 func TestWindowContinuity(t *testing.T) {
 	a := newApp()
 	a.b = &book{file: "many.zip", kind: "zip"}

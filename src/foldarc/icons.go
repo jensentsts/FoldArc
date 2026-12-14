@@ -114,6 +114,11 @@ func nativeMarkup(s string) string {
 		}
 		repl = append(repl, "<!--@"+name+"-->", "<svg class=\"glyph\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\""+d+"\"/></svg>")
 	}
+	parentBody := fileGlyphs["folder"] + `<path d="M8 14.5l4-4 4 4m-4-4v7" stroke="#67430c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+	repl = append(repl,
+		"<!--@parentFolder-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24">`+parentBody+"</svg>",
+		"<!--@parentTileIcon-->", `<svg :width="gridLayout.IconSize" :height="gridLayout.IconSize" viewBox="0 0 24 24">`+parentBody+"</svg>")
+
 	return strings.NewReplacer(repl...).Replace(s)
 }
 

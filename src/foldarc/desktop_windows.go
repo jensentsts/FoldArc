@@ -246,6 +246,17 @@ func desktop(a *app) error {
 	mouse.installScrollLayer()
 	mouse.assets = assets
 	mouse.installAddress()
+	mouse.creating = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "create" }
+	for _, id := range []string{"secret", "volumeSize"} {
+		input := find(id)
+		ui("widget_on_focus", input, syscall.NewCallback(func(_, _ uintptr) uintptr { mouse.sourceInput = input; return 0 }), 0)
+		ui("widget_on_blur", input, syscall.NewCallback(func(_, _ uintptr) uintptr {
+			if mouse.sourceInput == input {
+				mouse.sourceInput = 0
+			}
+			return 0
+		}), 0)
+	}
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
 	for _, name := range menuTypes {
@@ -577,7 +588,9 @@ func desktop(a *app) error {
 					set("q", a.query)
 				}
 			case "paste":
-				if a.v.HasArchive && !a.v.Busy {
+				if mouse.creating() {
+					a.pasteFromClipboard()
+				} else if a.v.HasArchive && mouse.enabled() {
 					p, err := clipboardFiles()
 					if err != nil {
 						a.status(err.Error(), true)
@@ -749,8 +762,8 @@ func desktop(a *app) error {
 				mouse.setPadding()
 				if resetScroll {
 					offset := float32(0)
-					if switched {
-						offset = float32(a.v.ScrollRow/mouse.across()) * mouse.rowHeight()
+					if switched && a.v.ScrollRow > 0 {
+						offset = float32((a.v.ScrollRow+a.v.leadingSlots())/mouse.across()) * mouse.rowHeight()
 					}
 					ui("debug_scroll_set", mouse.scroll, uintptr(math.Float32bits(offset)))
 					resetScroll = false
@@ -771,6 +784,7 @@ func desktop(a *app) error {
 				maskPasswords()
 			}
 		} else if a.v.Screen == "list" {
+			mouse.sizePanels()
 			mouse.sizeInput("query")
 			mouse.sizePath()
 		}
@@ -792,7 +806,6 @@ func desktop(a *app) error {
 			}
 		}
 		if !inSettings && a.v.Screen == "list" {
-			mouse.sizePanels()
 			mouse.sizeTable()
 			if !a.cfg.HideTree && !mouse.expanded {
 				treeFocus.sync(mouse)

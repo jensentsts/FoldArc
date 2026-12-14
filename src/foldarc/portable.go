@@ -373,6 +373,51 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if r.URL.Path == "/paste" {
+		if a.v.Busy || a.v.Dialog != nil || a.v.Screen != "create" {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxClipboardBytes)
+		reader, err := r.MultipartReader()
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var parts []pastePart
+		for {
+			p, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil || len(parts) >= 256 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			data, err := io.ReadAll(p)
+			if err != nil {
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+				return
+			}
+			part := pastePart{data: data}
+			switch p.FormName() {
+			case "text":
+				part.name = ".txt"
+			case "png":
+				part.name = ".png"
+				part.convert = pastedImage
+			case "file":
+				part.name = p.FileName()
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			parts = append(parts, part)
+		}
+		a.stagePaste(parts)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.URL.Path != "/api" {
 		w.WriteHeader(404)
 		return

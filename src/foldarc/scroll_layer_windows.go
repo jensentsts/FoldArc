@@ -36,7 +36,7 @@ func (m *listMouse) firstRect() bounds {
 		return m.rect(m.first())
 	}
 	r := m.rect(m.glide.canvas)
-	r.t += float32(m.a.v.Offset/m.across()) * m.rowHeight()
+	r.t += float32(m.a.v.firstSlot()/m.across()) * m.rowHeight()
 	r.b = r.t + m.rowHeight()
 	if m.geometry.Mode >= 2 {
 		r.r = r.l + float32(m.geometry.Tile)
@@ -45,6 +45,9 @@ func (m *listMouse) firstRect() bounds {
 }
 
 func (m *listMouse) glideRows(previous int, dark bool) bool {
+	if m.a.v.mountedLead() > 0 {
+		return false // Restore the interactive navigation control at the top.
+	}
 	g := &m.glide
 	if !g.active {
 		if g.canvas == 0 || g.steady == 0 || m.geometry.Height == 0 || m.gesture != nil ||
@@ -52,7 +55,7 @@ func (m *listMouse) glideRows(previous int, dark bool) bool {
 			return false
 		}
 		g.active = true
-		lines := (len(m.a.order) + m.across() - 1) / m.across()
+		lines := (len(m.a.order) + m.a.v.leadingSlots() + m.across() - 1) / m.across()
 		m.ui("widget_set_visible", g.steady, 0)
 		m.ui("widget_set_visible", g.canvas, 1)
 		m.ui("widget_set_height", g.canvas, dip(float32(lines)*m.rowHeight()))
@@ -110,7 +113,8 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 	origin := m.rect(m.glide.canvas)
 	h, cols := m.rowHeight(), m.across()
 	for i, row := range m.a.v.Rows {
-		dy := float32((i+m.a.v.Offset)/cols) * h
+		slot := i + m.a.v.Offset + m.a.v.leadingSlots()
+		dy := float32(slot/cols) * h
 		if origin.t+dy+h <= clip.t {
 			continue
 		}
@@ -121,7 +125,7 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 		tile := m.geometry.Mode >= 2
 		if tile {
 			width = float32(m.geometry.Tile)
-			left += float32(i%cols) * width
+			left += float32(slot%cols) * width
 		}
 		if row.Mark != "" {
 			fill(bounds{left, top, left + width, top + h}, selected)
@@ -129,21 +133,18 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 		}
 		x, y, sz := left+43, top+(h-17)/2, float32(17)
 		if tile {
-			sz = 40
-			if m.geometry.Mode == 3 {
-				sz = 58
-			}
+			sz = float32(m.geometry.IconSize)
 			x, y = left+(width-sz)/2, top+(h-24-sz)/2
 		}
 		// No shell queries or image decoding on the draw path.
-		if row.Icon == "dir" {
-			fill(bounds{x, y, x + sz*.45, y + sz*.4}, ink(0xe89b22))
-			fill(bounds{x, y + sz*.19, x + sz, y + sz*.92}, ink(0xffc14a))
-		} else if f := m.assets.icons[m.a.iconKey(row.Name)].bitmap; f != nil {
+		if f := m.assets.icons[m.a.iconKey(row)].bitmap; f != nil {
 			dest := bounds{x, y, x + sz, y + sz}
 			m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4), uintptr(unsafe.Pointer(&dest)))
 			runtime.KeepAlive(f)
 			runtime.KeepAlive(&dest)
+		} else if row.Icon == "dir" {
+			fill(bounds{x, y, x + sz*.45, y + sz*.4}, ink(0xe89b22))
+			fill(bounds{x, y + sz*.19, x + sz, y + sz*.92}, ink(0xffc14a))
 		} else {
 			color := ink(0x6095d9)
 			switch row.Icon {

@@ -110,8 +110,8 @@ func (p *preferences) tablePreference(key string, index int) bool {
 }
 
 type columnSlot struct {
-	Key, Field, Title string
-	Width, ID, Order  int
+	Key, Field, Title           string
+	Width, ID, Order, Direction int
 }
 
 // Reserve a permanent gutter. The scroll thumb must never overlap selection.
@@ -132,15 +132,14 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 		if w == 0 {
 			w = spec.width
 		}
-		title := a.translate(spec.label)
+		direction := 0
 		if a.sortBy == spec.key || a.sortBy == "" && id == 0 {
+			direction = 1
 			if a.descending {
-				title += "  ↓"
-			} else {
-				title += "  ↑"
+				direction = -1
 			}
 		}
-		slots[pos] = columnSlot{spec.key, spec.field, title, w, id, pos}
+		slots[pos] = columnSlot{spec.key, spec.field, a.translate(spec.label), w, id, pos, direction}
 	}
 	// On narrow windows collapse low-priority automatic columns first.
 	sum := func() int {

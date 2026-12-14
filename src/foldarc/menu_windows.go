@@ -86,7 +86,7 @@ func (m *listMouse) keyboardMenu() bool {
 	first := m.firstRect()
 	for i, row := range m.a.v.Rows {
 		if m.a.selection[row.ID] {
-			y := max(clip.t+8, min(clip.b-8, first.t+(float32(i/m.across())+0.5)*(first.b-first.t)))
+			y := max(clip.t+8, min(clip.b-8, first.t+(float32((i+m.a.v.mountedLead())/m.across())+0.5)*(first.b-first.t)))
 			return m.popup(m.a.menuFor(row.ID), clip.l+92, y)
 		}
 	}

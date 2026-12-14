@@ -16,7 +16,36 @@ import (
 // Executables are never passed through the document viewer or Open With.
 func archiveProgram(name string) bool {
 	ext := strings.ToLower(path.Ext(name))
-	return (ext == ".exe" || ext == ".msi") && validLeaf(path.Base(name)) && !strings.ContainsAny(name, "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+	return (ext == ".exe" || ext == ".msi") && validProgramName(name)
+}
+
+func validProgramName(name string) bool {
+	return validLeaf(path.Base(name)) && !strings.ContainsAny(name, "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+}
+
+// The native shell owns local application launches, including any prompts.
+// Archive members must go through confirmProgram and extraction first.
+func localProgram(name string) bool {
+	return filepath.Base(name) == name && (archiveProgram(name) ||
+		strings.EqualFold(filepath.Ext(name), ".lnk") && validProgramName(name))
+}
+
+func (a *app) launchProgram(target string, expectedSize int64) {
+	info, err := os.Lstat(target)
+	if err != nil || !filepath.IsAbs(target) || !info.Mode().IsRegular() || info.Size() != expectedSize || !localProgram(filepath.Base(target)) {
+		a.status("程序文件不可用", true)
+		return
+	}
+	if a.edit.launch != nil {
+		err = a.edit.launch(target)
+	} else {
+		err = windows.ShellExecute(windows.Handle(owner), wide("open"), wide(target), nil, wide(filepath.Dir(target)), windows.SW_SHOWNORMAL)
+	}
+	if err != nil {
+		a.status(err.Error(), true)
+		return
+	}
+	a.status("已请求系统打开  "+target, false)
 }
 
 func inheritZone(archive, program string) error {
@@ -93,21 +122,7 @@ func (a *app) confirmProgram(id int) {
 				if choice != 2 || a.closing {
 					return
 				}
-				info, err := os.Lstat(target)
-				if err != nil || !info.Mode().IsRegular() || info.Size() != e.size {
-					a.status("程序文件不可用", true)
-					return
-				}
-				if a.edit.launch != nil {
-					err = a.edit.launch(target)
-				} else {
-					err = windows.ShellExecute(windows.Handle(owner), wide("open"), wide(target), nil, wide(filepath.Dir(target)), windows.SW_SHOWNORMAL)
-				}
-				if err != nil {
-					a.status(err.Error(), true)
-					return
-				}
-				a.status("已请求系统打开  "+target, false)
+				a.launchProgram(target, e.size)
 			}, nil
 		})
 	})

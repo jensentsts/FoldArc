@@ -199,6 +199,10 @@ func shellArtwork(name string, flags uintptr, pixels **frame) []byte {
 			}
 		}
 	}
+	return encodeIcon(rgba, pixels)
+}
+
+func encodeIcon(rgba *image.RGBA, pixels **frame) []byte {
 	if pixels != nil {
 		*pixels = previewImage(rgba)
 	}

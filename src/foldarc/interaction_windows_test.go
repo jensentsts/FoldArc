@@ -5,23 +5,68 @@ package main
 import "testing"
 
 func TestMarqueeCrossesParentWithoutSelectingIt(t *testing.T) {
-	g := gesture{parent: true, y: 80, top: 100, h: 30}
+	// Parent occupies [70,100). Its lower edge starts the first real row.
+	g := gesture{parent: true, y: 80, top: 70, h: 30}
 	for _, tc := range []struct {
 		y     float32
 		count int
 	}{{75, 0}, {96, 0}, {100, 0}, {101, 1}, {130, 1}, {135, 2}, {210, 3}} {
-		if lo, hi := g.hits(tc.y, 100, 3); lo != 0 || hi != tc.count {
+		if lo, hi := g.hits(tc.y, 70, 3, 1, 1); lo != 0 || hi != tc.count {
 			t.Fatal(tc, lo, hi)
 		}
 	}
-	// The initial top visible file stays in the range after auto-scroll.
-	g.top, g.origin = -200, 60
-	if lo, hi := g.hits(160, 100, 24); lo != 2 || hi != 12 {
+	// The anchor moves with the content during auto-scroll.
+	g.top, g.y = -230, -220
+	if lo, hi := g.hits(160, 70, 24, 1, 1); lo != 0 || hi != 12 {
 		t.Fatal("lost anchor", lo, hi)
 	}
-	g.parent, g.y, g.top = false, 170, 100
-	if lo, hi := g.hits(75, 100, 3); lo != 0 || hi != 3 {
+	g.parent, g.y, g.top = false, 170, 70
+	if lo, hi := g.hits(75, 70, 3, 1, 1); lo != 0 || hi != 3 {
 		t.Fatal(lo, hi)
+	}
+	if lo, hi := g.hits(75, 70, 20, 3, 1); lo != 0 || hi != 11 {
+		t.Fatal("tile range", lo, hi)
+	}
+}
+
+func TestHitTestUpLinkAndFiles(t *testing.T) {
+	a := demoBook(t, "one", "two", "three")
+	m := listMouse{a: a, geometry: tableGeometry{Count: 3, Tile: 100, Mode: 2}}
+	for _, h := range []float32{76, 100, 144, 220} {
+		b := bounds{10, 30, 110, 30 + h}
+		for _, tc := range []struct {
+			x, y float32
+			want int
+		}{{40, 31, parentSlot}, {120, 31, 0}, {280, 35, 1}, {40, 31 + h, 2}, {312, 31, outsideRows}, {40, 29, outsideRows}} {
+			if got := m.rowAt(tc.x, tc.y, b); got != tc.want {
+				t.Fatal(h, tc, got)
+			}
+		}
+		a.v.Offset = 2
+		if m.rowAt(40, 31, b) != 0 || a.v.firstSlot() != 3 {
+			t.Fatal("scrolled window")
+		}
+		a.v.Offset = 0
+	}
+}
+
+func TestLocalIconKeysUseActualItem(t *testing.T) {
+	a := demoBook(t, "first.exe", "next.exe", "images/logo.png")
+	if k := a.iconKey(row{ID: 0, Name: "first.exe"}); k != "type.exe" {
+		t.Fatal("archive member sent to shell", k)
+	}
+	a.b.local = true
+	a.v.Local = true
+	a.b.file = "E:\\demo"
+	a.b.items[2].name = "images"
+	for i, name := range []string{"first.exe", "next.exe", "images"} {
+		if k := a.iconKey(row{ID: i, Name: name}); k != a.b.file+"\\"+name {
+			t.Fatal("generic icon", name, k)
+		}
+	}
+	a.b.file = "\\\\server\\share"
+	if k := a.iconKey(row{ID: 0, Name: "first.exe"}); k != "type.exe" {
+		t.Fatal("network path", k)
 	}
 }
 

@@ -29,6 +29,7 @@ type directoryIndex struct {
 }
 
 type nodeView struct {
+	Thumb                string `json:",omitempty"`
 	ID, Depth            int
 	Name, Indent, Icon   string
 	Active, Open, Branch bool
