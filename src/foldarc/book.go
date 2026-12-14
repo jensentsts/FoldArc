@@ -39,6 +39,8 @@ type entry struct {
 type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
+	tab                          *archiveTab
+	projection                   *projection
 	drives                       []driveView
 	local, nested, sources       bool
 	outerFile, tempDir, password string
@@ -493,6 +495,9 @@ func (b *book) readTar(ctx context.Context, v func(int, entry, io.Reader, *tar.H
 
 // A sequential archive is traversed once per batch, even for a sparse selection.
 func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
+	if b.projection != nil {
+		return b.projection.each(ctx, b, ids, v)
+	}
 	if b.stream != nil {
 		count := 0
 		err := b.stream(ctx, func(i int, e entry, r io.Reader) error {

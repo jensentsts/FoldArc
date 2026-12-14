@@ -91,6 +91,15 @@ func folderLabel(dir string) string {
 // Prefer the exact list that supplied this draft, including its selection
 // and filter. Shell-created drafts do not have a previous list.
 func (a *app) browseSources() {
+	if a.v.HasArchive && !a.v.ReadOnly {
+		if len(a.edit.copies) > 0 {
+			a.review(a.browseSources)
+			return
+		}
+		a.adding = a.activeTab()
+		a.explore(filepath.Dir(a.b.outputFile()), "", "start")
+		return
+	}
 	if a.sources == nil {
 		return
 	}
@@ -167,7 +176,9 @@ func (a *app) fileManager(op string) {
 			}
 		}
 		if op == "joinDraft" {
-			if d := a.history.draft; d != nil && d.result == "" {
+			if a.adding != nil {
+				a.switchTo(a.adding.last, inputs)
+			} else if d := a.history.draft; d != nil && !d.tab.locked && d.result == "" {
 				a.joinSources(d, inputs)
 			}
 		} else if len(inputs) > 0 {

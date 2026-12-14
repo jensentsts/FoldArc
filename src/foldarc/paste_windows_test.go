@@ -90,12 +90,12 @@ func TestPasteImageAndTextIntoZip(t *testing.T) {
 		t.Fatal("removed snapshot left behind")
 	}
 	a.act(command{Op: "home"})
-	if _, err := os.Stat(filepath.Dir(snapshot)); !os.IsNotExist(err) {
-		t.Fatal("paste folder left behind")
+	if _, err := os.Stat(filepath.Dir(snapshot)); err != nil {
+		t.Fatal("clipboard data was lost on Home")
 	}
 	stepHistory(t, a, "backDir", "create")
-	if len(a.files) != 1 || a.files[0] != path {
-		t.Fatal("expired paste appeared in history")
+	if len(a.files) != 4 || a.files[0] != path {
+		t.Fatal("draft paste lost in history")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
 		t.Fatal("changed real input")

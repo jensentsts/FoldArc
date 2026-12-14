@@ -128,7 +128,7 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 			continue
 		}
 		spec := fileColumns[id]
-		if a.v.Screen == "create" {
+		if a.v.Draft {
 			if id == 5 {
 				continue
 			}
@@ -174,7 +174,7 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 		name.Width = min(p.Table.Width[0], left)
 	}
 	priority := [...]int{5, 3, 4, 1, 2}
-	if a.v.Screen == "create" {
+	if a.v.Draft {
 		priority = [...]int{5, 4, 1, 3, 2}
 	}
 	for _, id := range priority {

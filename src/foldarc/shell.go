@@ -36,6 +36,10 @@ func (a *app) shellAction(op string, files []string) {
 	case "create":
 		a.stage(files)
 	case "open", "quick", "smart", "test", "mount":
+		if op == "open" && allArchives(files) {
+			a.openMany(files, "")
+			return
+		}
 		if len(files) != 1 || !archivePath(files[0]) {
 			a.status("请选择一个压缩包", true)
 			return

@@ -54,93 +54,8 @@ func (a *app) answer(c command) {
 		fn(c.Index, c.Text)
 	}
 }
-func (a *app) saveOptions(d decision, c changes, done func()) {
-	ext := a.b.kind
-	if a.b.nested {
-		d.Note = "内层修改仅另存副本，外层压缩包保持不变。"
-	}
-	if a.b.formatForUpdate() == "" {
-		ext = "zip"
-		d.Primary = ""
-		d.Secondary = "另存为 ZIP"
-		d.Note = joinNote(d.Note, "原包保持不变，新 ZIP 不加密。")
-	} else {
-		d.Secondary = "另存副本"
-	}
-	a.ask(d, func(choice int, _ string) {
-		if choice == 3 {
-			a.keepCopies(done)
-			return
-		}
-		dest := a.b.file
-		if choice == 2 {
-			paths := a.pick("save", stem(dest)+" (2)."+ext)
-			if len(paths) != 1 {
-				return
-			}
-			dest = paths[0]
-			if formatOf(dest) != ext {
-				dest += "." + ext
-			}
-			if strings.EqualFold(filepath.Clean(dest), filepath.Clean(a.b.file)) {
-				a.status("另存副本需要使用新文件名", true)
-				return
-			}
-		}
-		a.applyChanges(c, dest, done)
-	})
-}
-func joinNote(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a + "  " + b
-}
-func (a *app) applyChanges(c changes, dest string, done func()) {
-	original := a.b
-	current := "."
-	if a.nav.dir >= 0 {
-		current = path.Clean(original.items[a.nav.dir].name)
-	}
-	a.run("正在保存压缩包…", func(ctx context.Context, notify progress) (func(), error) {
-		ready, err := c.commit(ctx, original, dest, notify)
-		if err != nil {
-			return nil, err
-		}
-		return func() {
-			a.closeBooks()
-			a.visit++
-			a.b = ready
-			a.cache = frames{}
-			a.current = nil
-			a.pos = 0
-			a.page = 0
-			a.initNav()
-			for id := range ready.tree.dirs {
-				if id >= 0 && path.Clean(ready.items[id].name) == current {
-					a.nav.dir = id
-					for p := id; p >= 0; p = ready.tree.parents[p] {
-						a.nav.expanded[p] = true
-					}
-					break
-				}
-			}
-			a.list()
-			a.status("已保存压缩包", false)
-			if len(a.edit.copies) > 0 {
-				// An editor can replace a file again while the archive is being saved.
-				// Never delete a more recent copy or a document still held by its editor.
-				a.retireCopies(c.add)
-			}
-			if done != nil {
-				done()
-			}
-		}, nil
-	})
-}
-
 func (a *app) addToBook(files []string) {
-	if len(files) == 0 || a.b == nil || a.v.Screen != "list" || !a.v.HasArchive || a.v.Busy || a.v.Dialog != nil {
+	if a.denyWrite() || len(files) == 0 || a.b == nil || a.v.Screen != "list" || !a.v.HasArchive || a.v.Busy || a.v.Dialog != nil {
 		return
 	}
 	if len(a.edit.copies) > 0 {
@@ -164,7 +79,11 @@ func (a *app) addToBook(files []string) {
 				d.Primary = "添加并替换"
 				d.Note = fmt.Sprintf("%d 个同名文件将被替换", len(c.conflicts)) + "  ·  " + strings.Join(c.conflicts[:min(3, len(c.conflicts))], "、")
 			}
-			a.saveOptions(d, c, nil)
+			if len(c.conflicts) == 0 {
+				a.stageEdit(c, nil)
+			} else {
+				a.saveOptions(d, c, nil)
+			}
 		}, nil
 	})
 }
@@ -211,7 +130,7 @@ func (a *app) editAction(c command) {
 		} else if e.dir {
 			detail = joinNote(detail, fmt.Sprintf("含子目录共 %d 项", len(ids)))
 		}
-		a.saveOptions(decision{Title: title, Detail: detail, Note: "写回原包后无法撤销。", Primary: "确认删除"}, changes{drop: ids}, nil)
+		a.saveOptions(decision{Title: title, Detail: detail, Primary: "确认删除"}, changes{drop: ids}, nil)
 		return
 	}
 	if len(a.selection) != 1 {
@@ -374,13 +293,29 @@ func (a *app) openEditor(choose bool) {
 				return nil, err
 			}
 			return func() {
-				if recoverVideo {
-					if err := openAssociated(item.file, false, a.edit.launch, a.edit.choose); err != nil {
+				if a.v.ReadOnly || recoverVideo {
+					if a.v.ReadOnly {
+						if err := os.Chmod(item.file, 0400); err != nil {
+							_ = os.Remove(item.file)
+							_ = os.Remove(filepath.Dir(item.file))
+							a.status(err.Error(), true)
+							return
+						}
+					}
+					if err := openAssociated(item.file, choose, a.edit.launch, a.edit.choose); err != nil {
+						_ = os.Chmod(item.file, 0600)
 						_ = os.Remove(item.file)
 						_ = os.Remove(filepath.Dir(item.file))
-						a.status(err.Error(), true)
+						a.status(err.Error(), !errors.Is(err, errOpenCanceled))
 					} else {
-						a.status("已交给默认播放器，视频校验失败，部分内容可能无法播放", false)
+						if recoverVideo {
+							a.status("已交给默认播放器，视频校验失败，部分内容可能无法播放", false)
+						} else {
+							a.status("已打开只读副本", false)
+						}
+						if a.v.ReadOnly {
+							a.readCopies = append(a.readCopies, item)
+						}
 					}
 					return
 				}
@@ -524,7 +459,7 @@ func (a *app) review(done func()) {
 				d.Title = fmt.Sprintf("检测到 %d 个文件已修改", len(modified))
 				d.Detail = list(modified)
 				d.Note = "请确认已关闭所有外部文档。保留副本不会写回压缩包。"
-				d.Primary = "写回原包"
+				d.Primary = "应用更改"
 				a.saveOptions(d, c, done)
 				return
 			}

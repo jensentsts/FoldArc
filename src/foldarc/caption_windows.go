@@ -64,7 +64,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 				title = "FoldArc"
 			} else {
 				name := v.Title
-				if v.Screen == "create" {
+				if v.Draft {
 					name = a.translate(name)
 				}
 				title = name + "   —   FoldArc"
@@ -113,11 +113,11 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			case "home":
 				show = show && v.Screen != "home"
 			case "list":
-				show = show && v.HasBook && (v.Screen == "create" || v.Screen == "home")
+				show = show && v.HasBook && (v.Draft || v.Screen == "home")
 			case "open":
 				show = show && v.Screen != "home"
 			case "new":
-				show = show && v.Screen == "list"
+				show = show && v.listing() && !v.Draft
 			}
 			if v.Dialog != nil {
 				show = false

@@ -91,6 +91,10 @@ func (a *app) pasteFromClipboard() {
 		return
 	}
 	if len(files) > 0 {
+		if a.v.HasArchive {
+			a.addToBook(files)
+			return
+		}
 		a.stage(files)
 		return
 	}

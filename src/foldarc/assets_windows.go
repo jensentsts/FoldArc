@@ -29,7 +29,7 @@ func iconPath(file string) bool {
 }
 
 func (a *app) iconKey(r row) string {
-	if a.v.Screen == "create" && iconPath(r.Name) {
+	if a.v.Draft && iconPath(r.Name) {
 		return r.Name
 	}
 	if a.b != nil && a.b.local && a.v.Screen == "list" && iconPath(a.b.file) && r.ID >= 0 && r.ID < len(a.b.items) {
@@ -94,7 +94,7 @@ func (r *desktopAssets) update(t *tileState) {
 // Resolve object and type icons off the UI thread. A newer viewport
 // cancels the previous request before its result can affect any row.
 func (r *desktopAssets) decorate(a *app, v *view) {
-	if v.Screen != "list" && v.Screen != "create" {
+	if v.Screen != "list" {
 		if r.stopIcons != nil {
 			r.stopIcons()
 			r.iconRequest = ""

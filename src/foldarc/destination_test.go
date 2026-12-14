@@ -59,13 +59,14 @@ func TestDraftDestinationAndPacking(t *testing.T) {
 	}
 	after, err := os.ReadFile(out + ".zip")
 	must(t, err)
-	if !a.v.Failed || !bytes.Equal(before, after) {
+	if a.v.Failed || !a.v.HasArchive || a.sources != nil || !bytes.Equal(before, after) {
 		t.Fatal("overwrote existing output", a.v.Status)
 	}
 	a.act(command{Op: "none"})
 	a.act(command{Op: "select", Index: 0})
-	stepHistory(t, a, "removeSources", "create")
-	if len(a.files) != 1 || a.files[0] != sub || a.v.Options.Destination != out+".zip" {
+	a.act(command{Op: "delete"})
+	reply(t, a, 1, "")
+	if len(a.order) != 1 || a.v.Options.Destination != out+".zip" {
 		t.Fatal(a.files, a.v.Options)
 	}
 	if data, err := os.ReadFile(f); err != nil || string(data) != "new" {

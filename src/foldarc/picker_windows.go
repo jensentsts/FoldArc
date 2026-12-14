@@ -151,7 +151,7 @@ func choose(kind, hint string) ([]string, error) {
 	of := openName{Owner: owner, Title: wide(title), Filter: &u[0], Index: 1, File: &buf[0], MaxFile: uint32(len(buf)), Flags: 0x80000 | 8 | 4 | 0x800}
 	of.Size = uint32(unsafe.Sizeof(of))
 	proc := "GetOpenFileNameW"
-	if kind == "add" {
+	if kind == "add" || kind == "open" {
 		of.Flags |= 0x200
 	}
 	if kind == "save" {
@@ -174,7 +174,7 @@ func choose(kind, hint string) ([]string, error) {
 			i++
 		}
 		files = append(files, syscall.UTF16ToString(buf[:i]))
-		if i == len(buf) || kind != "add" {
+		if i == len(buf) || kind != "add" && kind != "open" {
 			break
 		}
 		buf = buf[i+1:]

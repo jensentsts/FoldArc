@@ -214,7 +214,7 @@ func TestExplorerFoldersPhotosAndPacking(t *testing.T) {
 		t.Fatal("local menu")
 	}
 	a.act(command{Op: "packSelection"})
-	if a.v.Screen != "create" || len(a.files) != 5 {
+	if !a.v.Draft || len(a.files) != 5 {
 		t.Fatal("pack selection")
 	}
 }

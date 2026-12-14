@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.5.3"
+const version = "1.6.0"
 const pageSize = 48
 
 type row struct {
@@ -25,6 +25,9 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	HasUnsaved                           bool
+	TabID, Saves                         int
+	ReadOnly, FixedLock, Dirty, Draft    bool
 	Settings, HistoryPos                 int
 	HasDraft                             bool
 	DraftID                              uint64           `json:",omitempty"`
@@ -68,6 +71,7 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	workspace
 	history                  navigationHistory
 	rowSpare                 []row
 	sources                  *sourceBrowser
@@ -109,8 +113,8 @@ func newApp() *app {
 	return a
 }
 func (a *app) home() {
+	a.adding = nil
 	a.leaveSources()
-	a.expirePastes()
 	a.v = view{Screen: "home", Title: "叠卷", Status: "就绪", Rows: []row{}, HasBook: a.b != nil}
 	a.historyFlags()
 }
@@ -171,8 +175,15 @@ func (a *app) shutdown() {
 	}
 	a.worker.Lock()
 	defer a.worker.Unlock()
-	a.pasted.clear()
 	a.closeBooks()
+	a.pasted.clear()
+	for _, t := range a.tabs {
+		t.form.pastes.clear()
+		t.clearCopies()
+		t.base.Close()
+	}
+	a.tabs = nil
+	a.cleanReadCopies()
 }
 
 type job func(context.Context, progress) (func(), error)
@@ -272,6 +283,12 @@ func (a *app) list() {
 	a.v.IsISO = b.kind == "iso" && !b.nested
 	if a.v.IsISO && b.mounted.device == "" {
 		b.mounted = a.mounts[b.file]
+	}
+	if !b.local {
+		a.adding = nil
+	}
+	if a.v.HasArchive && !b.nested {
+		a.registerBook(b)
 	}
 	a.v.Local = b.local
 	a.v.Depth = len(a.parents)
@@ -480,7 +497,7 @@ func (a *app) renderRows(scroll bool) {
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
 		}
-		if v.Screen == "create" {
+		if v.Draft {
 			r.Name = a.sources.paths[id]
 			r.Origin = filepath.Dir(r.Name)
 			if _, ok := a.pasted[r.Name]; ok {
@@ -557,7 +574,7 @@ func (a *app) renderRows(scroll bool) {
 				}
 			}
 		}
-		if v.Screen == "create" {
+		if v.Draft {
 			v.CanAdd = len(a.files) > 0
 			v.Summary = fmt.Sprintf("共 %d 个来源", len(a.files))
 			v.Estimate = ""
@@ -663,6 +680,9 @@ func (a *app) show(pos int) {
 	}()
 }
 func (a *app) stage(files []string) {
+	if a.sources != nil && a.denyWrite() {
+		return
+	}
 	a.revision++
 	a.stop()
 	if a.sources == nil {
@@ -689,6 +709,18 @@ func (a *app) drop(paths []string) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
 		return
 	}
+	if allArchives(paths) {
+		a.openMany(paths, "")
+		return
+	}
+	if a.v.ReadOnly && (len(paths) != 1 || !archivePath(paths[0]) && !picture(paths[0])) {
+		a.denyWrite()
+		return
+	}
+	if a.v.ReadOnly {
+		a.open(paths[0], "")
+		return
+	}
 	if a.v.Screen == "list" && a.v.HasArchive {
 		if len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
 			a.ask(decision{Title: "如何处理拖入的文件？", Detail: filepath.Base(paths[0]), Primary: "添加到压缩包", Secondary: "单独打开"}, func(choice int, _ string) {
@@ -703,7 +735,7 @@ func (a *app) drop(paths []string) {
 		}
 		return
 	}
-	if a.v.Screen != "create" && len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
+	if !a.v.Draft && len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
 		a.open(paths[0], "")
 	} else {
 		a.stage(paths)
@@ -741,6 +773,9 @@ func (a *app) act(c command) {
 		a.review(func() { a.act(c) })
 		return
 	}
+	if a.workspaceAction(c) || requiresWrite(c.Op) && a.denyWrite() {
+		return
+	}
 	b := a.b
 	switch c.Op {
 	case "address":
@@ -759,8 +794,6 @@ func (a *app) act(c command) {
 		a.defaults()
 	case "mount", "eject":
 		a.manageDisc(c.Op == "eject")
-	case "quit":
-		a.edit.exit = true
 	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
 	case "settings":
@@ -785,7 +818,7 @@ func (a *app) act(c command) {
 		a.stop()
 		a.home()
 	case "list":
-		if a.v.Screen != "list" && a.v.HasBook {
+		if (a.v.Draft || a.v.Screen != "list") && a.v.HasBook {
 			a.remember()
 		}
 		a.list()
@@ -794,7 +827,7 @@ func (a *app) act(c command) {
 			if c.Op == "folder" {
 				a.explore(p[0], "", "dir")
 			} else {
-				a.open(p[0], c.Password)
+				a.openMany(p, c.Password)
 			}
 		}
 	case "new":
@@ -814,18 +847,26 @@ func (a *app) act(c command) {
 		a.removeSources()
 	case "remove":
 		i := c.Index
-		if a.v.Screen == "create" && i >= 0 && i < len(a.files) {
+		if a.v.Draft && i >= 0 && i < len(a.files) {
 			a.pasted.remove(a.files[i])
 			a.files = append(a.files[:i], a.files[i+1:]...)
 			a.loadSources()
 		}
 	case "chooseOutput":
-		if a.sources != nil {
+		if a.v.Options != nil {
 			a.chooseOutput()
+			a.treeRows()
 		}
 	case "save":
+		if a.v.HasArchive {
+			a.saveArchive(c)
+			return
+		}
 		if a.sources == nil || len(a.files) == 0 {
 			return
+		}
+		if c.Format == "" {
+			c = a.v.Options.saveCommand(c.Password)
 		}
 		ext := c.Format
 		if !slices.Contains(createFormats, ext) {
@@ -855,7 +896,8 @@ func (a *app) act(c command) {
 		a.v.Options.Destination = out
 		a.sources.draft.result = ""
 		files := a.files
-		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
+		t := a.activeTab()
+		a.run("正在保存压缩包…", func(ctx context.Context, fn progress) (func(), error) {
 			if _, statErr := os.Lstat(out); statErr == nil {
 				return nil, errors.New("保存位置已有同名文件，请更换文件名")
 			}
@@ -867,14 +909,15 @@ func (a *app) act(c command) {
 			if err != nil {
 				return nil, err
 			}
+			if limit > 0 && !c.Spanned {
+				out = volumePath(out, 1)
+			}
+			ready, err := readSaved(ctx, out, c.Password)
+			if err != nil {
+				return nil, err
+			}
 			return func() {
-				a.savedPassword = c.Password
-				a.v.Result = out
-				if limit > 0 && !c.Spanned {
-					a.v.Result = volumePath(out, 1)
-				}
-				a.sources.draft.result = a.v.Result
-				a.status("已创建  "+a.v.Result, false)
+				a.savedTab(t, ready, "", false)
 			}, nil
 		})
 	case "reveal":
@@ -889,11 +932,11 @@ func (a *app) act(c command) {
 			a.status(e.Error(), true)
 		}
 	case "inspect":
-		if a.v.Result != "" && a.v.Screen == "create" {
+		if a.v.Result != "" && a.v.Draft {
 			a.open(a.v.Result, a.savedPassword)
 		}
 	case "page":
-		if a.v.Screen == "list" || a.v.Screen == "create" {
+		if a.v.Screen == "list" {
 			a.page = min(max(a.page+c.Index, 0), max(0, a.v.Pages-1))
 			if a.v.listing() {
 				a.nav.offset = a.page * pageSize

@@ -11,6 +11,12 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
+	"new":           {"new", "新建压缩包", "plus", "Ctrl+N"},
+	"open":          {"open", "打开压缩包…", "zip", "Ctrl+O"},
+	"switchRoot":    {"switchRoot", "切换到此压缩包", "zip", ""},
+	"closeRoot":     {"closeRoot", "关闭压缩包", "close", "Ctrl+W"},
+	"renameRoot":    {"renameRoot", "命名压缩包…", "rename", ""},
+	"openSelected":  {"openSelected", "批量打开压缩包", "zip", "Enter"},
 	"removeSources": {"removeSources", "从清单移除", "trash", "Del"},
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
@@ -50,7 +56,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu"}
 
 type menuNode struct {
 	menuAction
@@ -94,6 +100,12 @@ func menuTree(kind string, portable bool) []menuNode {
 	selectMenu := func() { sub("选择项目", "select", "all", "invert", "none") }
 	copyMenu := func() { add("copyFiles"); sub("复制文本", "text", "copyNames", "copyPaths") }
 	switch kind {
+	case "rootMenu":
+		add("switchRoot", "renameRoot", "closeRoot", "", "new", "open")
+		return items
+	case "treeMenu":
+		add("new", "open")
+		return items
 	case "localMenu", "localManyMenu", "localEmptyMenu", "localFileMenu", "localPhotoMenu":
 		if kind == "localEmptyMenu" {
 			add("up", "refreshDir")
@@ -106,6 +118,9 @@ func menuTree(kind string, portable bool) []menuNode {
 					add("photo")
 				}
 				add("")
+			}
+			if kind == "localManyMenu" {
+				add("openSelected")
 			}
 			add("packSelection", "copyFiles")
 			sub("复制文本", "text", "copyNames", "localPaths")

@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-func (v *view) listing() bool { return v.Screen == "list" || v.Screen == "create" }
+func (v *view) listing() bool { return v.Screen == "list" }
 
 // These values belong to an individual draft, not the global preferences.
 // Field values use persisted format IDs, independent of menu order.
@@ -19,6 +19,8 @@ type creationOptions struct {
 }
 
 type sourceDraft struct {
+	tab               *archiveTab
+	pastes            pasteFiles
 	id                uint64
 	files             []string
 	options           creationOptions
@@ -26,25 +28,20 @@ type sourceDraft struct {
 	pinned            bool
 }
 
-// Only the active draft owns temporary clipboard data. Navigation through
-// the file manager keeps it alive. Home, a replacement draft or exit expires it.
-func (a *app) expirePastes() {
-	if d := a.history.draft; d != nil && len(a.pasted) > 0 {
-		d.files = slices.DeleteFunc(d.files, func(file string) bool { _, ok := a.pasted[file]; return ok })
-	}
-	a.pasted.clear()
-}
-
+// Clipboard snapshots are held by their own draft while it is inactive.
 func (a *app) startDraft(d *sourceDraft) {
-	if a.history.draft != d {
-		a.expirePastes()
-	}
+
 	if d == nil {
 		d = &sourceDraft{id: a.visit + 1, options: creationOptions{Format: a.cfg.Format, Level: a.cfg.Level, VolumeSize: "100"}}
 		if a.cfg.Level != 3 {
 			d.options.StreamLevel = a.cfg.Level
 		}
 	}
+	if d.tab == nil {
+		a.newTab("", d)
+	}
+	a.pasted, d.pastes = d.pastes, nil
+	a.adding = nil
 	a.history.draft = d
 	a.files, d.files = d.files, nil
 	a.savedPassword = ""
@@ -67,6 +64,7 @@ func (a *app) leaveSources() {
 	}
 	a.stop()
 	s.draft.files = a.files
+	s.draft.pastes, a.pasted = a.pasted, nil
 	a.savedPassword = ""
 	l := s.previous
 	a.b, a.nav, a.selection, a.order = l.b, l.nav, l.selection, l.order
@@ -97,8 +95,8 @@ func (a *app) loadSources() {
 	s.loaded = map[int]bool{rootID: true}
 	a.initNav()
 	a.visit++
-	a.v = view{Screen: "create", Options: &s.draft.options, Result: s.draft.result, Title: "新建压缩包", Kind: "待压缩", Status: "就绪", HasBook: s.previous.b != nil, Visit: a.visit, Description: fmt.Sprintf("%d 个来源", len(a.files))}
-	b := &book{sources: true, kind: "folder", file: "待压缩文件", items: make([]entry, 0, len(a.files)), tree: &directoryIndex{dirs: map[int]*branch{rootID: {}}, parents: make([]int, 0, len(a.files))}}
+	a.v = view{Screen: "list", Draft: true, Options: &s.draft.options, Result: s.draft.result, Title: "新建压缩包", Kind: "待压缩", Status: "就绪", HasBook: s.previous.b != nil, Visit: a.visit, Description: fmt.Sprintf("%d 个来源", len(a.files))}
+	b := &book{tab: s.draft.tab, sources: true, kind: "folder", file: "待压缩文件", items: make([]entry, 0, len(a.files)), tree: &directoryIndex{dirs: map[int]*branch{rootID: {}}, parents: make([]int, 0, len(a.files))}}
 	a.b = b
 	cursor := 0
 	for _, file := range a.files {
@@ -124,6 +122,10 @@ func (a *app) loadSources() {
 		b.appendSource(rootID, e)
 	}
 	a.suggestDestination()
+	s.draft.tab.dirty = len(a.files) > 0 && s.draft.result == ""
+	if !s.draft.pinned && s.draft.options.Destination == s.draft.suggested {
+		a.uniqueDraftName(s.draft)
+	}
 	a.reorder()
 }
 func (b *book) appendSource(parent int, e entry) {
@@ -213,6 +215,11 @@ func (a *app) removeSources() {
 }
 func (a *app) openSource(id int) {
 	file := a.sources.paths[id]
+	if a.v.ReadOnly && !nestedArchive(file) {
+		a.selectEntries(command{Op: "select", Index: id})
+		a.openEditor(false)
+		return
+	}
 	if nestedArchive(file) || (a.cfg.InternalViewer && picture(file)) {
 		a.open(file, "")
 		return

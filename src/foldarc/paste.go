@@ -58,7 +58,7 @@ func pastedImage(data []byte) ([]byte, error) {
 // Write one paste as a batch, without exposing incomplete inputs to the
 // compression worker. Cancellation and failures leave the previous list intact.
 func (a *app) stagePaste(parts []pastePart) {
-	if a.v.Screen != "create" || a.v.Dialog != nil || a.v.Busy {
+	if a.v.Options == nil || a.v.ReadOnly || a.v.Dialog != nil || a.v.Busy {
 		return
 	}
 	if len(parts) == 0 {
@@ -131,8 +131,19 @@ func (a *app) stagePaste(parts []pastePart) {
 		}
 		keep = true
 		return func() {
-			if a.closing || a.v.Screen != "create" {
+			if a.closing || a.v.Options == nil || a.v.ReadOnly {
 				owned.clear()
+				return
+			}
+			if a.v.HasArchive {
+				d := a.activeTab().form
+				if d.pastes == nil {
+					d.pastes = pasteFiles{}
+				}
+				for p, info := range owned {
+					d.pastes[p] = info
+				}
+				a.addToBook(paths)
 				return
 			}
 			if a.pasted == nil {

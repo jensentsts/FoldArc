@@ -61,16 +61,18 @@ func (a *app) present() view {
 		}
 	}
 	v.Editing = len(a.edit.copies)
-	v.CanEdit = a.b.formatForUpdate() != ""
+	v.HasUnsaved = a.unsavedCount() > 0
+	v.CanEdit = v.HasArchive && !v.ReadOnly
 	v.Exit = a.edit.exit
+
 	if a.lang == 0 {
 		return v
 	}
 	tr := a.translate
-	if v.Screen == "create" || v.Screen == "home" {
+	if v.Draft || v.Screen == "home" {
 		v.Title = tr(v.Title)
 	}
-	if v.Screen == "create" && len(v.Tree) > 0 && v.Tree[0].ID == rootID {
+	if v.Draft && len(v.Tree) > 0 && v.Tree[0].ID == rootID {
 		v.Tree = append([]nodeView(nil), v.Tree...)
 		v.Tree[0].Name = tr(v.Tree[0].Name)
 	}
@@ -85,13 +87,13 @@ func (a *app) present() view {
 	}
 	v.Rows = append([]row{}, v.Rows...)
 	for i, r := range v.Rows {
-		if r.Type == "目录" || r.Type == "文件" || v.Screen == "create" {
+		if r.Type == "目录" || r.Type == "文件" || v.Draft {
 			v.Rows[i].Type = tr(r.Type)
 		}
 	}
 	if v.Preview.Kind == "summary" {
 		v.Preview.Info = tr(v.Preview.Info)
-		if v.Selected > 1 || v.Screen == "create" && v.Selected == 0 && v.Dir == rootID {
+		if v.Selected > 1 || v.Draft && v.Selected == 0 && v.Dir == rootID {
 			v.Preview.Title = tr(v.Preview.Title)
 		}
 	}
@@ -316,6 +318,18 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 在文件管理器中继续选取|Select more items in the file manager|ファイルマネージャーで追加する
 回到正在制作的压缩包，加入所选文件|Return to the draft and add selected items|選択項目を追加してリストに戻る
 添加文件|Add files|ファイルを追加
+保存压缩包|Save archive|保存
+只读|Read only|読取専用
+命名压缩包…|Name archive…|書庫名の変更…
+关闭压缩包|Close archive|書庫を閉じる
+切换到此压缩包|Switch to archive|書庫を切り替える
+批量打开压缩包|Open archives|書庫をまとめて開く
+首次覆盖|First overwrite|初回の上書き
+更改尚未保存|Unsaved changes|未保存の変更
+确认覆盖|Overwrite|上書き
+另存为…|Save as…|名前を付けて保存…
+保存到原压缩包？|Save to the original archive?|元の書庫に保存しますか？
+应用更改|Apply changes|変更を適用
 开始压缩|Create|圧縮開始
 可选密码|Password|パスワード
 文件名可见|Names visible|名前は公開

@@ -2,6 +2,44 @@
 
 package main
 
+import (
+	"runtime"
+	"unsafe"
+)
+
+func (m *listMouse) rootAt(x, y float32) int {
+	if m.a.v.TabID == 0 || m.a.cfg.HideTree || m.expanded || !within(m.rect(m.find("treeScroll")), x, y) {
+		return 0
+	}
+	first := m.rect(m.find("treeNode"))
+	step := first.b - first.t + 2
+	if y < first.t || step < 10 {
+		return 0
+	}
+	i := int((y - first.t) / step)
+	if i >= len(m.a.v.Tree) || y >= first.b+float32(i)*step {
+		return 0
+	}
+	return m.a.v.Tree[i].TabID
+}
+func (m *listMouse) hoverRoot(x, y float32) {
+	if m.a.v.TabID == 0 && m.treeHint == "" {
+		return
+	}
+	hint := ""
+	if id := m.rootAt(x, y); id != 0 {
+		if t := m.a.tab(id); t != nil {
+			hint = t.file
+		}
+	}
+	if hint != m.treeHint {
+		m.treeHint = hint
+		p := wide(hint)
+		m.ui("widget_set_tooltip", m.find("treeScroll"), uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
+	}
+}
+
 // A new directory gets the middle of the viewport. A refreshed tree at
 // the same path keeps its screen anchor, including a manual scroll offset.
 type treeViewport struct {

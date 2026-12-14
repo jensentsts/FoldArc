@@ -12,6 +12,14 @@ func stepHistory(t *testing.T, a *app, op, screen string) {
 	t.Helper()
 	a.act(command{Op: op})
 	awaitOpen(t, a)
+	if screen == "create" {
+		if !a.v.Draft {
+			t.Fatalf("%s: expected a draft in the shared list", op)
+		}
+		screen = "list"
+	} else if screen == "list" && a.v.Draft {
+		t.Fatalf("%s: unexpected active draft", op)
+	}
 	if a.v.Screen != screen || a.v.Failed || a.history.moving != nil {
 		t.Fatalf("%s: want %s, got %s at %s: %s", op, screen, a.v.Screen, a.v.Address, a.v.Status)
 	}

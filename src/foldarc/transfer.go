@@ -214,6 +214,9 @@ func (selection *app) prepareTransfer(ctx context.Context, notify progress) (*tr
 	if err = b.unpack(ctx, payload, ids, false, notify); err != nil {
 		return nil, err
 	}
+	if err = b.protectTemp(ctx, payload); err != nil {
+		return nil, err
+	}
 	paths, err := transferPaths(ctx, payload, roots, true)
 	if err != nil {
 		return nil, err

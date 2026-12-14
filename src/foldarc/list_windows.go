@@ -25,6 +25,7 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	treeHint                    string
 	glow                        homeGlow
 	glide                       scrollLayer
 	picker                      viewPicker
@@ -329,6 +330,13 @@ func (m *listMouse) context(x, y float32) bool {
 	if !m.enabled() || m.splitter != nil || m.gesture != nil {
 		return false
 	}
+	if !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("treeScroll")), x, y) {
+		m.a.menuTab = m.rootAt(x, y)
+		if m.a.menuTab != 0 {
+			return m.popup("rootMenu", x, y)
+		}
+		return m.popup("treeMenu", x, y)
+	}
 	if !m.a.cfg.HidePreview && len(m.a.selection) > 0 {
 		side := m.rect(m.find("inspector"))
 		if x >= side.l && x < side.r && y >= side.t+34 && y < side.b {
@@ -367,6 +375,20 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if ctrl && !alt && m.enabled() {
+		switch k {
+		case 'S':
+			if m.a.v.TabID != 0 {
+				m.enqueue(command{Op: "save"})
+				return true
+			}
+		case 'W':
+			if m.a.v.TabID != 0 {
+				m.enqueue(command{Op: "closeRoot", Index: m.a.v.TabID})
+				return true
+			}
+		}
+	}
 	if m.creating != nil && m.creating() && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
 		input := m.find("destination")
 		m.ui("window_focus_widget", m.win, input)
@@ -376,7 +398,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 	if m.creating != nil && m.creating() && (m.typing || m.sourceInput != 0) {
 		return false
 	}
-	if k == 46 && m.creating != nil && m.creating() {
+	if k == 46 && m.creating != nil && m.creating() && m.a.sources != nil {
 		m.enqueue(command{Op: "removeSources"})
 		return true
 	}
@@ -705,6 +727,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 			if msg == 0x200 && m.gesture == nil {
 				factor := scaleFor(hwnd)
+				m.hoverRoot(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
 				m.hover(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
 			}
 			if m.gesture == nil && m.column == nil && m.splitter == nil && (msg == 0x200 || msg == 0x202) {

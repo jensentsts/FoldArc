@@ -204,7 +204,7 @@ func (m *listMouse) toggleVolume(area bounds) {
 		m.closeVolume()
 		return
 	}
-	if !m.enabled() || m.a.sources == nil {
+	if !m.enabled() || m.a.v.Options == nil {
 		return
 	}
 	m.ui("window_focus_widget", m.win, 0)

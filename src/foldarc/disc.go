@@ -41,6 +41,9 @@ func joinISO(ctx context.Context, v *volumeSet, notify progress) (disc, error) {
 	err = m.copy(f, io.NewSectionReader(v, 0, v.total), entry{name: filepath.Base(v.names[0]), size: v.total})
 	err = errors.Join(err, f.Close(), ctx.Err())
 	if err == nil {
+		err = os.Chmod(d.cache, 0400)
+	}
+	if err == nil {
 		d.cached, err = os.Stat(d.cache)
 	}
 	if err != nil {

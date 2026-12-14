@@ -138,7 +138,7 @@ func (s *archiveInput) prepare(ctx context.Context, parent *book, budget int64, 
 	remaining := len(names)
 	err = parent.each(ctx, mapIDs(names), func(i int, item entry, r io.Reader) error {
 		file := filepath.Join(s.temp, names[i])
-		f, x := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		f, x := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0400)
 		if x != nil {
 			return x
 		}
@@ -241,8 +241,26 @@ func (a *app) askPassword(s *archiveInput, retry bool) {
 	})
 }
 
+func (a *app) showOpening(file string) {
+	// Set the target before the native window or HTTP session is created.
+	// While switching between open archives, keep the previous list on screen.
+	if a.history.moving == nil && a.b == nil && (a.v.Screen == "home" || a.v.Opening) {
+		name := filepath.Base(file)
+		a.v = view{Screen: "list", Opening: true, Title: name, Address: file,
+			Rows: []row{}, Crumbs: []nodeView{{ID: rootID, Name: name, Active: true}},
+			Kind:       strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), ".")),
+			HasArchive: !picture(name)}
+	}
+}
+
 func (a *app) openInput(s *archiveInput, pw string) {
 	parent := a.b
+	if s.member < 0 {
+		if t := a.tabAt(s.file); t != nil && t.pending != nil {
+			a.resumePending(t)
+			return
+		}
+	}
 	title := "正在读取目录…"
 	budget := int64(maxExpand)
 	if s.member >= 0 {
@@ -252,14 +270,8 @@ func (a *app) openInput(s *archiveInput, pw string) {
 		}
 		budget -= parent.tempBytes
 	}
-	// Set the target before the native window or HTTP session is created.
-	// While switching between open archives, keep the previous list on screen.
-	if a.history.moving == nil && parent == nil && s.member < 0 && (a.v.Screen == "home" || a.v.Opening) {
-		name := filepath.Base(s.file)
-		a.v = view{Screen: "list", Opening: true, Title: name, Address: s.file,
-			Rows: []row{}, Crumbs: []nodeView{{ID: rootID, Name: name, Active: true}},
-			Kind:       strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), ".")),
-			HasArchive: !picture(name)}
+	if s.member < 0 {
+		a.showOpening(s.file)
 	}
 	a.run(title, func(ctx context.Context, notify progress) (func(), error) {
 		if s.file == "" && s.member >= 0 {
@@ -314,6 +326,10 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			a.pos, a.page = 0, 0
 			a.sortBy, a.descending = "", false
 			a.list()
+			if a.batchNote != "" {
+				a.status(a.batchNote, true)
+				a.batchNote = ""
+			}
 			if a.history.moving != nil {
 				a.resumeVisit()
 				return
@@ -345,9 +361,9 @@ func (a *app) closeBooks() {
 	a.site = nil
 	a.pending.discard()
 	a.pending = nil
-	a.b.Close()
+	a.releaseReader(a.b)
 	for i := len(a.parents) - 1; i >= 0; i-- {
-		a.parents[i].b.Close()
+		a.releaseReader(a.parents[i].b)
 	}
 	a.parents = nil
 	a.b = nil

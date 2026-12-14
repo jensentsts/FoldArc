@@ -558,20 +558,7 @@ func (c changes) commit(ctx context.Context, b *book, dest string, notify progre
 		err = ctx.Err()
 	}
 	if err == nil {
-		// Win32 rejects replacement of a destination open even for reading.
-		// Suspend only our reader during publication and restore it on failure.
-		suspend := runtime.GOOS == "windows" && replace && b.source != nil
-		if suspend {
-			_ = b.source.Close()
-		}
-		err = publishFile(tmp, dest, replace)
-		if err != nil && suspend {
-			if f, e := openArchiveFile(b.file); e == nil {
-				b.source.File = f
-			} else {
-				err = errors.Join(err, e)
-			}
-		}
+		err = publishVerified(tmp, dest, b, replace)
 	}
 	if err != nil {
 		ready.Close()
@@ -580,4 +567,25 @@ func (c changes) commit(ctx context.Context, b *book, dest string, notify progre
 	ready.file = dest
 	// A rename preserves the verified file identity. Never adopt the identity of another file placed at dest.
 	return ready, nil
+}
+
+func publishVerified(tmp, dest string, b *book, replace bool) error {
+	var err error
+
+	// Win32 rejects replacement of a destination open even for reading.
+	// Suspend only our reader during publication and restore it on failure.
+	suspend := runtime.GOOS == "windows" && replace && b.source != nil
+	if suspend {
+		_ = b.source.Close()
+	}
+	err = publishFile(tmp, dest, replace)
+	if err != nil && suspend {
+		if f, e := openArchiveFile(b.file); e == nil {
+			b.source.File = f
+		} else {
+			err = errors.Join(err, e)
+		}
+	}
+
+	return err
 }

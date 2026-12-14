@@ -63,7 +63,7 @@ func launch(p string) error {
 }
 func choose(kind, hint string) ([]string, error) {
 	folder := kind == "folder" || kind == "adddir" || kind == "dest" || kind == "temp"
-	multi := kind == "add"
+	multi := kind == "add" || kind == "open"
 	var cmd *exec.Cmd
 	sep := "\n"
 	if runtime.GOOS == "darwin" {
@@ -377,7 +377,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/paste" {
-		if a.v.Busy || a.v.Dialog != nil || a.v.Screen != "create" {
+		if a.v.Busy || a.v.Dialog != nil || a.v.Options == nil || a.v.ReadOnly {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -435,9 +435,11 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var c struct {
 		command
-		Top      *int
-		Options  *creationOptions
-		Revision uint64
+		Top       *int
+		TabID     int
+		HasSecret bool
+		Options   *creationOptions
+		Revision  uint64
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&c) != nil {
 		w.WriteHeader(400)
@@ -445,6 +447,13 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Top != nil && a.v.listing() && !a.v.Busy && a.v.Settings == 0 {
 		a.nav.top = min(max(0, *c.Top), len(a.order))
+	}
+	if c.Options != nil && c.TabID != a.v.TabID {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	if c.Options != nil && a.v.Options != nil && !a.v.Busy && a.v.Dialog == nil {
+		a.activeTab().hasSecret = c.HasSecret
 	}
 	a.applyDraftOptions(c.Options)
 	if c.Op == "copyFiles" {
@@ -510,8 +519,11 @@ func desktop(a *app) error {
 func hideHelper(cmd *exec.Cmd) {}
 
 func (a *app) applyDraftOptions(opt *creationOptions) {
-	if opt != nil && a.sources != nil && opt.Format >= 0 && opt.Format < len(createFormats) && len(opt.VolumeSize) <= 12 {
-		d := a.sources.draft
+	if opt != nil && a.v.Options != nil && !a.v.ReadOnly && !a.v.Busy && a.v.Dialog == nil &&
+		opt.Format >= 0 && opt.Format < len(createFormats) && opt.Level >= 0 && opt.Level <= 3 &&
+		opt.StreamLevel >= 0 && opt.StreamLevel <= 2 && opt.Volume >= 0 && opt.Volume <= 6 &&
+		opt.ZipStyle >= 0 && opt.ZipStyle <= 1 && opt.RarMode >= 0 && opt.RarMode <= 1 && len(opt.VolumeSize) <= 12 {
+		d := a.activeTab().form
 		if opt.Format != d.options.Format {
 			d.changeFormat(opt.Format)
 		}

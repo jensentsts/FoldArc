@@ -29,6 +29,9 @@ type directoryIndex struct {
 }
 
 type nodeView struct {
+	TabID                int
+	Hint                 string `json:",omitempty"`
+	Dirty, Focused       bool
 	Thumb                string `json:",omitempty"`
 	ID, Depth            int
 	Name, Indent, Icon   string
@@ -278,6 +281,7 @@ func (a *app) upFromRoot() {
 	a.explore(filepath.Dir(file), filepath.Base(file), "archive")
 }
 func (a *app) treeRows() {
+	a.workspaceView()
 	n, t, v := &a.nav, a.b.tree, &a.v
 	v.Dir = n.dir
 	v.Query = a.query
@@ -338,6 +342,7 @@ func (a *app) treeRows() {
 		walkSiblings(dirs, child, onRoute, n.treeLimit, &v.MoreDirs, func() int { return n.treeLimit - len(v.Tree) }, func(next int) { walk(next, depth+1) })
 	}
 	walk(rootID, 0)
+	a.tabTree()
 }
 func (a *app) visibleItems() []int {
 	d := a.b.tree.dirs[a.nav.dir]

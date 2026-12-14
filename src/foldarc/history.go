@@ -10,6 +10,7 @@ import (
 // Keep identifiers only. In particular, history must not keep open archive
 // readers, passwords, preview buffers or clipboard snapshots alive.
 type location struct {
+	tabID                                                int
 	screen, file, dir, query, sort, photo, anchor, drive string
 	local, descending                                    bool
 	settings, top                                        int
@@ -19,6 +20,8 @@ type location struct {
 }
 
 type journey struct {
+	branch   bool
+	inputs   []string
 	from, to location
 	forward  bool
 }
@@ -45,6 +48,9 @@ func (a *app) location() location {
 	}
 	if p.settings != 0 || p.screen == "home" || a.b == nil {
 		return p
+	}
+	if t := a.activeTab(); t != nil {
+		p.tabID = t.id
 	}
 	p.file, p.local = a.b.outputFile(), a.b.local
 	if n := a.v.DrivePicked; a.v.Computer && n > 0 && n <= len(a.v.Drives) {
@@ -85,7 +91,7 @@ func (a *app) historyFlags() {
 	a.v.CanBack = len(h.past) > 0 || a.v.Screen == "list" && a.b != nil && a.b.kind != "folder"
 	a.v.CanForward = len(h.future) > 0 || a.v.Screen == "list" && a.nav.reenter != 0 && a.v.Settings == 0
 	a.v.HistoryPos = h.position
-	a.v.HasDraft = h.draft != nil && h.draft.result == "" && a.sources == nil
+	a.v.HasDraft = a.adding != nil || h.draft != nil && !h.draft.tab.locked && h.draft.result == "" && a.sources == nil
 }
 
 // Called immediately before a successful transition, never on an attempted
@@ -102,12 +108,20 @@ func (a *app) remember() {
 	if len(h.past) >= 128 {
 		h.past = slices.Delete(h.past, 0, 1)
 	}
-	h.past = append(h.past, a.location())
+	p := a.location()
+	a.bookmark(p)
+	h.past = append(h.past, p)
 	h.future = nil
 	h.position++
 	a.nav.reenter = 0
 }
 
+func (a *app) switchTo(p location, inputs []string) {
+	from := a.location()
+	a.bookmark(from)
+	a.history.moving = &journey{from: from, to: p, forward: true, branch: true, inputs: inputs}
+	a.resumeVisit()
+}
 func (a *app) travel(forward bool) {
 	h := &a.history
 	if h.moving != nil {
@@ -136,7 +150,9 @@ func (a *app) travel(forward bool) {
 		a.review(func() { a.travel(forward) })
 		return
 	}
-	h.moving = &journey{from: a.location(), to: to, forward: forward}
+	from := a.location()
+	a.bookmark(from)
+	h.moving = &journey{from: from, to: to, forward: forward}
 	a.resumeVisit()
 }
 
@@ -144,7 +160,7 @@ func (a *app) travel(forward bool) {
 // failures (in particular password prompts and cancellation) are retryable.
 func (a *app) abortVisit(err error) {
 	h := &a.history
-	if h.moving != nil && errors.Is(err, os.ErrNotExist) {
+	if h.moving != nil && !h.moving.branch && errors.Is(err, os.ErrNotExist) {
 		src := &h.past
 		if h.moving.forward {
 			src = &h.future
@@ -187,11 +203,21 @@ func (a *app) resumeVisit() {
 	} else {
 		h.position--
 	}
-	*src = slices.Delete(*src, len(*src)-1, len(*src))
+	if move.branch {
+		*src = nil
+	} else {
+		*src = slices.Delete(*src, len(*src)-1, len(*src))
+	}
+	if len(*dst) >= 128 {
+		*dst = slices.Delete(*dst, 0, 1)
+	}
 	*dst = append(*dst, move.from)
 	h.moving = nil
 	a.historyFlags()
 	a.revision++
+	if len(move.inputs) > 0 && a.v.TabID == p.tabID {
+		a.addToBook(move.inputs)
+	}
 }
 
 func (a *app) restoreBook(p location) bool {

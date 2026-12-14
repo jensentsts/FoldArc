@@ -91,7 +91,7 @@ func (d *sourceDraft) output(ext string) (string, error) {
 }
 
 func (a *app) chooseOutput() {
-	d := a.sources.draft
+	d := a.activeTab().form
 	ext := createFormats[d.options.Format]
 	hint, err := d.output(ext)
 	if err != nil {

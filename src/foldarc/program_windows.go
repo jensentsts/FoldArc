@@ -113,6 +113,11 @@ func (a *app) confirmProgram(id int) {
 			if err := inheritZone(b.outputFile(), target); err != nil {
 				return nil, err
 			}
+			if choice == 2 && out == runOut && jobRoot(ctx) != "" {
+				if err := b.protectTemp(ctx, out); err != nil {
+					return nil, err
+				}
+			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}

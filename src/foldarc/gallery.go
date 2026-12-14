@@ -189,6 +189,9 @@ func (b *book) album(ctx context.Context, pos int, notify progress) (string, err
 		os.RemoveAll(dir)
 		return "", err
 	}
+	if err = b.protectTemp(ctx, images); err != nil {
+		return "", err
+	}
 	files, err := os.ReadDir(images)
 	if err != nil || len(files) != len(b.photos) {
 		os.RemoveAll(dir)

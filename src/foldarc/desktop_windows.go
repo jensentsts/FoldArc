@@ -101,21 +101,27 @@ func desktop(a *app) error {
 	// Bind only non-sensitive form fields to a draft. Mouse side buttons and
 	// keyboard shortcuts bypass doIt(), so watch the fields themselves.
 	var bound *creationOptions
-	var displayedOutput, outputTip string
-	// Keep the masked field only while browsing for the current draft.
-	// Neither history nor the serialized draft holds its contents.
+	var displayedOutput, outputTip, saveSecret string
+	// Passwords live only in this window. Never serialize them in the view,
+	// the navigation history or preferences, or carry them over after saving.
+	secrets := map[*sourceDraft]string{}
 	var formOwner *sourceDraft
-	var formResult string
 	bindCreation := func(opt *creationOptions) {
-		owner := a.history.draft
-		if a.v.Screen == "home" {
-			owner = nil
+		var owner *sourceDraft
+		if t := a.activeTab(); t != nil && opt != nil {
+			owner = t.form
 		}
-		if owner != formOwner || opt != nil && a.v.Result != "" && formResult != a.v.Result {
-			set("secret", "")
+		for d := range secrets {
+			if d.tab.form != d || a.tab(d.tab.id) == nil {
+				delete(secrets, d)
+			}
+		}
+		if owner != formOwner {
+			bound = nil
 			formOwner = owner
+			saveSecret = secrets[owner]
+			set("secret", saveSecret)
 		}
-		formResult = a.v.Result
 		if opt != nil && displayedOutput != opt.Destination {
 			displayedOutput = opt.Destination
 			old := bound
@@ -143,19 +149,43 @@ func desktop(a *app) error {
 			return 0
 		}
 		data := readC(value)
+		d := a.activeTab()
+		if d == nil || bound != &d.form.options || a.v.ReadOnly {
+			return 0
+		}
+		prior := *bound
+		defer func() {
+			if *bound != prior {
+				a.treeRows()
+				a.revision++
+			}
+		}()
 		switch string(readC(name)) {
+		case "secret":
+			if json.Unmarshal(data, &saveSecret) == nil {
+				if saveSecret == "" {
+					delete(secrets, formOwner)
+				} else {
+					secrets[formOwner] = saveSecret
+				}
+				if d.hasSecret != (saveSecret != "") {
+					d.hasSecret = saveSecret != ""
+					a.treeRows()
+					a.revision++
+				}
+			}
 		case "fmt":
 			var i int
 			if json.Unmarshal(data, &i) == nil && i >= 0 && i < len(formatOrder) {
-				if a.sources != nil && bound == &a.sources.draft.options {
-					a.sources.draft.changeFormat(formatOrder[i])
+				if bound == &d.form.options {
+					d.form.changeFormat(formatOrder[i])
 					a.revision++
 				}
 			}
 		case "destination":
 			if json.Unmarshal(data, &bound.Destination) == nil {
-				if a.sources != nil && bound == &a.sources.draft.options && bound.Destination != displayedOutput {
-					a.sources.draft.pinned = true
+				if bound == &d.form.options && bound.Destination != displayedOutput {
+					d.form.pinned = true
 				}
 				displayedOutput = bound.Destination
 			}
@@ -174,7 +204,7 @@ func desktop(a *app) error {
 		}
 		return 0
 	})
-	for _, name := range []string{"destination", "fmt", "level", "streamLevel", "volume", "volumeSize", "zipStyle", "rarMode"} {
+	for _, name := range []string{"secret", "destination", "fmt", "level", "streamLevel", "volume", "volumeSize", "zipStyle", "rarMode"} {
 		field := cstr(name)
 		ui("page_watch", page, uintptr(unsafe.Pointer(field)), formWatch, 0)
 		runtime.KeepAlive(field)
@@ -327,7 +357,7 @@ func desktop(a *app) error {
 	mouse.installScrollLayer()
 	mouse.assets = assets
 	mouse.installAddress()
-	mouse.creating = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "create" }
+	mouse.creating = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Options != nil }
 	for _, id := range []string{"secret", "volumeSize", "destination"} {
 		input := find(id)
 		ui("widget_on_focus", input, syscall.NewCallback(func(_, _ uintptr) uintptr {
@@ -474,7 +504,7 @@ func desktop(a *app) error {
 			a.cancel()
 			return 0
 		}
-		if len(a.edit.copies) > 0 {
+		if len(a.edit.copies) > 0 || a.unsavedCount() > 0 {
 			enqueue(command{Op: "quit"})
 			return 0
 		}
@@ -558,7 +588,7 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			mouse.finish(true)
-			if a.v.Screen != "create" && !a.v.Busy {
+			if !a.v.Draft && !a.v.Busy {
 				set("q", "")
 			}
 			a.drop(drops)
@@ -628,7 +658,7 @@ func desktop(a *app) error {
 			if c.Op == "togglePassword" {
 				d := a.v.Dialog
 				if d != nil && (!d.Secret || c.Request != d.ID || c.Text != "editInput") ||
-					d == nil && (c.Request != 0 || !(inSettings && c.Text == "pwd" || !inSettings && a.v.Screen == "create" && c.Text == "secret")) {
+					d == nil && (c.Request != 0 || !(inSettings && c.Text == "pwd" || !inSettings && a.v.Options != nil && c.Text == "secret")) {
 					continue
 				}
 				show := revealed != c.Text
@@ -715,15 +745,11 @@ func desktop(a *app) error {
 					set("q", a.query)
 				}
 			case "paste":
+				if a.denyWrite() {
+					continue
+				}
 				if mouse.creating() {
 					a.pasteFromClipboard()
-				} else if a.v.HasArchive && mouse.enabled() {
-					p, err := clipboardFiles()
-					if err != nil {
-						a.status(err.Error(), true)
-					} else {
-						a.addToBook(p)
-					}
 				}
 			case "quit":
 				if inSettings {
@@ -786,6 +812,9 @@ func desktop(a *app) error {
 				set("newName", "")
 				set("action", nil)
 			case "save":
+				if a.v.Options != nil {
+					c = a.v.Options.saveCommand(saveSecret)
+				}
 				maskPasswords()
 				a.act(c)
 				set("action", nil)
@@ -877,7 +906,7 @@ func desktop(a *app) error {
 			if switched || !a.v.listing() || a.cfg.HidePreview {
 				mouse.setExpanded(false)
 			}
-			if revealed == "secret" && a.v.Screen != "create" {
+			if revealed == "secret" && (a.v.Options == nil || switched) {
 				maskPasswords()
 			}
 			bindCreation(a.v.Options)
@@ -917,7 +946,7 @@ func desktop(a *app) error {
 		syncCaption(a, dark, inSettings)
 		if inSettings {
 			mouse.sizeInput("pwd")
-		} else if a.v.Screen == "create" {
+		} else if a.v.Options != nil {
 			mouse.sizePanels()
 			mouse.sizeInput("secret")
 			mouse.sizeInput("destination")
@@ -1095,7 +1124,7 @@ func desktop(a *app) error {
 					ui("window_destroy", win)
 					return 0
 				}
-				if a.v.Screen == "create" && len(a.files) > 0 {
+				if a.v.Draft && len(a.files) > 0 {
 					// A staged Explorer selection should still be editable and idle.
 					snap("shell-create")
 					set("secret", "layout-sample")
@@ -1113,7 +1142,7 @@ func desktop(a *app) error {
 				click("new")
 			case 1:
 				snap("create")
-				if a.v.Screen != "create" {
+				if !a.v.Draft {
 					smokeErr = errors.New("创建页未响应")
 				}
 				a.open(filepath.Join(smoke, "demo.zip"), "")

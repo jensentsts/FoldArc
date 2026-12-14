@@ -8,6 +8,8 @@
 
 **副本清理**　打开包内文档后，叠卷会在退出前检查文件是否仍被占用、内容有没有改动。保存并关闭文档后，可以写回、另存或清理工作副本。外部看图、复制和拖出留下的临时文件，可在「设置 → 密码与缓存」中集中清理。[查看清理范围](docs/guide.zh-CN.md#副本清理)
 
+**1.6 本地测试版**　按 `Ctrl+O` 批量打开压缩包，按 `Ctrl+N` 在同一个窗口新建草稿。已有包默认只读，解锁后可修改，按 `Ctrl+S` 保存。[使用压缩包工作区](docs/guide.zh-CN.md#压缩包工作区)
+
 **[下载 1.5.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.3)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
 
 ![叠卷详细信息视图，右侧直接阅读压缩包内的多页 PDF](docs/foldarc-light.png)

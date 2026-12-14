@@ -76,7 +76,7 @@ func (d *previewData) convertDocument(ctx context.Context, raw []byte) bool {
 	defer os.RemoveAll(root)
 	src := filepath.Join(root, "document."+d.ext)
 	dest := filepath.Join(root, "document.pdf")
-	if os.WriteFile(src, raw, 0600) != nil {
+	if os.WriteFile(src, raw, 0400) != nil {
 		return false
 	}
 	var args []string

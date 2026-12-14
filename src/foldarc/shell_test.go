@@ -28,7 +28,7 @@ func TestShellRequests(t *testing.T) {
 		return a
 	}
 	a := launch("create", first, second)
-	if a.v.Screen != "create" || !slices.Equal(a.files, []string{first, second}) || a.v.Result != "" {
+	if !a.v.Draft || !slices.Equal(a.files, []string{first, second}) || a.v.Result != "" {
 		t.Fatal(a.v)
 	}
 	entries, err := os.ReadDir(dir)

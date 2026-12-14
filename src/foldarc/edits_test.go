@@ -104,6 +104,7 @@ func TestEditArchiveTransactions(t *testing.T) {
 }
 func TestEditPromptsAndGuards(t *testing.T) {
 	a := demoBook(t, "hello.txt", "other.md")
+	a.toggleLock()
 	src := a.b.file
 	before, err := os.ReadFile(src)
 	must(t, err)
@@ -151,6 +152,7 @@ func TestEditorCloseAndConflict(t *testing.T) {
 		t.Setenv(env, t.TempDir())
 	}
 	a := demoBook(t, "文件.docx", "文件.txt")
+	a.toggleLock()
 	var current string
 	a.edit.launch = func(file string) error { current = file; return nil }
 	idle := func() { waitView(t, a, func() bool { return !a.v.Busy }) }
@@ -174,7 +176,7 @@ func TestEditorCloseAndConflict(t *testing.T) {
 	}
 	must(t, os.Remove(lock))
 	reply(t, a, 1, "")
-	if a.v.Dialog == nil || a.v.Dialog.Primary != "写回原包" {
+	if a.v.Dialog == nil || a.v.Dialog.Primary != "应用更改" {
 		t.Fatal("missed same size edit")
 	}
 	reply(t, a, 0, "")

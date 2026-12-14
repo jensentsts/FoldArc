@@ -136,6 +136,10 @@ func (m *mediaPlayer) toggle(data *previewData, host bounds, restart bool, root 
 		m.close()
 		return err
 	}
+	if err = os.Chmod(m.file, 0400); err != nil {
+		m.close()
+		return err
+	}
 	if data.Kind == "video" {
 		class := wide("STATIC")
 		m.child, _, _ = user.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0x54000004, 0, 0, 1, 1, owner, 0, 0, 0)

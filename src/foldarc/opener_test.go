@@ -14,6 +14,7 @@ func TestOpenSourceFromArchive(t *testing.T) {
 	for _, op := range []string{"enter", "editFile"} {
 		t.Run(op, func(t *testing.T) {
 			a := demoBook(t, "示例.Py")
+			a.toggleLock()
 			r := a.v.Rows[0]
 			if !r.CanOpen || a.menuFor(r.ID) != "filesMenu" || !a.present().Current.CanOpen {
 				t.Fatal("source inaccessible")
@@ -34,7 +35,7 @@ func TestOpenSourceFromArchive(t *testing.T) {
 			}
 			a.act(command{Op: "review"})
 			waitView(t, a, func() bool { return !a.v.Busy })
-			if a.v.Dialog == nil || a.v.Dialog.Primary != "写回原包" {
+			if a.v.Dialog == nil || a.v.Dialog.Primary != "应用更改" {
 				t.Fatal("no writeback prompt", a.v.Dialog)
 			}
 		})
