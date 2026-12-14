@@ -130,6 +130,11 @@ func (a *app) present() view {
 }
 
 const catalog = `
+原位置|Original location|元の場所
+设备和驱动器|Devices and drives|デバイスとドライブ
+资源管理器 ZIP 预览|Explorer ZIP preview|エクスプローラーの ZIP プレビュー
+个驱动器|drives|ドライブ
+仅显示部分目录，双击打开压缩包|Partial listing. Double-click to open.|一部のみ表示。ダブルクリックで開きます
 网页路径无效|Invalid site path|Web ページのパスが無効です
 网页资源路径重复|Duplicate web resource path|Web リソースのパスが重複しています
 网页资源过多或过大，请先解压后打开|Site exceeds the resource limit. Extract it first.|リソースが多いか大きすぎます。先に展開してください

@@ -8,7 +8,7 @@
 
 **副本清理**　打开包内文档后，叠卷会在退出前检查文件是否仍被占用、内容有没有改动。保存并关闭文档后，可以写回、另存或清理工作副本。外部看图、复制和拖出留下的临时文件，可在「设置 → 密码与缓存」中集中清理。[查看清理范围](docs/guide.zh-CN.md#副本清理)
 
-**[下载 1.5.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.1)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
+**[下载 1.5.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.2)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
 
 ![叠卷详细信息视图，右侧直接阅读压缩包内的多页 PDF](docs/foldarc-light.png)
 
@@ -16,11 +16,11 @@
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上版本和 Windows 11 支持原生界面。安装向导提供简体中文、英语和日语。便携版需解压完整目录，Windows 11 右键菜单可在设置中单独启用。
 

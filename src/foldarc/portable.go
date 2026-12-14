@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -310,6 +311,19 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		if !ready {
 			w.WriteHeader(204)
+			return
+		}
+		if d.animation != nil {
+			idx, err := strconv.Atoi(r.URL.Query().Get("frame"))
+			if err != nil {
+				idx = 0
+			}
+			if idx < 0 || idx >= len(d.animation.frames) {
+				w.WriteHeader(404)
+				return
+			}
+			h.Set("Content-Type", "image/png")
+			_ = d.animation.frames[idx].png(w)
 			return
 		}
 		if d.frame != nil {

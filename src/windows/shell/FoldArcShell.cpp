@@ -300,8 +300,10 @@ HRESULT Command::EnumSubCommands(IEnumExplorerCommand** out){
  *out=new(std::nothrow)Enumerator();
  return *out?S_OK:E_OUTOFMEMORY;
 }
+#include "ZipPreview.h"
 class Factory final:public IClassFactory,public Lifetime{
 public:
+ bool preview=false;
  REF_COUNT
  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid,void** out)override{
   *out=nullptr;if(iid!=IID_IUnknown&&iid!=IID_IClassFactory)return E_NOINTERFACE;
@@ -309,14 +311,16 @@ public:
  }
  HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* parent,REFIID iid,void** out)override{
   if(parent)return CLASS_E_NOAGGREGATION;
+  if(preview){auto p=new(std::nothrow)ZipPreview();if(!p)return E_OUTOFMEMORY;auto hr=p->QueryInterface(iid,out);p->Release();return hr;}
   auto c=new(std::nothrow)Command();if(!c)return E_OUTOFMEMORY;
   HRESULT hr=c->QueryInterface(iid,out);c->Release();return hr;
  }
  HRESULT STDMETHODCALLTYPE LockServer(BOOL lock)override{active+=lock?1:-1;return S_OK;}
 };
 STDAPI DllGetClassObject(REFCLSID id,REFIID iid,void** out){
- if(id!=clsid&&id!=modern)return CLASS_E_CLASSNOTAVAILABLE;
+ if(id!=clsid&&id!=modern&&id!=zipPreview)return CLASS_E_CLASSNOTAVAILABLE;
  auto f=new(std::nothrow)Factory();if(!f)return E_OUTOFMEMORY;
+ f->preview=id==zipPreview;
  HRESULT hr=f->QueryInterface(iid,out);f->Release();return hr;
 }
 STDAPI DllCanUnloadNow(){return active?S_FALSE:S_OK;}

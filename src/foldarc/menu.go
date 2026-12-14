@@ -17,7 +17,7 @@ var menuActions = map[string]menuAction{
 	"chooseLocal":   {"chooseLocal", "选择其他应用…", "app", ""},
 	"openLocal":     {"enter", "打开", "folder", "Enter"},
 	"packSelection": {"packSelection", "压缩所选…", "box", ""},
-	"systemFolder":  {"systemFolder", "在系统文件管理器中打开", "external", ""},
+	"systemFolder":  {"systemFolder", "在系统文件管理器中打开", "explorer", ""},
 	"refreshDir":    {"refreshDir", "刷新", "restore", "F5"},
 	"insert":        {"insert", "添加文件…", "plus", ""},
 	"insertDir":     {"insertDir", "添加文件夹…", "adddir", ""},

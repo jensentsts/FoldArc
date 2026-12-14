@@ -350,7 +350,7 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	grid := m.rect(m.find("grid"))
 	if x >= grid.l && x < grid.r && y >= grid.t && y < grid.t+34 {
-		m.viewMenu(x, y)
+		m.enqueue(command{Op: "viewMenu"})
 		return true
 	}
 	if m.a.v.CanUp && y < m.rect(m.find("parentRow")).b {
@@ -710,6 +710,10 @@ func (m *listMouse) updateWindow() {
 	start := min(max(0, first-max(10, cols*2)), max(0, len(a.order)-m.a.rowCapacity()+cols-1)) / cols * cols
 	if start == a.v.Offset {
 		return
+	}
+	if a.cfg.Table.Mode >= 2 && abs32(float32(start-a.v.Offset)) >= float32(a.rowCapacity()/2) {
+		a.stopTiles()
+		a.tiles.resume = time.Now().Add(70 * time.Millisecond)
 	}
 	a.act(command{Op: "scroll", Index: start})
 }

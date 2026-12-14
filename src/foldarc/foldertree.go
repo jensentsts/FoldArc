@@ -69,7 +69,7 @@ func (a *app) folderRows(current string) []nodeView {
 			seen[s.dir] = true
 		}
 	}
-	nodes = append(nodes, nodeView{ID: computerNode, Name: a.translate("此电脑"), Icon: "pc", Branch: true, Open: !d.pcClosed})
+	nodes = append(nodes, nodeView{ID: computerNode, Name: a.translate("此电脑"), Icon: "pc", Active: a.b != nil && a.b.file == pcPath, Branch: true, Open: !d.pcClosed})
 	if d.pcClosed {
 		return nodes
 	}
@@ -135,6 +135,10 @@ func (a *app) navigateFolderTree(c command) bool {
 		return false
 	}
 	if c.Index == computerNode {
+		if c.Op == "dir" && a.b.local {
+			a.explore(pcPath, "", "dir")
+			return true
+		}
 		d.pcClosed = !d.pcClosed
 		a.treeRows()
 		return true

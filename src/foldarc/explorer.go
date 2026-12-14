@@ -9,6 +9,13 @@ import (
 	"slices"
 )
 
+const pcPath = "shell:MyComputerFolder"
+
+type driveView struct {
+	ID         int
+	Name, Info string
+	Used       int
+}
 type shortcut struct {
 	dir, label, icon string
 }
@@ -26,6 +33,13 @@ type diskNavigation struct {
 // Read only this level. Local entries identify actual files, never
 // synthesized archive directories.
 func readDirectory(ctx context.Context, dir string) (*book, error) {
+	if dir == pcPath {
+		b := &book{file: dir, kind: "folder", local: true}
+		for i, p := range diskRoots() {
+			b.drives = append(b.drives, driveInfo(i, p))
+		}
+		return b, nil
+	}
 	f, err := os.Open(dir)
 	if err != nil {
 		return nil, err
@@ -64,6 +78,9 @@ func readDirectory(ctx context.Context, dir string) (*book, error) {
 }
 
 func folderLabel(dir string) string {
+	if dir == pcPath {
+		return "此电脑"
+	}
 	if filepath.Dir(dir) == dir {
 		return dir
 	}
@@ -123,9 +140,15 @@ func (a *app) explore(dir, focus, op string) {
 	old := a.b
 	shortcuts := a.disk.shortcuts
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
-		dir, err := filepath.Abs(dir)
+		var err error
+		if dir != pcPath {
+			dir, err = filepath.Abs(dir)
+		}
 		if err != nil {
 			return nil, err
+		}
+		if op == "address" && dir == pcPath {
+			op = "dir"
 		}
 		if op == "address" {
 			info, err := os.Stat(dir)
@@ -176,7 +199,11 @@ func (a *app) explore(dir, focus, op string) {
 				}
 			}
 			d.last = dir
-			d.remember(b)
+			if dir != pcPath {
+				d.remember(b)
+			} else {
+				d.pcClosed = false
+			}
 			a.closeBooks()
 			a.initNav()
 			a.b = b
@@ -219,7 +246,9 @@ func (a *app) localSelectionSize() int64 {
 
 func (a *app) localRows() {
 	v, b, n, d := &a.v, a.b, &a.nav, &a.disk
-	v.CanUp = a.query != "" || filepath.Dir(b.file) != b.file
+	v.CanUp = b.file != pcPath
+	v.Computer = b.file == pcPath
+	v.Drives = b.drives
 	v.CanBack = len(d.past) > 0
 	v.CanForward = n.reenter != 0 || len(d.future) > 0
 	v.MoreDirs = false
@@ -234,6 +263,13 @@ func (a *app) localRows() {
 			d.places = append(d.places, p)
 		}
 		return -2 - i
+	}
+	if v.Computer {
+		v.Crumbs = []nodeView{{ID: rootID, Name: a.translate("此电脑"), Active: true}}
+		if !a.cfg.HideTree {
+			v.Tree = a.folderRows("")
+		}
+		return
 	}
 	for p := b.file; ; p = filepath.Dir(p) {
 		v.Crumbs = append(v.Crumbs, nodeView{ID: place(p), Name: folderLabel(p), Active: p == b.file})
@@ -269,8 +305,14 @@ func (a *app) navigateDisk(c command) bool {
 			a.browse(rootID, false)
 		} else if up := filepath.Dir(b.file); up != b.file {
 			a.explore(up, "", c.Op)
+		} else if b.file != pcPath {
+			a.explore(pcPath, "", "up")
 		}
 	case "dir":
+		if b.file == pcPath && c.Index >= 0 && c.Index < len(b.drives) {
+			a.explore(b.drives[c.Index].Name, "", "dir")
+			return true
+		}
 		if c.Index == rootID {
 			a.browse(rootID, false)
 		} else if c.Index <= -2 && c.Index >= -1-len(d.places) {

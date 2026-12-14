@@ -9,6 +9,7 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"explorer":  "M2 5h8l3 3h9v12H2zM2 13l10 2 10-2",
 	"pc":        "M3 4h18v13H3zM8 21h8M12 17v4",
 	"minusZoom": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6",
 	"plusZoom":  "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6M10 7v6",
@@ -96,6 +97,17 @@ func nativeMarkup(s string) string {
 	encoded, _ := json.Marshal(ordered)
 	repl := []string{"/*@singleFormats*/false", "(" + strings.Join(singles, "||") + ")", "<!--@formats-->", opts.String(), "/*@createFormats*/[]", string(encoded)}
 	for name, d := range paths {
+		if name == "explorer" {
+			repl = append(repl, "<!--@explorer-->", `<svg width="21" height="21" viewBox="0 0 24 24"><path fill="#ffb52b" d="M1 5Q1 3 3 3H10L13 6H21Q23 6 23 8V19H1Z"/><path fill="#ffdb70" d="M1 8H23V18Q23 20 21 20H3Q1 20 1 18Z"/><path fill="#1286d9" d="M1 13L12 15L23 13V18Q23 21 20 21H4Q1 21 1 18Z"/><path fill="#144990" d="M8 15H16V17H8Z"/></svg>`)
+			continue
+		}
+		if name == "box" || name == "folder" {
+			body := fileGlyphs[name]
+			if body == "" {
+				body = fmt.Sprintf(`<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="%s"/>`, d)
+			}
+			repl = append(repl, "<!--@large"+name+"-->", `<svg class="glyph" width="48" height="48" viewBox="0 0 24 24">`+body+"</svg>")
+		}
 		if svg := fileGlyphs[name]; svg != "" {
 			repl = append(repl, "<!--@"+name+"-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24">`+svg+"</svg>")
 			continue

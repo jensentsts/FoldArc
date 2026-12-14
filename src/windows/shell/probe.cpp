@@ -4,6 +4,8 @@
 #include <shlobj.h>
 #include <wrl/client.h>
 #include <cstdio>
+#include <shlwapi.h>
+#include <propsys.h>
 using Microsoft::WRL::ComPtr;
 #define CHECK(e) do{if(!(e)){fprintf(stderr,"Failed shell check at line %d: %s\n",__LINE__,#e);return 1;}}while(false)
 int wmain(int argc,wchar_t** argv){
@@ -14,6 +16,20 @@ int wmain(int argc,wchar_t** argv){
  auto idle=reinterpret_cast<decltype(&DllCanUnloadNow)>(GetProcAddress(lib,"DllCanUnloadNow"));
  CHECK(create&&idle);
  CLSID id,modern;
+ {
+  CLSID z;CHECK(SUCCEEDED(CLSIDFromString(L"{D80222E5-73EF-44B8-9E45-A8EFD7116043}",&z)));
+  ComPtr<IClassFactory> f;CHECK(SUCCEEDED(create(z,IID_PPV_ARGS(&f))));
+  ComPtr<IInitializeWithStream> init;CHECK(SUCCEEDED(f->CreateInstance(nullptr,IID_PPV_ARGS(&init))));
+  ComPtr<IStream> stream;CHECK(SUCCEEDED(SHCreateStreamOnFileEx(argv[2],STGM_READ|STGM_SHARE_DENY_NONE,0,FALSE,nullptr,&stream)));
+  CHECK(SUCCEEDED(init->Initialize(stream.Get(),STGM_READ)));
+  ComPtr<IPreviewHandler> handler;CHECK(SUCCEEDED(init.As(&handler)));
+  HWND host=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,320,240,nullptr,nullptr,nullptr,nullptr);
+  RECT r={0,0,320,240};CHECK(host&&SUCCEEDED(handler->SetWindow(host,&r)));
+  CHECK(SUCCEEDED(handler->DoPreview()));
+  wchar_t text[1024]={};GetWindowTextW(GetWindow(host,GW_CHILD),text,1024);
+  CHECK(wcsstr(text,L"AppxManifest.xml"));
+  CHECK(SUCCEEDED(handler->Unload()));DestroyWindow(host);
+ }
  CHECK(SUCCEEDED(CLSIDFromString(L"{7E2713EF-BD3A-490A-92B0-60C2CFE48ABA}",&modern)));
  CHECK(SUCCEEDED(CLSIDFromString(L"{F64FD138-DCA7-4964-94E1-58AEAEB02371}",&id)));
  {

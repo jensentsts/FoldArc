@@ -25,6 +25,8 @@ import (
 
 type previewLine struct{ Kind, Text, Right, Third string }
 type preview struct {
+	FrameEnds                         []int64 `json:",omitempty"`
+	Animated                          bool
 	Page, Pages                       int
 	Turning                           bool
 	columns                           []string
@@ -33,9 +35,10 @@ type preview struct {
 	Serial                            uint64
 }
 type previewData struct {
-	source  pageSet
-	options preferences
-	reverse bool
+	animation *gifTimeline
+	source    pageSet
+	options   preferences
+	reverse   bool
 	preview
 	frame     *frame
 	media     []byte
@@ -155,6 +158,14 @@ func (a *app) refreshPreview() {
 	b := a.b
 	id := a.nav.dir
 	p := preview{Serial: a.peek.serial, Title: a.v.Title, Kind: "summary"}
+	if b.file == pcPath {
+		p.Info = fmt.Sprintf("%d 个驱动器", len(b.drives))
+		for _, drive := range b.drives {
+			p.pair(drive.Name, drive.Info)
+		}
+		a.v.Preview = p
+		return
+	}
 	if len(a.selection) > 1 {
 		p.Title = fmt.Sprintf("已选 %d 项", len(a.selection))
 		p.Info = "批量选择"
@@ -230,7 +241,7 @@ func (a *app) refreshPreview() {
 	e := b.items[id]
 	ext := strings.ToLower(strings.TrimPrefix(path.Ext(e.name), "."))
 	p.Info = strings.ToUpper(shorten(ext, 12)) + "  ·  " + size(e.size)
-	if nestedArchive(e.name) && (e.size > 256<<10 || !oneOf(ext, "zip cbz jar apk")) {
+	if nestedArchive(e.name) && (!oneOf(ext, "zip cbz jar apk") || (!b.local && e.size > 32<<20)) {
 		p.Kind = "info"
 		p.Note = "双击打开压缩包"
 		if e.packed >= 0 {
@@ -297,6 +308,19 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		if pos < 0 {
 			return errors.New("未找到图片")
 		}
+		if ext == "gif" && e.size <= 16<<20 {
+			if g := readAnimation(ctx, b, id); g != nil {
+				d.animation = g
+				d.Animated = true
+				for _, end := range g.ends {
+					d.FrameEnds = append(d.FrameEnds, end.Milliseconds())
+				}
+				d.frame = g.frames[0]
+				d.Kind = "image"
+				d.Info = fmt.Sprintf("GIF · %d 帧 · %s", len(g.frames), size(e.size))
+				return nil
+			}
+		}
 		f, x := b.readFrame(ctx, pos)
 		if x != nil {
 			return x
@@ -309,6 +333,16 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		d.Kind = "image"
 		return nil
 	}
+	if b.local && oneOf(ext, "zip cbz jar apk") && e.open != nil {
+		src, x := e.open()
+		if x != nil {
+			return x
+		}
+		defer src.Close()
+		if r, ok := src.(io.ReaderAt); ok {
+			return d.zipDirectory(ctx, r, e.size)
+		}
+	}
 	engineering := oneOf(ext, graphics.EngineeringExtensions)
 	office := oneOf(ext, "vsdx vsdm docx docm dotx pptx pptm ppsx potx xlsx xlsm xltx odt ods odp epub")
 	legacy := oneOf(ext, "doc ppt pps xls vsd")
@@ -319,7 +353,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		limit = 256 << 10
 	case d.mime != "":
 		limit = 96 << 20
-	case office || legacy || engineering || ext == "pdf":
+	case office || legacy || engineering || ext == "pdf" || oneOf(ext, "zip cbz jar apk"):
 		limit = 32 << 20
 	case !d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext):
 		limit = 32 << 20
@@ -379,28 +413,28 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		if (engineering || ext == "vsdx" || ext == "vsdm" || ext == "vsd") && d.options.DisableDrawings {
 			return errors.New("工程图预览已关闭")
 		}
+		if (engineering || legacy || ext == "vsdx" || ext == "vsdm") && d.systemThumbnail(ctx, raw) {
+			return nil
+		}
 		if d.convertDocument(ctx, raw) {
 			return nil
 		}
 		if engineering {
-			if d.systemThumbnail(ctx, raw) || d.officePages(ctx, raw) {
+			if d.officePages(ctx, raw) {
 				return nil
 			}
 			return errors.New("请用默认应用打开")
 		}
 		if office {
 			textErr := d.document(raw)
-			if d.officePages(ctx, raw) || d.systemThumbnail(ctx, raw) {
+			if d.officePages(ctx, raw) || (!oneOf(ext, "vsdx vsdm") && d.systemThumbnail(ctx, raw)) {
 				return nil
 			}
 			return textErr
 		}
-		if d.systemThumbnail(ctx, raw) {
-			return nil
-		}
 		return d.legacyDocument(raw)
 	case oneOf(ext, "zip cbz jar apk"):
-		return d.document(raw)
+		return d.zipDirectory(ctx, bytes.NewReader(raw), int64(len(raw)))
 	default:
 		if err != cut && !oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex srt ass go rs java c cpp cc h hpp py js css html") && d.systemThumbnail(ctx, raw) {
 			return nil

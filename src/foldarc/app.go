@@ -13,10 +13,28 @@ import (
 	"sync"
 )
 
-const version = "1.5.1"
+const version = "1.5.2"
 const pageSize = 48
 
+func sourceRow(id int, file string) row {
+	name := filepath.Base(file)
+	r := row{ID: id, Name: file, Display: name, Origin: filepath.Dir(file), Size: "—", Date: "—", Class: "entry", Type: "文件", Icon: "file"}
+	if st, err := os.Stat(file); err == nil {
+		r.Date = st.ModTime().Format("2006-01-02 15:04")
+		r.Type = typeName(entry{name: name, dir: st.IsDir()})
+		r.Icon = fileIcon(r)
+		if !st.IsDir() {
+			r.Size = size(st.Size())
+			if nestedArchive(name) {
+				r.Icon = "archive"
+			}
+		}
+	}
+	return r
+}
+
 type row struct {
+	Origin                                                            string `json:",omitempty"`
 	Thumb                                                             string `json:",omitempty"`
 	Archive                                                           bool
 	CanOpen, Picture                                                  bool
@@ -24,6 +42,8 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	Computer                             bool
+	Drives                               []driveView `json:",omitempty"`
 	ThumbRev                             uint64
 	ThumbBusy                            bool
 	Opening                              bool
@@ -374,7 +394,7 @@ func (a *app) renderRows(scroll bool) {
 	}
 	for j := start; j < min(n, start+a.rowCapacity()); j++ {
 		if v.Screen == "create" {
-			v.Rows = append(v.Rows, row{ID: j, Name: a.files[j], Display: a.files[j], Type: "添加", Mark: "移除", Class: "entry"})
+			v.Rows = append(v.Rows, sourceRow(j, a.files[j]))
 			continue
 		}
 		id := a.order[j]
@@ -450,6 +470,10 @@ func (a *app) renderRows(scroll bool) {
 		v.SortDate = marker("date")
 		v.SortPacked = marker("packed")
 		v.Summary = fmt.Sprintf("当前 %d 项", n)
+		if v.Computer {
+			v.Summary = fmt.Sprintf("%d 个驱动器", len(v.Drives))
+			v.Description = "此电脑"
+		}
 		if a.query != "" {
 			v.Summary = fmt.Sprintf("匹配 %d 项", n)
 		}
@@ -461,6 +485,9 @@ func (a *app) renderRows(scroll bool) {
 			v.Estimate = size(a.b.total)
 			if v.Local {
 				v.Estimate = "当前目录  " + size(a.b.total)
+				if v.Computer {
+					v.Estimate = ""
+				}
 				if v.Selected > 0 {
 					if n := a.localSelectionSize(); n >= 0 {
 						v.Estimate = "已选  " + size(n)
@@ -653,6 +680,8 @@ func (a *app) act(c command) {
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
 		a.setupShell(c.Op == "shellOff", shellClassic)
+	case "zipOn", "zipOff":
+		a.setupShell(c.Op == "zipOff", shellPreview)
 	case "modernOn", "modernOff":
 		a.setupShell(c.Op == "modernOff", shellModern)
 	case "defaults":

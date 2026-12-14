@@ -37,3 +37,16 @@ func diskRoots() []string {
 	}
 	return dirs
 }
+
+func driveInfo(i int, p string) driveView {
+	d := driveView{ID: i, Name: p}
+	ptr, err := windows.UTF16PtrFromString(p)
+	if err == nil && windows.GetDriveType(ptr) == windows.DRIVE_FIXED {
+		var free, total uint64
+		if windows.GetDiskFreeSpaceEx(ptr, &free, &total, nil) == nil && total > 0 {
+			d.Info = size(int64(free)) + " 可用，共 " + size(int64(total))
+			d.Used = int(180 * (1 - float64(free)/float64(total)))
+		}
+	}
+	return d
+}

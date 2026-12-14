@@ -135,6 +135,11 @@ func desktop(a *app) error {
 				setLevel()
 			}
 			set("cfg", a.cfg)
+			var shown [6]bool
+			for i := range shown {
+				shown[i] = a.cfg.visibleColumn(i)
+			}
+			set("shownCols", shown)
 			prevCfg = a.cfg
 		}
 	}
@@ -386,6 +391,7 @@ func desktop(a *app) error {
 	rounded := windows.RtlGetVersion().BuildNumber >= 22000
 	maximized := user.NewProc("IsZoomed")
 	var layoutNext bool
+	viewPanel := false
 	tickFn := func(_, _, _, _ uintptr) uintptr {
 		if ticking {
 			return 0
@@ -397,7 +403,6 @@ func desktop(a *app) error {
 			fitNext = false
 		}
 		a.drain()
-		a.syncTiles()
 		if assets.book != a.tiles.book || assets.revision != a.tiles.next {
 			assets.update(&a.tiles)
 		}
@@ -405,6 +410,7 @@ func desktop(a *app) error {
 		if a.v.Screen == "list" && !inSettings && last == a.revision {
 			mouse.updateWindow()
 		}
+		a.syncTiles()
 		themeBefore := dark
 		if a.cfg.Theme == 0 && time.Since(lastMode) > 1500*time.Millisecond {
 			applyTheme(false)
@@ -444,6 +450,20 @@ func desktop(a *app) error {
 		lastArea = area
 		needsLayout := layout || layoutNext
 		layoutNext = layout
+		if d := a.peek.data; d != nil && d.animation != nil && !inSettings && a.v.Screen == "list" && !a.cfg.HidePreview && previewSerial == d.Serial {
+			g := d.animation
+			if i := g.advance(time.Now()); i != g.displayed {
+				g.displayed = i
+				f := g.frames[i]
+				ui("gh_img_view_set_preview", peekCanvas, win, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4))
+				runtime.KeepAlive(f)
+				set("canSeek", true)
+				playing = !g.paused
+				set("playing", playing)
+				set("mediaStep", int(10000*g.elapsed/g.total))
+				set("mediaTime", fmt.Sprintf("%.2f / %.2f s", g.elapsed.Seconds(), g.total.Seconds()))
+			}
+		}
 		if !needsLayout && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
 			return 0
 		}
@@ -494,8 +514,8 @@ func desktop(a *app) error {
 					mouse.editAddress(true)
 				}
 			case "viewMenu":
-				r := mouse.rect(find("viewMode"))
-				mouse.viewMenu(r.l, r.b)
+				viewPanel = !viewPanel
+				set("viewPanel", viewPanel)
 			case "parentsMenu":
 				if mouse.enabled() {
 					mouse.parentsMenu()
@@ -547,6 +567,10 @@ func desktop(a *app) error {
 				}
 			case "playMedia", "restartMedia", "seekMedia", "volumeMedia", "muteMedia":
 				data := a.peek.data
+				if data != nil && data.animation != nil && mouse.enabled() && (c.Text == "" || c.Text == fmt.Sprint(data.Serial)) {
+					data.animation.control(c.Op, c.Index)
+					continue
+				}
 				if !mouse.enabled() || a.cfg.HidePreview || data == nil || len(data.media) == 0 || (c.Text != "" && c.Text != fmt.Sprint(data.Serial)) {
 					continue
 				}
@@ -576,7 +600,7 @@ func desktop(a *app) error {
 					a.v.Preview.Note = data.Note
 					a.revision++
 				}
-			case "shellOn", "shellOff", "modernOn", "modernOff":
+			case "zipOn", "zipOff", "shellOn", "shellOff", "modernOn", "modernOff":
 				a.act(c)
 				refreshMenus = true
 			case "settings":
@@ -656,6 +680,7 @@ func desktop(a *app) error {
 			refreshMenus = false
 			if program, err := os.Executable(); err == nil {
 				dir := filepath.Dir(program)
+				set("zipMenu", a.translate(zipStatus(dir)))
 				set("classicMenu", a.translate(classicStatus(dir)))
 				if modernSupported() {
 					state, _ := modernStatus(dir)
@@ -668,6 +693,10 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			switched := a.v.Screen == "list" && lastBook != a.b
+			if viewPanel && (switched || !mouse.enabled()) {
+				viewPanel = false
+				set("viewPanel", false)
+			}
 			if switched || !mouse.enabled() {
 				mouse.editAddress(false)
 			}
@@ -774,7 +803,7 @@ func desktop(a *app) error {
 				player.resize(mouse.rect(find("mediaHost")))
 				player.poll(time.Now(), set)
 			}
-			if on := player.updatePlaying(); playing != on {
+			if on := player.updatePlaying(); !a.v.Preview.Animated && playing != on {
 				playing = on
 				set("playing", on)
 			}
@@ -836,6 +865,47 @@ func desktop(a *app) error {
 				ui("window_relayout", win)
 				w := find(id)
 				fmt.Println("click", id, w, int32(ui("debug_click", win, w)))
+			}
+			if os.Getenv("FOLDARC_QA152") == "1" {
+				switch stage {
+				case 0:
+					snap("home")
+					a.stage([]string{smoke, filepath.Join(smoke, "demo.zip")})
+				case 1:
+					snap("sources")
+					a.explore(pcPath, "", "start")
+				case 2:
+					snap("drives")
+					a.explore(smoke, "demo.zip", "dir")
+				case 3:
+					snap("zip")
+					click("viewMode")
+				case 4:
+					snap("panel")
+					click("viewMode")
+					a.explore(smoke, "motion.gif", "dir")
+				case 5:
+					snap("motion")
+					if a.peek.data == nil || a.peek.data.animation == nil {
+						smokeErr = errors.New("GIF missing")
+					}
+					click("playMedia")
+				case 6:
+					snap("paused")
+					if d := a.peek.data; d != nil && d.animation != nil && !d.animation.paused {
+						smokeErr = errors.New("pause failed")
+					}
+					enqueue(command{Op: "seekMedia", Index: 8500})
+				case 7:
+					snap("seek")
+					if d := a.peek.data; d == nil || d.animation == nil || d.animation.displayed != 1 {
+						smokeErr = errors.New("seek failed")
+					}
+					ui("window_destroy", win)
+					return 0
+				}
+				stage++
+				return 0
 			}
 			switch stage {
 			case 0:

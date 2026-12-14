@@ -185,7 +185,7 @@ func (a *app) navigate(c command) {
 		return
 	}
 	n, t := &a.nav, a.b.tree
-	if a.navigateFolderTree(c) {
+	if a.b.local && a.navigateFolderTree(c) {
 		return
 	}
 	if a.b.local && a.navigateDisk(c) {
@@ -322,7 +322,7 @@ func (a *app) treeRows() {
 	if a.cfg.HideTree {
 		return
 	}
-	v.Places = a.folderRows("")
+	// Archive navigation is confined to this book.
 	stack := []nodeView{{ID: rootID, Name: filepath.Base(a.b.file)}}
 	for len(stack) > 0 && len(v.Tree) < n.treeLimit {
 		k := len(stack) - 1

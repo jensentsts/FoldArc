@@ -22,6 +22,7 @@ type tileImage struct {
 	data []byte
 }
 type tileState struct {
+	resume time.Time
 	book   *book
 	wanted []int
 	items  map[int]tileImage
@@ -62,6 +63,9 @@ func (a *app) syncTiles() {
 		if t.cancel != nil {
 			a.stopTiles()
 		}
+		return
+	}
+	if time.Now().Before(t.resume) {
 		return
 	}
 	// The frame loop is hot. Reuse a stack buffer until the window changes.

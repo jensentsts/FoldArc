@@ -4,9 +4,6 @@ package main
 
 import (
 	"math"
-	"runtime"
-	"strings"
-	"unsafe"
 )
 
 type tableGeometry struct {
@@ -157,55 +154,6 @@ func (m *listMouse) endHeader(cancel bool) {
 		}
 	}
 	m.sizeTable()
-}
-func (m *listMouse) viewMenu(x, y float32) {
-	h, _, _ := user.NewProc("CreatePopupMenu").Call()
-	if h == 0 {
-		return
-	}
-	defer user.NewProc("DestroyMenu").Call(h)
-	var actions []command
-	item := func(label string, checked, disabled bool, c command) {
-		actions = append(actions, c)
-		var flags uintptr
-		if checked {
-			flags |= 8
-		}
-		if disabled {
-			flags |= 1
-		}
-		if label == "" {
-			flags = 0x800
-		}
-		t := wide(m.a.translate(label))
-		user.NewProc("AppendMenuW").Call(h, flags, uintptr(len(actions)), uintptr(unsafe.Pointer(t)))
-		runtime.KeepAlive(t)
-	}
-	sep := func() { item("", false, false, command{}) }
-	p := m.a.cfg
-	for i, name := range []string{"详细信息", "列表视图", "中等图标", "大图标"} {
-		item(name, p.Table.Mode == i, false, command{Op: "pref", Text: "mode", Index: i})
-	}
-	sep()
-	for _, id := range p.Table.order() {
-		i := strings.IndexRune(columnIDs, id)
-		if m.a.v.Local && (i == 3 || i == 5) {
-			continue
-		}
-		item(fileColumns[i].label, p.visibleColumn(i), i == 0, command{Op: "pref", Text: "column", Index: i})
-	}
-	sep()
-	item("按类型排序", m.a.sortBy == "type", false, command{Op: "sort", Text: "type"})
-	item("还原默认列", false, false, command{Op: "pref", Text: "columnsReset"})
-	item("重置缩放", false, false, command{Op: "pref", Text: "zoom", Index: 100})
-	dpi, _, _ := user.NewProc("GetDpiForWindow").Call(owner)
-	scale := float32(max(96, dpi)) / 96
-	pt := [2]int32{int32(x * scale), int32(y * scale)}
-	user.NewProc("ClientToScreen").Call(owner, uintptr(unsafe.Pointer(&pt[0])))
-	pick, _, _ := user.NewProc("TrackPopupMenuEx").Call(h, 0x180, uintptr(pt[0]), uintptr(pt[1]), owner, 0)
-	if pick > 0 && pick <= uintptr(len(actions)) {
-		m.enqueue(actions[pick-1])
-	}
 }
 func (m *listMouse) rowAt(x, y float32, first bounds) int {
 	if first.b <= first.t {

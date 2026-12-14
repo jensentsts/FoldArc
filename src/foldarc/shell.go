@@ -98,6 +98,7 @@ type shellScope uint8
 const (
 	shellClassic shellScope = 1 << iota
 	shellModern
+	shellPreview
 	shellBoth = shellClassic | shellModern
 )
 

@@ -71,7 +71,7 @@ func setShellKey(key, value string) error {
 	if err = k.SetStringValue("", value); err != nil {
 		return err
 	}
-	if key == shellServer {
+	if key == shellServer || key == zipServer {
 		return k.SetStringValue("ThreadingModel", "Apartment")
 	}
 	return nil
@@ -210,6 +210,18 @@ func registerShell(ctx context.Context, remove bool, scope shellScope) (string, 
 	if !remove && !strings.EqualFold(filepath.Base(exe), "FoldArc.exe") {
 		return "", errors.New("请保留 FoldArc.exe 原文件名")
 	}
+	if scope == shellPreview || (scope == shellBoth && remove && ownsShellServer(dir, shellValue(zipServer))) {
+		if !remove {
+			if err := checkShellFiles(dir, scope); err != nil {
+				return "", err
+			}
+		}
+		err := changeZipPreview(dir, remove)
+		windows.NewLazySystemDLL("shell32.dll").NewProc("SHChangeNotify").Call(0x08000000, 0, 0, 0)
+		if err != nil || scope == shellPreview {
+			return zipStatus(dir), err
+		}
+	}
 	if !modernSupported() {
 		scope &= shellClassic
 	}
@@ -318,4 +330,70 @@ func deployShell(parent context.Context, dir string, remove bool) error {
 		}
 	}
 	return err
+}
+
+const zipClass = "{D80222E5-73EF-44B8-9E45-A8EFD7116043}"
+const zipKey = "Software\\Classes\\CLSID\\" + zipClass
+const zipServer = zipKey + "\\InprocServer32"
+const zipAssoc = "Software\\Classes\\.zip\\shellex\\{8895b1c6-b41f-4c1c-a562-0d564250836f}"
+const previewList = "Software\\Microsoft\\Windows\\CurrentVersion\\PreviewHandlers"
+
+func zipStatus(dir string) string {
+	target := shellValue(zipAssoc)
+	if target == "" {
+		return menuOff
+	}
+	server := shellValue(zipServer)
+	if !strings.EqualFold(target, zipClass) || !ownsShellServer(dir, server) {
+		return menuOther
+	}
+	if !strings.EqualFold(filepath.Base(server), shellComponent+".dll") {
+		return menuUpdate
+	}
+	return menuOn
+}
+func changeZipPreview(dir string, remove bool) error {
+	server := shellValue(zipServer)
+	if server != "" && !ownsShellServer(dir, server) {
+		return errors.New("预览组件属于其他副本")
+	}
+	if remove {
+		if server == "" {
+			return nil
+		}
+		if strings.EqualFold(shellValue(zipAssoc), zipClass) {
+			if err := registry.DeleteKey(registry.CURRENT_USER, zipAssoc); err != nil {
+				return err
+			}
+		}
+		if k, x := registry.OpenKey(registry.CURRENT_USER, previewList, registry.SET_VALUE); x == nil {
+			err := k.DeleteValue(zipClass)
+			k.Close()
+			if err != nil && !errors.Is(err, registry.ErrNotExist) {
+				return err
+			}
+		}
+		if err := registry.DeleteKey(registry.CURRENT_USER, zipServer); err != nil {
+			return err
+		}
+		return registry.DeleteKey(registry.CURRENT_USER, zipKey)
+	}
+	if v := shellValue(zipAssoc); v != "" && !strings.EqualFold(v, zipClass) {
+		return errors.New("已有其他 ZIP 预览组件，保留原配置")
+	}
+	if err := setShellKey(zipServer, filepath.Join(dir, shellComponent+".dll")); err != nil {
+		return err
+	}
+	for _, item := range [][3]string{{zipKey, "", "FoldArc ZIP Preview"}, {zipKey, "AppID", "{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}"}, {previewList, zipClass, "FoldArc ZIP Preview"}} {
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, item[0], registry.SET_VALUE)
+		if err != nil {
+			return err
+		}
+		err = k.SetStringValue(item[1], item[2])
+		k.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return setShellKey(zipAssoc, zipClass)
 }
