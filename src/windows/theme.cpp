@@ -136,12 +136,37 @@ extern "C" __declspec(dllexport) unsigned ui_foldarc_zoom(UiWidget w) {
 #include <thumbcache.h>
 #include <shlobj.h>
 #include <cmath>
+#include <lunasvg.h>
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "shlwapi.lib")
 
 extern "C" __declspec(dllexport) unsigned ui_foldarc_render(
     const wchar_t* ext, const uint8_t* data, uint32_t size, uint32_t index,
     uint32_t* info, uint8_t* out, uint32_t limit) try {
+    // Reuse the renderer already linked by Core UI. Only the standalone
+    // preview process receives the normalized, self-contained SVG document.
+    if (ext && !wcscmp(ext, L".svg")) {
+        auto doc = lunasvg::Document::loadFromData(reinterpret_cast<const char*>(data), size);
+        if (!doc) return 0;
+        double w = doc->width(), h = doc->height();
+        if (!(w>0 && h>0 && w<=1e7 && h<=1e7)) return 0;
+        double scale = (index ? 160.0 : 1920.0)/std::max(w,h);
+        int width = std::max(1, int(std::round(w*scale)));
+        int height = std::max(1, int(std::round(h*scale)));
+        if (4ull*width*height > limit) return 0;
+        auto image = doc->renderToBitmap(width, height);
+        if (!image.data() || image.width()!=width || image.height()!=height) return 0;
+        for (int y=0; y<height; ++y) {
+            auto row = image.data()+y*image.stride();
+            auto dst = out+y*width*4;
+            for (int x=0; x<width*4; x+=4) {
+                dst[x] = row[x+2]; dst[x+1] = row[x+1];
+                dst[x+2] = row[x]; dst[x+3] = row[x+3];
+            }
+        }
+        info[0]=1; info[1]=width; info[2]=height;
+        return 4u*width*height;
+    }
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     struct Apartment { ~Apartment(){ winrt::uninit_apartment(); } } apartment;
     if (ext) {

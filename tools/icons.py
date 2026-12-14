@@ -18,7 +18,7 @@ mac = {
     "ic09": 512, "ic10": 1024, "ic11": 32, "ic12": 64, "ic13": 256, "ic14": 512,
 }
 images = {
-    n: resvg_py.svg_to_bytes(svg_string=small if n <= 32 else mark,
+    n: resvg_py.svg_to_bytes(svg_string=small if n <= 40 else mark,
                              width=n, height=n, skip_system_fonts=True)
     for n in set(windows).union(mac.values())
 }
@@ -40,3 +40,4 @@ chunks = b"".join(
 )
 (assets / "foldarc.icns").write_bytes(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
 (assets / "foldarc.png").write_bytes(images[256])
+(assets / "caption.png").write_bytes(images[40])

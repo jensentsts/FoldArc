@@ -25,6 +25,7 @@ import (
 type frame struct {
 	pos, w, h int
 	pixels    []byte
+	vector    []byte
 }
 
 var errFrameDone = errors.New("frame found")
@@ -44,10 +45,10 @@ func (c *frames) get(pos int) *frame {
 	return nil
 }
 func (c *frames) put(f *frame) {
-	size := len(f.pixels)
+	size := len(f.pixels) + len(f.vector)
 	n := 0
 	for _, old := range c.recent {
-		size += len(old.pixels)
+		size += len(old.pixels) + len(old.vector)
 		if size > frameBudget || n >= 4 {
 			break
 		}
@@ -86,6 +87,13 @@ func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
+	if isVector(e.name) {
+		f, err := vectorFrame(ctx, data, false)
+		if f != nil {
+			f.pos = pos
+		}
+		return f, err
+	}
 	im, err := decodePhoto(data)
 	if err != nil {
 		return nil, err
@@ -99,7 +107,7 @@ func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
 			px[i], px[i+2] = px[i+2], px[i]
 		}
 	}
-	return &frame{pos, w, h, rgba.Pix}, nil
+	return &frame{pos: pos, w: w, h: h, pixels: rgba.Pix}, nil
 }
 func (f *frame) png(w io.Writer) error {
 	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, &image.RGBA{Pix: f.pixels, Stride: 4 * f.w, Rect: image.Rect(0, 0, f.w, f.h)})

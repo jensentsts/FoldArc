@@ -13,16 +13,19 @@ import (
 	"sync"
 )
 
-const version = "1.5.0"
+const version = "1.5.1"
 const pageSize = 48
 
 type row struct {
+	Thumb                                                             string `json:",omitempty"`
 	Archive                                                           bool
 	CanOpen, Picture                                                  bool
 	ID                                                                int
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	ThumbRev                             uint64
+	ThumbBusy                            bool
 	Opening                              bool
 	Across                               int
 	Dialog                               *decision
@@ -57,6 +60,8 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	site                     *archiveSite
+	tiles                    tileState
 	tileCols                 int
 	mounts                   map[string]disc
 	parents                  []archiveLevel
@@ -133,6 +138,7 @@ func (a *app) drain() {
 	}
 }
 func (a *app) stop() {
+	a.stopTiles()
 	a.cancelPreview()
 	a.epoch++
 	if a.stopImage != nil {
@@ -165,6 +171,7 @@ func (a *app) run(title string, fn job) {
 		a.stop()
 	}
 	a.savedPassword = ""
+	a.stopTiles()
 	a.v.Busy = true
 	a.v.Result = ""
 	a.v.Progress = 0
@@ -799,6 +806,15 @@ func (a *app) act(c command) {
 			}
 		case "dir", "up", "backDir", "forwardDir", "enter", "expand", "moreDirs", "collapse":
 			a.navigate(c)
+		case "openLocalFile":
+			if b.local {
+				id := c.Index
+				if id < 0 && len(a.selection) == 1 {
+					for id = range a.selection {
+					}
+				}
+				a.enterLocal(id)
+			}
 		case "chooseLocal":
 			if b.local && len(a.selection) == 1 {
 				for id := range a.selection {

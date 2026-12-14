@@ -2,19 +2,29 @@
 
 [项目首页](../README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
 
+## 副本清理
+
+| 副本来自哪里 | 何时清理 |
+| --- | --- |
+| 打开包内文档 | 在编辑器保存并关闭文档，回到叠卷点「检查修改」。确认无须保留后再清理。未保存到磁盘的改动无法检测 |
+| 外部看图 | 关闭看图程序，保持原压缩包打开，在「设置 → 密码与缓存」点垃圾桶，清理已完成的相册 |
+| 复制、拖出 | 等粘贴或复制完成后再点同一垃圾桶。原压缩包和已粘贴到目标目录的文件都会保留 |
+
+清理范围随临时根目录而变。自定义根目录后，旧目录里的副本仍在原处。清理编辑副本会单独询问。
+
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和三个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.5.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.5.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -68,7 +78,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 ### 文件管理器与嵌套压缩包
 
-首页右下角的「文件管理器」可直接浏览磁盘。双击本地图片会交给默认应用，选中文件或文件夹后点「压缩所选」可新建压缩包。`F5` 刷新当前文件夹。
+首页右下角的「文件管理器」可直接浏览磁盘。双击本地图片会按「设置 → 看图」中的偏好打开，选中文件或文件夹后点「压缩所选」可新建压缩包。`F5` 刷新当前文件夹。
 
 | 当前位置 | 单击 `..` |
 | --- | --- |
@@ -171,15 +181,26 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | PDF | Windows 自带渲染器逐页显示。其他平台安装 Poppler，并把 `pdfinfo`、`pdftoppm` 放入 PATH。渲染失败时尝试 `pdftotext` |
 | PPTX、XLSX、VSDX | 分页绘制幻灯片文本和图形、工作表单元格区域、Visio 形状及连线。内置视图不完整复现母版、计算、图表或复杂连接 |
 | 工程图和 PCB | ASCII DXF 的线段、圆弧、圆和轻量多段线，KiCad 的部分走线、板框与过孔，Gerber 的部分绘制命令。DWG 等格式依赖已注册的系统缩略图或默认应用 |
-| 图片、SVG | 图片可用 Ctrl + 滚轮缩放、拖动，支持适应窗口和 1∶1 预览。超大图片按预览分辨率显示 |
+| HTML、HTM、XHTML | 单击预览标题、段落和列表。双击在默认浏览器中打开站点 |
+| 图片、SVG、SVGZ | 图片可用 Ctrl + 滚轮缩放、拖动，支持适应窗口和 1∶1 预览。超大图片按预览分辨率显示 |
 | 嵌套 ZIP | 包内条目列表 |
 | 音频和视频 | 按空格播放或暂停，拖动进度条定位，支持从头播放、调整音量和静音。Windows 使用 Media Foundation，其他平台使用浏览器解码 |
+
+图标视图会按需加载图片缩略图，最多缓存 256 项。文件列表中的复选框在鼠标悬停或选中时显示。右侧预览显示条目记录的修改时间。SVG 支持文字、样式、渐变、复用图形和部分嵌入图片。预览会跳过脚本、动画和外部引用，复杂滤镜与字体效果可能有差异。
+
+### 浏览包内网页
+
+双击 HTML，叠卷会通过本机回环地址临时提供只读网页，加载同一站点的 CSS、JavaScript 模块、图片、字体和音视频。单击仅提取文字，不运行脚本。右键「选择应用打开」仍可用编辑器修改单个网页。
+
+只打开来源可信的网页。浏览器会执行其中的脚本。请保持压缩包打开，关闭压缩包、打开另一个站点或退出叠卷都会停止提供资源。网页不会生成待检查的编辑副本。每个站点最多 4096 个资源，单个不超过 48 MiB，合计不超过 128 MiB。超过限制请先解压。依赖远程接口、外部脚本、后台服务或未支持资源类型的页面可能无法完整运行。
+
+### 预览选项
 
 「设置 → 文件预览」可禁用工程图预览。Windows 还可关闭系统缩略图和系统 PDF 渲染。滚到页面边缘后继续滚动可翻页，也可点击页码两侧的箭头。拖动预览分隔线会按宽度适配，并尽量保持阅读位置。单击只请求预览，双击或点右上角箭头用默认应用打开。
 
 如需更完整的文档版式，可自行安装 [LibreOffice](https://www.libreoffice.org/download/) 或 [KiCad](https://www.kicad.org/download/)，并在文件预览设置中启用相应选项。转换器默认关闭。启用后会把文件副本交给本机程序尝试生成 PDF，失败时回退至简化预览。仅对可信文件启用外部转换。未安装对应程序时可直接使用内置能力。
 
-预览按需读取，正文最多展示 96 行。普通文本读取开头 256 KiB，Office、EPUB 和 PDF 文件上限 32 MiB，SVG 上限 3 MiB，单个音视频文件上限 96 MiB。Windows 播放会生成临时明文媒体文件，切换预览或正常退出时尝试删除。无法解码的项目仍可查看文件信息和解压。
+预览按需读取，正文最多展示 96 行。普通文本读取开头 256 KiB，Office、EPUB 和 PDF 文件上限 32 MiB，SVG 和 SVGZ 展开后上限 8 MiB，单个音视频文件上限 96 MiB。Windows 播放会生成临时明文媒体文件，切换预览或正常退出时尝试删除。无法解码的项目仍可查看文件信息和解压。
 
 ## Windows 资源管理器
 
@@ -241,7 +262,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 ## 连续看图
 
-双击普通图片会调用默认应用，包内图片会准备有序相册。右击图片选「在叠卷中看图」使用内置看图模式。包内跨子目录按完整路径自然排序，2 在 10 前。左右方向键切换，Esc 回列表，Ctrl + 滚轮缩放。Windows 可拖动画布。支持 JPEG、PNG、GIF / APNG 首帧、BMP、WebP 静态图、TIFF、QOI 以及部分 ICO / CUR，具体以解码器为准。单图最多 128 MiB 或 4000 万像素。解码缓存最多 5 帧、约 160 MiB，另有解码和渲染占用。对流式 TAR 和固实压缩文件，远距离跳转可能需要从头读取。
+双击图片默认交给外部应用，包内图片会准备有序相册。打开「设置 → 看图 → 双击使用内置看图」，本地和包内图片都会优先在叠卷中打开。右击图片选「在叠卷中看图」使用内置看图模式。包内跨子目录按完整路径自然排序，2 在 10 前。左右方向键切换，Esc 回列表，Ctrl + 滚轮缩放。Windows 可拖动画布。支持 JPEG、PNG、GIF / APNG 首帧、BMP、WebP 静态图、TIFF、QOI 以及部分 ICO / CUR，具体以解码器为准。单图最多 128 MiB 或 4000 万像素。解码缓存最多 5 帧、约 160 MiB，另有解码和渲染占用。对流式 TAR 和固实压缩文件，远距离跳转可能需要从头读取。
 
 外部看图按以下方式工作。
 

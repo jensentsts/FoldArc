@@ -1,4 +1,4 @@
-# <img src="../src/ui/assets/mark.svg" width="46" height="46" align="absmiddle" alt=""> FoldArc
+# <img src="../src/ui/assets/mark-small.svg" width="40" height="40" align="absmiddle" alt=""> FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=007f70&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
@@ -6,21 +6,23 @@
 
 **アーカイブをフォルダーのように開けます。** クリックで中身を確認し、ダブルクリックで写真や文書を開けます。必要なファイルだけをコピーしたり展開したりできます。
 
+**一時コピーの整理**　アーカイブを閉じる前に、文書が使用中か、保存された変更があるかを確認します。文書を閉じたら、書き戻し、別名保存、作業コピーの削除を選べます。外部ビューアー用のアルバムやコピー・ドラッグ用の一時ファイルは「設定 → パスワードとキャッシュ」でまとめて削除できます。
+
 Windows 版のネイティブ UI には、果核（Guohe）が公開している [Core UI](https://github.com/ghboke/core-ui) を採用しています。macOS 版と Linux 版では、端末内のローカルサーバーを通じてブラウザーに画面を表示します。
 
-## 1.5.0 をダウンロード
+## 1.5.1 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll` とバージョン番号付きの `FoldArcShell-*` 3 ファイルを同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.5.0-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.5.1-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -62,7 +64,9 @@ Windows では `Ctrl+L`、`Alt+D`、`F4` で編集、`Ctrl+Shift+C` でコピー
 | 画像 | 右クリックから内蔵ビューアーを開き、矢印キーで移動。Esc で一覧に戻る |
 | 自動展開 | 元のファイルの隣に展開。最上位に複数の項目がある場合だけ新しいフォルダーにまとめます。同名ファイルは上書きしません |
 
-文書や画像をダブルクリックすると既定のアプリで開きます。関連付けがない場合はアプリを選択できます。内蔵ビューアーは画像の右クリックから開けます。ホイールでスクロール、`Ctrl + ホイール` で拡大・縮小します。列見出しをドラッグすると順番、境界をドラッグすると幅が変わります。見出しの右クリックで列を選べます。詳細、一覧、中・大アイコンの表示に対応しています。
+HTML をダブルクリックすると、既定のブラウザーでアーカイブ内の CSS、スクリプト、フォント、画像を読み込みます。閲覧中はアーカイブを開いたままにしてください。選択するだけならスクリプトは実行されません。SVG と SVGZ の文字、グラデーション、図形の再利用にも対応しています。
+
+アイコン表示では画像のサムネイル、プレビューには更新日時が表示されます。既定では文書や画像をダブルクリックすると関連付けられたアプリで開きます。画像の開き方は「設定 → 画像」で切り替えられます。関連付けがない場合はアプリを選択できます。内蔵ビューアーは画像の右クリックから開けます。ホイールでスクロール、`Ctrl + ホイール` で拡大・縮小します。列見出しをドラッグすると順番、境界をドラッグすると幅が変わります。見出しの右クリックで列を選べます。詳細、一覧、中・大アイコンの表示に対応しています。
 
 PDF の複数ページ表示には Windows 標準の機能、または Poppler を使用します。PPTX、XLSX、VSDX、ASCII DXF、KiCad、Gerber は簡易表示に対応します。図層や注記、書式の確認には元のアプリをお使いください。LibreOffice と KiCad による変換は別途インストールが必要で、既定では無効です。
 

@@ -311,6 +311,10 @@ func (a *app) openEditor(choose bool) {
 	for id = range a.selection {
 		break
 	}
+	if !choose && webDocument(a.b.items[id].name) {
+		a.openWeb(id)
+		return
+	}
 	show := func(item addition, fresh bool) {
 		err := openAssociated(item.file, choose, a.edit.launch, a.edit.choose)
 		if err != nil {

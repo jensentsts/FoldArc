@@ -40,6 +40,7 @@ func (a *app) translate(s string) string {
 }
 func (a *app) present() view {
 	v := a.v
+	a.tileView(&v)
 	v.Across = max(1, a.tileCols)
 	if len(v.Places) > 0 {
 		v.Tree = append(append([]nodeView(nil), v.Places...), v.Tree...)
@@ -129,6 +130,16 @@ func (a *app) present() view {
 }
 
 const catalog = `
+网页路径无效|Invalid site path|Web ページのパスが無効です
+网页资源路径重复|Duplicate web resource path|Web リソースのパスが重複しています
+网页资源过多或过大，请先解压后打开|Site exceeds the resource limit. Extract it first.|リソースが多いか大きすぎます。先に展開してください
+正在准备网页…|Preparing site…|Web ページを準備中…
+已在浏览器打开，关闭压缩包后停止提供网页资源|Opened in browser. Keep the archive open to load resources.|ブラウザーで開きました。アーカイブを閉じると配信が停止します
+在浏览器中打开网页？|Open in your browser?|ブラウザーで開きますか？
+浏览器可读取同一站点的已解密资源并运行网页脚本。|The browser can read decrypted site resources and run scripts.|ブラウザーが復号したサイトのデータを読み取り、スクリプトを実行します。
+打开网页|Open site|Web ページを開く
+双击在浏览器中打开完整网页|Double-click to open the full page in your browser|ダブルクリックでブラウザーにページ全体を表示
+SVG 格式或尺寸无效|Invalid SVG or dimensions|SVG の形式または寸法が無効です
 显示 / 隐藏密码|Show / hide password|パスワードの表示・非表示
 显示密码|Show password|パスワードを表示
 隐藏密码|Hide password|パスワードを隠す
@@ -266,6 +277,8 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 仅存储|Store|無圧縮
 解压|Extract|展開
 完成后打开目录|Open folder after extraction|展開後にフォルダーを開く
+双击使用内置看图|Open images in FoldArc on double-click|ダブルクリックで内蔵ビューアを使用
+内置看图|Built-in viewer|内蔵ビューア
 连续看图|Image viewer|画像ビューア
 循环翻页|Wrap around|繰り返し表示
 预读相邻图片|Preload adjacent images|前後の画像を先読み

@@ -10,6 +10,9 @@ var Desktop string
 //go:embed assets/foldarc.png
 var Icon []byte
 
+//go:embed assets/caption.png
+var Caption []byte
+
 //go:embed portable.html
 var Portable string
 

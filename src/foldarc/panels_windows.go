@@ -51,7 +51,18 @@ func (m *listMouse) sizePanels() {
 	} else if d := m.splitter; d != nil {
 		tree, peek = d.tree, d.peek
 	}
+	// Leave room for the path even when the preview fills the window.
+	search := peek
+	if search == 0 || m.expanded {
+		search = 300
+	}
+	search = min(search-11, int(r.r-r.l)*2/5)
 	changed := false
+	if search != m.searchWidth {
+		m.searchWidth = search
+		m.setField("searchWidth", search)
+		changed = true
+	}
 	if tree > 0 && m.lastTree != tree {
 		m.setField("treeWidth", tree)
 		m.lastTree = tree

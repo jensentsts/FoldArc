@@ -1,17 +1,17 @@
-## 叠卷 1.5.0
+## 叠卷 1.5.1
 
-- 直接打开压缩包时跳过首页。大文件读取期间显示目标文件名，加密包在当前窗口询问密码。应用图标改为三卷叠放的暖黄色纸卷。
-- 文件视图支持调整列宽、顺序、显示内容和类型排序。新增列表、中等图标和大图标视图。
-- 目录树按需展开。看图模式跟随全局主题。底部合并为一行，任务进度沿窗口底边显示。
-- 滚轮默认滚动，`Ctrl + 滚轮` 缩放。双击普通文件或图片调用默认应用。内置看图可从右键菜单打开。
-- Windows 使用系统 PDF 渲染器，其他平台可安装 Poppler。PPTX、XLSX、VSDX 与部分工程图提供简化视图，复杂图层和版式请用原应用确认。LibreOffice 和 KiCad 转换默认关闭，需另行安装。
+- 16 至 40 像素的小图标采用加粗轮廓、三枚卷心和青绿绑带。较大图标保留纸张纹理。
+- 搜索移到路径栏右侧，首列表头与文件图标对齐。悬停或选中时显示复选框，右侧预览显示文件修改时间。
+- 图标视图按需加载图片缩略图。双击图片默认交给外部应用，可在「设置 → 看图」改用内置看图。右键菜单保留两种选择。
+- SVG 和 SVGZ 支持文字、渐变、样式和复用图形。预览跳过脚本、外部资源与动画，部分复杂效果可能有差异。
+- 双击包内 HTML 在默认浏览器中打开，加载站点内的 CSS、JavaScript 模块、字体和图片。浏览时请保持压缩包打开，仅打开可信网页。单击只预览文字。
 
-Windows 支持简体中文安装。Windows 安装程序未签名，macOS 版未经 Developer ID 签名或公证。安装包不自动启用 Windows 11 新式菜单。
+Windows 安装程序未签名，macOS 版未使用 Developer ID 签名或公证。Windows 11 新式菜单仍需手动启用。
 
 ## English
 
-Opening an archive skips the home screen. A new three-roll icon identifies FoldArc. Resizable and reorderable columns, four views, sorting by type, a folder tree and a compact status bar. Double-click to open ordinary files with the default application. Use the wheel to scroll and Ctrl + wheel to zoom. PDF paging, simplified Office and engineering previews are available. LibreOffice and KiCad are optional.
+Sharper small icons, thumbnails, hover checkboxes, a search field beside the path and modification dates in the preview. Choose how images open under Settings → Images. SVG and SVGZ support text, gradients and reusable shapes. Double-click trusted HTML pages to open them with local resources in the default browser. Keep the archive open while browsing.
 
 ## 日本語
 
-アーカイブを直接開く際はホーム画面を省略します。アイコンは紙の巻物を三つ重ねたデザインに変更しました。列の幅・順序・表示項目、種類別の並べ替え、4 種類の表示に対応しました。通常のファイルは既定のアプリで開きます。ホイールでスクロール、Ctrl + ホイールで拡大・縮小します。PDF の複数ページ表示と Office・図面の簡易表示に対応しました。LibreOffice と KiCad は別途導入できます。
+小さなアイコンの輪郭を太くし、画像のサムネイルと更新日時を表示します。検索欄はパスの右側に移動し、チェックボックスは選択時とマウスを重ねたときに表示します。「設定 → 画像」で画像の開き方を選べます。SVG と SVGZ の文字やグラデーションに対応しました。信頼できる HTML をダブルクリックすると、関連ファイルも含めてブラウザーで開きます。閲覧中はアーカイブを開いたままにしてください。

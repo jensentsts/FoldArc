@@ -208,7 +208,7 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .peekBody .field{padding:3px 6px;font-size:13px}
 .splitter{position:relative;flex:0 0 1px;display:flex;justify-content:center;cursor:ew-resize;touch-action:none;background:var(--panel)}
 .splitter::after{content:"";position:absolute;inset:0 -4px;z-index:2}
-.browse thead tr:first-child th:nth-child(2) button{padding-left:25px}
+.browse thead tr:first-child th:nth-child(2) button{justify-content:flex-start}
 .browse td.name span{vertical-align:middle}
 .browse th,.browse .subhead{background:var(--heads);border-bottom:1px solid var(--edge)}
 .browse td{border-bottom-color:var(--line)}
@@ -274,6 +274,15 @@ progress{position:fixed;bottom:0;left:8px;width:calc(100% - 16px);height:3px;bor
 progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress-value{background:var(--accent)}
 body:has(main .nav) footer{display:none}
 @media(max-width:950px){.nav .metadata{display:none}}
+.files tbody input[type=checkbox]{opacity:0}
+.files tbody tr:hover input[type=checkbox],.files tbody input[type=checkbox]:is(:checked,:focus-visible){opacity:1}
+.searchGroup{display:flex;align-items:center;width:min(289px,40vw);flex:none;gap:3px}
+.searchGroup #query{max-width:none;width:0;min-width:0;flex:1;height:30px;padding:5px 9px}
+.where .location{min-width:0}
+.files th[data-key] button{padding-inline-start:0;justify-content:flex-start}
+@media(max-width:700px){.where .searchGroup{width:32vw}.where .searchGroup button{display:none}}
+.files.icons .name img{height:calc(var(--row-h,100px) - 38px);width:100%;object-fit:contain}
+.files.icons .name img:not([hidden])+.glyph{display:none}
 </style>
 <div id="rectangle" hidden></div>
 <dialog id="decision" aria-labelledby="question"></dialog><header></header><main>正在连接…</main>
@@ -341,12 +350,12 @@ function paintHead(){
  const logo='<img class="logo" alt="" src="'+$('link[rel=icon]').href+'">';
  let h=logo+'<b>叠卷</b>'+space;
  if(v.Screen==='gallery'){
-  h=btn('list','back','文件列表')+'<span id="caption" title="'+esc(v.Caption)+'"></span><small id="dims"></small>'+btn('fit','fit','适应窗口')+btn('actual','actual','原始大小')+btn('rotate','rotate','旋转')+btn('external','external','外部看图');
+  h=btn('list','back','文件列表')+'<span id="caption" title="'+esc(v.Caption)+'"></span><small id="dims"></small>'+btn('fit','fit','适应窗口')+btn('actual','actual','原始大小')+btn('rotate','rotate','旋转');
  }else if(v.Screen!=='home'){
   h='<button class="tool" data-do="home" title="首页" aria-label="首页">'+logo+'</button>'+svg('right')+'<div class="heading" title="'+esc(v.Title)+'">'+esc(v.Title)+'</div>';
   if(v.Screen==='list')h+=btn('new','box','新建压缩包');
   if(v.HasBook&&v.Screen==='create')h+=btn('list','list','文件列表');
-  h+=btn('open','folder','打开文件');
+  h+=v.Local?btn('folder','folder','选择文件夹'):btn('open','folder','打开文件');
  }
  head.innerHTML=h+btn('theme',dark?'sun':'moon',dark?'浅色模式':'深色模式',dark?1:2)+btn('settings','gear','设置')+btn('quit','exit','退出');
  if(v.Screen==='gallery'){$('#caption').textContent=v.Caption;$('#dims').textContent=v.Dimensions}
@@ -359,13 +368,13 @@ function paintSettings(){
  const samples=["<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H72v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H72v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H66v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H66v18H12Z\"/><path fill=\"#253635\" d=\"M72 6H138v76H72Z\"/><path fill=\"#34534f\" d=\"M72 6H138v13H72Z\"/><path fill=\"#17664f\" d=\"M78 25H132v26H78Z\"/><path fill=\"#3c5551\" d=\"M78 56H132v18H78Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H138v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H138v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H132v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H132v18H12Z\"/><path fill=\"#ffffff\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#253635\" d=\"M6 6H138v76H6Z\"/><path fill=\"#34534f\" d=\"M6 6H138v13H6Z\"/><path fill=\"#17664f\" d=\"M12 25H132v26H12Z\"/><path fill=\"#3c5551\" d=\"M12 56H132v18H12Z\"/><path fill=\"#243a39\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>"];
  const tiles=themes.map((title,n)=>'<button data-do="theme" data-id="'+n+'" aria-pressed="'+(cfg.Theme===n)+'" class="tile '+(cfg.Theme===n?'picked':'')+'"><div class="mini" style="background:'+colors[n]+'">'+samples[n]+'</div><div class="choice">'+svg(tags[n])+title+space+(cfg.Theme===n?'<div class="circle">'+svg('check')+'</div>':'')+'</div></button>').join('');
  const item=(ic,label,control)=>'<div class="row">'+svg(ic)+'<span>'+label+'</span>'+space+control+'</div>';
- const sw=(ic,label,k,f)=>item(ic,label,'<button aria-label="'+label+'" role="switch" aria-checked="'+cfg[f]+'" class="switch '+(cfg[f]?'on':'')+'" data-do="'+k+'"></button>');
+ const sw=(ic,label,k,f)=>item(ic,label,'<button aria-label="'+label+'" role="switch" aria-checked="'+!!cfg[f]+'" class="switch '+(cfg[f]?'on':'')+'" data-do="'+k+'"></button>');
  const seg=(k,cur,opts)=>'<div class="seg">'+opts.map((title,i)=>'<button data-do="'+k+'" data-id="'+i+'" aria-pressed="'+(i===cur)+'" class="'+(i===cur?'active':'')+'">'+title+'</button>').join('')+'</div>';
  const panel=x=>'<div class="panel">'+x+'</div>';
  let html;
  if(tab===0)html='<h2>主题</h2><div class="tiles">'+tiles+'</div><div class="caption">文件列表</div>'+panel(sw('density','紧凑行距','compact','Compact')+sw('columns','隐藏「压缩后」列','packed','HidePacked')+item('display','界面语言 · 重启后生效',choices('uiLanguage',['简体中文','English','日本語'],cfg.Language||0)));
  if(tab===1)html='<h2>新建压缩包</h2>'+panel(item('zip','默认格式',choices('defaultFormat',formats.map(x=>x.toUpperCase()),cfg.Format))+([3,22,23].includes(cfg.Format)?'':item('tune','压缩级别',seg('level',cfg.Level,[0,4].includes(cfg.Format)?levels:levels.slice(0,3)))))+'<div class="caption">文件关联</div>'+panel(item('app','用叠卷打开压缩包',btn('defaults','external','设为默认程序',-1,'')))+'<div class="caption">解压</div>'+panel(sw('folder','完成后打开目录','reveal-pref','Reveal'));
- if(tab===2)html='<h2>连续看图</h2>'+panel(sw('loop','循环翻页','loop','Loop')+sw('quick','预读相邻图片','prefetch','Prefetch'))+'<div class="caption">外部看图</div>'+panel(item('external','系统默认',''));
+ if(tab===2)html='<h2>看图</h2>'+panel(sw('picture','双击使用内置看图','internalViewer','InternalViewer'))+'<div class="caption">内置看图</div>'+panel(sw('loop','循环翻页','loop','Loop')+sw('quick','预读相邻图片','prefetch','Prefetch'))+'<div class="caption">外部看图</div>'+panel(item('external','系统默认',''));
  if(tab===3)html='<h2>压缩包密码</h2>'+panel('<div class="row">'+svg('lock')+passwordField('password','仅本次打开')+btn('open','folder','打开',-1,'primary')+'</div>')+
  '<div class="caption">临时解压根目录</div>'+panel('<div class="row">'+svg('drive')+'<span class="tempPath" title="'+esc(cfg.TempRoot||'系统默认')+'">'+esc(cfg.TempRoot||'系统默认')+'</span>'+(cfg.TempRoot?btn('showTemp','external','打开临时目录'):'')+btn('pickTemp','folder','选择临时解压根目录')+(cfg.TempRoot?btn('resetTemp','restore','恢复系统默认目录'):'')+'</div>')+
  '<small>自定义位置下将创建 FoldArc-Temp，可能包含解密后的文件。</small><div class="caption">缓存</div>'+panel(item('picture','外部相册与拖出文件 · 未加密副本',btn('clean','trash','清理外部相册和拖出缓存')));
@@ -446,11 +455,11 @@ function fileMenu(e,row){
    }else{
     b.dataset.action=item.Op;
     if(!sub)b.onmouseenter=hideSub;
-    if(!b.disabled&&(['editFile','external'].includes(item.Op)||item.Op==='enter'&&['localFileMenu','localPhotoMenu'].includes(key)))loadOpener(b,id);
+    if(!b.disabled&&(['editFile','external'].includes(item.Op)||item.Op==='openLocalFile'))loadOpener(b,id);
     b.onclick=evt=>{
      evt.stopPropagation();hideMenu();
      if(item.Op==='peek'&&$('.peekBody'))$('.peekBody').scrollTop=0;
-     send(item.Op,['enter','photo','external','chooseViewer'].includes(item.Op)?id:-1)
+     send(item.Op,['enter','openLocalFile','photo','external','chooseViewer'].includes(item.Op)?id:-1)
     }
    }
    menu.appendChild(b)
@@ -515,6 +524,7 @@ function sizePanes(){
  if(left+right>space)left=Math.min(left,Math.max(148,space-right));
  if(tree)tree.style.width=left+'px';
  if(peek)peek.style.width=right+'px';
+ const search=$('.searchGroup');if(search)search.style.width=Math.min((right||300)-11,innerWidth*.4)+'px';
 }
 window.addEventListener('resize',()=>{hideMenu();sizePanes();fitTrail()});
 document.addEventListener('dblclick',e=>{const k=e.target.dataset.resize;if(k)send(k,0)});
@@ -583,7 +593,7 @@ function trail(v){
   '<div class="location">'+svg(v.Local?'folder':'zip')+'<div class="crumbs">'+parts.map((n,i)=>crumb(n,i)+(i===0?'<button class="ellipsis" data-do="parentsMenu" title="上级目录列表" hidden>…</button>':'')).join('')+
   '<button class="addressBlank" title="'+esc(v.Address)+'" aria-label="编辑路径" data-do="editAddress"></button></div>'+(nodes.length>1?more:'')+btn('editAddress','rename','编辑路径  F4')+'</div>'+
   '<div class="addressForm" hidden><input id="address" aria-label="编辑路径" autocomplete="off" spellcheck="false">'+btn('goAddress','right','转到路径  Enter')+'</div>'+
-  btn('copyAddress','copy','复制当前路径')+(!v.Local&&v.Query?'<small>包含子目录</small>':'')+(v.Editing?btn('review','rename','检查修改 ('+v.Editing+')',-1,''):'')+'</div>'
+  btn('copyAddress','copy','复制当前路径')+(!v.Local&&v.Query?'<small>包含子目录</small>':'')+(v.Editing?btn('review','rename','检查修改 ('+v.Editing+')',-1,''):'')+'<div class="searchGroup">'+'<input type="search" id="query" value="'+esc(q)+'" aria-label="搜索" placeholder="'+(v.Local?'搜索当前目录':'搜索当前目录及子目录')+'">'+btn('search','search','搜索')+'</div></div>'
 }
 function fitTrail(){
  const box=$('.crumbs');if(!box||!box.clientWidth)return;
@@ -717,7 +727,7 @@ function inspector(p){
  }).join('');
  const media=p.Kind==='image'?'<div class="viewport"><img draggable="false" alt="图片预览"></div>':['audio','video'].includes(p.Kind)?mediaView(p.Kind):'';
  const imageTools=p.Kind==='image'?btn('peekFit','fit','适应窗口')+btn('peekActual','actual','预览原始比例'):'';
- return '<aside class="peek"><div class="subhead">预览'+space+(view.Current?.CanOpen&&!view.Current.Archive?btn('enter','external','用默认程序打开'):'')+imageTools+btn('expandPeek',peekExpanded?'shrink':'expand',peekExpanded?'还原预览  Esc':'放大预览')+btn('preview','close','收起预览')+'</div><div class="peekBody'+(media?' visual':'')+'"><strong>'+esc(p.Title)+'</strong><small>'+esc(p.Info)+'</small>'+
+ return '<aside class="peek"><div class="subhead">预览'+space+(view.Current?.CanOpen&&!view.Current.Archive?btn(view.Current.Picture?(view.Local?'openLocalFile':'external'):'enter','external','用默认程序打开',view.Current.ID):'')+imageTools+btn('expandPeek',peekExpanded?'shrink':'expand',peekExpanded?'还原预览  Esc':'放大预览')+btn('preview','close','收起预览')+'</div><div class="peekBody'+(media?' visual':'')+'"><strong>'+esc(p.Title)+'</strong><small>'+esc(p.Info)+'</small>'+(p.Modified?'<small>修改时间　'+esc(p.Modified)+'</small>':'')+
  media+(p.Pages>1?'<div class="pageSwitch">'+btn('previewPage','left','上一页',-1)+p.Page+' / '+p.Pages+btn('previewPage','right','下一页',1)+'</div>':'')+(p.Kind==='loading'?'正在读取…':'')+(media?'':lines)+'<div class="note">'+esc(p.Note)+'</div></div></aside>';
 }
 async function showPreview(p){
@@ -829,6 +839,28 @@ document.addEventListener('wheel',e=>{
   document.documentElement.style.setProperty('--readSize',readSize+'px')
  }
 },{passive:false});
+const tileImages=new Map();
+function fillTiles(v){
+ if(gridMode()<2||v.Screen!=='list')return;
+ const rows=new Map(v.Rows.map(r=>[r.ID,r]));
+ for(const el of document.querySelectorAll('.files.icons tbody tr[data-id]')){
+  const r=rows.get(+el.dataset.id),cell=el.querySelector('.name');
+  if(!r?.Thumb||!cell||cell.querySelector('img')?.dataset.key===r.Thumb)continue;
+  const img=document.createElement('img');img.hidden=true;img.alt='';img.dataset.key=r.Thumb;
+  img.style.height=(rowH()-38)+'px';
+  cell.querySelector('img')?.remove();cell.prepend(img);
+  if(!tileImages.has(r.Thumb)){
+   const url=request('tile',{ID:r.ID,Key:r.Thumb}).then(async res=>{
+    if(res.status!==200)return '';
+    const blob=await res.blob();
+    return new Promise((ok,fail)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=fail;f.readAsDataURL(blob)});
+   }).catch(()=>'');
+   tileImages.set(r.Thumb,url);
+   if(tileImages.size>256)tileImages.delete(tileImages.keys().next().value);
+  }
+  tileImages.get(r.Thumb).then(src=>{if(src&&img.isConnected){img.src=src;img.hidden=false}});
+ }
+}
 function tableRows(v,create){
  let txt='';
  const cols=columns(),spacer=n=>n>0?'<tr class="pad" aria-hidden="true"><td colspan="'+(cols.length+1)+'" style="height:'+Math.ceil(n/across())*rowH()+'px"></td></tr>':'';
@@ -889,7 +921,7 @@ async function renderView(data){
     !next.Busy&&!next.Dialog&&!view.Busy&&!view.Dialog&&next.Status===view.Status&&next.Query===view.Query&&
     next.Preview.Serial===view.Preview.Serial&&next.Selected===view.Selected&&next.MatchCount===view.MatchCount){
   const scrolling=data.op==='scroll',loaded=view.Preview.Kind==='loading'&&next.Preview.Kind!=='loading'&&$('.peek');
-  if((scrolling||!data.op&&loaded)&&$('.files tbody')){
+  if((scrolling||!data.op&&(loaded||next.ThumbRev!==view.ThumbRev||next.ThumbBusy!==view.ThumbBusy))&&$('.files tbody')){
    view=next;rev=data.Revision;
    if(scrolling){
     $('.files tbody').innerHTML=tableRows(next,false);
@@ -958,17 +990,17 @@ async function renderView(data){
    '</div><div class="bar"><span>分卷大小</span>'+choices('volume',['不分卷','10 MiB','100 MiB','500 MiB','1 GiB','4095 MiB','自定义'],volume)+'<label id="customVolume"><input id="volumeSize" type="number" min="1" max="1048576" value="'+esc(volumeSize)+'"> MiB</label><small id="parts">.001 · .002 · …</small><select id="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select><select id="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select><small id="containerKind"></small>'+'<div id="pwbar" class="bar">'+svg('lock')+passwordField('secret','可选密码')+'<small id="cipher">AES-256　·　文件名可见　·　单文件 ≤ 120 MiB</small></div>';
  }else{
   txt+=btn('tree','tree','目录树');
-  if(v.Local)txt+=btn('folder','folder','选择文件夹')+btn('packSelection','box','压缩所选',-1,'primary')+btn('refreshDir','restore','刷新  F5')+btn('systemFolder','external','在系统文件管理器中打开')
+  if(v.Local)txt+=btn('packSelection','box','压缩所选',-1,'primary')+btn('refreshDir','restore','刷新  F5')+btn('systemFolder','external','在系统文件管理器中打开')
   if(v.IsISO)txt+=btn(v.Mounted?'eject':'mount','disc',v.Mounted?'弹出镜像':'挂载镜像',-1,'primary')
   if(v.HasArchive)txt+=btn('extract','extract',v.Selected?'解压所选 ('+v.Selected+')':'解压到…',-1,'primary')+btn('smart','smart','智能解压',-1,'')+btn('test','verify','测试压缩包');
   if(v.HasArchive&&!v.IsISO)txt+=btn('insert','plus','添加文件')+btn('insertDir','adddir','添加文件夹');
-  if(v.HasPics)txt+=btn('external','picture','外部看图');
+
   txt+='<button class="tool" disabled title="剪切">'+svg('cut')+'</button>'+btn('copyFiles','copy','复制文件')+'<button class="tool" disabled title="删除">'+svg('trash')+'</button>'+btn('viewMode','grid','视图与列设置');
-  txt+='<input type="search" id="query" value="'+esc(q)+'" aria-label="搜索" placeholder="'+(v.Local?'搜索当前目录':'搜索当前目录及子目录')+'">'+btn('search','search','搜索')+btn('preview','side','预览窗格');
+  txt+=space+btn('preview','side','预览窗格');
  }
  const sortBy=(key,name)=>{
   const marker=v['Sort'+key[0].toUpperCase()+key.slice(1)];
-  return '<button data-do="sort" data-sort="'+key+'">'+name+(marker||svg('sort'))+'</button>';
+  return '<button data-do="sort" data-sort="'+key+'">'+name+(marker||'')+'</button>';
  };
  const allTitle=v.AllSelected?'取消选择':'全选搜索结果';
  const checkAll='<input type="checkbox" data-do="all" title="'+allTitle+'" aria-label="'+allTitle+'" '+(v.AllSelected?'checked':'')+(v.MatchCount?'':' disabled')+'>';
@@ -1023,11 +1055,11 @@ async function refresh(){
  const res=await request('api',{...c,Revision:rev});
  if(!res.ok)throw Error();
  if(res.status===205){ended=true;document.body.textContent='已退出叠卷';return}
- if(res.status===200){const data=await res.json();syncVisits(view,data.View,c.Op);data.op=c.Op;await paint(data)}
+ if(res.status===200){const data=await res.json();syncVisits(view,data.View,c.Op);data.op=c.Op;await paint(data);fillTiles(view)}
  }catch(e){$('#notice').textContent='请重新启动叠卷';console.error(e)}
  finally{
   busy=false;clearTimeout(polling);
-  const loading=view.Preview?.Turning||view.Preview?.Kind==='loading'||view.Screen==='gallery'&&!view.Dimensions&&!view.Failed;
+  const loading=view.ThumbBusy||view.Preview?.Turning||view.Preview?.Kind==='loading'||view.Screen==='gallery'&&!view.Dimensions&&!view.Failed;
   if(!ended)polling=setTimeout(refresh,queue.length?0:loading?55:view.Busy?125:document.hidden?15000:3000)
  }
 }
@@ -1065,7 +1097,7 @@ function send(op,index=-1,sort=''){
   paint({View:view,Revision:rev,Config:cfg,Frame:latestFrame});return
  }
  let cmd={Op:op,Index:index,Text:op==='sort'?sort:q,Format:formats[fmt],Mode:modes[mode]};
- if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','officeGraphics','engineeringTools','drawings','language','tree','preview','treeWidth','previewWidth','theme','format','level','loop','prefetch','compact','packed','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
+ if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','officeGraphics','engineeringTools','drawings','language','tree','preview','treeWidth','previewWidth','theme','format','level','internalViewer','loop','prefetch','compact','packed','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
  if(op==='save'){maskPasswords();if(fmt===22&&$('#rarMode').selectedIndex===1)cmd.Mode='rar-compress';cmd.Spanned=fmt===0&&volume>0&&$('#zipStyle').selectedIndex===1;cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;secret='';$('#secret').value='';updateFormat()}
  if(op==='open'){cmd.Password=$('#password')?.value||'';tab=-1}
  if(['home','new','open','folder'].includes(op)){q='';secret='';lastScroll=0;volume=0;fmt=cfg.Format;mode=cfg.Level}

@@ -280,6 +280,30 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, content)
 		return
 	}
+	if r.URL.Path == "/tile" {
+		var req struct {
+			ID  int
+			Key string
+		}
+		var data []byte
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&req) == nil && a.tiles.book == a.b && a.v.Screen == "list" && a.cfg.Table.Mode >= 2 {
+			if tile, ok := a.tiles.items[req.ID]; ok && tile.key == req.Key {
+				data = tile.data
+			}
+		}
+		s.mu.Unlock()
+		if len(data) == 0 {
+			w.WriteHeader(204)
+			return
+		}
+		if len(data) > 4 && string(data[:4]) == "<svg" {
+			h.Set("Content-Type", "image/svg+xml")
+		} else {
+			h.Set("Content-Type", "image/png")
+		}
+		_, _ = w.Write(data)
+		return
+	}
 	if r.URL.Path == "/preview" {
 		d := a.peek.data
 		ready := a.v.Screen == "list" && !a.cfg.HidePreview && d != nil && r.URL.Query().Get("id") == fmt.Sprint(d.Serial)
@@ -290,7 +314,12 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.frame != nil {
 			h.Set("Content-Type", "image/png")
-			_ = d.frame.png(w)
+			if len(d.frame.vector) > 0 {
+				h.Set("Content-Type", "image/svg+xml")
+				_, _ = w.Write(d.frame.vector)
+			} else {
+				_ = d.frame.png(w)
+			}
 			return
 		}
 		if len(d.media) > 0 {
@@ -310,7 +339,12 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.Set("Content-Type", "image/png")
-		_ = f.png(w)
+		if len(f.vector) > 0 {
+			h.Set("Content-Type", "image/svg+xml")
+			_, _ = w.Write(f.vector)
+		} else {
+			_ = f.png(w)
+		}
 		return
 	}
 	defer s.mu.Unlock()
@@ -347,6 +381,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(205)
 		return
 	}
+	a.syncTiles()
 	if c.Revision == a.revision {
 		w.WriteHeader(204)
 		return

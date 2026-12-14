@@ -25,6 +25,8 @@ type gesture struct {
 	lastLo, lastHi             int
 }
 type listMouse struct {
+	assets                      *desktopAssets
+	hoverFile, searchWidth      int
 	lastTurn                    time.Time
 	textStep                    int
 	geometry                    tableGeometry
@@ -109,6 +111,11 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 		id = a.v.Rows[n].ID
 	}
 	check := x-clip.l <= 37 && m.geometry.Mode < 2
+	if id >= 0 && m.geometry.Mode >= 2 {
+		dx := x - first.l - float32(n%m.across()*m.geometry.Tile)
+		dy := y - first.t - float32(n/m.across())*h
+		check = dx >= 0 && dx <= 27 && dy >= 0 && dy <= 27
+	}
 	if double && id >= 0 && !check {
 		m.enqueue(command{Op: "enter", Index: id})
 		return true
@@ -503,7 +510,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 // Only subclass our own window. Leave the native scroll thumb, text fields,
 // controls, nonclient region and other windows to their default handlers.
 func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr, enabled func() bool, enqueue func(command)) (*listMouse, error) {
-	m := &listMouse{a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
+	m := &listMouse{hoverFile: -1, a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
 	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
@@ -597,7 +604,13 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			if m.shortcut(wp, keyDown(17), keyDown(16), keyDown(18)) {
 				return 0
 			}
+		case 0x2a3: // WM_MOUSELEAVE
+			m.hover(-1, -1)
 		case 0x201, 0x203, 0x200, 0x202, 0x205:
+			if msg == 0x200 && m.gesture == nil {
+				factor := scaleFor(hwnd)
+				m.hover(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
+			}
 			if m.gesture == nil && m.column == nil && m.splitter == nil && (msg == 0x200 || msg == 0x202) {
 				break
 			}
@@ -744,4 +757,24 @@ func (m *listMouse) moveFocus(k uintptr, shift bool) {
 	}
 	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(max(0, y))))
 	m.updateWindow()
+}
+
+// Keep the hit target fixed while the check glyph appears and disappears.
+func (m *listMouse) hover(x, y float32) {
+	if m.setField == nil {
+		return
+	}
+	id := -1
+	if x >= 0 && m.enabled() && !m.expanded && len(m.a.v.Rows) > 0 {
+		if b := m.rect(m.scroll); x >= b.l && x < b.r-listGutter && y >= b.t && y < b.b {
+			if i := m.rowAt(x, y, m.rect(m.first())); i >= 0 && i < len(m.a.v.Rows) {
+				id = m.a.v.Rows[i].ID
+			}
+		}
+	}
+	if id != m.hoverFile {
+		m.hoverFile = id
+		m.setField("hoverFile", id)
+		m.ui("window_invalidate", m.win)
+	}
 }

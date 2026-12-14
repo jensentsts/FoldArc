@@ -78,7 +78,7 @@ func init() {
 	}
 }
 
-var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "jfi", "jifp", "png", "apng", "gif", "bmp", "webp", "tiff", "tif", "ico", "cur", "qoi"}
+var pictureExts = []string{"jpg", "jpeg", "jpe", "jif", "jfif", "jfi", "jifp", "png", "apng", "gif", "bmp", "webp", "tiff", "tif", "ico", "cur", "qoi", "svg", "svgz"}
 
 func archivePath(name string) bool {
 	base, n := volumeNumber(name)

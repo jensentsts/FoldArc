@@ -10,7 +10,6 @@ import (
 	graphics "foldarc/src/internal/preview"
 	"image"
 	"io"
-	"math"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -19,8 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/srwiley/oksvg"
-	"github.com/srwiley/rasterx"
 	"golang.org/x/image/draw"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/encoding/unicode"
@@ -28,12 +25,12 @@ import (
 
 type previewLine struct{ Kind, Text, Right, Third string }
 type preview struct {
-	Page, Pages             int
-	Turning                 bool
-	columns                 []string
-	Title, Info, Kind, Note string
-	Lines                   []previewLine
-	Serial                  uint64
+	Page, Pages                       int
+	Turning                           bool
+	columns                           []string
+	Title, Info, Kind, Note, Modified string
+	Lines                             []previewLine
+	Serial                            uint64
 }
 type previewData struct {
 	source  pageSet
@@ -150,6 +147,7 @@ func (a *app) cancelPreview() {
 	a.v.Preview = preview{Serial: a.peek.serial}
 }
 func (a *app) refreshPreview() {
+	a.stopTiles()
 	a.cancelPreview()
 	if a.v.Screen != "list" || a.b == nil || a.cfg.HidePreview || a.v.Busy {
 		return
@@ -183,6 +181,9 @@ func (a *app) refreshPreview() {
 	}
 	if id >= 0 {
 		p.Title = path.Base(b.items[id].name)
+		if mod := b.items[id].mod; !mod.IsZero() {
+			p.Modified = mod.Format("2006-01-02 15:04:05")
+		}
 	}
 	if d := b.tree.dirs[id]; d != nil {
 		p.Info = "文件夹"
@@ -229,9 +230,6 @@ func (a *app) refreshPreview() {
 	e := b.items[id]
 	ext := strings.ToLower(strings.TrimPrefix(path.Ext(e.name), "."))
 	p.Info = strings.ToUpper(shorten(ext, 12)) + "  ·  " + size(e.size)
-	if !e.mod.IsZero() {
-		p.Info += "  ·  " + e.mod.Format("2006-01-02")
-	}
 	if nestedArchive(e.name) && (e.size > 256<<10 || !oneOf(ext, "zip cbz jar apk")) {
 		p.Kind = "info"
 		p.Note = "双击打开压缩包"
@@ -304,6 +302,9 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 			return x
 		}
 		d.Info = fmt.Sprintf("%d × %d   ·   %s", f.w, f.h, size(e.size))
+		if isVector(e.name) {
+			d.Info = strings.ToUpper(ext) + "   ·   " + size(e.size)
+		}
 		d.frame = thumbnail(f)
 		d.Kind = "image"
 		return nil
@@ -314,12 +315,12 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	limit := int64(256 << 10)
 	d.mime = mediaTypes[ext]
 	switch {
+	case webDocument(e.name):
+		limit = 256 << 10
 	case d.mime != "":
 		limit = 96 << 20
 	case office || legacy || engineering || ext == "pdf":
 		limit = 32 << 20
-	case ext == "svg":
-		limit = 3 << 20
 	case !d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext):
 		limit = 32 << 20
 	case oneOf(ext, "exe dll so bin dat 7z rar gz xz zst iso"):
@@ -359,6 +360,8 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		return ctx.Err()
 	}
 	switch {
+	case webDocument(e.name):
+		d.webSummary(raw)
 	case d.mime != "":
 		d.Kind = strings.Split(d.mime, "/")[0]
 		d.media = raw
@@ -372,22 +375,6 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		}
 		d.plain(string(txt), false)
 		d.Note = "PDF  ·  前 4 页文字"
-	case ext == "svg":
-		icon, x := oksvg.ReadIconStream(bytes.NewReader(raw))
-		if x != nil {
-			return x
-		}
-		w, h := icon.ViewBox.W, icon.ViewBox.H
-		if !(w > 0 && h > 0 && w <= 1e7 && h <= 1e7) {
-			return errors.New("SVG 尺寸无效")
-		}
-		scale := math.Min(840/w, 840/h)
-		iw, ih := max(1, int(w*scale)), max(1, int(h*scale))
-		img := image.NewRGBA(image.Rect(0, 0, iw, ih))
-		icon.SetTarget(0, 0, float64(iw), float64(ih))
-		icon.Draw(rasterx.NewDasher(iw, ih, rasterx.NewScannerGV(iw, ih, img, img.Bounds())), 1)
-		d.frame = previewImage(img)
-		d.Kind = "image"
 	case engineering || office || legacy:
 		if (engineering || ext == "vsdx" || ext == "vsdm" || ext == "vsd") && d.options.DisableDrawings {
 			return errors.New("工程图预览已关闭")

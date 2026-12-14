@@ -1,12 +1,14 @@
-# <img src="src/ui/assets/mark.svg" width="42" height="42" align="absmiddle" alt=""> 叠卷 · FoldArc
+# <img src="src/ui/assets/mark-small.svg" width="40" height="40" align="absmiddle" alt=""> 叠卷 · FoldArc
 
 [![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=2864d1&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
 
 **简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
-像浏览文件夹一样打开压缩包。单击预览，双击用默认应用打开。可以直接进入嵌套压缩包、拖出文件，也可以编辑后确认写回。
+像浏览文件夹一样打开压缩包。单击预览，双击打开，还可以进入嵌套压缩包、拖出文件、连续看图。
 
-**[下载 1.5.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.0)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
+**副本清理**　打开包内文档后，叠卷会在退出前检查文件是否仍被占用、内容有没有改动。保存并关闭文档后，可以写回、另存或清理工作副本。外部看图、复制和拖出留下的临时文件，可在「设置 → 密码与缓存」中集中清理。[查看清理范围](docs/guide.zh-CN.md#副本清理)
+
+**[下载 1.5.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.1)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
 
 ![叠卷详细信息视图，右侧直接阅读压缩包内的多页 PDF](docs/foldarc-light.png)
 
@@ -14,11 +16,11 @@
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.0/FoldArc-1.5.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.1/FoldArc-1.5.1-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上版本和 Windows 11 支持原生界面。安装向导提供简体中文、英语和日语。便携版需解压完整目录，Windows 11 右键菜单可在设置中单独启用。
 
@@ -30,7 +32,8 @@ macOS 和 Linux 版在默认浏览器中打开本地界面。文件在本机处�
 | --- | --- |
 | 找到文件 | 展开目录树，点击路径段，或按 `Ctrl+F` 搜索。鼠标侧键可前进、后退 |
 | 调整文件列表 | 拖动列边界调宽，拖动标题换序。右击表头选择列，点击「类型」排序 |
-| 看图和读文档 | 滚轮滚动，`Ctrl+滚轮` 缩放。右键可切换到内置看图，文档可逐页阅读 |
+| 看图和读文档 | 图标视图直接显示缩略图。双击默认使用外部看图，可在「设置 → 看图」切换。文档支持分页和缩放 |
+| 离线网页 | 双击 HTML 在默认浏览器中打开，加载包内样式、脚本、字体和图片。浏览时保持压缩包打开 |
 | 解压或编辑 | 智能解压自动判断是否创建外层目录。外部修改可选择写回、另存或保留副本 |
 | 创建与分卷 | 支持 ZIP、7Z、RAR、ISO、TAR 系列和单文件压缩流。[算法与分卷限制](docs/guide.zh-CN.md#格式) |
 
@@ -43,7 +46,7 @@ macOS 和 Linux 版在默认浏览器中打开本地界面。文件在本机处�
 
 ### 预览能力
 
-Windows 版优先使用系统 PDF 渲染器。其他平台可安装 Poppler。内置简化预览支持 PPTX、XLSX、VSDX、ASCII DXF、KiCad 和 Gerber 的部分内容。**简图可能省略图层、标注或版式，核对工程细节请用原应用打开。** LibreOffice 与 KiCad 可按需启用，安装包不捆绑这两个程序。[预览范围](docs/guide.zh-CN.md#预览)
+右侧预览显示修改时间。SVG 和 SVGZ 支持文字、渐变、复用图形和缩放。Windows 版优先使用系统 PDF 渲染器。其他平台可安装 Poppler。内置简化预览支持 PPTX、XLSX、VSDX、ASCII DXF、KiCad 和 Gerber 的部分内容。**简图可能省略图层、标注或版式，核对工程细节请用原应用打开。** LibreOffice 与 KiCad 可按需启用，安装包不捆绑这两个程序。[预览范围](docs/guide.zh-CN.md#预览)
 
 ## 构建与贡献
 

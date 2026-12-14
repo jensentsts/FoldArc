@@ -333,6 +333,8 @@ func (a *app) openInput(s *archiveInput, pw string) {
 }
 
 func (a *app) closeBooks() {
+	a.site.close()
+	a.site = nil
 	a.pending.discard()
 	a.pending = nil
 	a.b.Close()
@@ -356,6 +358,8 @@ func (a *app) returnTo(level int) {
 	a.stop()
 	restore := func() {
 		l := a.parents[level]
+		a.site.close()
+		a.site = nil
 		a.b.Close()
 		for i := len(a.parents) - 1; i > level; i-- {
 			a.parents[i].b.Close()

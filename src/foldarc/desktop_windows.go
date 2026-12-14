@@ -24,6 +24,7 @@ const useBGRA = true
 var markup = ui.Desktop
 
 var brandPNG = ui.Icon
+var captionPNG = ui.Caption
 
 func cstr(s string) *byte { p, _ := syscall.BytePtrFromString(s); return p }
 func readC(p *byte) []byte {
@@ -65,9 +66,9 @@ func desktop(a *app) error {
 	accent := cstr("#2864d1")
 	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
 	runtime.KeepAlive(accent)
-	brandKey := cstr("foldarc.png")
-	ui("asset_register_blob", uintptr(unsafe.Pointer(brandKey)), uintptr(unsafe.Pointer(&brandPNG[0])), uintptr(len(brandPNG)))
-	runtime.KeepAlive(brandKey)
+	assets := &desktopAssets{ui: ui}
+	assets.update(&a.tiles)
+	defer assets.clear()
 	src := cstr(a.translate(nativeMarkup(markup)))
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
@@ -215,13 +216,21 @@ func desktop(a *app) error {
 	enqueue := func(c command) { commands = append(commands, c) }
 	inSettings := false
 	refreshMenus := false
-	syncCaption := installCaption(ui, win, find("caption"), enqueue)
+	bar := find("caption")
+	// Core UI defaults to the large EXE artwork even on a 20 DIP title bar.
+	if im, err := decodePhoto(captionPNG); err == nil {
+		f := previewImage(im)
+		ui("titlebar_set_icon_pixels", bar, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h))
+		runtime.KeepAlive(f)
+	}
+	syncCaption := installCaption(ui, win, bar, enqueue)
 	syncCaption(a, dark, inSettings)
 	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "list" }, enqueue)
 	if mouseErr != nil {
 		return mouseErr
 	}
 	mouse.setField = set
+	mouse.assets = assets
 	mouse.installAddress()
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
@@ -388,6 +397,10 @@ func desktop(a *app) error {
 			fitNext = false
 		}
 		a.drain()
+		a.syncTiles()
+		if assets.book != a.tiles.book || assets.revision != a.tiles.next {
+			assets.update(&a.tiles)
+		}
 		mouse.autoScroll()
 		if a.v.Screen == "list" && !inSettings && last == a.revision {
 			mouse.updateWindow()

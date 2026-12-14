@@ -10,6 +10,7 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	InternalViewer                                                          bool       `json:",omitempty"`
 	Table                                                                   tablePrefs `json:",omitzero"`
 	OfficeGraphics, EngineeringTools, DisableDrawings, DisableSystemPreview bool       `json:",omitzero"`
 	TempRoot                                                                tempRoot   `json:",omitempty"`
@@ -114,6 +115,8 @@ func (a *app) configure(key string, index int) {
 		p.Compact = !p.Compact
 	case "packed":
 		p.HidePacked = !p.HidePacked
+	case "internalViewer":
+		p.InternalViewer = !p.InternalViewer
 	case "loop":
 		p.Loop = !p.Loop
 	case "prefetch":

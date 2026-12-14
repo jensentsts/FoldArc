@@ -13,7 +13,7 @@ type menuAction struct{ Op, Label, Icon, Key string }
 var menuActions = map[string]menuAction{
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
-	"openLocalFile": {"enter", "用默认程序打开", "external", "Enter"},
+	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},
 	"chooseLocal":   {"chooseLocal", "选择其他应用…", "app", ""},
 	"openLocal":     {"enter", "打开", "folder", "Enter"},
 	"packSelection": {"packSelection", "压缩所选…", "box", ""},
@@ -179,7 +179,7 @@ func nativeMenus() string {
 			out.WriteString("<separator/>\n")
 			return
 		}
-		if n.Op == "editFile" || n.Op == "external" || n.Op == "enter" && n.Label == "用默认程序打开" {
+		if n.Op == "editFile" || n.Op == "external" || n.Op == "openLocalFile" {
 			icon = `<img :src="openerIcon" width="20" height="20" object-fit="contain"/>`
 			n.Label = "{{openerLabel}}"
 		}

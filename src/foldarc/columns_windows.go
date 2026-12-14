@@ -10,6 +10,7 @@ import (
 )
 
 type tableGeometry struct {
+	First                                  int
 	Slots                                  [6]columnSlot
 	Width, Height, Count, Tile, Mode, Zoom int
 }
@@ -59,6 +60,12 @@ func (m *listMouse) sizeTable() {
 		g.Height = max(76, (tile-12)*g.Zoom/100)
 	}
 	g.Slots = m.a.columnLayout(w, p)
+	for _, s := range g.Slots {
+		if s.Width > 0 {
+			g.First = s.Order
+			break
+		}
+	}
 	if g == m.geometry {
 		return
 	}
@@ -85,7 +92,7 @@ func (m *listMouse) sizeTable() {
 }
 func (m *listMouse) headerAt(x, y float32) (columnSlot, bool, bool) {
 	r := m.rect(m.find("tableHead"))
-	if m.expanded || !m.enabled() || x < r.l+checkWidth || x >= r.r || y < r.t || y >= r.b {
+	if m.expanded || !m.enabled() || x < r.l+checkWidth-26 || x >= r.r || y < r.t || y >= r.b {
 		return columnSlot{}, false, false
 	}
 	left := r.l + checkWidth

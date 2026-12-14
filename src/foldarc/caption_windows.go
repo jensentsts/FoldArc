@@ -27,6 +27,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		id, name, op string
 		h            uintptr
 	}
+	localView := false
 	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "new", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}}
 	for i := range buttons {
 		b := &buttons[i]
@@ -36,6 +37,9 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		runtime.KeepAlive(id)
 		ui("widget_on_click", b.h, syscall.NewCallback(func(_, _ uintptr) uintptr {
 			c := command{Op: b.op, Index: -1}
+			if b.op == "open" && localView {
+				c.Op = "folder"
+			}
 			if b.op == "light" || b.op == "dark" {
 				c = command{Op: "pref", Text: "theme", Index: 1}
 				if b.op == "dark" {
@@ -49,6 +53,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 	var prev string
 	return func(a *app, dark, settings bool) {
 		v := a.v
+		localView = v.Local && v.Screen == "list" && !settings
 		title := "叠卷   ·   FoldArc"
 		if settings {
 			title = "设置   ·   叠卷"
@@ -65,6 +70,9 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			}
 		}
 		key := title + "|" + v.Screen
+		if localView {
+			key += "|local"
+		}
 		if v.Dialog != nil {
 			key += "?"
 		}

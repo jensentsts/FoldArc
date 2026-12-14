@@ -200,10 +200,12 @@ func (a *app) navigate(c command) {
 				return
 			}
 		}
-		if id >= len(a.b.items) {
+		if id < 0 || id >= len(a.b.items) {
 			return
 		}
-		if a.b.local {
+		if a.cfg.InternalViewer && a.b.items[id].picture {
+			a.act(command{Op: "photo", Index: id})
+		} else if a.b.local {
 			a.enterLocal(id)
 		} else if t.dirs[id] != nil {
 			a.browse(id, true)

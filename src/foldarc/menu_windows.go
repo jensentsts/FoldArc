@@ -37,10 +37,10 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 		}
 		if len(app.Icon) > 0 {
 			icon = fmt.Sprintf("opener-%08x.png", crc32.ChecksumIEEE(app.Icon))
-			key := cstr(icon)
-			m.ui("asset_register_blob", uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&app.Icon[0])), uintptr(len(app.Icon)))
-			runtime.KeepAlive(key)
-			runtime.KeepAlive(app)
+		}
+		if m.assets != nil && m.assets.opener.key != icon {
+			m.assets.opener = tileImage{key: icon, data: app.Icon}
+			m.assets.update(&m.a.tiles)
 		}
 		m.setField("hasOpener", app.Name != "")
 		m.setField("openerIcon", icon)
