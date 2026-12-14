@@ -1,16 +1,15 @@
-### 路径栏、大目录性能与深浅色界面
+### Windows 安装与升级修复
 
-- 路径栏保留根目录与当前位置。点击省略号查看全部上级目录，点击空白处编辑，右侧按钮复制完整路径。支持粘贴嵌套包路径并逐层输入密码。
-- Windows 支持 `Ctrl+L`、`Alt+D`、`F4` 编辑路径，`Enter` 跳转，`Esc` 取消，`Ctrl+Shift+C` 复制当前位置。
-- 新的深浅配色区分目录树、选中行和预览。窄窗口自动精简列，浏览器小窗口将预览移到文件列表下方。
-- 减少 ZIP 索引和搜索的内存分配。回访大目录可复用名称排序，滚动时保留选中统计，只更新新出现的条目。[基准测试](https://github.com/jensentsts/FoldArc/blob/v1.4.0/docs/performance.md)
+- 安装器不再请求 Windows 关闭占用文件的程序。若叠卷正在运行，请先保存压缩包的修改并退出叠卷。资源管理器可以保持打开。
+- 右键菜单组件按版本分别存放，升级、修复安装都不会覆盖正在使用的菜单 DLL。新安装默认关闭右键菜单，升级保留已有设置。需要启用或更新时，在「设置 → 压缩与解压 → 资源管理器右键菜单」点「启用 / 修复」。
+- 减少资源管理器在双击文件和显示菜单时的同步查询。可直接覆盖安装旧版，无需先卸载。
 
 ### English
 
-The address bar now supports editing, copying and revisiting nested locations. Open the ellipsis to see hidden folders. Large directories reuse their last default sort order, scrolling avoids recounting the selection and ZIP indexing uses less memory. Light and dark themes now distinguish the file list, tree and preview more clearly.
+Windows Setup no longer asks Restart Manager to close applications. Save your edits, exit FoldArc and install over the current version. Keep File Explorer open. Menu components now use versioned filenames. Setup preserves existing menu registrations and leaves the menu off on new installations. Enable or update it under **Settings → Archives → File Explorer menu**.
 
 ### 日本語
 
-アドレスバーからパスを編集、コピーし、入れ子の書庫に移動できます。`…` で省略された階層を表示します。大きなフォルダーの再表示、検索、スクロールを高速化し、ZIP の読み込み時のメモリ割り当てを削減しました。ライト・ダーク両テーマの配色を更新しました。
+Windows 版のインストーラーは他のアプリの終了を要求しません。書庫の変更を保存し、FoldArc を終了して上書きインストールしてください。エクスプローラーは開いたままで構いません。右クリックメニューのファイルはバージョン別に保存されます。既存の設定は維持され、新規インストール時は無効です。有効化や更新は「設定 → 圧縮と展開」で行えます。
 
 Windows 安装程序提供简体中文、英语和日语，未进行代码签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证。

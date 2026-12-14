@@ -330,7 +330,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.4.0</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.4.1</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>

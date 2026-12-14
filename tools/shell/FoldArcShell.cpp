@@ -70,10 +70,10 @@ struct Selection{
    return;
   }
   stem=p.substr(p.find_last_of(L'\\')+1);
+  size_t dot=stem.rfind(L'.');if(dot==wstring::npos)return;
   SFGAOF attr=0;
   if(SUCCEEDED(a->GetAttributes(SIATTRIBFLAGS_AND,SFGAO_FOLDER|SFGAO_STREAM,&attr))&&
      (attr&SFGAO_FOLDER)&&!(attr&SFGAO_STREAM))return;
-  size_t dot=stem.rfind(L'.');if(dot==wstring::npos)return;
   wstring ext=stem.substr(dot+1);
   if(dot)stem.resize(dot);
   for(auto& c:ext)if(c>=L'A'&&c<=L'Z')c+=32;
@@ -133,6 +133,7 @@ struct Lifetime{
 
 class Command final:public IExplorerCommand,public IShellExtInit,public IContextMenu,public Lifetime{
  const unsigned id;
+ ComPtr<IDataObject> pending;
  ComPtr<IShellItemArray> selection;
  vector<unsigned> actions;
  HBITMAP bitmap=nullptr;
@@ -149,8 +150,9 @@ public:
   else return E_NOINTERFACE;
   AddRef();return S_OK;
  }
- HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray* a,PWSTR* out)override COM_TRY{
-  return SHStrDupW(Selection(a).title(id).c_str(),out);
+ HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*,PWSTR* out)override COM_TRY{
+  // Explorer can request labels on its UI thread, before any state query.
+  return SHStrDupW(Selection(nullptr).title(id).c_str(),out);
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*,PWSTR* out)override COM_TRY{
   if(id){*out=nullptr;return E_NOTIMPL;}
@@ -158,8 +160,18 @@ public:
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*,PWSTR* out)override{*out=nullptr;return E_NOTIMPL;}
  HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* out)override{*out=clsid;out->Data1+=id;return S_OK;}
- HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* a,BOOL,EXPCMDSTATE* state)override COM_TRY{
-  *state=Selection(a).show(id)?ECS_ENABLED:ECS_HIDDEN;
+ HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* a,BOOL allowSlow,EXPCMDSTATE* state)override COM_TRY{
+  if(!state)return E_POINTER;
+  *state=ECS_HIDDEN;
+  DWORD count=0;
+  if(!a||FAILED(a->GetCount(&count))||!count)return S_OK;
+  if(id>=1&&id<=5){
+   if(count!=1)return S_OK;
+   // Avoid path resolution and provider attribute queries on Explorer's UI thread.
+   if(!allowSlow)return E_PENDING;
+   if(!Selection(a).show(id))return S_OK;
+  }
+  if(id!=8||count>1)*state=ECS_ENABLED;
   return S_OK;
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray* a,IBindCtx*)override COM_TRY{return launch(id,a);}COM_CATCH
@@ -167,12 +179,20 @@ public:
  HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand**)override;
 
  HRESULT STDMETHODCALLTYPE Initialize(PCIDLIST_ABSOLUTE,IDataObject* data,HKEY)override{
-  if(!data)return E_INVALIDARG;
   selection.Reset();
-  return SHCreateShellItemArrayFromDataObject(data,IID_PPV_ARGS(&selection));
+  actions.clear();
+  pending=data;
+  return data?S_OK:E_INVALIDARG;
  }
  HRESULT STDMETHODCALLTYPE QueryContextMenu(HMENU menu,UINT pos,UINT first,UINT last,UINT flags)override COM_TRY{
-  if((flags&CMF_DEFAULTONLY)||!selection)return MAKE_HRESULT(SEVERITY_SUCCESS,0,0);
+  // A double-click / default-verb probe does not need an item array.
+  if(flags&(CMF_DEFAULTONLY|CMF_NOVERBS))return S_OK;
+  if(!selection&&pending){
+   HRESULT hr=SHCreateShellItemArrayFromDataObject(pending.Get(),IID_PPV_ARGS(&selection));
+   pending.Reset();
+   if(FAILED(hr))return S_OK;
+  }
+  if(!selection)return S_OK;
   Selection s(selection.Get());actions.clear();
   if(!s.count)return S_OK;
   HMENU sub=CreatePopupMenu();if(!sub)return E_FAIL;

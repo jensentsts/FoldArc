@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,34 @@ import (
 )
 
 const shellClass = "{F64FD138-DCA7-4964-94E1-58AEAEB02371}"
+const shellComponent = "FoldArcShell-" + version
+
+// A loaded Explorer DLL must remain in place across upgrades. Accept the
+// legacy name and earlier side-by-side versions only from this install.
+func ownsShellServer(dir, path string) bool {
+	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Dir(path), filepath.Clean(dir)) {
+		return false
+	}
+	name := strings.ToLower(filepath.Base(path))
+	if name == "foldarcshell.dll" {
+		return true
+	}
+	tag, ok := strings.CutPrefix(name, "foldarcshell-")
+	if !ok {
+		return false
+	}
+	tag, ok = strings.CutSuffix(tag, ".dll")
+	if !ok || strings.Count(tag, ".") != 2 {
+		return false
+	}
+	for part := range strings.SplitSeq(tag, ".") {
+		if _, err := strconv.ParseUint(part, 10, 16); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 const shellServer = `Software\Classes\CLSID\` + shellClass + `\InprocServer32`
 
 var shellKeys = []string{
@@ -54,9 +83,10 @@ func registerShell(ctx context.Context, remove bool) (string, error) {
 		return "", err
 	}
 	dir := filepath.Dir(exe)
-	dll := filepath.Join(dir, "FoldArcShell.dll")
+	dll := filepath.Join(dir, shellComponent+".dll")
 	previous := shellValue(shellServer)
-	if remove && !strings.EqualFold(previous, dll) {
+	owned := ownsShellServer(dir, previous)
+	if remove && !owned {
 		return "此副本未注册右键菜单", nil
 	}
 	if !remove {
@@ -64,7 +94,7 @@ func registerShell(ctx context.Context, remove bool) (string, error) {
 			return "", errors.New("请保留 FoldArc.exe 原文件名")
 		}
 		if fi, x := os.Lstat(dll); x != nil || !fi.Mode().IsRegular() {
-			return "", errors.New("未找到 FoldArcShell.dll，请重新安装完整版本")
+			return "", errors.New("缺少当前版本的右键菜单组件，请重新解压完整安装包")
 		}
 		if err = setShellKey(shellServer, dll); err != nil {
 			return "", err
@@ -78,7 +108,7 @@ func registerShell(ctx context.Context, remove bool) (string, error) {
 	defer windows.NewLazySystemDLL("shell32.dll").NewProc("SHChangeNotify").Call(0x08000000, 0, 0, 0)
 	var deployErr error
 	if windows.RtlGetVersion().BuildNumber >= 22000 {
-		deployErr = deployShell(ctx, dir, remove, previous != "" && !strings.EqualFold(previous, dll))
+		deployErr = deployShell(ctx, dir, remove, previous != "" && !owned)
 	}
 	if remove {
 		var errs []error
@@ -87,8 +117,12 @@ func registerShell(ctx context.Context, remove bool) (string, error) {
 				errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
 			}
 		}
-		for _, key := range []string{shellServer, filepath.Dir(shellServer)} {
-			errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
+		// Keep the ownership marker if Windows deferred removal, so a
+		// subsequent explicit retry can still identify this installation.
+		if deployErr == nil && strings.EqualFold(shellValue(shellServer), previous) {
+			for _, key := range []string{shellServer, filepath.Dir(shellServer)} {
+				errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
+			}
 		}
 		if err = errors.Join(errs...); err != nil {
 			return "", err
@@ -114,15 +148,21 @@ func deployShell(parent context.Context, dir string, remove, relocate bool) erro
  `
 	if remove || relocate {
 		script += `$old | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName }
+ $old=$null
  `
 	}
 	if !remove {
 		script += `$loc=$env:FOLDARC_SHELL_BASE
- Add-AppxPackage -Path (Join-Path $loc 'FoldArcShell.msix') -ExternalLocation $loc -AllowUnsigned
- if (!(Get-AppxPackage -Name $name | Where-Object { $_.Publisher -eq $pub })) { throw 'Missing identity' }`
+ $version=[version]$env:FOLDARC_SHELL_VERSION
+ $package=Join-Path $loc $env:FOLDARC_SHELL_PACKAGE
+ if (!$old -or $old.Version -ne $version) {
+    Add-AppxPackage -Path $package -ExternalLocation $loc -AllowUnsigned -DeferRegistrationWhenPackagesAreInUse
+ }
+ if (!(Get-AppxPackage -Name $name | Where-Object { $_.Publisher -eq $pub -and $_.Version -eq $version })) { throw 'Missing identity' }`
 	}
 	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = append(os.Environ(), "FOLDARC_SHELL_BASE="+dir)
+	cmd.Env = append(os.Environ(), "FOLDARC_SHELL_BASE="+dir,
+		"FOLDARC_SHELL_PACKAGE="+shellComponent+".msix", "FOLDARC_SHELL_VERSION="+version+".0")
 	hideHelper(cmd)
 	return cmd.Run()
 }

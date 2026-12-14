@@ -169,7 +169,7 @@ FoldArc-Temp 已有其他文件，请选择不同目录|FoldArc-Temp already con
 正在更新右键菜单…|Updating Explorer menu…|右クリックメニューを更新中…
 此副本未注册右键菜单|This copy has no Explorer menu|このコピーのメニューは登録されていません
 请保留 FoldArc.exe 原文件名|Keep the executable name FoldArc.exe|FoldArc.exe のファイル名を変更しないでください
-未找到 FoldArcShell.dll，请重新安装完整版本|Missing FoldArcShell.dll. Reinstall the complete package.|FoldArcShell.dll が見つかりません。再インストールしてください。
+缺少当前版本的右键菜单组件，请重新解压完整安装包|Missing menu components. Extract the complete package for this version.|このバージョンのメニュー用ファイルがありません。パッケージ全体を展開してください。
 经典菜单已移除，未能确认新版菜单移除结果|Classic menu removed. Modern menu removal could not be confirmed.|従来のメニューを削除しました。新しいメニューの削除を確認できません。
 已移除资源管理器右键菜单|Explorer menu removed|右クリックメニューを削除しました
 经典菜单已启用，Win11 注册未成功。请使用「显示更多选项」。|Classic menu enabled. Windows 11 registration failed. Use Show more options.|従来のメニューを有効にしました。Windows 11 の登録に失敗しました。「その他のオプションを表示」をお使いください。

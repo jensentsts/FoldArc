@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.4.0"
+const version = "1.4.1"
 const pageSize = 48
 
 type row struct {

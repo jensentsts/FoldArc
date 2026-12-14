@@ -143,18 +143,59 @@ jobs:
             if ($associations.GetValue('.docx') -or $associations.GetValue('.iso')) { throw 'Unexpected document association' }
             $associations.Close()
             if ((Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\RegisteredApplications' -Name FoldArc) -ne 'Software\FoldArc\Capabilities') { throw 'Default apps registration missing' }
-            foreach ($kind in '*','Directory') {
-              $k = Get-Item -LiteralPath "HKCU:\Software\Classes\$kind\shellex\ContextMenuHandlers\FoldArc" -ErrorAction Stop
-              if ($k.GetValue('') -ne '{F64FD138-DCA7-4964-94E1-58AEAEB02371}') { throw "Missing shell menu $kind" }
-              $k.Close()
+            $handlers = @('*','Directory') | ForEach-Object { "HKCU:\Software\Classes\$_\shellex\ContextMenuHandlers\FoldArc" }
+            $server = 'HKCU:\Software\Classes\CLSID\{F64FD138-DCA7-4964-94E1-58AEAEB02371}\InprocServer32'
+            foreach ($key in ($handlers + $server)) {
+              if (Test-Path -LiteralPath $key) { throw "Unexpected automatic menu registration $key" }
             }
-            foreach ($file in 'core-ui.dll','FoldArcShell.dll','FoldArcShell.msix','LICENSE','THIRD_PARTY.txt','README.md') {
+            foreach ($file in 'core-ui.dll',"FoldArcShell-$version.dll","FoldArcShell-$version.msix",'LICENSE','THIRD_PARTY.txt','README.md') {
               if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
+            }
+            if (Test-Path -LiteralPath "$target\FoldArcShell.dll") { throw 'Legacy file would collide with existing Explorer extensions' }
+            if ($lang -eq 'zh') {
+              # A mapped shell extension must never be replaced or enlisted for shutdown.
+              $installer = "dist\FoldArc-$version-windows-x64-setup.exe"
+              $legacy = Join-Path $target 'FoldArcShell.dll'
+              [IO.File]::WriteAllText($legacy,'locked legacy shell')
+              $oldLock = [IO.File]::Open($legacy,'Open','Read','Read')
+              $liveLock = [IO.File]::Open("$target\FoldArcShell-$version.dll",'Open','Read','Read')
+              try {
+                $repairLog = Join-Path $env:RUNNER_TEMP 'repair.log'
+                $repair = $argsSetup.Replace($setupLog,$repairLog)
+                $proc = Start-Process -FilePath $installer -ArgumentList $repair -WindowStyle Hidden -Wait -PassThru
+                if ($proc.ExitCode -ne 0 -or [IO.File]::ReadAllText($legacy) -ne 'locked legacy shell') { throw 'Locked menu upgrade failed' }
+                foreach ($key in ($handlers + $server)) {
+                  if (Test-Path -LiteralPath $key) { throw 'Upgrade reactivated disabled menu' }
+                }
+              } finally { $oldLock.Dispose(); $liveLock.Dispose() }
+              Remove-Item -LiteralPath $legacy
+              # A busy archive editor must block the entire upgrade before any file is changed.
+              $busyLog = Join-Path $env:RUNNER_TEMP 'busy.log'
+              $busy = $argsSetup.Replace($setupLog,$busyLog)
+              $appLock = [IO.File]::Open("$target\core-ui.dll",'Open','Read','Read')
+              try {
+                $proc = Start-Process -FilePath $installer -ArgumentList $busy -WindowStyle Hidden -Wait -PassThru
+                if ($proc.ExitCode -ne 7) { throw "Busy upgrade did not stop before writing ($($proc.ExitCode))" }
+              } finally { $appLock.Dispose() }
+              if (!(Select-String -SimpleMatch 'FoldArc cannot update core-ui.dll' -LiteralPath $busyLog)) { throw 'Preflight did not detect locked module' }
+              foreach ($log in $setupLog,$repairLog,$busyLog) {
+                if (Select-String -LiteralPath $log -Pattern 'RestartManager found|RestartManager is closing|RmShutdown|Closing applications using') { throw "Unexpected shutdown attempt in $log" }
+              }
+              Write-Host 'Locked extension and busy editor checks passed'
+            }
+            # This is an explicit user action, separate from the install.
+            $proc = Start-Process -FilePath "$target\FoldArc.exe" -ArgumentList '--register-shell' -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw 'Opt-in menu registration failed' }
+            if ((Get-Item -LiteralPath $server).GetValue('') -ne "$target\FoldArcShell-$version.dll") { throw 'Wrong COM path' }
+            foreach ($key in $handlers) {
+              if ((Get-Item -LiteralPath $key).GetValue('') -ne '{F64FD138-DCA7-4964-94E1-58AEAEB02371}') { throw "Missing menu $key" }
             }
             $proc = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$removeLog""" -WindowStyle Hidden -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target\FoldArc.exe")) { throw "Uninstall failed ($lang)" }
             if (Test-Path -LiteralPath 'HKCU:\Software\Classes\FoldArc.Archive') { throw "Archive class not removed" }
-            if (Test-Path -LiteralPath 'HKCU:\Software\Classes\Directory\shellex\ContextMenuHandlers\FoldArc') { throw "Shell menu not removed" }
+            foreach ($key in ($handlers + $server)) {
+              if (Test-Path -LiteralPath $key) { throw "Shell menu not removed $key" }
+            }
             # A missing /LANG can silently fall back. Verify the text loaded by the built executables.
             foreach ($i in 0,1) {
               $logFile = @($setupLog, $removeLog)[$i]

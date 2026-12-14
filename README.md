@@ -8,21 +8,21 @@
 
 Windows 原生界面采用果核（Guohe）开源的 [Core UI](https://github.com/ghboke/core-ui)。macOS 和 Linux 版通过本地服务在浏览器中显示界面。
 
-[下载 1.4.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.4.0)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
+[下载 1.4.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.4.1)　·　[操作](#操作)　·　[编辑压缩包](#编辑压缩包)　·　[预览](#预览)　·　[格式](#格式)　·　[命令行](#命令行)　·　[构建](#构建)　·　[致谢与许可](#致谢与许可)
 
 ## 下载与安装
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.0/FoldArc-1.4.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-arm64.tar.gz) |
 
-- **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe` 旁边的 `core-ui.dll`、`FoldArcShell.dll` 和 `FoldArcShell.msix`。原生窗口支持将多个文件或文件夹拖到资源管理器。
+- **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和两个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.4.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.4.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -184,7 +184,9 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 单个压缩包 | 打开、智能解压、解压到同名文件夹、校验 |
 | ISO | 挂载镜像 |
 
-安装向导可选「添加资源管理器右键菜单」。便携版或需要重新注册时，打开「设置 → 压缩与解压 → 资源管理器右键菜单」。Windows 11 的新版菜单使用应用身份包，菜单位置由系统决定。若系统拒绝注册未签名的身份包，请使用「显示更多选项」或 `Shift+F10`。可在同一设置页移除菜单。
+从 1.4.1 起，安装和升级保留现有的右键菜单设置。新安装默认关闭。要启用、更新或移除菜单，请打开「设置 → 压缩与解压 → 资源管理器右键菜单」。Windows 11 新版菜单使用应用身份包。若 Windows 拒绝或推迟注册，可用「显示更多选项」或 `Shift+F10`。
+
+升级前请保存压缩包内的修改，退出叠卷。可以直接覆盖安装，无需关闭资源管理器或先卸载旧版。菜单组件按版本分别保存，旧版仍在使用时请保留对应文件。
 
 在 Windows 原生版双击包内的 `.exe` 或 `.msi`，也可以右键选「解压并运行」。确认框显示文件、大小和输出目录。选择「仅解压」或「解压并运行」。整包会留在压缩包旁的新目录，便于继续使用依赖文件。请只运行来源可信的程序。预览不会执行文件。
 

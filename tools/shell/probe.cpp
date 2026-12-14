@@ -25,22 +25,30 @@ int wmain(int argc,wchar_t** argv){
    CHECK(SUCCEEDED(SHCreateShellItemArrayFromIDLists(n,(PCIDLIST_ABSOLUTE*)p,&files)));
    ComPtr<IExplorerCommand> root;
    CHECK(SUCCEEDED(factory->CreateInstance(nullptr,IID_PPV_ARGS(&root))));
+   EXPCMDSTATE rootState;
+   CHECK(root->GetState(files.Get(),FALSE,&rootState)==S_OK&&rootState==ECS_ENABLED);
    EXPCMDFLAGS flags;
    CHECK(SUCCEEDED(root->GetFlags(&flags))&&(flags&ECF_HASSUBCOMMANDS));
    ComPtr<IEnumExplorerCommand> list;
    CHECK(SUCCEEDED(root->EnumSubCommands(&list)));
-   int visible=0;
+   int visible=0,deferred=0;
    while(true){
     ComPtr<IExplorerCommand> item;
     if(list->Next(1,&item,nullptr)!=S_OK)break;
     EXPCMDSTATE state;
+    HRESULT fast=item->GetState(files.Get(),FALSE,&state);
+    CHECK(fast==S_OK||fast==E_PENDING);
+    if(fast==E_PENDING)deferred++;
+    EXPCMDSTATE fastState=state;
     CHECK(SUCCEEDED(item->GetState(files.Get(),TRUE,&state)));
+    CHECK(fast==E_PENDING||fastState==state);
     if(state==ECS_HIDDEN)continue;
     PWSTR label=nullptr;
     CHECK(SUCCEEDED(item->GetTitle(files.Get(),&label))&&label&&*label);
     CoTaskMemFree(label);visible++;
    }
    CHECK(visible==(n==1?7:4));
+   CHECK(deferred==(n==1?5:0));
    ComPtr<IDataObject> data;
    CHECK(SUCCEEDED(files->BindToHandler(nullptr,BHID_DataObject,IID_PPV_ARGS(&data))));
    ComPtr<IShellExtInit> init;
@@ -49,6 +57,8 @@ int wmain(int argc,wchar_t** argv){
    ComPtr<IContextMenu> classic;
    CHECK(SUCCEEDED(root.As(&classic)));
    HMENU menu=CreatePopupMenu();
+   CHECK(classic->QueryContextMenu(menu,0,1,100,CMF_DEFAULTONLY)==S_OK&&GetMenuItemCount(menu)==0);
+   CHECK(classic->QueryContextMenu(menu,0,1,100,CMF_NOVERBS)==S_OK&&GetMenuItemCount(menu)==0);
    auto added=classic->QueryContextMenu(menu,0,1,100,CMF_NORMAL);
    CHECK(SUCCEEDED(added)&&HRESULT_CODE(added)==visible&&GetSubMenu(menu,0));
    DestroyMenu(menu);
