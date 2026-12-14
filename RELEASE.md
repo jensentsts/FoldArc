@@ -1,19 +1,27 @@
-## 叠卷 1.5.2
+## 叠卷 1.5.3
 
-- 视图面板悬浮在文件列表上方，四张布局小图带流光动画。压缩、解压和校验操作移到工具栏右侧。
-- 复制路径按钮移入地址栏，去掉铅笔按钮。点击空白处或按 F4 可编辑路径。Windows 按需加载系统文件图标。
-- Windows 首页放大新建和浏览图标。新建压缩包按名称、原位置、大小、类型、修改时间展示来源。移除来源不会删除原文件。
-- 本地浏览可以进入「此电脑」。打开压缩包后左侧仅列出包内目录。切换目录时，左栏尽量将当前位置居中。深色界面改用中性灰。
-- 文件列表复用可见行。快速跨页滚动时延后生成缩略图。
-- GIF 预览支持暂停、重播和进度定位。大型动画回退为静态预览。Windows 支持兼容软件提供的交互式预览和系统缩略图。
-- 单击 ZIP 可在预览区逐层浏览、翻页、查看文件大小和日期。Windows 版可单独启用资源管理器里的 ZIP 目录树预览，默认关闭。
+### 像浏览文件夹一样制作压缩包
 
-Windows 安装程序未签名，macOS 版未使用 Developer ID 签名或公证。
+- 点「＋」进入文件管理器，混选文件和文件夹，再点「加入清单」。切换目录、查看压缩包或进入设置后，可用前进、后退或鼠标侧键继续之前的操作。
+- 制作页与文件列表共用目录树、预览、缩略图、框选、复选和视图设置。按 Ctrl+V 可以添加文件、截图和文字。垃圾桶按钮只移除清单中的来源，保留原文件。
+- 路径栏显示保存位置和文件名。按 Ctrl+L 直接编辑，或点文件夹按钮选择位置。「开始压缩」按该路径写入，遇到同名文件会提示改名。分卷大小和 ZIP 分卷命名在密码框左侧设置。
+
+### 浏览和预览
+
+- 右栏可以逐层浏览 ZIP、7Z、RAR、ISO 和 TAR 等压缩包。点「占用」查看当前目录内各项解压后的大小与占比。多页文档支持输入页码跳转。
+- Windows 文件管理器从「此电脑」开始，按需读取文件夹和程序的实际图标。快速拖动滚动条时减少重复绘制，标题栏与窗口内容同步切换明暗主题。
+- 修正资源管理器多选压缩时，菜单建议的文件名与实际生成的文件名不一致的问题。
+
+Windows 安装程序和公开版 Win11 菜单身份包未签名。若系统拒绝新版菜单注册，可启用经典菜单，在「显示更多选项」中使用。macOS 版未使用 Developer ID 签名或公证。
 
 ## English
 
-A redesigned source list, This PC, an archive-only tree, a floating layout picker, animated GIF previews with seeking, and interactive ZIP listings. Windows Explorer ZIP preview is opt-in.
+Archive drafts now share the file browser’s tree, previews, selection tools and navigation history. Add files and folders together, paste images or text, and edit the output path with Ctrl+L. Browse more archive formats in the preview pane, compare folder sizes and jump to a document page by number.
+
+The Windows installer and the optional Windows 11 menu package are unsigned. If Windows rejects the menu package, use the classic menu under Show more options. The macOS app has no Developer ID signature or notarization.
 
 ## 日本語
 
-追加元の詳細表示、PC のドライブ一覧、書庫専用ツリー、フローティング表示パネル、GIF の再生とシーク、ZIP 内のフォルダーを移動できるプレビューを追加しました。エクスプローラーの ZIP プレビューは任意で有効にできます。
+新規アーカイブの作成画面でも、フォルダーツリー、プレビュー、複数選択、移動履歴を利用できます。ファイルとフォルダーをまとめて追加し、画像やテキストを貼り付けたり、Ctrl+L で保存先を編集したりできます。プレビューでは複数の書庫形式に対応し、フォルダーごとの容量や割合の確認、ページ番号での移動ができます。
+
+Windows のインストーラーと Windows 11 用メニューのパッケージは未署名です。登録できない場合は「その他のオプションを確認」から従来のメニューをご利用ください。macOS 版は Developer ID による署名と公証を行っていません。

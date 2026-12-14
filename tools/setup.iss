@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.5.2"
+  #define Version "1.5.3"
 #endif
 [Setup]
 AppId=FoldArc.Desktop

@@ -16,15 +16,15 @@
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.2/FoldArc-1.5.2-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和三个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.5.2-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.5.3-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -346,19 +346,19 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 
 叠卷是采用 [MIT 许可](../LICENSE) 的独立开源项目，与果核团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](../THIRD_PARTY.txt)。
 
-## 1.5.2 浏览与预览
+## 1.5.3 浏览与预览
 
 Windows 在「此电脑」中双击盘符进入驱动器。固定磁盘显示容量条。打开压缩包时左侧目录树仅显示当前包内的目录。点击视图按钮或右击列表表头可展开视图面板。
 
-新建页的 × 只移除待压缩来源。要取消整个操作，可以返回首页。
+新建页的垃圾桶按钮只移除清单里的来源，磁盘原件会保留。
 
 单击 GIF 后可以暂停和拖动进度条。动画文件最多 16 MiB、600 帧，各帧画布合计最多 2400 万像素。超出时尝试显示静态首帧。
 
-**浏览压缩包目录**　1.5.2 正式版支持 ZIP，开发版还支持 7Z、RAR、ISO 和 TAR 等格式。单击压缩包，右栏会列出当前层的文件夹和文件。点击文件夹进入，向上箭头返回上一级，蓝色 ZIP 图标回到根目录。点文件可以查看大小，并显示格式提供的压缩后大小和修改时间。每页 48 项。操作只在预览区内进行，双击主列表里的压缩包才会进入该包。
+**浏览压缩包目录**　支持 ZIP、7Z、RAR、ISO 和 TAR 等格式。单击压缩包，右栏会列出当前层的文件夹和文件。点击文件夹进入，向上箭头返回上一级，蓝色 ZIP 图标回到根目录。点文件可以查看大小，并显示格式提供的压缩后大小和修改时间。每页 48 项。操作只在预览区内进行，双击主列表里的压缩包才会进入该包。
 
 ![在外层压缩包的右栏浏览内层 ZIP](zip-preview.png)
 
-**开发版的占用视图**　点右侧预览中的「占用」，可以查看解压后各项的大小和占比。子文件夹汇总内部文件。进入文件夹后，比例按当前目录重新计算，包含所有分页。再次点击「占用」恢复名称顺序。预览提示仅显示部分目录时，统计只包括已读取的项目。
+**占用视图**　点右侧预览中的「占用」，可以查看解压后各项的大小和占比。子文件夹汇总内部文件。进入文件夹后，比例按当前目录重新计算，包含所有分页。再次点击「占用」恢复名称顺序。预览提示仅显示部分目录时，统计只包括已读取的项目。
 
 ![按解压后大小查看文件夹和文件的占比](archive-usage.png)
 

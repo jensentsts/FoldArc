@@ -529,7 +529,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@photoLine--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
    <div class="tab" id="tab4" :class="tab==4?'active':''" @click="section(4)"><!--@display--><label class="sub">文件预览</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.5.2</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.5.3</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
