@@ -14,12 +14,8 @@ type uiCall func(name string, args ...uintptr) uintptr
 // keep their native hit testing. The window's taskbar title follows the book.
 func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*app, bool, bool) {
 	ui("titlebar_set_title_weight", bar, 600)
-	setIcon := func(w uintptr, name string, dark bool) {
-		ink := "#344e65"
-		if dark {
-			ink = "#dce7f4"
-		}
-		svg := cstr(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="` + paths[name] + `" fill="none" stroke="` + ink + `" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
+	setIcon := func(w uintptr, name string) {
+		svg := cstr(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="` + paths[name] + `" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 		ui("titlebar_caption_button_set_svg", w, uintptr(unsafe.Pointer(svg)))
 		runtime.KeepAlive(svg)
 	}
@@ -32,6 +28,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 	for i := range buttons {
 		b := &buttons[i]
 		b.h = ui("titlebar_add_caption_button", bar, 0)
+		setIcon(b.h, b.name)
 		id := cstr(b.id)
 		ui("widget_set_id", b.h, uintptr(unsafe.Pointer(id)))
 		runtime.KeepAlive(id)
@@ -66,7 +63,11 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			} else if v.Screen == "home" {
 				title = "FoldArc"
 			} else {
-				title = v.Title + "   —   FoldArc"
+				name := v.Title
+				if v.Screen == "create" {
+					name = a.translate(name)
+				}
+				title = name + "   —   FoldArc"
 			}
 		}
 		key := title + "|" + v.Screen
@@ -94,13 +95,6 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			return
 		}
 		prev = key
-		// UiColor is passed by reference on Win64 (four floats).
-		bg := [4]float32{245.0 / 255, 247.0 / 255, 251.0 / 255, 1}
-		if dark {
-			bg = [4]float32{32.0 / 255, 32.0 / 255, 32.0 / 255, 1}
-		}
-		ui("titlebar_set_bg_color", bar, uintptr(unsafe.Pointer(&bg)))
-		runtime.KeepAlive(&bg)
 		t := wide(title)
 		ui("titlebar_set_title", bar, uintptr(unsafe.Pointer(t)))
 		ui("window_set_title", win, uintptr(unsafe.Pointer(t)))
@@ -131,7 +125,6 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			visible := uintptr(0)
 			if show {
 				visible = 1
-				setIcon(b.h, b.name, dark)
 			}
 			ui("widget_set_visible", b.h, visible)
 		}

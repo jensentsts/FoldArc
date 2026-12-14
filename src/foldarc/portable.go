@@ -75,11 +75,14 @@ func choose(kind, hint string) ([]string, error) {
 			script = "set fs to choose file with multiple selections allowed\nset txt to \"\"\nrepeat with f in fs\nset txt to txt & POSIX path of f & linefeed\nend repeat\nreturn txt"
 		}
 		if kind == "save" {
-			script = "on run args\nreturn POSIX path of (choose file name default name (item 1 of args))\nend run"
+			script = "on run args\nif (count of args) = 1 then return POSIX path of (choose file name default name (item 1 of args))\nreturn POSIX path of (choose file name default name (item 1 of args) default location (POSIX file (item 2 of args)))\nend run"
 		}
 		cmd = exec.Command("/usr/bin/osascript", "-e", script)
 		if kind == "save" {
-			cmd.Args = append(cmd.Args, hint)
+			cmd.Args = append(cmd.Args, filepath.Base(hint))
+			if filepath.IsAbs(hint) {
+				cmd.Args = append(cmd.Args, filepath.Dir(hint))
+			}
 		}
 	} else if _, e := exec.LookPath("zenity"); e == nil {
 		args := []string{"--file-selection"}
@@ -385,6 +388,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var parts []pastePart
+		var options *creationOptions
 		for {
 			p, err := reader.NextPart()
 			if err == io.EOF {
@@ -401,6 +405,12 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			part := pastePart{data: data}
 			switch p.FormName() {
+			case "options":
+				if len(data) > 32768 || json.Unmarshal(data, &options) != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				continue
 			case "text":
 				part.name = ".txt"
 			case "png":
@@ -414,6 +424,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			parts = append(parts, part)
 		}
+		a.applyDraftOptions(options)
 		a.stagePaste(parts)
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -435,9 +446,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if c.Top != nil && a.v.listing() && !a.v.Busy && a.v.Settings == 0 {
 		a.nav.top = min(max(0, *c.Top), len(a.order))
 	}
-	if opt := c.Options; opt != nil && a.v.Options != nil && opt.Format >= 0 && opt.Format < len(createFormats) && len(opt.VolumeSize) <= 12 {
-		*a.v.Options = *opt
-	}
+	a.applyDraftOptions(c.Options)
 	if c.Op == "copyFiles" {
 		a.copyPortable()
 	} else if c.Op != "" {
@@ -499,3 +508,16 @@ func desktop(a *app) error {
 }
 
 func hideHelper(cmd *exec.Cmd) {}
+
+func (a *app) applyDraftOptions(opt *creationOptions) {
+	if opt != nil && a.sources != nil && opt.Format >= 0 && opt.Format < len(createFormats) && len(opt.VolumeSize) <= 12 {
+		d := a.sources.draft
+		if opt.Format != d.options.Format {
+			d.changeFormat(opt.Format)
+		}
+		if opt.Destination != d.options.Destination {
+			d.pinned = true
+		}
+		d.options = *opt
+	}
+}

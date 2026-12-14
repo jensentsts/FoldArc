@@ -43,42 +43,35 @@ func panelWidths(total int, cfg preferences, moving string) (tree, peek int) {
 // search field on the preview divider until the left cluster needs space,
 // then compact labels and secondary actions before shrinking the input.
 type toolbarMetrics struct {
-	Search, Password, Format, Level, Volume, Style                int
-	FolderLabel, BrowseLabel, WideHint, Copy, Invert, VolumeLabel bool
+	Search, Password, Format, Level, Volume int
+	SaveLabel                               bool
 }
 
 func toolbarSize(width, preview, language int) toolbarMetrics {
 	if preview == 0 || preview == width {
 		preview = 300
 	}
-	// At minimum width the left side still fits a custom multi-part ZIP.
-	search := max(165, min(preview-11, width/2, width-545))
-	left := width - 11 - search
-	b := toolbarMetrics{Search: search, Format: 118, Level: 122, Volume: 122, Style: 124}
-	if width < 980 {
-		b.Format, b.Level = 98, 104
+	b := toolbarMetrics{Search: max(165, min(preview-11, width/2)), Volume: 110, Format: 104, Level: 108, SaveLabel: width >= 1000}
+	// Leave both side switches fixed. A single flexible field absorbs the
+	// remaining space after the command group and compression options.
+	// 345 through View, 10 for the spacer, 60 for the separator,
+	// preview and right inset, 24 between fields and 44 for the icon.
+	reserved := 345 + 10 + 60 + 24 + 44 + 7
+	if width < 960 {
+		reserved -= 35
 	}
-	// Reserve the password hint's full footprint even when it is hidden.
-	// Longer Japanese and English labels collapse to icon buttons earlier.
-	extra, reserve := 0, 677
-	switch language {
-	case 1:
-		extra = 36
-	case 2:
-		extra, reserve = 176, 717
+	if width < 1070 {
+		b.Volume, b.Format, b.Level = 94, 82, 94
 	}
-	b.FolderLabel = width >= 1032+extra
-	b.BrowseLabel = width >= 1120+extra
-	b.WideHint = width >= 1220+extra
-	b.Password = max(140, min(360, width*26/100, width-reserve))
-	b.Copy = left >= 606
-	b.Invert = left >= 650
-	b.VolumeLabel = left >= 730+extra
-	if left < 730 {
-		b.Volume, b.Style = 104, 118
+	if language != 0 {
+		b.SaveLabel = width >= 1120
+		if language == 1 {
+			b.Level = 108
+		}
 	}
-	if left < 606 {
-		b.Volume, b.Style = 96, 110
+	if b.SaveLabel {
+		reserved += 60
 	}
+	b.Password = min(600, max(140, width-reserved-b.Volume-b.Format-b.Level))
 	return b
 }

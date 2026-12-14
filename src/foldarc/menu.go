@@ -11,7 +11,7 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
-	"removeSources": {"removeSources", "从清单移除", "close", "Del"},
+	"removeSources": {"removeSources", "从清单移除", "trash", "Del"},
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
 	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},

@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   pageDraft:"",usingHandler:false,viewPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-1,barSize:{Search:289,Password:306,Format:118,Level:122,Volume:122,Style:124,FolderLabel:true,BrowseLabel:true,WideHint:false,Copy:true,Invert:true,VolumeLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   pageDraft:"",usingHandler:false,viewPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -10,7 +10,7 @@ export default {
     this.action={Request:this.v.Dialog?this.v.Dialog.ID:0,Op:op, Index:index==null?-1:index,Text:text||'',
       Spanned:this.fmt==0&&this.volume>0&&this.zipStyle==1,Volume:op=="save"?(this.volume==6?this.volumeSize+"M":["","10M","100M","500M","1G","4095M"][this.volume]):"",Mode:this.fmt==2&&this.rarMode==1?'rar-compress':['normal','fast','max','store'][(this.fmt==0||this.fmt==4)?this.level:this.streamLevel],Format:/*@createFormats*/[][this.fmt],
       Password:op=='open'?this.password:(op=='save'&&(this.fmt==0||this.fmt==4)?this.secret:''),serial:++this.serial};
-    if(op=='save'||op=='home'||op=='new'||op=='packSelection')this.secret='';
+    if(op=='home'||op=='new'||op=='packSelection')this.secret='';
     if(op=='answer')this.newName='';
     if(op=='open'){this.password='';this.settings=false;this.q='';}
     if(op=='new'||op=='folder'||op=='list'||op=='home') this.settings=false;
@@ -142,10 +142,10 @@ button.flat:hover{background:var(--btn-hover);}
 .actions .seg,.actions .primary{flex-shrink:0;height:32px;border-radius:6px;padding:0 12px;}
 .actions .iconSlot,.actions .glyph,.pager .glyph{width:18px;height:18px;}
 .barContent{flex:1;min-width:0;flex-direction:row;align-items:center;gap:3px;}
-.barSelect{height:30px;}
+.barSelect{height:30px;background:#ffffff;border:1px solid #cedae5;border-radius:7px;}
+.night .barSelect{background:#2b2b2b;border:1px solid #484848;}
+.barSelect:hover,.night .barSelect:hover{border-color:#5085e6;}
 .searchGroup{flex-direction:row;align-items:center;height:32px;gap:2px;}
-.cipherHint{padding:0 3px;justify-content:center;align-items:center;}
-.cipherHint .detail{font-size:11px;}
 .cipherLevel{height:30px;align-items:center;justify-content:center;}
 .passwordRow{height:30px;padding:0 2px 0 9px;flex-direction:row;align-items:center;gap:2px;border-radius:7px;border:1px solid #cedae5;background:#ffffff;}
 .night .passwordRow{border:1px solid #484848;background:#2b2b2b;}
@@ -269,8 +269,8 @@ button.flat:hover{background:var(--btn-hover);}
 .langRow{flex-direction:row;align-items:center;gap:10px;height:38px;}
 .shell{background:#f5f7fb;}
 .night{background:#202020;}
-.actions,.pathbar,.pager,.foot{background:#f5f7fb;}
-.night .actions,.night .pathbar,.night .pager,.night .foot{background:#202020;}
+.windowCaption,.actions,.pathbar,.pager,.foot{background:#f5f7fb;}
+.night .windowCaption,.night .actions,.night .pathbar,.night .pager,.night .foot{background:#202020;}
 .grid,.inspector,.card,.panel,.tile,.confirmBox{background:#ffffff;border-bottom:1px solid #dfe4ec;}
 .night .grid,.night .inspector,.night .card,.night .panel,.night .tile,.night .confirmBox{background:#191919;border-bottom:1px solid #343434;}
 .directory{background:#f7f9fc;border-bottom:1px solid #dfe4ec;}
@@ -413,29 +413,21 @@ button.flat:hover{background:var(--btn-hover);}
 
 .appArt{height:132px;align-items:center;justify-content:center;background:var(--bg-2);}
 .actions{height:42px;padding:0 11px;}
-.createActions{gap:7px;}
-.createActions .seg,.createActions .tool,.createActions .primary{height:30px;}
-.createActions .tool{width:30px;}
-.createActions .seg,.night .createActions .seg{border:0;gap:6px;padding:0 7px;}
-.createActions .seg label,.createActions .primary label{font-size:13px;}
-.createActions .glyph{width:16px;height:16px;}
-.createActions .passwordRow .tool{width:26px;height:26px;}
-.createActions .inactiveSave{background:#dce4ef;cursor:default;}
-.createActions .inactiveSave label,.createActions .inactiveSave .glyph{color:#72839a;}
-.night .createActions .inactiveSave{background:#343434;}
-.night .createActions .inactiveSave label,.night .createActions .inactiveSave .glyph{color:#909090;}
-.pathbar .rule{height:15px;margin:0 2px;}
-.pathbar .viewPicker{width:42px;gap:2px;}
-.pathbar .active,.night .pathbar .active{background:transparent;}
-.pathbar .active .glyph{color:#2563c5;}
-.night .pathbar .active .glyph{color:#8ebeff;}
+.browseActions .inactiveSave{background:#dce4ef;cursor:default;}
+.browseActions .inactiveSave label,.browseActions .inactiveSave .glyph{color:#72839a;}
+.night .browseActions .inactiveSave{background:#343434;}
+.night .browseActions .inactiveSave label,.night .browseActions .inactiveSave .glyph{color:#909090;}
 .browseActions{gap:5px;}
-.browseActions .tool{width:30px;height:30px;}
+.browseActions .tool{width:30px;height:30px;flex-shrink:0;}
+.browseActions .passwordRow .tool{width:26px;height:26px;}
 .browseActions .viewPicker{width:47px;}
 .browseActions .primary,.browseActions .seg{height:30px;padding:0 10px;}
 .browseActions .primary label,.browseActions .seg label{font-size:13px;}
+.browseActions .volumeButton{padding:0 7px;gap:2px;border-color:#cedae5;background:#ffffff;}
+.night .browseActions .volumeButton{border-color:#484848;background:#2b2b2b;}
+.browseActions .volumeButton:hover,.night .browseActions .volumeButton:hover{border-color:#5085e6;}
 .browseActions .glyph{width:17px;height:17px;}
-.browseActions .rule{height:15px;margin:0 4px;}
+.browseActions .rule{flex-shrink:0;height:15px;margin:0 4px;}
 .browseActions .quietAction,.night .browseActions .quietAction{border:0;}
 .browseActions .active,.night .browseActions .active{background:transparent;}
 .browseActions .tool:hover{background:#e6ebf3;}
@@ -449,6 +441,10 @@ button.flat:hover{background:var(--btn-hover);}
 .viewAnchor{gap:0;flex-direction:row;align-items:flex-start;}
 .viewBox{width:350px;gap:10px;padding:13px 15px 14px;border-radius:15px;border:1px solid #d5dbe3;background:#fcfdff;box-shadow:0 9px 26px 1px #10182836;}
 .night .viewBox{background:#252525;border:1px solid #494949;box-shadow:0 10px 28px 2px #00000066;}
+.volumeBox{width:318px;gap:9px;}
+.creationTools,.volumeLine{flex-direction:row;align-items:center;gap:6px;}
+.volumeLine .seg{flex:1;height:31px;padding:0 3px;}
+.volumeLine label{font-size:13px;}
 .viewHead,.viewPair,.viewLine,.viewPick,.viewName,.viewFoot{flex-direction:row;align-items:center;}
 .viewHead{height:28px;gap:4px;}
 .viewTitle{font-size:15px;font-weight:600;color:var(--fg);}
@@ -521,7 +517,7 @@ button.flat:hover{background:var(--btn-hover);}
 </style>
 <template>
 <div class="shell" :class="night?'night':'day'">
- <TitleBar id="caption" title="叠卷"/>
+ <TitleBar class="windowCaption" id="caption" title="叠卷"/>
  <div class="head" v-show="settings">
   <div id="backSettings" class="tool" @click="doIt('settings')"><!--@back--></div><label class="name">设置</label><div class="flex"/>
   <div id="restore" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
@@ -646,16 +642,28 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
  </div>
  <div class="body" v-show="(v.Screen=='list'||v.Screen=='create') && !settings">
-  <div class="actions createActions" v-show="v.Screen=='create'">
-   <div id="add" class="seg" @click="doIt('add')"><!--@plus--><label class="sub">添加文件</label></div>
-   <div id="adddir" class="seg" v-show="!(/*@singleFormats*/false)" @click="doIt('adddir')"><!--@adddir--><label class="sub" v-show="barSize.FolderLabel">添加目录</label></div>
-   <div id="browseSources" class="seg" @click="doIt('browseSources')"><!--@list--><label class="sub" v-show="barSize.BrowseLabel">浏览添加</label></div>
-   <div id="pasteSource" class="tool" @click="doIt('paste')"><!--@paste--></div>
+  <div class="actions browseActions">
+   <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
+   <div class="rule"/>
+   <div id="refreshDir" class="tool" v-show="v.Local" @click="doIt('refreshDir')"><!--@restore--></div>
+   <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
+   <div id="add" class="tool" v-show="v.Screen=='create'" @click="doIt('browseSources')"><!--@plus--></div>
+   <div id="pasteSource" class="tool" v-show="v.Screen=='create'" @click="doIt('paste')"><!--@paste--></div>
+   <div class="rule" v-show="v.Local||v.Screen=='create'"/>
+   <div class="tool locked" id="cut" enabled="false"><!--@cut--></div>
+   <div id="copyFiles" class="tool" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
+   <div class="tool" id="paste" v-show="v.HasArchive && !v.IsISO" @click="doIt('paste')"><!--@paste--></div>
+   <div class="tool locked" id="delete" v-show="v.Screen=='list'" enabled="false"><!--@trash--></div>
+   <div id="removeSources" class="tool" v-show="v.Screen=='create'" @click="doIt('removeSources')"><!--@trash--></div>
+   <div class="rule"/>
+   <div id="invert" v-show="windowWidth>=960" class="tool" @click="doIt('invert')"><!--@invert--></div>
+   <div id="viewMode" class="tool viewPicker" :class="viewPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
    <div class="flex"/>
-   <div class="cipherHint" v-show="(fmt==0||fmt==4) && secret!=''">
-    <label class="detail" v-show="barSize.WideHint">文件名可见 · ≤ 120 MiB</label>
-    <div v-show="!barSize.WideHint"><label class="detail">文件名可见</label><label class="detail">≤ 120 MiB</label></div>
+   <div class="creationTools" v-show="v.Screen=='create'">
+   <div class="seg volumeButton" id="volume" :width="barSize.Volume" @click="doIt('volumeMenu')">
+    <label class="sub flex">{{volume==6?(volumeSize+' MiB'):['不分卷','10 MiB','100 MiB','500 MiB','1 GiB','4095 MiB'][volume]}}</label><!--@down-->
    </div>
+   <label class="small" v-show="/*@singleFormats*/false">仅单个文件</label>
    <div id="passwordRow" class="passwordRow" :width="barSize.Password" v-show="fmt==0||fmt==4">
     <!--@lock--><div id="secretSlot" class="flex"><input id="secret" v-model="secret" placeholder="可选密码" class="secretInput"/></div>
     <div class="tool" id="secretEye" @click="doIt('togglePassword',0,'secret')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
@@ -665,24 +673,10 @@ button.flat:hover{background:var(--btn-hover);}
    <select id="createLevel" class="barSelect" :width="barSize.Level" v-model="level" v-show="(fmt==0||fmt==4) && !secret"><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
    <select class="barSelect" :width="barSize.Level" v-show="fmt==2" v-model="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select>
    <div class="cipherLevel" :width="barSize.Level" v-show="fmt==3 || fmt==7"><label class="sub">{{fmt==3?'ISO · Joliet':'仅存储'}}</label></div>
-   <div id="cipherLevel" class="cipherLevel" :width="barSize.Level" v-show="(fmt==0||fmt==4) && secret!=''"><label class="sub">AES-256</label></div>
-   <div class="primary" id="save" v-show="v.CanAdd" @click="doIt('save')"><!--@box--><label>开始压缩</label></div>
-   <div class="primary inactiveSave" v-show="!v.CanAdd" enabled="false"><!--@box--><label>开始压缩</label></div>
-  </div>
-  <div class="actions browseActions" v-show="v.Screen=='list'">
-   <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
-   <div class="rule"/>
-   <div id="refreshDir" class="tool" v-show="v.Local" @click="doIt('refreshDir')"><!--@restore--></div>
-   <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
-   <div class="rule" v-show="v.Local"/>
-   <div class="tool locked" v-show="v.Screen=='list'" id="cut" enabled="false"><!--@cut--></div>
-   <div id="copyFiles" class="tool" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
-   <div class="tool" id="paste" v-show="v.HasArchive && !v.IsISO" @click="doIt('paste')"><!--@paste--></div>
-   <div class="tool locked" id="delete" v-show="v.Screen=='list'" enabled="false"><!--@trash--></div>
-   <div class="rule"/>
-   <div id="invert" v-show="windowWidth>=960" class="tool" @click="doIt('invert')"><!--@invert--></div>
-   <div id="viewMode" class="tool viewPicker" :class="viewPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
-   <div class="flex"/>
+   <div id="cipherLevel" class="cipherLevel" :width="barSize.Level" v-show="(fmt==0||fmt==4) && secret!=''"><label class="small">AES-256</label><label class="small">≤ 120 MiB</label></div>
+   <div class="primary" id="save" v-show="v.CanAdd" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">开始压缩</label></div>
+   <div class="primary inactiveSave" v-show="!v.CanAdd" enabled="false"><!--@box--><label v-show="barSize.SaveLabel">开始压缩</label></div>
+   </div>
    <div class="tool" id="insert" v-show="v.HasArchive && !v.IsISO" @click="doIt('insert')"><!--@plus--></div>
    <div class="tool" id="insertDir" v-show="v.HasArchive && !v.IsISO" @click="doIt('insertDir')"><!--@adddir--></div>
    <div id="test" class="tool" v-show="v.HasArchive" @click="doIt('test')"><!--@verify--></div>
@@ -696,23 +690,9 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="pathbar">
    <div class="tool" id="backDir" :enabled="v.CanBack" @click="doIt('backDir')"><!--@left--></div>
    <div class="tool" id="forwardDir" :enabled="v.CanForward" @click="doIt('forwardDir')"><!--@right--></div>
-   <div class="barContent" v-show="v.Screen=='create'">
-   <div class="rule"/>
-   <div class="tool" id="sourceTree" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
-   <div id="sourceCopy" class="tool" v-show="barSize.Copy" :enabled="v.Selected>0" @click="doIt('copyFiles')"><!--@copy--></div>
-   <div class="tool" id="removeSources" :enabled="v.Selected>0&&v.Dir==-1" @click="doIt('removeSources')"><!--@close--></div>
-   <div id="sourceInvert" v-show="barSize.Invert" class="tool" @click="doIt('invert')"><!--@invert--></div>
-   <div id="sourceView" class="tool viewPicker" :class="viewPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
-   <div class="tool" id="sourcePreview" :class="cfg.HidePreview?'':'active'" @click="doIt('pref',0,'preview')"><!--@side--></div>
-   <div class="rule"/>
-   <label class="small" v-show="barSize.VolumeLabel">分卷大小</label><select id="volume" class="barSelect" :width="barSize.Volume" v-model="volume"><option>不分卷</option><option>10 MiB</option><option>100 MiB</option><option>500 MiB</option><option>1 GiB</option><option>4095 MiB</option><option>自定义</option></select>
-   <input id="volumeSize" v-model="volumeSize" v-show="volume==6" class="navInput" style="width:60px;"/><label class="small" v-show="volume==6">MiB</label>
-   <select id="zipStyle" class="barSelect" :width="barSize.Style" v-show="volume>0 && fmt==0" v-model="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select>
-   <label class="small" v-show="volume>0 && fmt!=0">.001 · .002 · …</label>
-   </div>
-   <div class="barContent" v-show="v.Screen=='list'">
+   <div class="barContent">
    <div class="tool" id="up" :enabled="v.CanUp" @click="doIt('up')"><!--@up--></div>
-   <div class="pathField">
+   <div class="pathField" v-show="v.Screen=='list'">
    <div id="location" class="location" v-show="!editingPath">
     <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
     <div class="crumbSpace" id="crumbSpace">
@@ -725,8 +705,10 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <div id="addressSlot" class="flex" v-show="editingPath"><input id="address" class="navInput" v-model="draft" @submit="doIt('address',0,draft)"/></div>
    </div>
+   <div id="destinationSlot" class="flex" v-show="v.Screen=='create'"><input id="destination" class="navInput" v-model="destination" placeholder="保存位置和文件名"/></div>
    <div class="pathAction">
-   <div id="copyAddress" class="tool" v-show="!editingPath" @click="doIt('copyAddress')"><!--@copy--></div>
+   <div id="chooseOutput" class="tool" v-show="v.Screen=='create'" @click="doIt('chooseOutput')"><!--@folder--></div>
+   <div id="copyAddress" class="tool" v-show="v.Screen=='list'&&!editingPath" @click="doIt('copyAddress')"><!--@copy--></div>
    <div id="goAddress" class="tool" v-show="editingPath" @click="doIt('address',0,draft)"><!--@right--></div>
    </div>
    <div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">检查修改 ({{v.Editing}})</label></div><label class="small" v-show="v.HasArchive && v.Query!=''">包含子目录</label>
@@ -969,6 +951,34 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="rule" v-show="(v.Screen=='list'||v.Screen=='create')&&!settings"/><label class="green" v-show="(v.Screen=='list'||v.Screen=='create')&&!settings">{{v.Estimate}}</label>
   </div>
  <div class="taskRail" v-show="v.Busy"><div :width="railInset"/><div class="taskFill" :width="(windowWidth-2*railInset)*v.Progress/100"/></div>
+ <div class="viewLayer" id="volumeLayer" v-show="volumePanel">
+  <div :height="volumeTop"/>
+  <div class="viewAnchor">
+   <div :width="volumeLeft"/>
+   <div class="viewBox volumeBox" id="volumeBox">
+    <div class="viewHead"><label class="viewTitle flex">分卷大小</label><div class="tool" id="closeVolume" @click="doIt('volumeMenu')"><!--@close--></div></div>
+    <div class="volumeLine">
+     <div id="vol0" class="seg" :class="volume==0?'active':''" @click="doIt('setVolume',0)"><label class="sub">不分卷</label></div>
+     <div id="vol1" class="seg" :class="volume==1?'active':''" @click="doIt('setVolume',1)"><label class="sub">10 MiB</label></div>
+     <div id="vol2" class="seg" :class="volume==2?'active':''" @click="doIt('setVolume',2)"><label class="sub">100 MiB</label></div>
+    </div>
+    <div class="volumeLine">
+     <div id="vol3" class="seg" :class="volume==3?'active':''" @click="doIt('setVolume',3)"><label class="sub">500 MiB</label></div>
+     <div id="vol4" class="seg" :class="volume==4?'active':''" @click="doIt('setVolume',4)"><label class="sub">1 GiB</label></div>
+     <div id="vol5" class="seg" :class="volume==5?'active':''" @click="doIt('setVolume',5)"><label class="sub">4095 MiB</label></div>
+    </div>
+    <div class="volumeLine">
+     <div id="vol6" class="seg" :class="volume==6?'active':''" @click="doIt('setVolume',6)"><label class="sub">自定义</label></div>
+     <input id="volumeSize" class="navInput" v-model="volumeSize" style="width:135px;" @submit="doIt('setVolume',6)"/><label class="small">MiB</label>
+    </div>
+    <div class="volumeLine" id="zipStyle" v-show="fmt==0 && volume>0">
+     <div id="zipNumber" class="seg" :class="zipStyle==0?'active':''" @click="doIt('setZipStyle',0)"><label class="sub">.001 · .002</label></div>
+     <div id="zipSpan" class="seg" :class="zipStyle==1?'active':''" @click="doIt('setZipStyle',1)"><label class="sub">.z01 · .zip</label></div>
+    </div>
+    <div class="primary" id="applyVolume" @click="doIt('volumeMenu')"><label>确定</label></div>
+   </div>
+  </div>
+ </div>
  <div class="viewLayer" id="viewLayer" v-show="viewPanel">
   <div :height="viewTop"/>
   <div class="viewAnchor">

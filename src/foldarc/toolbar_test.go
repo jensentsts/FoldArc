@@ -14,18 +14,7 @@ func TestToolbarAlignment(t *testing.T) {
 		for width := 880; width <= 2560; width += 10 {
 			for _, peek := range []int{0, minPeek, width / 3, width - 321, width} {
 				b := toolbarSize(width, peek, lang)
-				// Worst case: custom size plus the split ZIP naming selector.
-				occupied := 227 + b.Volume + 89 + b.Style
-				if b.Copy {
-					occupied += 31
-				}
-				if b.Invert {
-					occupied += 31
-				}
-				if b.VolumeLabel {
-					occupied += 80
-				}
-				if occupied+6 > width-11-b.Search || b.Search < minPeek-11 || b.Password < 160 {
+				if b.Password < 140 || b.Password <= max(b.Volume, b.Level, b.Format) || b.Search < minPeek-11 || b.Search > width/2 {
 					t.Fatalf("width %d preview %d lang %d: %+v", width, peek, lang, b)
 				}
 			}

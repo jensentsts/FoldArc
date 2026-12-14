@@ -210,7 +210,7 @@ func (h *previewWindow) sync(m *listMouse, disabled, dark bool) {
 		m.setField("usingHandler", true)
 	}
 	h.position(r)
-	if show := !m.picker.open; show != h.visible {
+	if show := !m.picker.open && !m.volumeOpen; show != h.visible {
 		h.visible = show
 		var cmd uintptr
 		if show {

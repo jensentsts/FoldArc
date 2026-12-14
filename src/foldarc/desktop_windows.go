@@ -101,12 +101,32 @@ func desktop(a *app) error {
 	// Bind only non-sensitive form fields to a draft. Mouse side buttons and
 	// keyboard shortcuts bypass doIt(), so watch the fields themselves.
 	var bound *creationOptions
+	var displayedOutput, outputTip string
+	// Keep the masked field only while browsing for the current draft.
+	// Neither history nor the serialized draft holds its contents.
+	var formOwner *sourceDraft
+	var formResult string
 	bindCreation := func(opt *creationOptions) {
+		owner := a.history.draft
+		if a.v.Screen == "home" {
+			owner = nil
+		}
+		if owner != formOwner || opt != nil && a.v.Result != "" && formResult != a.v.Result {
+			set("secret", "")
+			formOwner = owner
+		}
+		formResult = a.v.Result
+		if opt != nil && displayedOutput != opt.Destination {
+			displayedOutput = opt.Destination
+			old := bound
+			bound = nil
+			set("destination", displayedOutput)
+			bound = old
+		}
 		if bound == opt {
 			return
 		}
 		bound = nil
-		set("secret", "")
 		if opt != nil {
 			set("fmt", formatPosition(opt.Format))
 			set("level", opt.Level)
@@ -127,7 +147,17 @@ func desktop(a *app) error {
 		case "fmt":
 			var i int
 			if json.Unmarshal(data, &i) == nil && i >= 0 && i < len(formatOrder) {
-				bound.Format = formatOrder[i]
+				if a.sources != nil && bound == &a.sources.draft.options {
+					a.sources.draft.changeFormat(formatOrder[i])
+					a.revision++
+				}
+			}
+		case "destination":
+			if json.Unmarshal(data, &bound.Destination) == nil {
+				if a.sources != nil && bound == &a.sources.draft.options && bound.Destination != displayedOutput {
+					a.sources.draft.pinned = true
+				}
+				displayedOutput = bound.Destination
 			}
 		case "level":
 			json.Unmarshal(data, &bound.Level)
@@ -144,7 +174,7 @@ func desktop(a *app) error {
 		}
 		return 0
 	})
-	for _, name := range []string{"fmt", "level", "streamLevel", "volume", "volumeSize", "zipStyle", "rarMode"} {
+	for _, name := range []string{"destination", "fmt", "level", "streamLevel", "volume", "volumeSize", "zipStyle", "rarMode"} {
 		field := cstr(name)
 		ui("page_watch", page, uintptr(unsafe.Pointer(field)), formWatch, 0)
 		runtime.KeepAlive(field)
@@ -172,8 +202,8 @@ func desktop(a *app) error {
 	}
 	setup := func(force bool) {
 		if force || prevCfg != a.cfg {
-			if force || prevCfg.Theme != a.cfg.Theme {
-				applyTheme(force)
+			if force {
+				applyTheme(true)
 			}
 			if force || prevCfg.Format != a.cfg.Format {
 				if bound == nil {
@@ -259,7 +289,7 @@ func desktop(a *app) error {
 		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
 		switch id {
-		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
+		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "destination", "destinationSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
 			stable[id] = w
 		}
 		return w
@@ -298,9 +328,15 @@ func desktop(a *app) error {
 	mouse.assets = assets
 	mouse.installAddress()
 	mouse.creating = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "create" }
-	for _, id := range []string{"secret", "volumeSize"} {
+	for _, id := range []string{"secret", "volumeSize", "destination"} {
 		input := find(id)
-		ui("widget_on_focus", input, syscall.NewCallback(func(_, _ uintptr) uintptr { mouse.sourceInput = input; return 0 }), 0)
+		ui("widget_on_focus", input, syscall.NewCallback(func(_, _ uintptr) uintptr {
+			mouse.sourceInput = input
+			if id == "volumeSize" && mouse.volumeOpen {
+				enqueue(command{Op: "setVolume", Index: 6})
+			}
+			return 0
+		}), 0)
 		ui("widget_on_blur", input, syscall.NewCallback(func(_, _ uintptr) uintptr {
 			if mouse.sourceInput == input {
 				mouse.sourceInput = 0
@@ -399,7 +435,7 @@ func desktop(a *app) error {
 			}
 			return 0
 		}
-		if mouse.pickerKey(k) {
+		if mouse.volumeOpen || mouse.pickerKey(k) {
 			return 0
 		}
 		if mouse.shortcut(k, keyDown(17), keyDown(16), keyDown(18)) {
@@ -618,6 +654,9 @@ func desktop(a *app) error {
 			if mouse.gesture != nil {
 				mouse.finish(true)
 			}
+			if mouse.volumeOpen && c.Op != "volumeMenu" && c.Op != "setVolume" && c.Op != "setZipStyle" {
+				mouse.closeVolume()
+			}
 			if mouse.picker.open && c.Op != "viewMenu" && !(c.Op == "pref" && (c.Text == "column" || c.Text == "zoom" || c.Text == "compact" || c.Text == "columnsReset")) {
 				mouse.closeViewPicker()
 			}
@@ -629,6 +668,19 @@ func desktop(a *app) error {
 				if mouse.enabled() {
 					mouse.editAddress(true)
 				}
+			case "volumeMenu":
+				mouse.toggleVolume(area)
+			case "setVolume":
+				if mouse.volumeOpen && c.Index >= 0 && c.Index <= 6 {
+					set("volume", c.Index)
+					if c.Index == 0 {
+						mouse.closeVolume()
+					}
+				}
+			case "setZipStyle":
+				if mouse.volumeOpen && (c.Index == 0 || c.Index == 1) {
+					set("zipStyle", c.Index)
+				}
 			case "viewMenu":
 				mouse.toggleViewPicker(area, c, dark)
 			case "parentsMenu":
@@ -637,7 +689,11 @@ func desktop(a *app) error {
 				}
 			case "copyAddress":
 				if mouse.enabled() {
-					if err := copyPathText(a.v.Address); err != nil {
+					address := a.v.Address
+					if a.v.Options != nil {
+						address = a.v.Options.Destination
+					}
+					if err := copyPathText(address); err != nil {
 						a.status(err.Error(), true)
 					} else {
 						a.status("已复制路径", false)
@@ -814,6 +870,7 @@ func desktop(a *app) error {
 			switched := a.v.listing() && (lastBook != a.b || lastVisit != a.v.Visit)
 			lastVisit = a.v.Visit
 			if switched || !mouse.enabled() {
+				mouse.closeVolume()
 				mouse.closeViewPicker()
 				mouse.editAddress(false)
 			}
@@ -832,8 +889,14 @@ func desktop(a *app) error {
 				set("q", a.query)
 				resetScroll = true
 			}
+			themeChanged := prevCfg.Theme != a.cfg.Theme
 			setup(false)
 			push()
+			// Resolve new bindings before collecting visible controls. Rebinding
+			// a row during the transition would override its animated paint.
+			if themeChanged {
+				applyTheme(false)
+			}
 			if a.v.listing() {
 				mouse.setPadding()
 				if resetScroll {
@@ -857,6 +920,13 @@ func desktop(a *app) error {
 		} else if a.v.Screen == "create" {
 			mouse.sizePanels()
 			mouse.sizeInput("secret")
+			mouse.sizeInput("destination")
+			if displayedOutput != outputTip {
+				outputTip = displayedOutput
+				tip := wide(a.translate("保存位置和文件名") + "  Ctrl+L\n" + outputTip)
+				ui("widget_set_tooltip", find("destination"), uintptr(unsafe.Pointer(tip)))
+				runtime.KeepAlive(tip)
+			}
 			if revealed == "secret" && ui("debug_widget_is_visible", find("secret")) == 0 {
 				maskPasswords()
 			}

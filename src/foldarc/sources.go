@@ -15,13 +15,15 @@ func (v *view) listing() bool { return v.Screen == "list" || v.Screen == "create
 // Field values use persisted format IDs, independent of menu order.
 type creationOptions struct {
 	Format, Level, StreamLevel, Volume, ZipStyle, RarMode int
-	VolumeSize                                            string
+	VolumeSize, Destination                               string
 }
 
 type sourceDraft struct {
-	files   []string
-	options creationOptions
-	result  string
+	id                uint64
+	files             []string
+	options           creationOptions
+	result, suggested string
+	pinned            bool
 }
 
 // Only the active draft owns temporary clipboard data. Navigation through
@@ -38,7 +40,7 @@ func (a *app) startDraft(d *sourceDraft) {
 		a.expirePastes()
 	}
 	if d == nil {
-		d = &sourceDraft{options: creationOptions{Format: a.cfg.Format, Level: a.cfg.Level, VolumeSize: "100"}}
+		d = &sourceDraft{id: a.visit + 1, options: creationOptions{Format: a.cfg.Format, Level: a.cfg.Level, VolumeSize: "100"}}
 		if a.cfg.Level != 3 {
 			d.options.StreamLevel = a.cfg.Level
 		}
@@ -121,6 +123,7 @@ func (a *app) loadSources() {
 		e.open = func() (io.ReadCloser, error) { return os.Open(file) }
 		b.appendSource(rootID, e)
 	}
+	a.suggestDestination()
 	a.reorder()
 }
 func (b *book) appendSource(parent int, e entry) {
@@ -185,7 +188,15 @@ func (a *app) loadSourceChildren(id int, then func()) bool {
 }
 
 func (a *app) removeSources() {
-	if a.sources == nil || a.nav.dir != rootID || len(a.selection) == 0 {
+	if a.sources == nil {
+		return
+	}
+	if a.nav.dir != rootID {
+		a.status("请在清单根目录移除来源，文件夹内的原件会保留", false)
+		return
+	}
+	if len(a.selection) == 0 {
+		a.status("请选择要从清单移除的文件或文件夹", false)
 		return
 	}
 	kept := a.files[:0]
@@ -210,5 +221,30 @@ func (a *app) openSource(id int) {
 		if err := openAssociated(file, false, a.edit.launch, a.edit.choose); err != nil {
 			a.status(err.Error(), true)
 		}
+	}
+}
+
+// Returning without new files resumes the last folder, filter, selection
+// and scroll position. New sources are added at the root so they are visible.
+func (a *app) joinSources(d *sourceDraft, inputs []string) {
+	var previous location
+	for i := len(a.history.past) - 1; i >= 0; i-- {
+		if p := a.history.past[i]; p.draft == d {
+			previous = p
+			break
+		}
+	}
+	a.remember()
+	a.startDraft(d)
+	before := len(a.files)
+	a.appendFiles(inputs)
+	a.loadSources()
+	if len(a.files) == before && previous.draft == d {
+		a.resumeSources(previous)
+	}
+}
+func (a *app) resumeSources(p location) {
+	if a.sources != nil && a.sources.draft == p.draft {
+		a.restoreRows(p, func() { a.resumeSources(p) })
 	}
 }

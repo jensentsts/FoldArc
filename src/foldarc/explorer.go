@@ -94,6 +94,7 @@ func (a *app) browseSources() {
 	if a.sources == nil {
 		return
 	}
+	a.sources.draft.result, a.v.Result = "", ""
 	if prev := a.sources.previous.b; prev != nil && prev.local {
 		a.act(command{Op: "list"})
 		return
@@ -167,10 +168,7 @@ func (a *app) fileManager(op string) {
 		}
 		if op == "joinDraft" {
 			if d := a.history.draft; d != nil && d.result == "" {
-				a.remember()
-				a.startDraft(d)
-				a.appendFiles(inputs)
-				a.loadSources()
+				a.joinSources(d, inputs)
 			}
 		} else if len(inputs) > 0 {
 			a.stage(inputs)

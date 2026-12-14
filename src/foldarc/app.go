@@ -27,6 +27,7 @@ type row struct {
 type view struct {
 	Settings, HistoryPos                 int
 	HasDraft                             bool
+	DraftID                              uint64           `json:",omitempty"`
 	Options                              *creationOptions `json:",omitempty"`
 	Computer                             bool
 	DrivePicked                          int
@@ -818,8 +819,12 @@ func (a *app) act(c command) {
 			a.files = append(a.files[:i], a.files[i+1:]...)
 			a.loadSources()
 		}
+	case "chooseOutput":
+		if a.sources != nil {
+			a.chooseOutput()
+		}
 	case "save":
-		if len(a.files) == 0 {
+		if a.sources == nil || len(a.files) == 0 {
 			return
 		}
 		ext := c.Format
@@ -842,16 +847,18 @@ func (a *app) act(c command) {
 				return
 			}
 		}
-		p := a.pick("save", filepath.Base(a.files[0])+"."+ext)
-		if len(p) == 0 {
+		out, err := a.sources.draft.output(ext)
+		if err != nil {
+			a.status(err.Error(), true)
 			return
 		}
-		out := p[0]
-		if !strings.HasSuffix(strings.ToLower(out), "."+ext) {
-			out += "." + ext
-		}
+		a.v.Options.Destination = out
+		a.sources.draft.result = ""
 		files := a.files
 		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
+			if _, statErr := os.Lstat(out); statErr == nil {
+				return nil, errors.New("保存位置已有同名文件，请更换文件名")
+			}
 			writer := packVolumes
 			if c.Spanned {
 				writer = packSpanned

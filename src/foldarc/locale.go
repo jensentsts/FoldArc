@@ -40,6 +40,9 @@ func (a *app) translate(s string) string {
 }
 func (a *app) present() view {
 	v := a.v
+	if d := a.history.draft; d != nil && v.Screen != "home" {
+		v.DraftID = d.id
+	}
 	a.tileView(&v)
 	v.Across = max(1, a.tileCols)
 	if len(v.Places) > 0 {
@@ -67,6 +70,10 @@ func (a *app) present() view {
 	if v.Screen == "create" || v.Screen == "home" {
 		v.Title = tr(v.Title)
 	}
+	if v.Screen == "create" && len(v.Tree) > 0 && v.Tree[0].ID == rootID {
+		v.Tree = append([]nodeView(nil), v.Tree...)
+		v.Tree[0].Name = tr(v.Tree[0].Name)
+	}
 	v.Kind = tr(v.Kind)
 	v.Description = tr(v.Description)
 	v.Estimate = tr(v.Estimate)
@@ -84,7 +91,7 @@ func (a *app) present() view {
 	}
 	if v.Preview.Kind == "summary" {
 		v.Preview.Info = tr(v.Preview.Info)
-		if v.Selected > 1 {
+		if v.Selected > 1 || v.Screen == "create" && v.Selected == 0 && v.Dir == rootID {
 			v.Preview.Title = tr(v.Preview.Title)
 		}
 	}
@@ -310,7 +317,7 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 回到正在制作的压缩包，加入所选文件|Return to the draft and add selected items|選択項目を追加してリストに戻る
 添加文件|Add files|ファイルを追加
 开始压缩|Create|圧縮開始
-可选密码|Optional password|パスワード（任意）
+可选密码|Password|パスワード
 文件名可见|Names visible|名前は公開
 单文件压缩|Single-file compression|単一ファイル圧縮
 单文件|Per file|ファイルごと
@@ -389,6 +396,8 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 取消选择|Deselect|選択解除
 全选搜索结果|Select all matches|検索結果をすべて選択
 待压缩文件与目录|Files and folders|ファイルとフォルダー
+待压缩文件|Draft contents|圧縮するファイル
+待压缩|Draft|圧縮待ち
 移除|Remove|除外
 选择|Select|選択
 拖出单个文件|Drag out one file|ファイルをドラッグ
@@ -563,6 +572,19 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 压缩包|Archive|アーカイブ
 返回上一级目录|Go to parent folder|親フォルダーに戻る
 分卷大小|Volume size|分割サイズ
+确定|OK|確定
+选择保存位置和文件名|Choose output file|保存先とファイル名を選択
+保存位置和文件名|Output path and filename|保存先とファイル名
+保存位置已有同名文件，请更换文件名|File already exists. Choose another name.|同名のファイルが存在します。別の名前を指定してください。
+请检查压缩包文件名|Check the archive name|アーカイブ名を確認してください
+保存目录不存在，请重新选择|Choose an existing destination folder|保存先のフォルダーを選択してください
+请输入完整保存路径，或点击右侧文件夹选择位置|Enter an absolute output path or choose one using the folder button|絶対パスを入力するか、右のボタンで保存先を選択してください
+分卷命名|Part names|分割名
+压缩格式|Archive format|圧縮形式
+添加文件或文件夹|Add files or folders|ファイルやフォルダーを追加
+从清单移除所选来源，保留原文件|Remove from draft and keep originals|元のファイルを残してリストから削除
+请在清单根目录移除来源，文件夹内的原件会保留|Remove sources from the root of the draft|リストのルートで削除してください
+请选择要从清单移除的文件或文件夹|Select files or folders to remove from the draft|リストから削除する項目を選択してください
 不分卷|No split|分割しない
 自定义|Custom|カスタム
 文件关联|File associations|ファイルの関連付け

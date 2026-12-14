@@ -39,6 +39,7 @@ type listMouse struct {
 	treeGrip, peekGrip          uintptr
 	gallery, creating           func() bool
 	sourceInput                 uintptr
+	volumeOpen                  bool
 	menus                       map[string]uintptr
 	setField                    func(string, any)
 	lastTree, lastPeek          int
@@ -366,6 +367,12 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if m.creating != nil && m.creating() && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
+		input := m.find("destination")
+		m.ui("window_focus_widget", m.win, input)
+		m.ui("text_input_select_all", input)
+		return true
+	}
 	if m.creating != nil && m.creating() && (m.typing || m.sourceInput != 0) {
 		return false
 	}
@@ -536,7 +543,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		if m.splitter != nil || m.column != nil && m.column.resize {
 			return true
 		}
-		if m.picker.open || !m.enabled() || m.gesture != nil {
+		if m.volumeOpen || m.picker.open || !m.enabled() || m.gesture != nil {
 			return false
 		}
 		var pt [2]int32
@@ -571,6 +578,31 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			b := m.rect(m.find("modalBox"))
 			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
 				return 0
+			}
+		}
+		if m.volumeOpen {
+			switch msg {
+			case 5, 0x1f, 0x02:
+				m.closeVolume()
+			case 0x1c, 0x06:
+				if uint16(wp) == 0 {
+					m.closeVolume()
+				}
+			case 0x100, 0x104:
+				if wp == 27 || wp == 13 {
+					m.closeVolume()
+					return 0
+				}
+			case 0x20a, 0x20e, 0x7b, 0x204, 0x205, 0x207, 0x208:
+				return 0
+			case 0x201, 0x203, 0x200, 0x202:
+				scale := scaleFor(hwnd)
+				if (msg == 0x201 || msg == 0x203) && !within(m.rect(m.find("volumeBox")), float32(int16(lp))*scale, float32(int16(lp>>16))*scale) {
+					m.closeVolume()
+					return 0
+				}
+				ret, _, _ := next.Call(hwnd, msg, wp, lp)
+				return ret
 			}
 		}
 		if m.picker.open {

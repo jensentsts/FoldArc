@@ -175,7 +175,7 @@ func (a *app) resumeVisit() {
 		if p.local && p.anchor == "" && len(p.selected) == 0 && filepath.Dir(move.from.file) == p.file {
 			p.anchor = filepath.Base(move.from.file)
 		}
-		a.restoreRows(p)
+		a.restoreRows(p, a.resumeVisit)
 		if a.v.Busy {
 			return
 		}
@@ -244,7 +244,7 @@ func (a *app) restoreBook(p location) bool {
 	return true
 }
 
-func (a *app) restoreRows(p location) {
+func (a *app) restoreRows(p location, resume func()) {
 	dir := rootID
 	if p.draft != nil {
 		for _, folder := range p.folders {
@@ -258,7 +258,7 @@ func (a *app) restoreRows(p location) {
 			if id == rootID {
 				break
 			}
-			if !a.loadSourceChildren(id, a.resumeVisit) {
+			if !a.loadSourceChildren(id, resume) {
 				return
 			}
 			dir = id

@@ -139,11 +139,7 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 	}
 	m.ui("window_focus_widget", m.win, 0)
 	m.hover(-1, -1)
-	button := "viewMode"
-	if m.a.v.Screen == "create" {
-		button = "sourceView"
-	}
-	anchor := m.rect(m.find(button))
+	anchor := m.rect(m.find("viewMode"))
 	left, top := anchor.l-12, anchor.b+6
 	if c.Text == "header" {
 		left, top = float32(c.Index), float32(c.End)+4
@@ -190,4 +186,34 @@ func (m *listMouse) pickerKey(k uintptr) bool {
 		return false
 	}
 	return true
+}
+
+func (m *listMouse) closeVolume() {
+	if !m.volumeOpen {
+		return
+	}
+	m.volumeOpen = false
+	if m.sourceInput == m.find("volumeSize") {
+		m.ui("window_focus_widget", m.win, 0)
+	}
+	m.setField("volumePanel", false)
+	m.ui("window_invalidate", m.win)
+}
+func (m *listMouse) toggleVolume(area bounds) {
+	if m.volumeOpen {
+		m.closeVolume()
+		return
+	}
+	if !m.enabled() || m.a.sources == nil {
+		return
+	}
+	m.ui("window_focus_widget", m.win, 0)
+	m.hover(-1, -1)
+	r := m.rect(m.find("volume"))
+	m.setField("volumeLeft", min(r.l, area.r-330))
+	m.setField("volumeTop", r.b+6)
+	m.volumeOpen = true
+	m.setField("volumePanel", true)
+	m.ui("window_relayout", m.win)
+	m.ui("window_invalidate", m.win)
 }

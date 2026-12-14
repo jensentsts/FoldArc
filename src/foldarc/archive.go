@@ -179,7 +179,9 @@ func (b *book) unpackTo(ctx context.Context, out string, ids map[int]bool, galle
 	})
 }
 func unused(p string) string {
-	ext := filepath.Ext(p)
+	return unusedWithSuffix(p, filepath.Ext(p))
+}
+func unusedWithSuffix(p, ext string) string {
 	for i := 1; i < 10000; i++ {
 		n := p
 		if i > 1 {

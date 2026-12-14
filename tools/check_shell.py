@@ -67,15 +67,23 @@ with tempfile.TemporaryDirectory() as temp:
         return (y + bottom) / 2
     assert abs(center("secret") - center("save")) < 3
     assert abs(center("secretEye") - center("secret")) < 3
-    assert abs(center("volume") - center("query")) < 3
-    assert center("browseSources") < center("backDir")
-    assert "location" not in widgets
+    for key in ("volume", "treeSwitch", "previewSwitch", "viewMode", "add", "removeSources", "pasteSource"):
+        assert abs(center(key) - center("save")) < 3, key
+    for key in ("destination", "chooseOutput", "up", "backDir"):
+        assert abs(center(key) - center("query")) < 3, key
+    assert not {"location", "browseSources", "adddir", "copyAddress", "delete"} & widgets.keys()
+    for left, right in (("volume", "passwordRow"), ("destination", "chooseOutput"), ("chooseOutput", "query")):
+        assert widgets[left]["rect"][2] <= widgets[right]["rect"][0], (left, right)
     encrypted = root / "shell-create-encrypted.json"
     custom = dict(visible_widgets(json.loads(encrypted.read_text(encoding="utf-8"))))
     for key in ("passwordRow", "secret", "secretEye", "createFormat", "save", "query", "backDir"):
         assert widgets[key]["rect"] == custom[key]["rect"], key
     assert widgets["createLevel"]["rect"] == custom["cipherLevel"]["rect"]
-    assert custom["zipStyle"]["rect"][2] < custom["query"]["rect"][0]
+    assert "zipStyle" not in custom
+    for key in ("destination", "chooseOutput", "treeSwitch", "previewSwitch", "volume", "viewMode"):
+        assert widgets[key]["rect"] == custom[key]["rect"], key
+    assert widgets["treeSwitch"]["rect"][0] == widgets["backDir"]["rect"][0]
+    assert abs(widgets["previewSwitch"]["rect"][2] - widgets["find"]["rect"][2]) <= 2
     if "inspector" in custom:
         assert abs(custom["query"]["rect"][0] - custom["inspector"]["rect"][0]) <= 1
     print("Explorer ZIP, 7z, separate ZIPs, collisions, progress and staging passed")
