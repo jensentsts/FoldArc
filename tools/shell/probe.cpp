@@ -13,10 +13,12 @@ int wmain(int argc,wchar_t** argv){
  auto create=reinterpret_cast<decltype(&DllGetClassObject)>(GetProcAddress(lib,"DllGetClassObject"));
  auto idle=reinterpret_cast<decltype(&DllCanUnloadNow)>(GetProcAddress(lib,"DllCanUnloadNow"));
  CHECK(create&&idle);
- CLSID id;
+ CLSID id,modern;
+ CHECK(SUCCEEDED(CLSIDFromString(L"{7E2713EF-BD3A-490A-92B0-60C2CFE48ABA}",&modern)));
  CHECK(SUCCEEDED(CLSIDFromString(L"{F64FD138-DCA7-4964-94E1-58AEAEB02371}",&id)));
  {
-  ComPtr<IClassFactory> factory;
+  ComPtr<IClassFactory> factory,packaged;
+  CHECK(SUCCEEDED(create(modern,IID_PPV_ARGS(&packaged))));
   CHECK(SUCCEEDED(create(id,IID_PPV_ARGS(&factory))));
   PIDLIST_ABSOLUTE p[2]={};
   for(int i=0;i<2;i++)CHECK(SUCCEEDED(SHParseDisplayName(argv[i+2],nullptr,&p[i],0,nullptr)));
@@ -24,17 +26,20 @@ int wmain(int argc,wchar_t** argv){
    ComPtr<IShellItemArray> files;
    CHECK(SUCCEEDED(SHCreateShellItemArrayFromIDLists(n,(PCIDLIST_ABSOLUTE*)p,&files)));
    ComPtr<IExplorerCommand> root;
-   CHECK(SUCCEEDED(factory->CreateInstance(nullptr,IID_PPV_ARGS(&root))));
+   CHECK(SUCCEEDED(packaged->CreateInstance(nullptr,IID_PPV_ARGS(&root))));
    EXPCMDSTATE rootState;
    CHECK(root->GetState(files.Get(),FALSE,&rootState)==S_OK&&rootState==ECS_ENABLED);
    EXPCMDFLAGS flags;
    CHECK(SUCCEEDED(root->GetFlags(&flags))&&(flags&ECF_HASSUBCOMMANDS));
    ComPtr<IEnumExplorerCommand> list;
    CHECK(SUCCEEDED(root->EnumSubCommands(&list)));
-   int visible=0,deferred=0;
+   GUID canonical;
+   CHECK(SUCCEEDED(root->GetCanonicalName(&canonical))&&canonical==modern);
+   int visible=0,deferred=0,index=0;
    while(true){
     ComPtr<IExplorerCommand> item;
     if(list->Next(1,&item,nullptr)!=S_OK)break;
+    index++;
     EXPCMDSTATE state;
     HRESULT fast=item->GetState(files.Get(),FALSE,&state);
     CHECK(fast==S_OK||fast==E_PENDING);
@@ -45,6 +50,15 @@ int wmain(int argc,wchar_t** argv){
     if(state==ECS_HIDDEN)continue;
     PWSTR label=nullptr;
     CHECK(SUCCEEDED(item->GetTitle(files.Get(),&label))&&label&&*label);
+    if(index==6||index==7){
+     const wchar_t* name=n==1?L"test.":L"shell-build.";
+     if(!wcsstr(label,name))fwprintf(stderr,L"Unexpected label %s for %s\n",label,name);
+     CHECK(wcsstr(label,name)&&wcsstr(label,index==6?L".zip":L".7z"));
+    }
+    CHECK(SUCCEEDED(item->GetFlags(&flags))&&bool(flags&ECF_SEPARATORBEFORE)==(index==9));
+    PWSTR icon=nullptr;
+    CHECK(SUCCEEDED(item->GetIcon(files.Get(),&icon))&&icon&&wcsstr(icon,L"FoldArc.exe,0"));
+    CoTaskMemFree(icon);
     CoTaskMemFree(label);visible++;
    }
    CHECK(visible==(n==1?7:4));
@@ -52,15 +66,20 @@ int wmain(int argc,wchar_t** argv){
    ComPtr<IDataObject> data;
    CHECK(SUCCEEDED(files->BindToHandler(nullptr,BHID_DataObject,IID_PPV_ARGS(&data))));
    ComPtr<IShellExtInit> init;
-   CHECK(SUCCEEDED(root.As(&init)));
+   CHECK(SUCCEEDED(factory->CreateInstance(nullptr,IID_PPV_ARGS(&init))));
    CHECK(SUCCEEDED(init->Initialize(nullptr,data.Get(),nullptr)));
    ComPtr<IContextMenu> classic;
-   CHECK(SUCCEEDED(root.As(&classic)));
+   CHECK(SUCCEEDED(init.As(&classic)));
    HMENU menu=CreatePopupMenu();
    CHECK(classic->QueryContextMenu(menu,0,1,100,CMF_DEFAULTONLY)==S_OK&&GetMenuItemCount(menu)==0);
    CHECK(classic->QueryContextMenu(menu,0,1,100,CMF_NOVERBS)==S_OK&&GetMenuItemCount(menu)==0);
    auto added=classic->QueryContextMenu(menu,0,1,100,CMF_NORMAL);
    CHECK(SUCCEEDED(added)&&HRESULT_CODE(added)==visible&&GetSubMenu(menu,0));
+   HMENU sub=GetSubMenu(menu,0);
+   int count=GetMenuItemCount(sub);
+   CHECK(count==visible+(n==1?2:1));
+   CHECK(GetMenuState(sub,count-2,MF_BYPOSITION)&MF_SEPARATOR);
+   CHECK(GetMenuItemID(sub,count-1)==UINT(visible));
    DestroyMenu(menu);
    printf("Selection %d: %d modern and %d classic actions\n",n,visible,HRESULT_CODE(added));
   }

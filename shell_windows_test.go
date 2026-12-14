@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestShellOwnerAcrossUpgrades(t *testing.T) {
@@ -74,8 +77,8 @@ func TestInstallerLeavesExplorerRunning(t *testing.T) {
 			t.Errorf("unsafe %s=%q", k, directives[k])
 		}
 	}
-	if fileCount != 2 {
-		t.Errorf("expected both menu components, got %d", fileCount)
+	if fileCount != 3 {
+		t.Errorf("expected all three menu components, got %d", fileCount)
 	}
 	if !strings.Contains(string(data), "#define Version \""+version+"\"") {
 		t.Error("stale installer version")
@@ -84,9 +87,86 @@ func TestInstallerLeavesExplorerRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{"Path=\"" + shellComponent + ".dll\"", "Version=\"" + version + ".0\"", "Id=\"" + strings.ToLower(strings.Trim(shellClass, "{}")) + "\""} {
+	for _, required := range []string{"Executable=\"" + shellComponent + ".exe\"", "Path=\"" + shellComponent + ".dll\"", "Version=\"" + version + ".0\"", "Id=\"" + modernClass + "\""} {
 		if !strings.Contains(string(manifest), required) {
 			t.Errorf("identity package missing %s", required)
+		}
+	}
+}
+
+func TestMenuFilesAndIdentity(t *testing.T) {
+	dir := t.TempDir()
+	write := func(ext string) { must(t, os.WriteFile(filepath.Join(dir, shellComponent+ext), []byte{0}, 0600)) }
+	write(".dll")
+	must(t, checkShellFiles(dir, shellClassic))
+	write(".msix")
+	if checkShellFiles(dir, shellModern) == nil {
+		t.Fatal("missing activation executable accepted")
+	}
+	write(".exe")
+	must(t, checkShellFiles(dir, shellBoth))
+	if strings.Contains(strings.ToLower(shellClass), modernClass) {
+		t.Fatal("the surrogate and in-process handler must have separate IDs")
+	}
+	if modernSupported() {
+		// Read-only query, including the clean install case.
+		state, err := modernStatus(dir)
+		if err != nil {
+			t.Log("Windows package catalog unavailable", err)
+		} else if state != menuOff && state != menuOther {
+			t.Fatal("unrelated installation reported as ours", state)
+		}
+		t.Log("identity status", state)
+	}
+}
+
+// Exercise deployment and error propagation with isolated stand-ins only.
+// Restrict every cmdlet name before passing the script to PowerShell.
+func TestMenuDeploymentScript(t *testing.T) {
+	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	script := strings.NewReplacer("Get-AppxPackageManifest", "Get-FixtureManifest",
+		"Get-AppxPackage", "Get-FixtureIdentity", "Add-AppxPackage", "Add-FixtureIdentity",
+		"Remove-AppxPackage", "Remove-FixtureIdentity").Replace(deployScript)
+	if strings.Contains(strings.ToLower(script), "appxpackage") {
+		t.Fatal("unmocked deployment call")
+	}
+	script = `
+function Get-FixtureIdentity {
+    param($Name)
+    if ($Name -ne 'FoldArc.Explorer') { throw 'wrong package' }
+    [pscustomobject]@{PackageFamilyName=$env:FOLDARC_SHELL_FAMILY;Version=$env:FOLDARC_SHELL_VERSION;PackageFullName='own'}
+    [pscustomobject]@{PackageFamilyName='other';PackageFullName='unrelated'}
+}
+function Add-FixtureIdentity {
+    param($Path,$ExternalLocation,[switch]$AllowUnsigned,[switch]$DeferRegistrationWhenPackagesAreInUse)
+    if (!$DeferRegistrationWhenPackagesAreInUse -or !$AllowUnsigned -or $Path -ne (Join-Path $ExternalLocation $env:FOLDARC_SHELL_PACKAGE)) { throw 'unexpected deployment options' }
+    if ($env:FOLDARC_SIMULATE_DENIED) { throw 'Blocked 0x80070005' }
+    'added'
+}
+function Get-FixtureManifest {
+    param($Package)
+    if ($Package -ne 'own') { throw 'unrelated manifest' }
+    [xml](Get-Content -LiteralPath 'tools/shell/AppxManifest.xml' -Raw -Encoding UTF8)
+}
+function Remove-FixtureIdentity {
+    param($Package)
+    if ($Package -ne 'own') { throw 'unrelated package' }
+    'removed'
+}
+` + script
+	for _, tc := range []struct{ action, expect, deny string }{
+		{"add", "added", ""}, {"remove", "removed", ""}, {"add", "0x80070005", "1"},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", script)
+		cmd.Env = append(os.Environ(), "FOLDARC_SHELL_ACTION="+tc.action, "FOLDARC_SIMULATE_DENIED="+tc.deny,
+			"FOLDARC_SHELL_BASE="+t.TempDir(), "FOLDARC_SHELL_CLASS="+modernClass, "FOLDARC_SHELL_FAMILY="+shellFamily,
+			"FOLDARC_SHELL_PACKAGE="+shellComponent+".msix", "FOLDARC_SHELL_VERSION="+version+".0")
+		hideHelper(cmd)
+		data, err := cmd.CombinedOutput()
+		cancel()
+		if (err != nil) != (tc.deny != "") || !strings.Contains(string(data), tc.expect) {
+			t.Fatalf("%s: %s (%v)", tc.action, data, err)
 		}
 	}
 }

@@ -1,15 +1,17 @@
-### Windows 安装与升级修复
+### Windows 右键压缩
 
-- 安装器不再请求 Windows 关闭占用文件的程序。若叠卷正在运行，请先保存压缩包的修改并退出叠卷。资源管理器可以保持打开。
-- 右键菜单组件按版本分别存放，升级、修复安装都不会覆盖正在使用的菜单 DLL。新安装默认关闭右键菜单，升级保留已有设置。需要启用或更新时，在「设置 → 压缩与解压 → 资源管理器右键菜单」点「启用 / 修复」。
-- 减少资源管理器在双击文件和显示菜单时的同步查询。可直接覆盖安装旧版，无需先卸载。
+- 「压缩为…」和「分别压缩为 ZIP」直接开始。短任务不弹窗，全部成功后自动退出。失败或取消时保留窗口。其他已打开的叠卷窗口不受影响。
+- 「更多压缩选项…」将选中的文件和文件夹带到「新建压缩包」，等你设置格式、密码和分卷后再压缩。
+- 「设置 → 压缩与解压 → 资源管理器」分别显示 Win11 新版菜单和经典菜单的注册状态。新版菜单支持目标包名和图标。在提供「自定义菜单」的系统上，可以调整叠卷在右键菜单中的位置。
+
+升级前请保存修改并退出叠卷，保持资源管理器运行。安装保留原有菜单设置。更新菜单请在对应一行点「启用 / 修复」。若 Windows 拒绝未签名的应用身份包，可单独启用经典菜单，用 `Shift+F10` 打开。
 
 ### English
 
-Windows Setup no longer asks Restart Manager to close applications. Save your edits, exit FoldArc and install over the current version. Keep File Explorer open. Menu components now use versioned filenames. Setup preserves existing menu registrations and leaves the menu off on new installations. Enable or update it under **Settings → Archives → File Explorer menu**.
+Quick ZIP, 7z and separate ZIP commands close automatically on success. **More compression options…** opens a new archive with the selected items and waits. Manage the Windows 11 and classic menus separately under **Settings → Archives → File Explorer**. After upgrading, use **Enable / repair** to refresh the desired menu. If Windows blocks the unsigned identity package, enable the classic menu.
 
 ### 日本語
 
-Windows 版のインストーラーは他のアプリの終了を要求しません。書庫の変更を保存し、FoldArc を終了して上書きインストールしてください。エクスプローラーは開いたままで構いません。右クリックメニューのファイルはバージョン別に保存されます。既存の設定は維持され、新規インストール時は無効です。有効化や更新は「設定 → 圧縮と展開」で行えます。
+ZIP・7z への圧縮と個別 ZIP の作成は成功後に自動終了します。「その他の圧縮オプション…」では選択した項目を追加し、開始操作を待ちます。「設定 → 圧縮と展開 → エクスプローラー」で Windows 11 と従来のメニューを個別に更新できます。未署名のパッケージの登録が拒否された場合は従来のメニューをご利用ください。
 
 Windows 安装程序提供简体中文、英语和日语，未进行代码签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证。

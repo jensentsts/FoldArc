@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const version = "1.4.1"
+const version = "1.4.2"
 const pageSize = 48
 
 type row struct {
@@ -619,7 +619,9 @@ func (a *app) act(c command) {
 	case "explore", "packSelection", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
-		a.setupShell(c.Op == "shellOff")
+		a.setupShell(c.Op == "shellOff", shellClassic)
+	case "modernOn", "modernOff":
+		a.setupShell(c.Op == "modernOff", shellModern)
 	case "defaults":
 		a.defaults()
 	case "mount", "eject":

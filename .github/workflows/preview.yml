@@ -99,6 +99,8 @@ jobs:
           $env:CC = $env:CXX = 'cl'
           Get-Command cl,rc,cmake,ninja,python -ErrorAction Stop
           ./build.ps1 -ReleaseAll
+          python tools/check_shell.py ../build-foldarc/windows-amd64/FoldArc.exe
+          if ($LASTEXITCODE) { throw 'Explorer compression checks failed' }
       - id: stage
         name: Check release files
         shell: pwsh
@@ -148,7 +150,7 @@ jobs:
             foreach ($key in ($handlers + $server)) {
               if (Test-Path -LiteralPath $key) { throw "Unexpected automatic menu registration $key" }
             }
-            foreach ($file in 'core-ui.dll',"FoldArcShell-$version.dll","FoldArcShell-$version.msix",'LICENSE','THIRD_PARTY.txt','README.md') {
+            foreach ($file in 'core-ui.dll',"FoldArcShell-$version.dll","FoldArcShell-$version.exe","FoldArcShell-$version.msix",'LICENSE','THIRD_PARTY.txt','README.md') {
               if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
             }
             if (Test-Path -LiteralPath "$target\FoldArcShell.dll") { throw 'Legacy file would collide with existing Explorer extensions' }
@@ -212,6 +214,48 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  menu:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 6
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - name: Check optional identity deployment on a clean hosted Windows runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath "dist\FoldArc-$env:VERSION-windows-x64.zip" -DestinationPath unpacked
+          $exe = (Resolve-Path 'unpacked\FoldArc\FoldArc.exe').Path
+          $name = 'FoldArc.Explorer'
+          if (Get-AppxPackage -Name $name) { throw 'Expected a clean runner' }
+          if (!(Get-Command Add-AppxPackage).Parameters.ContainsKey('AllowUnsigned')) {
+            Write-Warning 'Unsigned deployment unavailable on this image'
+            return
+          }
+          try {
+            $p = Start-Process -FilePath $exe -ArgumentList '--register-shell' -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput registration.txt
+            Get-Content -LiteralPath registration.txt -Encoding UTF8
+            if ($p.ExitCode) { throw 'Menu registration failed' }
+            $pkg = Get-AppxPackage -Name $name
+            if (!$pkg) {
+              if (!(Test-Path -LiteralPath 'HKCU:\Software\Classes\Directory\shellex\ContextMenuHandlers\FoldArc')) { throw 'Missing fallback' }
+              Write-Warning 'Identity was not accepted on this server. Only classic registration was verified.'
+            } else {
+              if ($pkg.Version -ne "$env:VERSION.0") { throw 'Stale identity' }
+              $xml = Get-AppxPackageManifest -Package $pkg.PackageFullName
+              if ($xml.SelectNodes("//*[local-name()='Verb']").Count -ne 2) { throw 'Missing file or folder verb' }
+              Write-Host "Verified $($pkg.PackageFullName) and both Explorer verbs"
+            }
+          } finally {
+            $p = Start-Process -FilePath $exe -ArgumentList '--unregister-shell' -Wait -PassThru -WindowStyle Hidden
+            if ($p.ExitCode -or (Get-AppxPackage -Name $name)) { throw 'Menu cleanup failed' }
+          }
+
   mac:
     needs: build
     runs-on: macos-latest
@@ -262,7 +306,7 @@ jobs:
           retention-days: 5
 
   publish:
-    needs: [portable, build, mac, disc]
+    needs: [portable, build, mac, disc, menu]
     if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release v{0}', needs.build.outputs.version)
     runs-on: ubuntu-latest
     timeout-minutes: 10

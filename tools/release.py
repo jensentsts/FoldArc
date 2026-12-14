@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.4.1'
+VER='1.4.2'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -176,7 +176,7 @@ def package(platform,notices):
             ui=Path(os.environ.get('CORE_UI_DLL',ROOT.parent/'build-staticcrt/core-ui.dll'))
             z.write(d/'FoldArc.exe','FoldArc/FoldArc.exe')
             z.write(ui,'FoldArc/core-ui.dll')
-            for component in (f'FoldArcShell-{VER}.dll', f'FoldArcShell-{VER}.msix'):
+            for component in (f'FoldArcShell-{VER}.dll', f'FoldArcShell-{VER}.exe', f'FoldArcShell-{VER}.msix'):
                 z.write(d/component,'FoldArc/'+component)
             prefix='FoldArc/'
         else:

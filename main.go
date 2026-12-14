@@ -89,7 +89,7 @@ func main() {
 	if len(args) > 0 {
 		switch args[0] {
 		case "--register-shell", "--unregister-shell":
-			msg, err := registerShell(context.Background(), args[0] == "--unregister-shell")
+			msg, err := registerShell(context.Background(), args[0] == "--unregister-shell", shellBoth)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
@@ -134,7 +134,10 @@ func main() {
 	} else {
 		a.drop(args)
 	}
-	err := desktop(a)
+	var err error
+	if !a.edit.exit {
+		err = desktop(a)
+	}
 	a.shutdown()
 	if err != nil {
 		showError(err)

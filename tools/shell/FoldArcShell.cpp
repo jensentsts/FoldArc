@@ -6,6 +6,8 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <propkey.h>
+#include <propvarutil.h>
 #include <wrl/client.h>
 #include <atomic>
 #include <string>
@@ -22,6 +24,8 @@ static HMODULE module;
 static std::atomic<long> active;
 static constexpr CLSID clsid = {0xf64fd138,0xdca7,0x4964,{0x94,0xe1,0x58,0xae,0xae,0xb0,0x23,0x71}};
 
+// Keep the packaged surrogate's identity separate from InprocServer32.
+static constexpr CLSID modern = {0x7e2713ef,0xbd3a,0x490a,{0x92,0xb0,0x60,0xc2,0xcf,0xe4,0x8a,0xba}};
 struct Item {const wchar_t *op,*zh,*en,*ja;};
 static const Item items[]={
  {L"",L"叠卷 · FoldArc",L"FoldArc",L"FoldArc"},
@@ -33,7 +37,7 @@ static const Item items[]={
  {L"zip",L"压缩为 ZIP",L"Compress to ZIP",L"ZIP に圧縮"},
  {L"7z",L"压缩为 7Z",L"Compress to 7z",L"7z に圧縮"},
  {L"separate",L"分别压缩为 ZIP",L"Compress to separate ZIPs",L"個別の ZIP に圧縮"},
- {L"create",L"新建压缩包…",L"Create archive…",L"書庫を作成…"},
+ {L"create",L"更多压缩选项…",L"More compression options…",L"その他の圧縮オプション…"},
 };
 static wstring exe(){
  wchar_t file[32768];
@@ -59,6 +63,36 @@ struct Selection{
  DWORD count=0;
  bool archive=false,iso=false;
  wstring stem;
+ // GetTitle can run on Explorer's UI thread. Use only cached properties
+ // from the first item. Providers without them get a plain format label.
+ static Selection cached(IShellItemArray* a){
+  Selection s(nullptr);
+  if(!a||FAILED(a->GetCount(&s.count))||!s.count)return s;
+  ComPtr<IShellItem> first;
+  ComPtr<IShellItem2> item;
+  ComPtr<IPropertyStore> props;
+  if(FAILED(a->GetItemAt(0,&first))||FAILED(first.As(&item))||
+     FAILED(item->GetPropertyStore(GPS_FASTPROPERTIESONLY,IID_PPV_ARGS(&props))))return s;
+  PROPVARIANT v={};
+  if(SUCCEEDED(props->GetValue(s.count>1?PKEY_ItemPathDisplay:PKEY_FileName,&v))&&
+     v.vt==VT_LPWSTR&&v.pwszVal)s.stem=v.pwszVal;
+  PropVariantClear(&v);
+  if(s.count>1){
+   auto slash=s.stem.rfind(L'\\');
+   if(slash==wstring::npos){s.stem.clear();return s;}
+   s.stem.resize(slash);
+   s.stem=s.stem.substr(s.stem.rfind(L'\\')+1);
+   if(s.stem.find(L':')!=wstring::npos)s.stem=L"FoldArc";
+  }else{
+   auto dot=s.stem.rfind(L'.');
+   if(dot!=wstring::npos&&dot){
+    if(FAILED(props->GetValue(PKEY_FileAttributes,&v))||v.vt!=VT_UI4)s.stem.clear();
+    else if(!(v.ulVal&FILE_ATTRIBUTE_DIRECTORY))s.stem.resize(dot);
+    PropVariantClear(&v);
+   }
+  }
+  return s;
+ }
  explicit Selection(IShellItemArray* a){
   if(!a||FAILED(a->GetCount(&count))||count==0)return;
   wstring p;
@@ -150,16 +184,17 @@ public:
   else return E_NOINTERFACE;
   AddRef();return S_OK;
  }
- HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*,PWSTR* out)override COM_TRY{
-  // Explorer can request labels on its UI thread, before any state query.
-  return SHStrDupW(Selection(nullptr).title(id).c_str(),out);
+ HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray* a,PWSTR* out)override COM_TRY{
+  if(!out)return E_POINTER;
+  auto s=(id==6||id==7)?Selection::cached(a):Selection(nullptr);
+  return SHStrDupW(s.title(id).c_str(),out);
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*,PWSTR* out)override COM_TRY{
-  if(id){*out=nullptr;return E_NOTIMPL;}
+  if(!out)return E_POINTER;
   return SHStrDupW((exe()+L",0").c_str(),out);
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*,PWSTR* out)override{*out=nullptr;return E_NOTIMPL;}
- HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* out)override{*out=clsid;out->Data1+=id;return S_OK;}
+ HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* out)override{*out=modern;out->Data1+=id;return S_OK;}
  HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* a,BOOL allowSlow,EXPCMDSTATE* state)override COM_TRY{
   if(!state)return E_POINTER;
   *state=ECS_HIDDEN;
@@ -175,7 +210,7 @@ public:
   return S_OK;
  }COM_CATCH
  HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray* a,IBindCtx*)override COM_TRY{return launch(id,a);}COM_CATCH
- HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS* flags)override{*flags=id?ECF_DEFAULT:ECF_HASSUBCOMMANDS;return S_OK;}
+ HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS* flags)override{*flags=!id?ECF_HASSUBCOMMANDS:id==9?ECF_SEPARATORBEFORE:ECF_DEFAULT;return S_OK;}
  HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand**)override;
 
  HRESULT STDMETHODCALLTYPE Initialize(PCIDLIST_ABSOLUTE,IDataObject* data,HKEY)override{
@@ -198,7 +233,7 @@ public:
   HMENU sub=CreatePopupMenu();if(!sub)return E_FAIL;
   for(unsigned i=1;i<std::size(items)&&first+actions.size()<=last;i++){
    if(!s.show(i))continue;
-   if(i==6&&!actions.empty())AppendMenuW(sub,MF_SEPARATOR,0,nullptr);
+   if((i==6||i==9)&&!actions.empty())AppendMenuW(sub,MF_SEPARATOR,0,nullptr);
    auto label=s.title(i);
    for(size_t p=0;(p=label.find(L'&',p))!=wstring::npos;p+=2)label.insert(p,1,L'&');
    if(AppendMenuW(sub,MF_STRING,first+actions.size(),label.c_str()))actions.push_back(i);
@@ -280,7 +315,7 @@ public:
  HRESULT STDMETHODCALLTYPE LockServer(BOOL lock)override{active+=lock?1:-1;return S_OK;}
 };
 STDAPI DllGetClassObject(REFCLSID id,REFIID iid,void** out){
- if(id!=clsid)return CLASS_E_CLASSNOTAVAILABLE;
+ if(id!=clsid&&id!=modern)return CLASS_E_CLASSNOTAVAILABLE;
  auto f=new(std::nothrow)Factory();if(!f)return E_OUTOFMEMORY;
  HRESULT hr=f->QueryInterface(iid,out);f->Release();return hr;
 }

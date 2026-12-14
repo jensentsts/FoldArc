@@ -215,6 +215,7 @@ func desktop(a *app) error {
 	var commands []command
 	enqueue := func(c command) { commands = append(commands, c) }
 	inSettings := false
+	refreshMenus := false
 	syncCaption := installCaption(ui, win, find("caption"), enqueue)
 	syncCaption(a, dark, inSettings)
 	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "list" }, enqueue)
@@ -304,7 +305,7 @@ func desktop(a *app) error {
 			}
 			return 0
 		}
-		if mouse.shortcut(k, keyDown(17)) {
+		if mouse.shortcut(k, keyDown(17), keyDown(16), keyDown(18)) {
 			return 0
 		}
 		if a.v.Screen == "gallery" {
@@ -425,6 +426,9 @@ func desktop(a *app) error {
 				continue
 			}
 			if c.Op == "maskPasswords" {
+				if inSettings && c.Index == 1 {
+					refreshMenus = true
+				}
 				maskPasswords()
 				continue
 			}
@@ -542,6 +546,9 @@ func desktop(a *app) error {
 					a.v.Preview.Note = data.Note
 					a.revision++
 				}
+			case "shellOn", "shellOff", "modernOn", "modernOff":
+				a.act(c)
+				refreshMenus = true
 			case "settings":
 				showSettings(!inSettings)
 			case "new", "packSelection":
@@ -613,6 +620,17 @@ func desktop(a *app) error {
 				ui("gh_img_view_fit", canvas)
 			default:
 				a.act(c)
+			}
+		}
+		if refreshMenus && inSettings && !a.v.Busy {
+			refreshMenus = false
+			if program, err := os.Executable(); err == nil {
+				dir := filepath.Dir(program)
+				set("classicMenu", a.translate(classicStatus(dir)))
+				if modernSupported() {
+					state, _ := modernStatus(dir)
+					set("modernMenu", a.translate(state))
+				}
 			}
 		}
 		if last != a.revision {
@@ -765,6 +783,15 @@ func desktop(a *app) error {
 			}
 			switch stage {
 			case 0:
+				if a.v.Screen == "create" && len(a.files) > 0 {
+					// A staged Explorer selection should still be editable and idle.
+					snap("shell-create")
+					if a.v.Failed || a.v.Result != "" || a.edit.exit {
+						smokeErr = errors.New("unexpected shell create result")
+					}
+					ui("window_destroy", win)
+					return 0
+				}
 				snap("home")
 				click("new")
 			case 1:
@@ -933,12 +960,12 @@ func desktop(a *app) error {
 					smokeErr = fmt.Errorf("框选 %d 项", a.v.Selected)
 				}
 				mouse.release()
-				mouse.shortcut('A', true)
+				mouse.shortcut('A', true, false, false)
 			case 40:
 				if !a.v.AllSelected {
 					smokeErr = errors.New("Ctrl+A 未响应")
 				}
-				mouse.shortcut('I', true)
+				mouse.shortcut('I', true, false, false)
 			case 41:
 				if a.v.Selected != 0 {
 					smokeErr = errors.New("反选未响应")
@@ -1068,7 +1095,7 @@ func desktop(a *app) error {
 				if !mouse.expanded {
 					smokeErr = errors.New("expand")
 				}
-				mouse.shortcut(27, false)
+				mouse.shortcut(27, false, false, false)
 			case 61:
 				if mouse.expanded {
 					smokeErr = errors.New("collapse")

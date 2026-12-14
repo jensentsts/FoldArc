@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func shellName(files []string, ext string) string {
@@ -66,16 +67,43 @@ func (a *app) shellAction(op string, files []string) {
 					return nil, err
 				}
 			}
-			return func() { a.v.Result = out; a.status("已创建  "+out, false) }, nil
+			// A shell invocation owns a separate process. Only close it after
+			// every requested output has been finalized successfully.
+			return func() {
+				a.v.Result = out
+				a.status("已创建  "+out, false)
+				a.edit.exit = true
+			}, nil
 		})
+		// Short jobs never need a window. Hand slower jobs to the usual UI
+		// loop with the same progress channel and cancellation context.
+		timer := time.NewTimer(300 * time.Millisecond)
+		defer timer.Stop()
+		for a.v.Busy {
+			select {
+			case update := <-a.update:
+				update()
+				a.revision++
+			case <-timer.C:
+				return
+			}
+		}
 	default:
 		a.status("未知命令", true)
 	}
 }
 
-func (a *app) setupShell(disable bool) {
+type shellScope uint8
+
+const (
+	shellClassic shellScope = 1 << iota
+	shellModern
+	shellBoth = shellClassic | shellModern
+)
+
+func (a *app) setupShell(disable bool, scope shellScope) {
 	a.run("正在更新右键菜单…", func(ctx context.Context, _ progress) (func(), error) {
-		result, err := registerShell(ctx, disable)
+		result, err := registerShell(ctx, disable, scope)
 		return func() { a.status(result, false) }, err
 	})
 }

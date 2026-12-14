@@ -8,19 +8,19 @@
 
 Windows 版のネイティブ UI には、果核（Guohe）が公開している [Core UI](https://github.com/ghboke/core-ui) を採用しています。macOS 版と Linux 版では、端末内のローカルサーバーを通じてブラウザーに画面を表示します。
 
-## 1.4.1 をダウンロード
+## 1.4.2 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.1/FoldArc-1.4.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.4.2/FoldArc-1.4.2-linux-arm64.tar.gz) |
 
-- **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll` とバージョン番号付きの `FoldArcShell-*` 2 ファイルを同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
+- **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll` とバージョン番号付きの `FoldArcShell-*` 3 ファイルを同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
-- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.4.1-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
+- **Linux**　Debian と Ubuntu では、CPU に合ったファイルを指定して `sudo apt install ./FoldArc-1.4.2-linux-x64.deb` を実行します。他の環境では TAR.GZ を展開して `./FoldArc/foldarc` を実行します。画面の表示にはブラウザー、`xdg-open`、`zenity` または `kdialog` が必要です。ファイルのコピーには Wayland で `wl-copy`、X11 で `xclip` を使います。
 
 Windows インストーラは未署名です。macOS 版には Developer ID による署名と Apple の公証がないため、OS が警告を表示したり起動を制限したりすることがあります。
 
@@ -75,7 +75,8 @@ Markdown、コード、JSON、表、画像、文書やスライドのテキス�
 
 - LZMA2 の 7z、RAR5、ISO 9660 と Joliet のデータディスクを作成できます。内蔵の RAR5 は無圧縮です。「圧縮 · RAR CLI」は別途インストールした RAR を使います。Joliet 名は UTF-16 で 64 単位以内です。セミコロンや末尾のピリオドは使えません。
 - ZIP は Deflate64、LZMA、PPMd にも対応します。暗号化との組み合わせや独自方式には一部制限があります。
-- Windows では、書庫の変更を保存して FoldArc を終了し、エクスプローラーを開いたまま上書きインストールできます。1.4.1 以降は既存のメニュー設定を維持し、新規インストール時は無効です。「設定 → 圧縮と展開」で右クリックメニューを有効化・更新・削除できます。ZIP・7z の作成、個別 ZIP、展開、テスト、マウントに対応します。Windows 11 が未署名のパッケージの登録を拒否または保留した場合は「その他のオプションを表示」または `Shift+F10` を使ってください。
+- Windows では、書庫の変更を保存して FoldArc を終了し、エクスプローラーを開いたまま上書きインストールできます。1.4.1 以降は既存のメニュー設定を維持し、新規インストール時は無効です。「設定 → 圧縮と展開 → エクスプローラー」で新旧のメニューを個別に有効化・更新・削除できます。Windows 11 では右クリックメニューまたは「アプリ拡張機能」に表示されます。対応する環境ではメニューのカスタマイズで位置を変更できます。未署名のパッケージの登録が拒否された場合は従来のメニューを有効にし、「その他のオプションを表示」または `Shift+F10` を使ってください。
+- ZIP・7z への圧縮と個別 ZIP の作成はすぐに始まります。短時間で済む場合はウィンドウが開きません。成功すると今回の処理だけが終了し、エラーやキャンセル時には画面が残ります。「その他の圧縮オプション…」では選択した項目を新規アーカイブに追加し、開始操作を待ちます。展開、テスト、マウントも可能です。
 - Windows ネイティブ版では、書庫内の `.exe` または `.msi` をダブルクリックできます。「展開して実行」を選ぶと、元の書庫と同じ場所に新規フォルダーを作り、全体を展開してから起動します。信頼できるプログラムのみ実行してください。
 
 ## アーカイブの編集

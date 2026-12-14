@@ -29,6 +29,8 @@ func clientAnimations() bool {
 }
 
 var hints = map[string]string{
+	"modernOn":    "Win11 新版菜单 · 可在「自定义菜单」调整位置",
+	"shellOn":     "经典右键菜单 · Shift+F10",
 	"editAddress": "编辑路径  Ctrl+L / F4", "copyAddress": "复制当前路径  Ctrl+Shift+C", "goAddress": "转到路径  Enter", "pathParents": "上级目录列表",
 	"refreshDir": "刷新  F5", "systemFolder": "在系统文件管理器中打开", "pickFolder": "选择文件夹", "packSelection": "压缩所选…",
 	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除所选  Del", "review": "检查修改",

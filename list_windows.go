@@ -336,8 +336,8 @@ func keyDown(k uintptr) bool {
 	return state&0x8000 != 0
 }
 
-func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
-	if k == 0x5d || k == 0x79 && keyDown(16) {
+func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if k == 0x5d || k == 0x79 && shift {
 		return m.keyboardMenu()
 	}
 	if m.gallery != nil && m.gallery() && ctrl && (k == 'C' || k == 'E') {
@@ -351,7 +351,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 	if !m.enabled() {
 		return false
 	}
-	if ctrl && k == 'L' || k == 0x73 && !keyDown(18) || keyDown(18) && k == 'D' {
+	if ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D' {
 		m.enqueue(command{Op: "editAddress"})
 		return true
 	}
@@ -364,7 +364,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 			return false
 		}
 	}
-	if ctrl && k == 'C' && keyDown(16) && !m.typing {
+	if ctrl && k == 'C' && shift && !m.typing {
 		m.enqueue(command{Op: "copyAddress"})
 		return true
 	}
@@ -379,7 +379,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 		}
 		switch k {
 		case 'A':
-			if keyDown(16) {
+			if shift {
 				op = "none"
 			} else {
 				op = "all"
@@ -437,10 +437,10 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 		case 0x2e:
 			op = "delete"
 		case 38, 40, 36, 35, 33, 34:
-			m.moveFocus(k, keyDown(16))
+			m.moveFocus(k, shift)
 			return true
 		case 37, 39:
-			if !keyDown(18) {
+			if !alt {
 				return false
 			}
 			if k == 37 {
@@ -449,7 +449,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl bool) bool {
 				op = "forwardDir"
 			}
 		case 'P':
-			if keyDown(18) {
+			if alt {
 				m.enqueue(command{Op: "pref", Text: "preview"})
 				return true
 			}
@@ -547,7 +547,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				return 0
 			}
 		case 0x100, 0x104:
-			if m.shortcut(wp, keyDown(17)) {
+			if m.shortcut(wp, keyDown(17), keyDown(16), keyDown(18)) {
 				return 0
 			}
 		case 0x201, 0x203, 0x200, 0x202, 0x205:

@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,wideTable:false,showType:true,showDate:true,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -15,7 +15,7 @@ export default {
     if(op=='open'){this.password='';this.settings=false;this.q='';}
     if(op=='new'||op=='folder'||op=='list'||op=='home') this.settings=false;
    },
-   section(n){this.tab=n;this.doIt('maskPasswords')},
+   section(n){this.tab=n;this.doIt('maskPasswords',n)},
    adjust(op,n){this.doIt(op,Math.round(n),''+this.v.Preview.Serial)},
    clearSearch(){this.q='';this.doIt('search',0,'')}
  }
@@ -119,6 +119,8 @@ button.flat:hover{background:var(--btn-hover);}
 .panel{background:var(--card-bg);border-radius:14px;border:1px solid var(--border-subtle);gap:0;padding:0 18px;}
 .line{height:1px;background:var(--border-subtle);}
 .option{height:62px;flex-direction:row;align-items:center;gap:14px;}
+.archivePane{gap:8px;}
+.archivePane .option{height:52px;}
 .choices{flex-direction:row;gap:14px;}
 .tile{flex:1;flex-direction:column;gap:12px;background:var(--card-bg);border:2px solid var(--border-subtle);border-radius:14px;padding:12px;cursor:pointer;}
 .tile:hover{border-color:#58b59e;}
@@ -330,7 +332,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab1" :class="tab==1?'active':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
    <div class="tab" id="tab2" :class="tab==2?'active':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.4.1</label>
+   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.4.2</label>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -347,16 +349,27 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="option"><!--@columns--><label class="sub flex">隐藏「压缩后」列</label><toggle id="hidePacked" :checked="cfg.HidePacked" @change="doIt('pref',0,'packed')"/></div>
    </div>
   </div>
-  <div class="pane" v-show="tab==1">
+  <div class="pane archivePane" v-show="tab==1">
    <label class="h2">新建压缩包</label>
    <div class="panel">
     <div class="option"><!--@zip--><label class="sub flex">默认格式</label><select class="dropdown" id="formatSelect" v-model="defaultFmt"><!--@formats--></select></div>
     <div class="line" v-show="cfg.Format!=3 && cfg.Format!=22 && cfg.Format!=23"/>
     <div class="option" v-show="cfg.Format!=3 && cfg.Format!=22 && cfg.Format!=23"><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==4" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
    </div>
-   <label class="caption">文件关联</label>
-   <div class="panel"><div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><div id="defaults" class="seg" @click="doIt('defaults')"><label class="sub">设为默认程序</label><!--@external--></div></div></div>
-   <div class="panel"><div class="option"><!--@folder--><label class="sub flex">资源管理器右键菜单</label><div id="shellOn" class="seg" @click="doIt('shellOn')"><label class="sub">启用 / 修复</label></div><div id="shellOff" class="seg" @click="doIt('shellOff')"><label class="sub">移除</label></div></div></div>
+   <label class="caption">资源管理器</label>
+   <div class="panel">
+    <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><div id="defaults" class="seg" @click="doIt('defaults')"><label class="sub">设为默认程序</label><!--@external--></div></div>
+    <div class="line" v-show="modernMenu!=''"/>
+    <div class="option" v-show="modernMenu!=''"><!--@box--><label class="sub flex">Win11 新版菜单</label><label class="small">{{modernMenu}}</label>
+     <div id="modernOn" class="seg" @click="doIt('modernOn')"><label class="sub">启用 / 修复</label></div>
+     <div id="modernOff" class="seg" @click="doIt('modernOff')"><label class="sub">移除</label></div>
+    </div>
+    <div class="line"/>
+    <div class="option"><!--@folder--><label class="sub flex">经典右键菜单</label><label class="small">{{classicMenu}}</label>
+     <div id="shellOn" class="seg" @click="doIt('shellOn')"><label class="sub">启用 / 修复</label></div>
+     <div id="shellOff" class="seg" @click="doIt('shellOff')"><label class="sub">移除</label></div>
+    </div>
+   </div>
    <label class="caption">解压</label>
    <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
   </div>

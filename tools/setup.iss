@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.4.1"
+  #define Version "1.4.2"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
@@ -51,6 +51,7 @@ Source: "..\THIRD_PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Side-by-side menu payloads. Never replace a loaded DLL on upgrade or repair.
 Source: "..\..\build-foldarc\windows-amd64\FoldArcShell-{#Version}.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "..\..\build-foldarc\windows-amd64\FoldArcShell-{#Version}.exe"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "..\..\build-foldarc\windows-amd64\FoldArcShell-{#Version}.msix"; DestDir: "{app}"; Flags: onlyifdoesntexist
 [Icons]
 Name: "{userprograms}\FoldArc"; Filename: "{app}\FoldArc.exe"

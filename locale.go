@@ -154,6 +154,20 @@ FoldArc-Temp 已有其他文件，请选择不同目录|FoldArc-Temp already con
 无法创建播放窗口|Cannot create playback window|再生ウィンドウを作成できません
 系统解码器无法播放此媒体|The system decoder cannot play this media|システムのデコーダーで再生できません
 资源管理器右键菜单|File Explorer menu|右クリックメニュー
+资源管理器|File Explorer|エクスプローラー
+Win11 新版菜单|Windows 11 menu|Windows 11 メニュー
+Win11 新版菜单 · 可在「自定义菜单」调整位置|Windows 11 menu · Choose placement in Customize menu|Windows 11 メニュー · メニューのカスタマイズで位置を選択
+经典右键菜单|Classic menu|従来のメニュー
+未启用|Off|無効
+已注册|Registered|登録済み
+待更新|Update available|更新あり
+其他副本|Another copy|別のコピー
+未能确认|Unknown|不明
+此选项需要 Windows 11|Requires Windows 11|Windows 11 が必要です
+请先在原目录移除新版菜单|Remove the modern menu from the original copy first|元のコピーで新しいメニューを先に削除してください
+Win11 菜单更新失败|Windows 11 menu update failed|Windows 11 メニューの更新に失敗しました
+Windows 尚未完成菜单更新|Windows is still updating the menu|Windows がメニューを更新中です
+已注册新版菜单，可在「自定义菜单」调整位置|Registered. Choose its location in Customize menu, if available.|登録しました。対応する環境ではメニューのカスタマイズで位置を変更できます。
 启用 / 修复|Enable / repair|有効化・修復
 运行压缩包内的程序？|Run a program from this archive?|書庫内のプログラムを実行しますか？
 解压并运行…|Extract and run…|展開して実行…

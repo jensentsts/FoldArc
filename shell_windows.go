@@ -3,17 +3,20 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
+const modernClass = "7e2713ef-bd3a-490a-92b0-60c2cfe48aba"
 const shellClass = "{F64FD138-DCA7-4964-94E1-58AEAEB02371}"
 const shellComponent = "FoldArcShell-" + version
 
@@ -74,95 +77,245 @@ func setShellKey(key, value string) error {
 	return nil
 }
 
-// Scope registration to the current user. No Explorer restarts, policy
-// changes or certificate installation. The DLL also implements IContextMenu
-// for machines where deployment of the Win11 identity package is restricted.
-func registerShell(ctx context.Context, remove bool) (string, error) {
+// PackageFamilyNameFromId for the publisher in AppxManifest.xml. Windows
+// returns the family even when it canonicalizes the OID in the publisher.
+const shellFamily = "FoldArc.Explorer_719ajf77w0jmc"
+
+const (
+	menuOff     = "未启用"
+	menuOn      = "已注册"
+	menuUpdate  = "待更新"
+	menuOther   = "其他副本"
+	menuUnknown = "未能确认"
+)
+
+func modernSupported() bool { return windows.RtlGetVersion().BuildNumber >= 22000 }
+
+func classicStatus(dir string) string {
+	server := shellValue(shellServer)
+	if server == "" {
+		return menuOff
+	}
+	if !ownsShellServer(dir, server) {
+		return menuOther
+	}
+	for _, key := range shellKeys {
+		if !strings.EqualFold(shellValue(key), shellClass) {
+			return menuOff
+		}
+	}
+	if !strings.EqualFold(filepath.Base(server), shellComponent+".dll") {
+		return menuUpdate
+	}
+	return menuOn
+}
+
+// Query the current user's package catalog only when viewing Settings or
+// changing registration. Do not start PowerShell to paint a status label.
+func modernStatus(dir string) (string, error) {
+	family, err := windows.UTF16PtrFromString(shellFamily)
+	if err != nil {
+		return menuUnknown, err
+	}
+	var names [4]*uint16
+	var buf [1024]uint16
+	count, size := uint32(len(names)), uint32(len(buf))
+	getPackages := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetPackagesByPackageFamily")
+	rc, _, _ := getPackages.Call(uintptr(unsafe.Pointer(family)), uintptr(unsafe.Pointer(&count)),
+		uintptr(unsafe.Pointer(&names[0])), uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&buf[0])))
+	if rc != 0 {
+		return menuUnknown, windows.Errno(rc)
+	}
+	if count == 0 {
+		return menuOff, nil
+	}
+	if count != 1 || names[0] == nil {
+		return menuUnknown, errors.New("未能确认")
+	}
+
+	// Keep ownership independent from the optional classic COM keys.
+	pathProc := windows.NewLazySystemDLL("kernelbase.dll").NewProc("GetPackagePathByFullName2")
+	if err := pathProc.Find(); err != nil {
+		return menuUnknown, err
+	}
+	path := make([]uint16, 32768)
+	size = uint32(len(path))
+	const effectiveExternal = 5
+	rc, _, _ = pathProc.Call(uintptr(unsafe.Pointer(names[0])), effectiveExternal,
+		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&path[0])))
+	if rc != 0 {
+		return menuUnknown, windows.Errno(rc)
+	}
+	if !strings.EqualFold(filepath.Clean(windows.UTF16ToString(path)), filepath.Clean(dir)) {
+		return menuOther, nil
+	}
+	if !strings.HasPrefix(windows.UTF16PtrToString(names[0]), "FoldArc.Explorer_"+version+".0_") {
+		return menuUpdate, nil
+	}
+	return menuOn, nil
+}
+
+func changeClassic(dir string, remove bool) error {
+	if !remove {
+		if err := setShellKey(shellServer, filepath.Join(dir, shellComponent+".dll")); err != nil {
+			return err
+		}
+		for _, key := range shellKeys {
+			if err := setShellKey(key, shellClass); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	previous := shellValue(shellServer)
+	if !ownsShellServer(dir, previous) {
+		return nil
+	}
+	var errs []error
+	for _, key := range shellKeys {
+		if strings.EqualFold(shellValue(key), shellClass) {
+			errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
+		}
+	}
+	if strings.EqualFold(shellValue(shellServer), previous) {
+		for _, key := range []string{shellServer, filepath.Dir(shellServer)} {
+			errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func checkShellFiles(dir string, scope shellScope) error {
+	exts := []string{".dll"}
+	if scope&shellModern != 0 {
+		exts = append(exts, ".msix", ".exe")
+	}
+	for _, ext := range exts {
+		info, err := os.Lstat(filepath.Join(dir, shellComponent+ext))
+		if err != nil || !info.Mode().IsRegular() {
+			return errors.New("缺少当前版本的右键菜单组件，请重新解压完整安装包")
+		}
+	}
+	return nil
+}
+
+// The editor controls each menu independently. CLI registration keeps the
+// classic fallback. Neither path requests shutdown, elevation or a certificate.
+func registerShell(ctx context.Context, remove bool, scope shellScope) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
 	dir := filepath.Dir(exe)
-	dll := filepath.Join(dir, shellComponent+".dll")
-	previous := shellValue(shellServer)
-	owned := ownsShellServer(dir, previous)
-	if remove && !owned {
-		return "此副本未注册右键菜单", nil
+	if !remove && !strings.EqualFold(filepath.Base(exe), "FoldArc.exe") {
+		return "", errors.New("请保留 FoldArc.exe 原文件名")
+	}
+	if !modernSupported() {
+		scope &= shellClassic
+	}
+	if scope == 0 {
+		return "", errors.New("此选项需要 Windows 11")
 	}
 	if !remove {
-		if !strings.EqualFold(filepath.Base(exe), "FoldArc.exe") {
-			return "", errors.New("请保留 FoldArc.exe 原文件名")
-		}
-		if fi, x := os.Lstat(dll); x != nil || !fi.Mode().IsRegular() {
-			return "", errors.New("缺少当前版本的右键菜单组件，请重新解压完整安装包")
-		}
-		if err = setShellKey(shellServer, dll); err != nil {
+		if err := checkShellFiles(dir, scope); err != nil {
 			return "", err
 		}
-		for _, key := range shellKeys {
-			if err = setShellKey(key, shellClass); err != nil {
-				return "", err
+	}
+	changed := false
+	defer func() {
+		if changed {
+			windows.NewLazySystemDLL("shell32.dll").NewProc("SHChangeNotify").Call(0x08000000, 0, 0, 0)
+		}
+	}()
+	if scope&shellClassic != 0 && (!remove || ownsShellServer(dir, shellValue(shellServer))) {
+		if err := changeClassic(dir, remove); err != nil {
+			return "", err
+		}
+		changed = true
+	}
+	if scope&shellModern != 0 {
+		state, err := modernStatus(dir)
+		if state == menuOther && !remove {
+			err = errors.New("请先在原目录移除新版菜单")
+		}
+		if err == nil && (!remove || state == menuOn || state == menuUpdate) {
+			err = deployShell(ctx, dir, remove)
+			if err == nil {
+				changed = true
+				state, err = modernStatus(dir)
+				if err == nil && ((remove && state != menuOff) || (!remove && state != menuOn)) {
+					err = errors.New("Windows 尚未完成菜单更新")
+				}
 			}
 		}
-	}
-	defer windows.NewLazySystemDLL("shell32.dll").NewProc("SHChangeNotify").Call(0x08000000, 0, 0, 0)
-	var deployErr error
-	if windows.RtlGetVersion().BuildNumber >= 22000 {
-		deployErr = deployShell(ctx, dir, remove, previous != "" && !owned)
+		if err != nil {
+			if scope == shellBoth && !remove && changed {
+				return "经典菜单已启用，Win11 注册未成功。请使用「显示更多选项」。  " + err.Error(), nil
+			}
+			return "", fmt.Errorf("Win11 菜单更新失败  %w", err)
+		}
 	}
 	if remove {
-		var errs []error
-		for _, key := range shellKeys {
-			if strings.EqualFold(shellValue(key), shellClass) {
-				errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
-			}
-		}
-		// Keep the ownership marker if Windows deferred removal, so a
-		// subsequent explicit retry can still identify this installation.
-		if deployErr == nil && strings.EqualFold(shellValue(shellServer), previous) {
-			for _, key := range []string{shellServer, filepath.Dir(shellServer)} {
-				errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, key))
-			}
-		}
-		if err = errors.Join(errs...); err != nil {
-			return "", err
-		}
-		if deployErr != nil {
-			return "", errors.New("经典菜单已移除，未能确认新版菜单移除结果")
+		if !changed {
+			return "此副本未注册右键菜单", nil
 		}
 		return "已移除资源管理器右键菜单", nil
 	}
-	if deployErr != nil {
-		return "经典菜单已启用，Win11 注册未成功。请使用「显示更多选项」。", nil
+	if scope == shellModern {
+		return "已注册新版菜单，可在「自定义菜单」调整位置", nil
 	}
 	return "已启用资源管理器右键菜单", nil
 }
-func deployShell(parent context.Context, dir string, remove, relocate bool) error {
+
+const deployScript = `
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+try {
+    function Get-FoldArcIdentity {
+        Get-AppxPackage -Name 'FoldArc.Explorer' | Where-Object { $_.PackageFamilyName -eq $env:FOLDARC_SHELL_FAMILY }
+    }
+    if ($env:FOLDARC_SHELL_ACTION -eq 'remove') {
+        Get-FoldArcIdentity | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName }
+    } elseif ($env:FOLDARC_SHELL_ACTION -eq 'add') {
+        $loc=$env:FOLDARC_SHELL_BASE
+        $package=Join-Path $loc $env:FOLDARC_SHELL_PACKAGE
+        Add-AppxPackage -Path $package -ExternalLocation $loc -AllowUnsigned -DeferRegistrationWhenPackagesAreInUse
+        $current=Get-FoldArcIdentity
+        if (!$current -or [version]$current.Version -ne [version]$env:FOLDARC_SHELL_VERSION) { throw 'Registration pending' }
+        $xml=Get-AppxPackageManifest -Package $current.PackageFullName
+        $id=$env:FOLDARC_SHELL_CLASS
+        $verbs=$xml.SelectNodes("//*[local-name()='Verb' and @Clsid='$id']")
+        if ($verbs.Count -ne 2) { throw 'Missing Explorer verbs' }
+    } else { throw 'Invalid menu operation' }
+} catch {
+    $msg=$_.Exception.Message
+    $code=[regex]::Match($msg,'0x[0-9a-fA-F]{8}').Value
+    [Console]::Error.WriteLine(($code+' '+$msg.Split([char]10)[0]).Trim())
+    exit 1
+}`
+
+func deployShell(parent context.Context, dir string, remove bool) error {
 	ctx, cancel := context.WithTimeout(parent, 40*time.Second)
 	defer cancel()
 	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	script := `$ErrorActionPreference='Stop'
- $name='FoldArc.Explorer'
- $pub='CN=FoldArc, OID.2.25.311729368913984317654407730594956997722=1'
- $old=Get-AppxPackage -Name $name | Where-Object { $_.Publisher -eq $pub }
- `
-	if remove || relocate {
-		script += `$old | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName }
- $old=$null
- `
+	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", deployScript)
+	action := "add"
+	if remove {
+		action = "remove"
 	}
-	if !remove {
-		script += `$loc=$env:FOLDARC_SHELL_BASE
- $version=[version]$env:FOLDARC_SHELL_VERSION
- $package=Join-Path $loc $env:FOLDARC_SHELL_PACKAGE
- if (!$old -or $old.Version -ne $version) {
-    Add-AppxPackage -Path $package -ExternalLocation $loc -AllowUnsigned -DeferRegistrationWhenPackagesAreInUse
- }
- if (!(Get-AppxPackage -Name $name | Where-Object { $_.Publisher -eq $pub -and $_.Version -eq $version })) { throw 'Missing identity' }`
-	}
-	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script)
 	cmd.Env = append(os.Environ(), "FOLDARC_SHELL_BASE="+dir,
-		"FOLDARC_SHELL_PACKAGE="+shellComponent+".msix", "FOLDARC_SHELL_VERSION="+version+".0")
+		"FOLDARC_SHELL_PACKAGE="+shellComponent+".msix", "FOLDARC_SHELL_VERSION="+version+".0",
+		"FOLDARC_SHELL_CLASS="+modernClass, "FOLDARC_SHELL_FAMILY="+shellFamily, "FOLDARC_SHELL_ACTION="+action)
 	hideHelper(cmd)
-	return cmd.Run()
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		if msg := strings.TrimSpace(string(output)); msg != "" {
+			return errors.New(strings.Join(strings.Fields(msg), " "))
+		}
+	}
+	return err
 }

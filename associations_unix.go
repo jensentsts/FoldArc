@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func registerShell(context.Context, bool) (string, error) {
+func registerShell(context.Context, bool, shellScope) (string, error) {
 	return "", errors.New("此选项仅适用于 Windows")
 }
 func registerArchives(bool) error { return errors.New("此选项仅适用于 Windows") }

@@ -1,0 +1,46 @@
+"""Run the built Explorer commands in a temporary folder, without registration."""
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+exe = Path(sys.argv[1]).resolve()
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    docs = root / "PSPC_26"
+    docs.mkdir()
+    first, second = docs / "文档 & 1.txt", docs / "2.txt"
+    first.write_bytes(b"one")
+    second.write_bytes(b"two")
+    env = dict(os.environ, FOLDARC_CONFIG_DIR=temp, FOLDARC_SMOKE=temp)
+
+    def run(*args):
+        subprocess.run([exe, *args], cwd=temp, env=env, timeout=45, check=True)
+
+    def check(archive, *sources):
+        with zipfile.ZipFile(archive) as z:
+            assert {n: z.read(n) for n in z.namelist()} == {p.name: p.read_bytes() for p in sources}
+
+    run("--shell", "zip", first, second)
+    check(docs / "PSPC_26.zip", first, second)
+    run("--shell", "7z", first, second)
+    run("test", docs / "PSPC_26.7z")
+    run("--shell", "separate", first, second)
+    for item in first, second:
+        check(item.with_suffix(".zip"), item)
+    run("--shell", "zip", first)
+    check(docs / "文档 & 1 (2).zip", first)
+    # Exercise the progress-window path as well as the sub-300 ms path.
+    large = docs / "large.bin"
+    large.write_bytes(os.urandom(32 * 1024 * 1024))
+    run("--shell", "zip", large)
+    check(large.with_suffix(".zip"), large)
+    snapshot = root / "shell-create.json"
+    assert not snapshot.exists(), "a shortcut remained open"
+    before = set(docs.iterdir())
+    run("--shell", "create", first, second)
+    assert before == set(docs.iterdir()), "More options wrote a file"
+    assert snapshot.is_file(), "More options failed to open the editor"
+    print("Explorer ZIP, 7z, separate ZIPs, collisions, progress and staging passed")
