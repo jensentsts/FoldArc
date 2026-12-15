@@ -20,6 +20,8 @@ var menuActions = map[string]menuAction{
 	"removeSources": {"removeSources", "从清单移除", "trash", "Del"},
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
 	"openArchive":   {"enter", "打开压缩包", "zip", "Enter"},
+	"openAsArchive": {"openAsArchive", "以压缩包打开", "zip", ""},
+	"cutFiles":      {"cutFiles", "剪切", "cut", "Ctrl+X"},
 	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},
 	"chooseLocal":   {"chooseLocal", "选择其他应用…", "app", ""},
 	"openLocal":     {"enter", "打开", "folder", "Enter"},
@@ -56,7 +58,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu"}
 
 type menuNode struct {
 	menuAction
@@ -85,7 +87,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	}
 	appendTo := func(out *[]menuNode, keys ...string) {
 		for _, key := range keys {
-			if portable && key == "paste" {
+			if portable && (key == "paste" || key == "cutFiles") {
 				continue
 			}
 			*out = append(*out, entry(key))
@@ -106,14 +108,17 @@ func menuTree(kind string, portable bool) []menuNode {
 	case "treeMenu":
 		add("new", "open")
 		return items
-	case "localMenu", "localManyMenu", "localEmptyMenu", "localFileMenu", "localPhotoMenu":
+	case "localMenu", "localManyMenu", "localEmptyMenu", "localFileMenu", "localPhotoMenu", "localPackageMenu":
 		if kind == "localEmptyMenu" {
-			add("up", "refreshDir")
+			add("up", "refreshDir", "paste")
 		} else {
 			if kind == "localMenu" {
 				add("openLocal", "")
-			} else if kind == "localFileMenu" || kind == "localPhotoMenu" {
+			} else if kind == "localFileMenu" || kind == "localPhotoMenu" || kind == "localPackageMenu" {
 				add("openLocalFile", "chooseLocal")
+				if kind == "localPackageMenu" {
+					add("openAsArchive")
+				}
 				if kind == "localPhotoMenu" {
 					add("photo")
 				}
@@ -122,7 +127,7 @@ func menuTree(kind string, portable bool) []menuNode {
 			if kind == "localManyMenu" {
 				add("openSelected")
 			}
-			add("packSelection", "copyFiles")
+			add("packSelection", "cutFiles", "copyFiles", "paste")
 			sub("复制文本", "text", "copyNames", "localPaths")
 		}
 		add("", "systemFolder", "")
@@ -261,6 +266,9 @@ func (a *app) menuFor(id int) string {
 	if a.b.local {
 		if !e.dir && e.picture {
 			return "localPhotoMenu"
+		}
+		if !e.dir && !nestedArchive(e.name) && archivePath(e.name) {
+			return "localPackageMenu"
 		}
 		if !e.dir && !nestedArchive(e.name) && canChooseEditor(e.name) {
 			return "localFileMenu"

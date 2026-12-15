@@ -58,6 +58,10 @@ func pastedImage(data []byte) ([]byte, error) {
 // Write one paste as a batch, without exposing incomplete inputs to the
 // compression worker. Cancellation and failures leave the previous list intact.
 func (a *app) stagePaste(parts []pastePart) {
+	a.stageParts(parts, "正在粘贴…")
+}
+
+func (a *app) stageParts(parts []pastePart, title string) {
 	if a.v.Options == nil || a.v.ReadOnly || a.v.Dialog != nil || a.v.Busy {
 		return
 	}
@@ -69,7 +73,7 @@ func (a *app) stagePaste(parts []pastePart) {
 	for _, p := range a.files {
 		names[strings.ToLower(filepath.Base(p))] = true
 	}
-	a.run("正在粘贴…", func(ctx context.Context, _ progress) (func(), error) {
+	a.run(title, func(ctx context.Context, _ progress) (func(), error) {
 		dir, err := jobRoot(ctx).newDir("clipboard", "foldarc-paste-*")
 		if err != nil {
 			return nil, err

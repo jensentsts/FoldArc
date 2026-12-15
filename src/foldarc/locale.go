@@ -40,6 +40,7 @@ func (a *app) translate(s string) string {
 }
 func (a *app) present() view {
 	v := a.v
+	v.EmptyArchive = v.listing() && !v.MountOnly && v.Query == "" && v.Dir == rootID && (v.Draft || v.HasArchive) && len(v.Rows) == 0
 	if d := a.history.draft; d != nil && v.Screen != "home" {
 		v.DraftID = d.id
 	}
@@ -365,6 +366,14 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 拖入文件或文件夹|Drop files or folders|ファイルやフォルダーをドロップ
 没有匹配的条目|No matches|一致する項目はありません
 空文件夹|Empty folder|空のフォルダー
+空压缩包请使用无密码、不分卷的 ZIP|Use ZIP without a password or split volumes for an empty archive|空のアーカイブにはパスワードや分割のない ZIP を使用してください
+独立压缩包|Separate archive|独立したアーカイブ
+目录树新根节点|New root|新しいルート
+当前文件夹|Current folder|現在のフォルダー
+当前压缩包|Current archive|現在のアーカイブ
+草稿根目录|Draft root|下書きのルート
+请选择目标文件夹|Select a destination folder|保存先フォルダーを選択
+空压缩包|Empty archive|空のアーカイブ
 预览|Preview|プレビュー
 暂停|Pause|一時停止
 播放|Play|再生
@@ -550,6 +559,15 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 预计解压后|Unpacked|展開後
 已选|Selected|選択
 正在读取图片|Loading image|画像を読み込み中
+已剪切|Cut|切り取りました
+复制|Copy|コピー
+移动|Move|移動
+以压缩包打开|Open as archive|アーカイブとして開く
+正在移动…|Moving…|移動中…
+文件操作失败|File operation failed|ファイル操作に失敗しました
+请选择有效的文件或文件夹|Select valid files or folders|有効なファイルまたはフォルダーを選択してください
+目标位于源目录内|The destination is inside the source folder|移動先が元のフォルダー内にあります
+请在系统文件管理器中操作|Use the system file manager|システムのファイルマネージャーを使用してください
 如何处理拖入的文件？|What would you like to do?|操作を選んでください
 单独打开|Open separately|別に開く
 正在取消|Cancelling|中止中
@@ -609,6 +627,9 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 请输入完整保存路径，或点击右侧文件夹选择位置|Enter an absolute output path or choose one using the folder button|絶対パスを入力するか、右のボタンで保存先を選択してください
 分卷命名|Part names|分割名
 压缩格式|Archive format|圧縮形式
+添加所选项目|Add selected items|選択した項目を追加
+添加当前文件夹|Add current folder|現在のフォルダーを追加
+点「＋」添加文件或文件夹，或按 Ctrl+V 粘贴|Click + to add files or folders, or paste with Ctrl+V|ファイルやフォルダーを追加するか Ctrl+V で貼り付け
 添加文件或文件夹|Add files or folders|ファイルやフォルダーを追加
 从清单移除所选来源，保留原文件|Remove from draft and keep originals|元のファイルを残してリストから削除
 请在清单根目录移除来源，文件夹内的原件会保留|Remove sources from the root of the draft|リストのルートで削除してください

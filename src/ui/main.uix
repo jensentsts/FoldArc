@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -672,13 +672,14 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="actions browseActions">
    <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
    <div class="rule"/>
-   <div id="newItem" class="tool newItem" :class="viewPanel&&newPanel?'active':''" v-show="v.Local" @click="doIt('newMenu')"><!--@newCircle--><label>新建</label><!--@down--></div>
-   <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
-   <div id="add" class="tool" v-show="v.Options" @click="doIt('browseSources')"><!--@plus--></div>
+   <div id="add" class="tool" v-show="v.Options" @click="doIt('pickSources')"><!--@plus--></div>
    <div id="pasteSource" class="tool" v-show="v.Options" @click="doIt('paste')"><!--@paste--></div>
+   <div id="newItem" class="tool newItem" :class="viewPanel&&newPanel?'active':''" v-show="v.Local||v.TabID" :width="!v.Options||windowWidth>=1050?86:50" @click="doIt('newMenu')"><!--@newCircle--><label v-show="!v.Options||windowWidth>=1050">新建</label><!--@down--></div>
+   <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
    <div class="rule" v-show="v.Local||v.Options"/>
-   <div class="tool locked" id="cut" enabled="false"><!--@cut--></div>
+   <div class="tool" id="cut" v-show="!v.Options" :enabled="v.Local&&!v.Computer&&v.Selected>0" :class="v.Local&&!v.Computer&&v.Selected?'readyTool':'locked'" @click="doIt('cutFiles')"><!--@cut--></div>
    <div id="copyFiles" class="tool" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
+   <div id="pasteLocal" class="tool" v-show="v.Local" @click="doIt('paste')"><!--@paste--></div>
    <div class="tool locked" id="delete" v-show="!v.Options" enabled="false"><!--@trash--></div>
    <div id="removeSources" class="tool" v-show="v.Options" @click="doIt(v.Draft?'removeSources':'delete')"><!--@trash--></div>
    <div class="rule"/>
@@ -700,8 +701,8 @@ button.flat:hover{background:var(--btn-hover);}
    <select class="barSelect" :width="barSize.Level" v-show="fmt==2" v-model="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select>
    <div class="cipherLevel" :width="barSize.Level" v-show="fmt==3 || fmt==7"><label class="sub">{{fmt==3?'ISO · Joliet':'仅存储'}}</label></div>
    <div id="cipherLevel" class="cipherLevel" :width="barSize.Level" v-show="(fmt==0||fmt==4) && secret!=''"><label class="small">AES-256</label><label class="small">≤ 120 MiB</label></div>
-   <div class="primary" id="save" v-show="v.CanAdd" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
-   <div class="primary inactiveSave" v-show="!v.CanAdd" enabled="false"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
+   <div class="primary" id="save" v-show="v.CanAdd||(v.Draft&&fmt==0)" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
+   <div class="primary inactiveSave" v-show="!v.CanAdd&&(!v.Draft||fmt!=0)" enabled="false"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
    </div>
    <div id="test" class="tool" v-show="v.HasArchive && !v.Options" @click="doIt('test')"><!--@verify--></div>
    <div class="primary" id="mount" v-show="v.IsISO&&!v.Options" @click="doIt(v.Mounted?'eject':'mount')"><!--@disc--><label>{{v.Mounted?'弹出镜像':'挂载镜像'}}</label></div>
@@ -792,7 +793,12 @@ button.flat:hover{background:var(--btn-hover);}
     <!-- This full-size visual overlay must pass hover and clicks to the list. -->
     <div id="emptyHint" enabled="false" class="emptyHint" v-show="!v.Rows.length&&!v.Opening&&!v.Computer">
      <div v-show="gridLayout.HintInset>0" :height="gridLayout.HintInset"/>
-     <div class="empty"><div class="iconSlot" v-show="v.Draft&&!v.ReadOnly&&!v.Query&&!v.CanAdd"><!--@adddir--></div><div class="iconSlot" v-show="!v.Draft||v.ReadOnly||v.Query||v.CanAdd"><!--@search--></div><label class="sub">{{v.Draft&&!v.ReadOnly&&!v.Query&&!v.CanAdd?'添加文件、文件夹或按 Ctrl+V 粘贴':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
+     <div class="empty">
+      <div class="iconSlot" v-show="v.EmptyArchive"><!--@box--></div>
+      <div class="iconSlot" v-show="!v.EmptyArchive"><!--@search--></div>
+      <label class="sub">{{v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':(v.EmptyArchive?'空压缩包':'空文件夹'))}}</label>
+      <label class="small" v-show="v.EmptyArchive&&v.Draft&&!v.ReadOnly">点「＋」添加文件或文件夹，或按 Ctrl+V 粘贴</label>
+     </div>
     </div>
    <ScrollView class="scroll" id="scroll" v-show="!v.Computer&&(v.Rows.length>0||v.CanUp)">
     <div style="gap:0;">
@@ -1020,13 +1026,18 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="viewAnchor">
    <div :width="viewLeft"/>
    <div class="viewBox newBox" id="newBox" v-show="newPanel">
-    <div id="newFolder" class="newRow" :class="viewFocus==0?'keyFocus':''" @click="doIt('newFolder')">
+    <div id="newFolder" v-show="v.Local" class="newRow" :class="viewFocus==0?'keyFocus':''" @click="doIt('newFolder')">
      <!--@folder--><label class="flex">文件夹</label><label class="newHint">Ctrl+Shift+N</label>
     </div>
-    <div id="newArchive" class="newRow" :class="viewFocus==1?'keyFocus':''" @click="doIt('new')">
-     <div class="packageMark"><!--@box--></div><label class="flex">压缩包</label><label class="newHint">Ctrl+N</label>
+    <div id="newArchive" class="newRow" :class="viewFocus==1?'keyFocus':''" @click="doIt(newRootFirst?'new':'newEmptyZip')">
+     <div class="packageMark" v-show="newRootFirst"><!--@box--></div><div class="iconSlot" v-show="!newRootFirst"><!--@zip--></div>
+     <label class="flex">{{newRootFirst?'独立压缩包':'空压缩包'}}</label><label class="newHint">{{newRootFirst?'目录树新根节点':v.Local?(v.Computer?'选择文件夹':'当前文件夹'):v.Draft?'草稿根目录':'当前压缩包'}}</label>
     </div>
-    <div id="newFile" class="newRow" :class="viewFocus==2?'keyFocus':''" @click="doIt('newFile')">
+    <div id="newPeer" class="newRow" :enabled="!v.ReadOnly" :class="v.ReadOnly?'locked':viewFocus==2?'keyFocus':''" @click="doIt(newRootFirst?'newEmptyZip':'new')">
+     <div class="packageMark" v-show="!newRootFirst"><!--@box--></div><div class="iconSlot" v-show="newRootFirst"><!--@zip--></div>
+     <label class="flex">{{newRootFirst?'空压缩包':'独立压缩包'}}</label><label class="newHint">{{v.ReadOnly?'只读':newRootFirst?(v.Local?(v.Computer?'选择文件夹':'当前文件夹'):v.Draft?'草稿根目录':'当前压缩包'):'目录树新根节点'}}</label>
+    </div>
+    <div id="newFile" v-show="v.Local" class="newRow" :class="viewFocus==3?'keyFocus':''" @click="doIt('newFile')">
      <!--@text--><label class="flex">文件</label><label class="newHint">自定义扩展名</label>
     </div>
    </div>
@@ -1081,7 +1092,7 @@ button.flat:hover{background:var(--btn-hover);}
  </div>
  <div id="modal" :width="modalW" :height="modalH" class="confirmPage" v-show="!!v.Dialog">
   <div id="modalBox" class="confirmBox">
-   <div class="row"><div class="iconSlot" v-show="v.Dialog&&v.Dialog.Secret"><!--@lock--></div><div class="iconSlot" v-show="!v.Dialog||!v.Dialog.Secret"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
+   <div class="row"><div class="iconSlot" v-show="v.Dialog&&v.Dialog.Secret"><!--@lock--></div><div class="iconSlot" v-show="v.Dialog&&v.Dialog.Transfer"><!--@copy--></div><div class="iconSlot" v-show="!v.Dialog||(!v.Dialog.Secret&&!v.Dialog.Transfer)"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
    <label class="confirmDetail" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Detail:''}}</label>
    <div class="dialogField" v-show="v.Dialog&&v.Dialog.Input"><input id="editInput" class="wideInput" :width="v.Dialog&&v.Dialog.Secret?526:568" v-model="newName" @submit="doIt('answer',1,newName)"/><div class="tool" id="editInputEye" v-show="v.Dialog&&v.Dialog.Secret" @click="doIt('togglePassword',0,'editInput')"><div class="iconSlot" v-show="revealed!='editInput'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='editInput'"><!--@eyeOff--></div></div></div>
    <label class="confirmNote" v-show="v.Dialog&&v.Dialog.Note" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Note:''}}</label>

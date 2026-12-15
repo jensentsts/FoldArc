@@ -14,20 +14,30 @@ import (
 
 // Keep Windows' normal double-click navigation and file multiselect.
 // A separate button accepts the selected folder or the folder being browsed.
-func (a *app) requestOpen(pw string) {
+func (a *app) requestOpen(pw string) { a.requestPicker(pw, false) }
+func (a *app) requestAdd()           { a.requestPicker("", true) }
+
+func (a *app) requestPicker(pw string, adding bool) {
+	fallback := func() {
+		if adding {
+			a.chooseAddKind()
+		} else {
+			a.chooseOpenKind(pw)
+		}
+	}
 	d, err := newFileDialog()
 	if err != nil {
-		a.chooseOpenKind(pw)
+		fallback()
 		return
 	}
 	defer d.call(2)
-	p := &openPicker{dialog: d, translate: a.translate}
+	p := &openPicker{dialog: d, translate: a.translate, adding: adding}
 	var pin runtime.Pinner
 	pin.Pin(p)
 	defer pin.Unpin()
 	if !p.configure() {
 		// Older Shell implementations can still offer the two standard pickers.
-		a.chooseOpenKind(pw)
+		fallback()
 		return
 	}
 	defer p.custom.call(2)
@@ -35,7 +45,9 @@ func (a *app) requestOpen(pw string) {
 	files, err := p.show()
 	switch {
 	case err != nil:
-		a.ask(decision{Title: "打开文件或文件夹", Detail: err.Error(), Primary: "确定"}, nil)
+		a.ask(decision{Title: p.title(), Detail: err.Error(), Primary: "确定"}, nil)
+	case adding:
+		a.addInputs(files)
 	case p.folder != "":
 		a.explore(p.folder, "", "dir")
 	case len(files) != 0:
@@ -59,11 +71,31 @@ type openPicker struct {
 	events, controls pickerSink
 	refs             atomic.Int32
 	cookie           uint32
-	selected         bool
+	selected, adding bool
+	batch            []string
 	folder           string
 }
 
 const openFolderID = 101
+
+func (p *openPicker) title() string {
+	if p.adding {
+		return "添加文件或文件夹"
+	}
+	return "打开文件夹、图片或压缩包"
+}
+func (p *openPicker) folderLabel() string {
+	if p.adding {
+		if p.selected {
+			return "添加所选项目"
+		}
+		return "添加当前文件夹"
+	}
+	if p.selected {
+		return "打开所选文件夹"
+	}
+	return "打开当前文件夹"
+}
 
 func (p *openPicker) configure() bool {
 	d := p.dialog
@@ -71,10 +103,16 @@ func (p *openPicker) configure() bool {
 	if int32(d.call(9, 8|0x40|0x200|0x800|0x1000)) < 0 {
 		return false
 	}
-	d.call(17, uintptr(unsafe.Pointer(wide(p.translate("打开文件夹、图片或压缩包")))))
+	d.call(17, uintptr(unsafe.Pointer(wide(p.translate(p.title())))))
 	type filter struct{ name, patterns *uint16 }
 	var filters []filter
-	parts := strings.Split(archiveFilters()+"所有文件|*.*|", "|")
+	pattern := "所有文件|*.*|"
+	if p.adding {
+		d.call(18, uintptr(unsafe.Pointer(wide(p.translate("添加")))))
+	} else {
+		pattern = archiveFilters() + pattern
+	}
+	parts := strings.Split(pattern, "|")
 	for len(parts) >= 2 {
 		filters = append(filters, filter{wide(p.translate(parts[0])), wide(parts[1])})
 		parts = parts[2:]
@@ -88,7 +126,7 @@ func (p *openPicker) configure() bool {
 	}
 	p.events, p.controls = pickerSink{&fileEvents, p}, pickerSink{&controlEvents, p}
 	p.refs.Store(1)
-	if int32(p.custom.call(5, openFolderID, uintptr(unsafe.Pointer(wide(p.translate("打开当前文件夹")))))) < 0 ||
+	if int32(p.custom.call(5, openFolderID, uintptr(unsafe.Pointer(wide(p.translate(p.folderLabel())))))) < 0 ||
 		int32(d.call(7, uintptr(unsafe.Pointer(&p.events)), uintptr(unsafe.Pointer(&p.cookie)))) < 0 {
 		p.custom.call(2)
 		return false
@@ -99,14 +137,21 @@ func (p *openPicker) configure() bool {
 func (p *openPicker) show() ([]string, error) {
 	d := p.dialog
 	hr := uint32(d.call(3, owner))
+	if len(p.batch) > 0 {
+		return p.batch, nil
+	}
 	if p.folder != "" || hr == 0x800704c7 { // user cancellation
 		return nil, nil
 	}
 	if int32(hr) < 0 {
 		return nil, fmt.Errorf("文件选择失败 %08X", hr)
 	}
+	return pickerPaths(d, 27) // GetResults
+}
+
+func pickerPaths(d *com, method int) ([]string, error) {
 	var items *com
-	if int32(d.call(27, uintptr(unsafe.Pointer(&items)))) < 0 || items == nil {
+	if int32(d.call(method, uintptr(unsafe.Pointer(&items)))) < 0 || items == nil {
 		return nil, errors.New("无法读取所选文件")
 	}
 	defer items.call(2)
@@ -147,15 +192,27 @@ func (p *openPicker) selectedFolder() string {
 	return shellItemPath(item)
 }
 
+// GetCurrentSelection can be empty for a mixed selection. Query only
+// the count until the user explicitly accepts the selected items.
+func (p *openPicker) hasSelection() bool {
+	if !p.adding {
+		return p.selectedFolder() != ""
+	}
+	var items *com
+	if int32(p.dialog.call(28, uintptr(unsafe.Pointer(&items)))) < 0 || items == nil {
+		return false
+	}
+	defer items.call(2)
+	var count uint32
+	return int32(items.call(7, uintptr(unsafe.Pointer(&count)))) >= 0 && count > 0
+}
+
 func pickerChanged(s *pickerSink, _ uintptr) uintptr {
 	p := s.owner
-	selected := p.selectedFolder() != ""
+	selected := p.hasSelection()
 	if selected != p.selected {
 		p.selected = selected
-		label := "打开当前文件夹"
-		if selected {
-			label = "打开所选文件夹"
-		}
+		label := p.folderLabel()
 		p.custom.call(12, openFolderID, uintptr(unsafe.Pointer(wide(p.translate(label)))))
 	}
 	return 0
@@ -166,7 +223,19 @@ func pickerButton(s *pickerSink, _ uintptr, id uintptr) uintptr {
 		return 0
 	}
 	p := s.owner
-	path := p.selectedFolder()
+	if p.adding && (p.selected || p.hasSelection()) {
+		// GetSelectedItems preserves mixed file and folder selections.
+		paths, err := pickerPaths(p.dialog, 28)
+		if err == nil {
+			p.batch = paths
+			p.dialog.call(23, 0)
+		}
+		return 0
+	}
+	path := ""
+	if !p.adding {
+		path = p.selectedFolder()
+	}
 	if path == "" {
 		var folder *com
 		if int32(p.dialog.call(13, uintptr(unsafe.Pointer(&folder)))) >= 0 && folder != nil {
@@ -175,7 +244,11 @@ func pickerButton(s *pickerSink, _ uintptr, id uintptr) uintptr {
 		}
 	}
 	if path != "" {
-		p.folder = path
+		if p.adding {
+			p.batch = []string{path}
+		} else {
+			p.folder = path
+		}
 		p.dialog.call(23, 0) // Close(S_OK)
 	}
 	return 0

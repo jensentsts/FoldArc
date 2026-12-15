@@ -26,6 +26,7 @@ type gesture struct {
 }
 type listMouse struct {
 	treeHint                    string
+	treeFocused                 bool
 	glow                        homeGlow
 	glide                       scrollLayer
 	picker                      viewPicker
@@ -462,8 +463,12 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			}
 		case 'C':
 			op = "copyFiles"
+		case 'X':
+			if m.a.v.Local && !m.a.v.Computer {
+				op = "cutFiles"
+			}
 		case 'V':
-			if m.a.v.HasArchive {
+			if m.a.v.HasArchive || m.a.v.Local {
 				op = "paste"
 			}
 		case 'I':
@@ -665,9 +670,10 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					// The panel overlaps the scrollable tree and the splitter.
 					// Own the entire row, including the label and shortcut.
 					focus := -1
-					for i, row := range newItemRows {
+					op := ""
+					for _, row := range m.newItemRows() {
 						if within(m.rect(m.find(row.id)), x, y) {
-							focus = i
+							focus, op = row.focus, row.op
 							break
 						}
 					}
@@ -678,7 +684,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					}
 					if msg == 0x201 || msg == 0x203 {
 						if focus >= 0 {
-							m.enqueue(command{Op: newItemRows[focus].op})
+							m.enqueue(command{Op: op})
 						} else if !within(m.rect(m.find("newBox")), x, y) {
 							m.closeViewPicker()
 						}
@@ -775,6 +781,14 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 			scale := scaleFor(hwnd)
 			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+			if m.enabled() && (msg == 0x201 || msg == 0x203 || msg == 0x205) {
+				switch {
+				case !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("directory")), x, y):
+					m.treeFocused = true
+				case within(m.rect(m.find("grid")), x, y):
+					m.treeFocused = false
+				}
+			}
 			switch msg {
 			case 0x205:
 				if m.context(x, y) {

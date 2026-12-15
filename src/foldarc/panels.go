@@ -57,6 +57,12 @@ func toolbarSize(width, preview, language int) toolbarMetrics {
 	// 345 through View, 10 for the spacer, 60 for the separator,
 	// preview and right inset, 24 between fields and 44 for the icon.
 	reserved := 345 + 10 + 60 + 24 + 44 + 7
+	// Editing replaces the inactive cut slot with New, compact on small windows.
+	if width >= 1050 {
+		reserved += 51
+	} else {
+		reserved += 15
+	}
 	if width < 960 {
 		reserved -= 35
 	}

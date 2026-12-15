@@ -19,7 +19,7 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 	if h == 0 {
 		return false
 	}
-	if kind == "filesMenu" || kind == "photosMenu" || kind == "galleryMenu" || kind == "localFileMenu" || kind == "localPhotoMenu" {
+	if kind == "filesMenu" || kind == "photosMenu" || kind == "galleryMenu" || kind == "localFileMenu" || kind == "localPhotoMenu" || kind == "localPackageMenu" {
 		app := application{}
 		for id := range m.a.actionSelection() {
 			entry := m.a.b.items[id]
@@ -55,11 +55,11 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				continue
 			}
 			enabled := uintptr(1)
-			if m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
+			if it.Op == "cutFiles" && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
 				enabled = 0
 			}
 			editor := it.Op == "editFile" || it.Op == "chooseEditor"
-			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || it.Op == "paste" || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || editor
+			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || (it.Op == "paste" && !m.a.v.Local) || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || editor
 			if editor {
 				for id := range m.a.selection {
 					if !canChooseEditor(m.a.b.items[id].name) {
@@ -108,38 +108,73 @@ func copyPathText(text string) error {
 	if err != nil {
 		return err
 	}
-	return setClipboardBytes(13, payload, true)
+	return setClipboardBytes(13, payload, 0)
 }
-func setClipboardBytes(format uintptr, payload []uint16, empty bool) error {
-	size := uintptr(len(payload) * 2)
-	h, _, _ := dragAlloc.Call(0x42, size)
-	if h == 0 {
-		return errors.New("无法分配剪贴板内存")
+
+// Allocate both payloads before taking the lock or replacing the old clipboard.
+// Windows owns each global block once SetClipboardData succeeds.
+func setClipboardBytes(format uintptr, payload []uint16, effect uint16) error {
+	h, err := clipboardBlock(payload)
+	if err != nil {
+		return err
 	}
+	var action, id uintptr
 	defer func() {
 		if h != 0 {
 			dragFree.Call(h)
 		}
+		if action != 0 {
+			dragFree.Call(action)
+		}
 	}()
-	addr, _, _ := dragLock.Call(h)
-	if addr == 0 {
-		return errors.New("无法写入剪贴板")
+	if effect != 0 {
+		id = dropEffectFormat()
+		if id == 0 {
+			return errors.New("无法写入剪贴板")
+		}
+		action, err = clipboardBlock([]uint16{effect, 0})
+		if err != nil {
+			return err
+		}
 	}
-	dragCopyMemory.Call(addr, uintptr(unsafe.Pointer(&payload[0])), size)
-	runtime.KeepAlive(payload)
-	dragUnlock.Call(h)
 	if ok, _, _ := user.NewProc("OpenClipboard").Call(owner); ok == 0 {
 		return errors.New("剪贴板暂时不可用")
 	}
 	defer user.NewProc("CloseClipboard").Call()
-	if empty {
-		if ok, _, _ := user.NewProc("EmptyClipboard").Call(); ok == 0 {
-			return errors.New("剪贴板暂时不可用")
-		}
+	if ok, _, _ := user.NewProc("EmptyClipboard").Call(); ok == 0 {
+		return errors.New("剪贴板暂时不可用")
 	}
-	if ok, _, _ := user.NewProc("SetClipboardData").Call(format, h); ok == 0 {
+	set := user.NewProc("SetClipboardData")
+	if ok, _, _ := set.Call(format, h); ok == 0 {
 		return errors.New("无法写入剪贴板")
 	}
 	h = 0
+	if action != 0 {
+		if ok, _, _ := set.Call(id, action); ok == 0 {
+			user.NewProc("EmptyClipboard").Call()
+			return errors.New("无法写入剪贴板")
+		}
+		action = 0
+	}
 	return nil
+}
+
+func clipboardBlock(payload []uint16) (uintptr, error) {
+	if len(payload) == 0 {
+		return 0, errors.New("无法写入剪贴板")
+	}
+	size := uintptr(len(payload) * 2)
+	h, _, _ := dragAlloc.Call(0x42, size)
+	if h == 0 {
+		return 0, errors.New("无法分配剪贴板内存")
+	}
+	addr, _, _ := dragLock.Call(h)
+	if addr == 0 {
+		dragFree.Call(h)
+		return 0, errors.New("无法写入剪贴板")
+	}
+	dragCopyMemory.Call(addr, uintptr(unsafe.Pointer(&payload[0])), size)
+	runtime.KeepAlive(payload)
+	dragUnlock.Call(h)
+	return h, nil
 }

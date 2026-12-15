@@ -69,12 +69,12 @@ func showMainWindow(ui uiCall, win, hwnd uintptr, win11 bool) {
 }
 
 var hints = map[string]string{
-	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "newRoot": "新建压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
+	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "newRoot": "独立压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
 	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",
 	"add": "添加文件或文件夹", "joinDraft": "回到正在制作的压缩包，加入所选文件",
 	"pasteSource": "粘贴文件、图片或文字  Ctrl+V",
 	"zipUsage":    "按解压后大小查看占用", "zipRoot": "压缩包根目录", "zipUp": "返回上一级目录", "zipPrev": "上一页", "zipNext": "下一页",
-	"viewSmaller": "缩小", "viewLarger": "放大", "viewResetZoom": "重置缩放", "prevPreviewPage": "上一页", "nextPreviewPage": "下一页", "openPreview": "用默认程序打开", "viewMode": "视图与列设置", "cut": "剪切（暂不可用）",
+	"viewSmaller": "缩小", "viewLarger": "放大", "viewResetZoom": "重置缩放", "prevPreviewPage": "上一页", "nextPreviewPage": "下一页", "openPreview": "用默认程序打开", "viewMode": "视图与列设置", "cut": "剪切  Ctrl+X",
 	"modernOn":     "Win11 新版菜单 · 可在「自定义菜单」调整位置",
 	"shellOn":      "经典右键菜单 · Shift+F10",
 	"addressBlank": "编辑路径  Ctrl+L / F4", "copyAddress": "复制当前路径  Ctrl+Shift+C", "goAddress": "转到路径  Enter", "pathParents": "上级目录列表",
@@ -91,9 +91,9 @@ var hints = map[string]string{
 	"mediaSeek": "播放进度", "mediaVolume": "音量", "muteMedia": "静音 / 取消静音",
 	"playMedia": "播放 / 暂停  Space", "restartMedia": "从头播放", "extract": "选择目标位置",
 
-	"copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
+	"pasteLocal": "粘贴文件  Ctrl+V", "copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
 	"settings": "设置  Ctrl+,", "backSettings": "返回  Esc", "toDark": "深色模式", "toLight": "浅色模式", "home": "首页",
-	"newTop": "新建压缩包", "resume": "文件列表", "openTop": "打开  Ctrl+O", "quick": "就地解压",
+	"newTop": "压缩包", "resume": "文件列表", "openTop": "打开  Ctrl+O", "quick": "就地解压",
 	"find": "搜索  Enter", "test": "测试压缩包", "all": "全选 / 取消选择", "previousPage": "上一页", "nextPage": "下一页",
 	"back": "文件列表  Esc", "fit": "适应窗口", "rotate": "顺时针旋转 90°", "actual": "原始大小",
 	"prev": "上一张  ←", "next": "下一张  →", "clear": "清理外部相册和拖出缓存", "reveal": "打开目录", "resetViewer": "系统默认",

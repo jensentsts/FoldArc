@@ -423,6 +423,7 @@ func desktop(a *app) error {
 		ui("window_relayout", win)
 	}
 	var drops []string
+	var dropCtrl, dropShift bool
 	watch := syscall.NewCallback(func(_ uintptr, _ *byte, js *byte, _ uintptr) uintptr {
 		var c command
 		if json.Unmarshal(readC(js), &c) == nil && c.Op != "" {
@@ -439,7 +440,13 @@ func desktop(a *app) error {
 		}
 		return 0
 	}), 0)
-	ui("window_on_drop", win, syscall.NewCallback(func(_ uintptr, s *uint16, _ uintptr) uintptr { drops = append(drops, readWide(s)); return 0 }), 0)
+	ui("window_on_drop", win, syscall.NewCallback(func(_ uintptr, s *uint16, _ uintptr) uintptr {
+		if len(drops) == 0 {
+			dropCtrl, dropShift = keyDown(17), keyDown(16)
+		}
+		drops = append(drops, readWide(s))
+		return 0
+	}), 0)
 	shell.NewProc("DragAcceptFiles").Call(owner, 1)
 	ui("window_on_key", win, syscall.NewCallback(func(_ uintptr, k uintptr, _ uintptr) uintptr {
 		if a.v.Dialog != nil {
@@ -589,10 +596,10 @@ func desktop(a *app) error {
 				showSettings(false)
 			}
 			mouse.finish(true)
-			if !a.v.Draft && !a.v.Busy {
+			if !a.v.Draft && !a.v.Busy && !a.v.Local {
 				set("q", "")
 			}
-			a.drop(drops)
+			a.dropWithKeys(drops, dropCtrl, dropShift)
 			drops = nil
 		}
 		queue := commands
@@ -749,7 +756,9 @@ func desktop(a *app) error {
 				if a.denyWrite() {
 					continue
 				}
-				if mouse.creating() {
+				if mouse.enabled() && a.v.Local {
+					a.pasteLocalFiles()
+				} else if mouse.creating() {
 					a.pasteFromClipboard()
 				}
 			case "quit":
@@ -844,9 +853,9 @@ func desktop(a *app) error {
 						}
 					}
 				}
-			case "dragFiles", "copyFiles":
+			case "dragFiles", "copyFiles", "cutFiles":
 				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
-					a.transfer(c.Op == "copyFiles", func() {
+					a.transfer(c.Op, func() {
 						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
 							user.NewProc("ReleaseCapture").Call()
 						}

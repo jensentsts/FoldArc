@@ -13,16 +13,19 @@ import (
 	"unsafe"
 )
 
-func clipboardFiles() ([]string, error) {
-	if ok, _, _ := user.NewProc("OpenClipboard").Call(owner); ok == 0 {
-		return nil, errors.New("剪贴板暂时不可用")
-	}
-	defer user.NewProc("CloseClipboard").Call()
-	return readDropFiles()
+const dropMove = 2
+
+func dropEffectFormat() uintptr {
+	id, _, _ := user.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wide("Preferred DropEffect"))))
+	return id
 }
 
 func readDropFiles() ([]string, error) {
 	h, _, _ := user.NewProc("GetClipboardData").Call(cfHDROP)
+	return dropFilePaths(h)
+}
+
+func dropFilePaths(h uintptr) ([]string, error) {
 	if h == 0 {
 		return nil, errors.New("剪贴板没有文件")
 	}
@@ -48,20 +51,14 @@ func readDropFiles() ([]string, error) {
 }
 
 // CF_HDROP is eagerly rendered. The file list stays usable after the app exits.
-func copyTransfer(paths []string) error {
+func copyTransfer(paths []string, effect uint16) error {
 	payload, err := dragPayload(paths)
 	if err != nil {
 		return err
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if err = setClipboardBytes(cfHDROP, payload, true); err != nil {
-		return err
-	}
-	if id, _, _ := user.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wide("Preferred DropEffect")))); id != 0 {
-		_ = setClipboardBytes(id, []uint16{dropCopy, 0}, false)
-	}
-	return nil
+	return setClipboardBytes(cfHDROP, payload, effect)
 }
 
 var errDragReleased = errors.New("已松开鼠标，可用 Ctrl+C 复制后粘贴")
@@ -87,7 +84,12 @@ func watchDrag(ctx context.Context, cancel context.CancelCauseFunc) {
 	}
 }
 
-func (a *app) transfer(copyOnly bool, ready func()) {
+func (a *app) transfer(op string, ready func()) {
+	copyOnly := op != "dragFiles"
+	cut := op == "cutFiles"
+	if cut && (!a.v.listing() || !a.v.Local || a.v.Computer || a.b == nil || !a.b.local) {
+		return
+	}
 	if a.v.Busy || a.b == nil || (!a.v.listing() && (!copyOnly || a.v.Screen != "gallery")) {
 		return
 	}
@@ -108,6 +110,9 @@ func (a *app) transfer(copyOnly bool, ready func()) {
 	title := "准备拖出，请按住鼠标…"
 	if copyOnly {
 		title = "正在复制…"
+		if cut {
+			title = "剪切"
+		}
 	}
 	a.run(title, func(ctx context.Context, notify progress) (func(), error) {
 		ctx, stop := context.WithCancelCause(ctx)
@@ -147,12 +152,16 @@ func (a *app) transfer(copyOnly bool, ready func()) {
 				return
 			}
 			if copyOnly {
-				if err := copyTransfer(batch.paths); err != nil {
+				effect, label := uint16(dropCopy), "已复制"
+				if cut {
+					effect, label = dropMove, "已剪切"
+				}
+				if err := copyTransfer(batch.paths, effect); err != nil {
 					a.status(err.Error(), true)
 					return
 				}
 				keep = true
-				a.status(fmt.Sprintf("已复制 %d 项，按 Ctrl+V 粘贴", len(batch.paths)), false)
+				a.status(fmt.Sprintf("%s %d 项，按 Ctrl+V 粘贴", label, len(batch.paths)), false)
 				return
 			}
 			dropped, err := dragOut(owner, batch.paths)

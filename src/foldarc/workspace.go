@@ -181,6 +181,32 @@ func (a *app) tabTree() {
 	}
 	a.v.Tree = rows
 }
+
+// The caption switches workspaces. Only explicit New actions add another root.
+func (a *app) showArchives() {
+	if !a.v.listing() {
+		return
+	}
+	if t := a.activeTab(); t != nil {
+		if a.cfg.HideTree {
+			a.act(command{Op: "pref", Text: "tree"})
+		}
+		a.rootAction(command{Op: "switchRoot", Index: t.id})
+		return
+	}
+	for i := len(a.history.past) - 1; i >= 0; i-- {
+		if t := a.tab(a.history.past[i].tabID); t != nil {
+			a.rootAction(command{Op: "switchRoot", Index: t.id})
+			return
+		}
+	}
+	if len(a.tabs) > 0 {
+		a.rootAction(command{Op: "switchRoot", Index: a.tabs[0].id})
+		return
+	}
+	a.act(command{Op: "new"})
+}
+
 func (a *app) rootAction(c command) {
 	if c.Index < 0 {
 		c.Index = a.menuTab
@@ -357,7 +383,7 @@ func (a *app) workspaceAction(c command) bool {
 }
 func requiresWrite(op string) bool {
 	switch op {
-	case "insert", "insertDir", "save", "replace", "rename", "delete", "paste", "removeSources", "remove", "add", "adddir", "browseSources", "chooseOutput":
+	case "newEmptyZip", "insert", "insertDir", "save", "replace", "rename", "delete", "paste", "removeSources", "remove", "add", "adddir", "pickSources", "browseSources", "chooseOutput":
 		return true
 	}
 	return false

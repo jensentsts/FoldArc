@@ -20,7 +20,7 @@ type row struct {
 	Origin                                                            string `json:",omitempty"`
 	Thumb                                                             string `json:",omitempty"`
 	Archive                                                           bool
-	CanOpen, Picture                                                  bool
+	CanOpen, Picture, Package                                         bool
 	ID                                                                int
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
@@ -50,7 +50,7 @@ type view struct {
 	Tree, Crumbs, Places                 []nodeView
 	Dir, Offset, ScrollRow               int
 	CanUp, CanBack, CanForward, MoreDirs bool
-	ParentFocus                          bool
+	ParentFocus, EmptyArchive            bool
 	Address                              string
 	Query, Estimate                      string
 	Preview                              preview
@@ -487,6 +487,7 @@ func (a *app) renderRows(scroll bool) {
 		} else {
 			r.Icon = fileIcon(r)
 			r.Archive = !e.dir && nestedArchive(e.name)
+			r.Package = a.b.local && !e.dir && !r.Archive && archivePath(e.name)
 			if r.Archive {
 				r.Icon = "archive"
 			}
@@ -707,15 +708,26 @@ func (a *app) appendFiles(files []string) {
 		}
 	}
 }
-func (a *app) drop(paths []string) {
+func (a *app) drop(paths []string) { a.dropWithKeys(paths, false, false) }
+
+func (a *app) dropWithKeys(paths []string, ctrl, shift bool) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
+		return
+	}
+	// A folder is a transfer target even if every source is ZIP-compatible.
+	if a.v.listing() && a.v.Local && a.b != nil && a.b.local {
+		a.dropLocal(paths, ctrl, shift)
+		return
+	}
+	if a.v.listing() && a.v.Draft {
+		a.addInputs(paths)
 		return
 	}
 	if allArchives(paths) {
 		a.openMany(paths, "")
 		return
 	}
-	if a.v.ReadOnly && (len(paths) != 1 || !archivePath(paths[0]) && !picture(paths[0])) {
+	if a.v.ReadOnly && (len(paths) != 1 || !nestedArchive(paths[0]) && !picture(paths[0])) {
 		a.denyWrite()
 		return
 	}
@@ -724,7 +736,7 @@ func (a *app) drop(paths []string) {
 		return
 	}
 	if a.v.Screen == "list" && a.v.HasArchive {
-		if len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
+		if len(paths) == 1 && (nestedArchive(paths[0]) || picture(paths[0])) {
 			a.ask(decision{Title: "如何处理拖入的文件？", Detail: filepath.Base(paths[0]), Primary: "添加到压缩包", Secondary: "单独打开"}, func(choice int, _ string) {
 				if choice == 2 {
 					a.open(paths[0], "")
@@ -742,6 +754,28 @@ func (a *app) drop(paths []string) {
 	} else {
 		a.stage(paths)
 	}
+}
+
+func (a *app) addInputs(paths []string) {
+	if len(paths) == 0 || a.v.Busy || a.v.Dialog != nil || a.denyWrite() {
+		return
+	}
+	if a.v.HasArchive {
+		a.addToBook(paths)
+	} else if a.v.Draft {
+		a.stage(paths)
+	}
+}
+
+func (a *app) chooseAddKind() {
+	a.ask(decision{Title: "添加文件或文件夹", Primary: "添加文件", Secondary: "添加文件夹"}, func(choice int, _ string) {
+		switch choice {
+		case 1:
+			a.addInputs(a.pick("add", ""))
+		case 2:
+			a.addInputs(a.pick("adddir", ""))
+		}
+	})
 }
 
 // Some platform pickers only support one kind of selection per dialog.
@@ -783,7 +817,7 @@ func (a *app) act(c command) {
 		}
 		return
 	}
-	if len(a.edit.copies) > 0 && (c.Op == "home" || c.Op == "new" || c.Op == "quit") {
+	if len(a.edit.copies) > 0 && (c.Op == "home" || c.Op == "archives" || c.Op == "new" || c.Op == "quit") {
 		a.review(func() { a.act(c) })
 		return
 	}
@@ -794,10 +828,16 @@ func (a *app) act(c command) {
 	switch c.Op {
 	case "address":
 		a.jump(c.Text)
+	case "pickSources":
+		if a.v.listing() && a.v.Options != nil {
+			a.requestAdd()
+		}
 	case "browseSources":
 		a.browseSources()
 	case "newFolder", "newFile":
-		a.newLocalItem(c.Op == "newFolder")
+		a.newLocalItem(c.Op)
+	case "newEmptyZip":
+		a.newEmptyZip("", "")
 	case "explore", "packSelection", "joinDraft", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
@@ -844,6 +884,8 @@ func (a *app) act(c command) {
 		if p := a.pick("folder", ""); len(p) > 0 {
 			a.explore(p[0], "", "dir")
 		}
+	case "archives":
+		a.showArchives()
 	case "new":
 		if a.sources != nil {
 			a.remember()
@@ -882,7 +924,7 @@ func (a *app) act(c command) {
 			a.saveArchive(c)
 			return
 		}
-		if a.sources == nil || len(a.files) == 0 {
+		if a.sources == nil || a.v.Options == nil {
 			return
 		}
 		if c.Format == "" {
@@ -896,6 +938,10 @@ func (a *app) act(c command) {
 		limit, err := volumeLimit(c.Volume)
 		if err != nil {
 			a.status(err.Error(), true)
+			return
+		}
+		if len(a.files) == 0 && (ext != "zip" || c.Password != "" || limit > 0 || c.Spanned) {
+			a.status("空压缩包请使用无密码、不分卷的 ZIP", true)
 			return
 		}
 		if singleFormat(ext) {
@@ -925,7 +971,14 @@ func (a *app) act(c command) {
 			if c.Spanned {
 				writer = packSpanned
 			}
-			err := writer(ctx, files, out, c.Mode, c.Password, limit, fn)
+			var err error
+			if len(files) == 0 {
+				if err = ctx.Err(); err == nil {
+					err = writeEmptyZip(out)
+				}
+			} else {
+				err = writer(ctx, files, out, c.Mode, c.Password, limit, fn)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -1006,6 +1059,15 @@ func (a *app) act(c command) {
 			}
 		case "dir", "up", "enter", "expand", "moreDirs", "collapse":
 			a.navigate(c)
+		case "openAsArchive":
+			if b.local && len(a.selection) == 1 {
+				for id := range a.selection {
+					e := b.items[id]
+					if !e.dir && archivePath(e.name) {
+						a.open(filepath.Join(b.file, e.name), "")
+					}
+				}
+			}
 		case "openLocalFile":
 			if b.local {
 				id := c.Index

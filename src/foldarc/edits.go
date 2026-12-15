@@ -17,7 +17,7 @@ import (
 type decision struct {
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
-	Input, Secret                                        bool
+	Input, Secret, Transfer                              bool
 }
 type editSession struct {
 	serial  int

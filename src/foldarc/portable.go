@@ -62,6 +62,12 @@ func launch(p string) error {
 	go cmd.Wait()
 	return nil
 }
+
+// The web client has no native filesystem drop source. Never interpret
+// a local drop as an open request.
+func (a *app) dropLocal([]string, bool, bool) { a.status("请在系统文件管理器中操作", true) }
+
+func (a *app) requestAdd()           { a.chooseAddKind() }
 func (a *app) requestOpen(pw string) { a.chooseOpenKind(pw) }
 
 func choose(kind, hint string) ([]string, error) {

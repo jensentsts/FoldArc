@@ -26,6 +26,10 @@ func clipboardBytes(format uintptr) ([]byte, error) {
 		return nil, nil
 	}
 	h, _, _ := user.NewProc("GetClipboardData").Call(format)
+	return globalBytes(h)
+}
+
+func globalBytes(h uintptr) ([]byte, error) {
 	if h == 0 {
 		return nil, nil
 	}
