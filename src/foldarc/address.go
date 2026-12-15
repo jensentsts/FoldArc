@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -65,6 +66,10 @@ func (a *app) jump(text string) {
 			a.jumpInside(rel)
 			return
 		}
+		if rel, ok := strings.CutPrefix(name, prefix+"/"); ok && a.b.kind != "folder" {
+			a.jumpInside(rel)
+			return
+		}
 		if strings.HasPrefix(name, "/") && !strings.HasPrefix(name, "//") {
 			if _, ok := a.findFolder(name); ok || filepath.Separator == '\\' {
 				a.jumpInside(name)
@@ -87,11 +92,28 @@ func (a *app) jump(text string) {
 	if a.b.local && !filepath.IsAbs(text) {
 		name = filepath.ToSlash(filepath.Join(a.b.file, text))
 	}
-	if outer, rest, ok := strings.Cut(name, "!/"); ok && nestedArchive(outer) {
-		a.openInput(&archiveInput{file: filepath.FromSlash(outer), member: -1, inside: rest}, "")
-		return
-	}
 	a.explore(filepath.FromSlash(name), "", "address")
+}
+
+// Called off the UI thread only after the complete filesystem path failed.
+// Accept both Explorer-style paths and FoldArc's explicit !/ separators.
+// An existing directory called "archive.zip" always wins over its suffix.
+func archiveAncestor(full string) *archiveInput {
+	for p := filepath.Dir(full); p != filepath.Dir(p); p = filepath.Dir(p) {
+		outer := strings.TrimSuffix(p, "!")
+		if !nestedArchive(outer) {
+			continue
+		}
+		if st, err := os.Stat(outer); err == nil && st.Mode().IsRegular() {
+			return &archiveInput{file: outer, member: -1, inside: filepath.ToSlash(full[len(p)+1:])}
+		}
+	}
+	if outer, ok := strings.CutSuffix(full, "!"); ok && nestedArchive(outer) {
+		if st, err := os.Stat(outer); err == nil && st.Mode().IsRegular() {
+			return &archiveInput{file: outer, member: -1}
+		}
+	}
+	return nil
 }
 
 func (a *app) findFolder(name string) (int, bool) {
@@ -121,17 +143,33 @@ func (a *app) jumpInside(rel string) {
 		a.status("就绪", false)
 		return
 	}
-	name, rest, _ := strings.Cut(rel, "!/")
-	name = strings.TrimPrefix(path.Clean("/"+name), "/")
-	if nestedArchive(name) {
-		for i := range a.b.items {
-			if e := &a.b.items[i]; !e.dir && path.Clean(e.name) == name {
-				if a.b.tree.parents[i] != a.nav.dir {
-					a.browse(a.b.tree.parents[i], true)
+	// Resolve only children on this route, including inner.zip/subfolder.
+	parts := strings.Split(strings.TrimPrefix(path.Clean("/"+rel), "/"), "/")
+	dir := rootID
+	for index, part := range parts {
+		found := false
+		for _, i := range a.b.tree.dirs[dir].children {
+			e := &a.b.items[i]
+			base := path.Base(e.name)
+			if e.dir && base == part {
+				dir, found = i, true
+				break
+			}
+			if !e.dir && base == strings.TrimSuffix(part, "!") && nestedArchive(e.name) {
+				rest := strings.Join(parts[index+1:], "/")
+				if a.sources != nil {
+					a.openInput(&archiveInput{file: a.sources.paths[i], member: -1, inside: rest}, "")
+					return
+				}
+				if dir != a.nav.dir {
+					a.browse(dir, true)
 				}
 				a.openMemberAt(i, rest)
 				return
 			}
+		}
+		if !found {
+			break
 		}
 	}
 	a.status("找不到包内目录", true)

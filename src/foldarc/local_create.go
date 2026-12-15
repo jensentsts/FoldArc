@@ -11,68 +11,129 @@ import (
 	"strings"
 )
 
-// Creation is scoped to a real folder. In This PC, ask for a drive or
-// directory first. The archive editor has its own read-only and save rules.
-func (a *app) newLocalItem(op string) {
-	if !a.v.listing() || a.b == nil || !a.b.local || a.sources != nil {
-		return
-	}
-	dir := a.b.file
-	if dir == pcPath {
-		picked := a.pick("folder", "")
-		if len(picked) == 0 {
-			return
-		}
-		dir = picked[0]
-	}
-	title, suffix := "新建文件", ".txt"
-	switch op {
-	case "newFolder":
-		title, suffix = "新建文件夹", ""
-	case "newEmptyZip":
-		title, suffix = "空压缩包", ".zip"
-	}
-	name := a.translate(title) + suffix
-	a.promptLocalItem(dir, title, name, "", op)
+// The native menu and portable menu use the same ordered file types.
+// Index zero (and the default command) leaves the extension up to the user.
+type newFileType struct{ ID, Label, Ext string }
+
+var newFileTypes = []newFileType{
+	{"newText", "文本文档", ".txt"},
+	{"newMarkdown", "Markdown 文档", ".md"},
+	{"newWord", "Word 文档", ".docx"},
+	{"newExcel", "Excel 工作簿", ".xlsx"},
+	{"newPowerPoint", "PowerPoint 演示文稿", ".pptx"},
+	{"newCSV", "CSV 表格", ".csv"},
+	{"newJSON", "JSON 文件", ".json"},
+	{"newHTML", "HTML 网页", ".html"},
+	{"newFile", "其他文件…", ""},
 }
 
-func (a *app) promptLocalItem(dir, title, name, note, op string) {
-	a.ask(decision{Title: title, Detail: dir, Note: note, Input: true, Name: name, Primary: "创建"}, func(_ int, name string) {
-		if !validLeaf(name) || !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || (op == "newEmptyZip" && strings.EqualFold(name, ".zip")) {
-			a.promptLocalItem(dir, title, name, "请输入有效的名称", op)
+type createTarget struct {
+	dir, title, ext string
+	folder, local   bool
+}
+
+func (a *app) newItem(c command) {
+	if !a.v.listing() || a.b == nil || a.denyWrite() {
+		return
+	}
+	t := createTarget{local: a.b.local, title: "新建文件"}
+	switch c.Op {
+	case "newFolder":
+		t.title, t.folder = "新建文件夹", true
+	case "newEmptyZip":
+		t.title, t.ext = "空压缩包", ".zip"
+	case "newFile":
+		if c.Index > len(newFileTypes) {
 			return
 		}
-		if op == "newEmptyZip" {
-			name = withExtension(name, "zip")
+		if c.Index > 0 {
+			f := newFileTypes[c.Index-1]
+			if f.Ext != "" {
+				t.title, t.ext = f.Label, f.Ext
+			}
+		}
+	}
+	if t.local {
+		t.dir = a.b.file
+		if t.dir == pcPath {
+			picked := a.pick("folder", "")
+			if len(picked) == 0 {
+				return
+			}
+			t.dir = picked[0]
+		}
+	} else {
+		if a.v.Options == nil || a.activeTab() == nil {
+			return
+		}
+		t.dir = a.activeTab().title() + "/"
+		if a.v.HasArchive && a.nav.dir >= 0 {
+			t.dir += path.Clean(a.b.items[a.nav.dir].name) + "/"
+		}
+	}
+	name := a.translate(t.title) + t.ext
+	if !t.folder && t.ext == "" {
+		name += ".txt"
+	}
+	a.promptNewItem(t, name, "")
+}
+
+func (a *app) promptNewItem(t createTarget, name, note string) {
+	const duplicate = "已存在同名项目，请换一个名称"
+	a.ask(decision{Title: t.title, Detail: t.dir, Note: note, Input: true, Name: name, Primary: "创建"}, func(_ int, name string) {
+		if !validLeaf(name) || !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || strings.EqualFold(name, t.ext) {
+			a.promptNewItem(t, name, "请输入有效的名称")
+			return
+		}
+		if t.ext != "" {
+			name = withExtension(name, strings.TrimPrefix(t.ext, "."))
+		}
+		if !t.local {
+			if a.denyWrite() || a.v.Options == nil {
+				return
+			}
+			// A draft's subfolders mirror the user's originals. Only its
+			// virtual root accepts new entries; an open archive uses its current folder.
+			dir := a.nav.dir
+			if a.v.Draft {
+				dir = rootID
+			}
+			for _, id := range a.b.tree.dirs[dir].children {
+				if strings.EqualFold(path.Base(a.b.items[id].name), name) {
+					a.promptNewItem(t, name, duplicate)
+					return
+				}
+			}
+			a.stageParts([]pastePart{{name: name, folder: t.folder, created: true}}, "正在创建…")
+			return
 		}
 		a.run("正在创建…", func(ctx context.Context, _ progress) (func(), error) {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			target := filepath.Join(dir, name)
+			target := filepath.Join(t.dir, name)
 			var err error
-			switch op {
-			case "newFolder":
+			if t.folder {
 				err = os.Mkdir(target, 0777)
-			case "newEmptyZip":
-				err = writeEmptyZip(target)
-			default:
-				err = writeNewFile(target, nil)
+			} else {
+				data, e := newFileContents(name)
+				if e != nil {
+					return nil, e
+				}
+				err = writeNewFile(target, data)
 			}
 			if errors.Is(err, os.ErrExist) {
-				return func() {
-					a.promptLocalItem(dir, title, name, "已存在同名项目，请换一个名称", op)
-				}, nil
+				return func() { a.promptNewItem(t, name, duplicate) }, nil
 			}
 			if err != nil {
 				return nil, err
 			}
 			return func() {
 				op := "refresh"
-				if a.b.file != dir {
+				if a.b.file != t.dir {
 					op = "dir"
 				}
-				a.explore(dir, name, op)
+				a.explore(t.dir, name, op)
 			}, nil
 		})
 	})
@@ -98,42 +159,4 @@ func writeNewFile(target string, data []byte) error {
 		_ = os.Remove(target)
 	}
 	return err
-}
-
-func (a *app) newEmptyZip(name, note string) {
-	if a.b == nil || !a.v.listing() {
-		return
-	}
-	if a.v.Local {
-		a.newLocalItem("newEmptyZip")
-		return
-	}
-	if a.denyWrite() || a.v.Options == nil || a.activeTab() == nil {
-		return
-	}
-	if name == "" {
-		name = a.translate("空压缩包") + ".zip"
-	}
-	detail := a.activeTab().title() + "/"
-	if a.v.HasArchive && a.nav.dir >= 0 {
-		detail += path.Clean(a.b.items[a.nav.dir].name) + "/"
-	}
-	// Source folders in a draft mirror real files. Always add to the draft,
-	// never create a ZIP inside an original source folder.
-	a.ask(decision{Title: "空压缩包", Detail: detail, Note: note, Input: true, Name: name, Primary: "创建"}, func(_ int, n string) {
-		if !validLeaf(n) || n == "." || n == ".." || !filepath.IsLocal(n) || strings.EqualFold(n, ".zip") {
-			a.newEmptyZip(n, "请输入有效的名称")
-			return
-		}
-		n = withExtension(n, "zip")
-		if a.v.Draft {
-			for _, f := range a.files {
-				if strings.EqualFold(filepath.Base(f), n) {
-					a.newEmptyZip(n, "已存在同名项目，请换一个名称")
-					return
-				}
-			}
-		}
-		a.stageParts([]pastePart{{name: n, data: emptyZip()}}, "正在创建…")
-	})
 }

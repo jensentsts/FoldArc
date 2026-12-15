@@ -30,6 +30,7 @@ type archiveTab struct {
 type workspace struct {
 	adding          *archiveTab
 	tabs            []*archiveTab
+	folders         []*folderRoot
 	serial, menuTab int
 	batchNote       string
 	readCopies      []addition
@@ -78,7 +79,16 @@ func (t *archiveTab) title() string {
 	return "新建压缩包"
 }
 func (t *archiveTab) unsaved() bool {
-	return t.dirty || t.hasSecret || t.file != "" && t.form.options != t.initial
+	if t.dirty || t.hasSecret {
+		return true
+	}
+	options := t.form.options
+	// A generated destination follows the sources. Only an explicit change
+	// of name or settings makes an otherwise empty draft worth preserving.
+	if t.file == "" && !t.form.pinned && options.Destination == t.form.suggested {
+		options.Destination = t.initial.Destination
+	}
+	return options != t.initial
 }
 func (a *app) unsavedCount() int {
 	n := 0
@@ -91,7 +101,7 @@ func (a *app) unsavedCount() int {
 }
 func (a *app) newTab(file string, d *sourceDraft) *archiveTab {
 	a.serial++
-	t := &archiveTab{id: a.serial, file: file, form: d, locked: file != ""}
+	t := &archiveTab{id: a.serial, file: file, form: d, initial: d.options, locked: file != ""}
 	d.tab = t
 	a.tabs = append(a.tabs, t)
 	return t
@@ -160,26 +170,35 @@ func (a *app) workspaceView() {
 }
 func (a *app) tabTree() {
 	t := a.activeTab()
-	if t == nil || len(a.v.Tree) == 0 {
+	v := &a.v
+	if a.cfg.HideTree || len(v.Tree) == 0 || (t == nil && (!v.Local || len(a.folders) == 0 && len(a.tabs) == 0)) {
 		return
 	}
-	rows := make([]nodeView, 0, len(a.v.Tree)+len(a.tabs)-1)
-	for _, other := range a.tabs {
-		r := nodeView{TabID: other.id, ID: -2000000 - other.id, Name: other.title(), Hint: other.file, Dirty: other.unsaved(), Indent: "indent0"}
-		if other == t {
-			active := a.v.Tree[0]
-			active.TabID, active.Hint, active.Dirty = t.id, t.file, r.Dirty
-			active.Focused = true
-			if len(a.parents) == 0 {
-				active.Name = r.Name
-			}
-			rows = append(rows, active)
-			rows = append(rows, a.v.Tree[1:]...)
-		} else {
+	// Inactive roots use a different ID range from disk.nodes and crumbs.
+	rows := make([]nodeView, 0, len(v.Tree)+len(a.tabs)+len(a.folders))
+	appendRoot := func(r nodeView, active bool) {
+		if !active {
 			rows = append(rows, r)
+			return
 		}
+		n := v.Tree[0]
+		n.TabID, n.Hint, n.Dirty, n.Focused = r.TabID, r.Hint, r.Dirty, true
+		if len(a.parents) == 0 {
+			n.Name = r.Name
+		}
+		rows = append(rows, n)
+		rows = append(rows, v.Tree[1:]...)
 	}
-	a.v.Tree = rows
+	for _, other := range a.tabs {
+		appendRoot(nodeView{TabID: other.id, ID: -4000000 - other.id, Name: other.title(), Hint: other.file, Dirty: other.unsaved(), Indent: "indent0"}, other == t)
+	}
+	for _, f := range a.folders {
+		appendRoot(nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: "folder", Name: folderLabel(f.dir), Hint: f.dir, Indent: "indent0"}, f.id == v.FolderID)
+	}
+	if v.Local && v.FolderID == 0 {
+		rows = append(rows, v.Tree...)
+	}
+	v.Tree = rows
 }
 
 // The caption switches workspaces. Only explicit New actions add another root.
@@ -211,12 +230,16 @@ func (a *app) rootAction(c command) {
 	if c.Index < 0 {
 		c.Index = a.menuTab
 	}
-	t := a.tab(c.Index)
-	if t == nil {
-		return
-	}
 	if len(a.edit.copies) > 0 {
 		a.review(func() { a.rootAction(c) })
+		return
+	}
+	if f := a.folderRoot(c.Index); f != nil {
+		a.folderAction(f, c.Op)
+		return
+	}
+	t := a.tab(c.Index)
+	if t == nil {
 		return
 	}
 	if c.Op == "closeRoot" {
@@ -323,18 +346,82 @@ func (a *app) closeTab(t *archiveTab) {
 			p.draft = next.form
 		}
 		a.switchTo(p, nil)
+	} else if len(a.folders) > 0 {
+		a.explore(a.folders[0].dir, "", "dir")
 	}
 }
-func (a *app) toggleLock() {
+func (a *app) toggleLock() { a.requestLock("") }
+
+func (a *app) requestLock(password string) {
 	t := a.activeTab()
 	if t == nil || !a.v.listing() || a.v.FixedLock {
 		return
 	}
 	if len(a.edit.copies) > 0 {
-		a.review(a.toggleLock)
+		a.review(func() { a.requestLock(password) })
 		return
 	}
-	t.locked = !t.locked
+	if !t.locked && t.unsaved() {
+		d := decision{Title: "切换为只读前保存更改？", Detail: t.title(), Note: "放弃修改将恢复上次保存的内容和压缩设置。", Primary: "保存后只读", Secondary: "放弃修改"}
+		if t.file != "" {
+			d.Detail = t.file
+		}
+		if t.file == "" {
+			d.Note, d.Secondary = "保留草稿仅在本次会话中有效，解锁后可继续编辑。", "保留草稿并锁定"
+		}
+		a.ask(d, func(choice int, _ string) {
+			if t != a.activeTab() || t.locked {
+				return
+			}
+			if choice == 1 {
+				if t.hasSecret && password == "" {
+					a.status("请重新输入密码后再保存", true)
+					return
+				}
+				if t.hasSecret && t.form.options.saveCommand(password).Password == "" {
+					a.status("当前格式不支持密码，请更换格式或清空密码", true)
+					return
+				}
+				a.act(command{Op: "save", Password: password, lockAfterSave: true})
+			} else if t.file == "" {
+				a.setLock(t, true)
+			} else {
+				a.discardAndLock(t)
+			}
+		})
+		return
+	}
+	a.setLock(t, !t.locked)
+}
+
+func (a *app) discardAndLock(t *archiveTab) {
+	base := t.base
+	if base == nil {
+		base = a.b
+	}
+	dir := a.location().dir
+	a.stop()
+	// Wait for the last preview to release any staged file before removing it.
+	a.run("正在恢复压缩包…", func(ctx context.Context, _ progress) (func(), error) {
+		if err := base.unchanged(); err != nil {
+			return nil, err
+		}
+		return func() {
+			t.clearCopies()
+			t.form.pastes.clear()
+			t.base, t.pending, t.plan = nil, nil, changes{}
+			t.locked, t.confirmed, t.dirty, t.hasSecret = true, false, false, false
+			t.saves++ // Invalidate the previous form's password in both front ends.
+			t.form = &sourceDraft{tab: t, pinned: true, options: t.initial, suggested: t.initial.Destination}
+			base.albumDir = ""
+			a.replaceVisible(base, dir)
+			a.status("已放弃修改并切换为只读", false)
+		}, ctx.Err()
+	})
+}
+
+func (a *app) setLock(t *archiveTab, locked bool) {
+	t.locked = locked
 	a.b.albumDir = ""
 	t.confirmed = false
 	a.treeRows()
@@ -348,8 +435,19 @@ func (a *app) toggleLock() {
 func (a *app) workspaceAction(c command) bool {
 	switch c.Op {
 	case "toggleLock":
-		a.toggleLock()
-	case "switchRoot", "renameRoot", "closeRoot":
+		a.requestLock(c.Password)
+	case "openFolderRoot":
+		if a.v.listing() {
+			if p := a.pick("folder", ""); len(p) > 0 {
+				a.explore(p[0], "", "pin")
+			}
+		}
+	case "pinFolder":
+		if a.v.Local && !a.v.Computer && a.v.listing() {
+			a.pinFolder(a.b.file)
+			a.treeRows()
+		}
+	case "switchRoot", "renameRoot", "closeRoot", "removeFolderRoot", "folderHome":
 		a.rootAction(c)
 	case "enter":
 		if c.Index >= 0 || a.b == nil || !a.b.local || len(a.selection) < 2 {
@@ -383,7 +481,7 @@ func (a *app) workspaceAction(c command) bool {
 }
 func requiresWrite(op string) bool {
 	switch op {
-	case "newEmptyZip", "insert", "insertDir", "save", "replace", "rename", "delete", "paste", "removeSources", "remove", "add", "adddir", "pickSources", "browseSources", "chooseOutput":
+	case "newEmptyZip", "newFile", "newFolder", "insert", "insertDir", "save", "replace", "rename", "delete", "paste", "removeSources", "remove", "add", "adddir", "pickSources", "browseSources", "chooseOutput":
 		return true
 	}
 	return false

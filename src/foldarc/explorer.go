@@ -193,6 +193,9 @@ func (a *app) explore(dir, focus, op string) {
 		return
 	}
 	old := a.b
+	// Only explicit folder opens from an archive attach a new root. Walking a
+	// subfolder, going up or restoring history must not create more roots.
+	pin := op == "pin" || old != nil && !old.local && (op == "address" || op == "dir")
 	shortcuts := a.disk.shortcuts
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
 		var err error
@@ -208,6 +211,9 @@ func (a *app) explore(dir, focus, op string) {
 		if op == "address" {
 			info, err := os.Stat(dir)
 			if err != nil {
+				if input := archiveAncestor(dir); input != nil {
+					return func() { a.openInput(input, "") }, nil
+				}
 				return nil, err
 			}
 			if !info.IsDir() {
@@ -239,6 +245,9 @@ func (a *app) explore(dir, focus, op string) {
 			}
 			if old != nil && old.local && old.file != dir && filepath.Dir(old.file) == dir && focus == "" {
 				focus = filepath.Base(old.file)
+			}
+			if pin && focus == "" && (op == "pin" || a.containingFolder(dir) == nil) {
+				a.pinFolder(dir)
 			}
 			d.last = dir
 			if dir != pcPath {

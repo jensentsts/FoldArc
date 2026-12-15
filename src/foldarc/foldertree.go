@@ -95,16 +95,19 @@ func (a *app) folderRows(current string) []nodeView {
 		d.nodes[id] = p
 		nodes = append(nodes, nodeView{ID: id, Name: label, Icon: icon, Depth: level, Indent: fmt.Sprintf("indent%d", min(level, 10)), Active: active, Branch: branch, Open: open})
 	}
-	seen := map[string]bool{"": true}
-	for _, s := range d.shortcuts {
-		if !seen[s.dir] {
-			add(s.dir, a.translate(s.label), s.icon, 0, false, false, false)
-			seen[s.dir] = true
+	pin := a.folderRoot(a.v.FolderID)
+	if pin == nil {
+		seen := map[string]bool{"": true}
+		for _, s := range d.shortcuts {
+			if !seen[s.dir] {
+				add(s.dir, a.translate(s.label), s.icon, 0, false, false, false)
+				seen[s.dir] = true
+			}
 		}
-	}
-	nodes = append(nodes, nodeView{ID: computerNode, Name: a.translate("此电脑"), Icon: "pc", Active: a.b != nil && a.b.file == pcPath, Branch: true, Open: !d.pcClosed})
-	if d.pcClosed {
-		return nodes
+		nodes = append(nodes, nodeView{ID: computerNode, Name: a.translate("此电脑"), Icon: "pc", Active: a.b != nil && a.b.file == pcPath, Branch: true, Open: !d.pcClosed})
+		if d.pcClosed {
+			return nodes
+		}
 	}
 	route := make(map[string]string)
 	for p := current; p != "" && filepath.Dir(p) != p; p = filepath.Dir(p) {
@@ -122,6 +125,10 @@ func (a *app) folderRows(current string) []nodeView {
 		walkSiblings(n.children, child, onRoute, n.limit, &a.v.MoreDirs, func() int { return a.nav.treeLimit + len(d.shortcuts) + 32 - len(nodes) }, func(next string) {
 			walk(filepath.Join(p, next), next, "", depth+1)
 		})
+	}
+	if pin != nil {
+		walk(pin.dir, folderLabel(pin.dir), "folder", 0)
+		return nodes
 	}
 	roots := diskRoots()
 	if current != "" {

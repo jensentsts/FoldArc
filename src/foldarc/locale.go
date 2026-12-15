@@ -285,6 +285,15 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
 新建压缩包|New archive|新規アーカイブ
 新建文件夹|New folder|新しいフォルダー
+文本文档|Text document|テキスト文書
+Markdown 文档|Markdown document|Markdown 文書
+Word 文档|Word document|Word 文書
+Excel 工作簿|Excel workbook|Excel ブック
+PowerPoint 演示文稿|PowerPoint presentation|PowerPoint プレゼンテーション
+CSV 表格|CSV table|CSV 表
+JSON 文件|JSON file|JSON ファイル
+HTML 网页|HTML page|HTML ページ
+其他文件…|Other file…|その他のファイル…
 新建文件|New file|新しいファイル
 新建|New|新規
 自定义扩展名|Any extension|任意の拡張子
@@ -329,6 +338,16 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 添加文件|Add files|ファイルを追加
 保存压缩包|Save archive|保存
 只读|Read only|読取専用
+切换为只读前保存更改？|Save changes before switching to read-only?|読み取り専用にする前に変更を保存しますか？
+保存后只读|Save and lock|保存してロック
+放弃修改|Discard changes|変更を破棄
+保留草稿并锁定|Keep draft and lock|下書きを残してロック
+保留草稿仅在本次会话中有效，解锁后可继续编辑。|The draft stays in this session. Unlock to resume editing.|下書きはこのセッションに残ります。ロックを解除して編集できます。
+放弃修改将恢复上次保存的内容和压缩设置。|Discarding reverts the contents and settings to the last save.|破棄すると内容と圧縮設定が前回の保存時に戻ります。
+已保存并切换为只读|Saved and locked|保存してロックしました
+已放弃修改并切换为只读|Changes discarded and archive locked|変更を破棄してロックしました
+请重新输入密码后再保存|Re-enter the password before saving|パスワードを再入力してください
+正在恢复压缩包…|Restoring archive…|アーカイブを復元中…
 命名压缩包…|Name archive…|書庫名の変更…
 关闭压缩包|Close archive|書庫を閉じる
 切换到此压缩包|Switch to archive|書庫を切り替える
@@ -367,6 +386,12 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 没有匹配的条目|No matches|一致する項目はありません
 空文件夹|Empty folder|空のフォルダー
 空压缩包请使用无密码、不分卷的 ZIP|Use ZIP without a password or split volumes for an empty archive|空のアーカイブにはパスワードや分割のない ZIP を使用してください
+打开文件夹…|Open folder…|フォルダーを開く…
+将当前文件夹加入工作区|Add current folder to workspace|現在のフォルダーを追加
+打开文件夹根目录|Open folder root|フォルダーのルートを開く
+保存成功后将切换为只读。|The archive will lock after a successful save.|保存に成功すると読み取り専用になります。
+当前格式不支持密码，请更换格式或清空密码|Choose a format with encryption or clear the password|暗号化に対応する形式を選択するかパスワードを消去してください
+从工作区移除|Remove from workspace|ワークスペースから外す
 独立压缩包|Separate archive|独立したアーカイブ
 目录树新根节点|New root|新しいルート
 当前文件夹|Current folder|現在のフォルダー

@@ -300,8 +300,13 @@ func (a *app) treeRows() {
 	v.Tree = nil
 	v.Places = nil
 	v.MoreDirs = false
+	v.FolderID = 0
 	if a.b.local {
+		if f := a.containingFolder(a.b.file); f != nil {
+			v.FolderID = f.id
+		}
 		a.localRows()
+		a.tabTree()
 		return
 	}
 	for id := n.dir; ; id = t.parents[id] {

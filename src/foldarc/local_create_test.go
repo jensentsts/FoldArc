@@ -71,8 +71,12 @@ func TestCreateInFolder(t *testing.T) {
 		t.Fatal("wrote a draft before saving")
 	}
 	a.act(command{Op: "newFile"})
-	if a.v.Dialog != nil {
-		t.Fatal("local creation leaked into draft")
+	answer("draft-only.md")
+	if !a.v.Draft || len(a.files) != 2 || filepath.Base(a.files[1]) != "draft-only.md" {
+		t.Fatal("expected a draft-only file")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "draft-only.md")); !os.IsNotExist(err) {
+		t.Fatal("draft file written to local folder")
 	}
 }
 

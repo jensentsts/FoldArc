@@ -257,7 +257,7 @@ func (a *app) openInput(s *archiveInput, pw string) {
 	parent := a.b
 	if s.member < 0 {
 		if t := a.tabAt(s.file); t != nil && t.pending != nil {
-			a.resumePending(t)
+			a.resumePending(t, s.inside)
 			return
 		}
 	}

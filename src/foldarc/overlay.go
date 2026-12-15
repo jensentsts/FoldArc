@@ -236,6 +236,11 @@ func (a *app) cleanReadCopies() {
 	a.readCopies = nil
 }
 func (a *app) bookmark(p location) {
+	if p.local && p.screen == "list" {
+		if f := a.containingFolder(p.file); f != nil {
+			f.last = p
+		}
+	}
 	if t := a.tab(p.tabID); t != nil && p.settings == 0 && len(p.members) == 0 {
 		t.last = p
 	}
@@ -246,7 +251,7 @@ func (a *app) releaseReader(b *book) {
 	}
 	b.Close()
 }
-func (a *app) resumePending(t *archiveTab) {
+func (a *app) resumePending(t *archiveTab, inside string) {
 	a.stop()
 	a.run("正在切换压缩包…", func(ctx context.Context, _ progress) (func(), error) {
 		return func() {
@@ -255,6 +260,8 @@ func (a *app) resumePending(t *archiveTab) {
 			a.replaceVisible(t.pending, t.last.dir)
 			if a.history.moving != nil {
 				a.resumeVisit()
+			} else if inside != "" {
+				a.jumpInside(inside)
 			} else {
 				a.restoreRows(t.last, func() {})
 			}

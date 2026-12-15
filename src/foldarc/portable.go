@@ -37,6 +37,12 @@ func init() {
 	for _, name := range menuTypes {
 		menus[name] = menuTree(name, true)
 	}
+	types := make([][3]string, 0, len(newFileTypes))
+	for _, f := range newFileTypes {
+		types = append(types, [3]string{f.Label, f.Ext, f.icon()})
+	}
+	typesJSON, _ := json.Marshal(types)
+	html = strings.Replace(html, "/*NEWTYPES*/[]", string(typesJSON), 1)
 	menuJSON, _ := json.Marshal(menus)
 	html = strings.Replace(html, "/*MENUS*/{}", string(menuJSON), 1)
 	data, _ := json.Marshal(paths)

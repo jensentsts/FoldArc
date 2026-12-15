@@ -55,7 +55,7 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				continue
 			}
 			enabled := uintptr(1)
-			if it.Op == "cutFiles" && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
+			if (it.Op == "cutFiles" || it.Op == "pinFolder") && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
 				enabled = 0
 			}
 			editor := it.Op == "editFile" || it.Op == "chooseEditor"

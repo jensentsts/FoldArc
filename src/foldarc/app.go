@@ -26,7 +26,7 @@ type row struct {
 }
 type view struct {
 	HasUnsaved                           bool
-	TabID, Saves                         int
+	FolderID, TabID, Saves               int
 	ReadOnly, FixedLock, Dirty, Draft    bool
 	Settings, HistoryPos                 int
 	HasDraft                             bool
@@ -64,6 +64,7 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
+	lockAfterSave                    bool // Only carried by the user's explicit save-and-lock request.
 	Spanned                          bool
 	Volume                           string
 	Request                          int
@@ -834,10 +835,8 @@ func (a *app) act(c command) {
 		}
 	case "browseSources":
 		a.browseSources()
-	case "newFolder", "newFile":
-		a.newLocalItem(c.Op)
-	case "newEmptyZip":
-		a.newEmptyZip("", "")
+	case "newFolder", "newFile", "newEmptyZip":
+		a.newItem(c)
 	case "explore", "packSelection", "joinDraft", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
@@ -928,7 +927,7 @@ func (a *app) act(c command) {
 			return
 		}
 		if c.Format == "" {
-			c = a.v.Options.saveCommand(c.Password)
+			c = c.withOptions(*a.v.Options)
 		}
 		ext := c.Format
 		if !slices.Contains(createFormats, ext) {
@@ -990,7 +989,7 @@ func (a *app) act(c command) {
 				return nil, err
 			}
 			return func() {
-				a.savedTab(t, ready, "", false)
+				a.savedTab(t, ready, "", false, c.lockAfterSave)
 			}, nil
 		})
 	case "reveal":

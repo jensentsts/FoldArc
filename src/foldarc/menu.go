@@ -11,6 +11,11 @@ import (
 type menuAction struct{ Op, Label, Icon, Key string }
 
 var menuActions = map[string]menuAction{
+	"openFolderRoot":   {"openFolderRoot", "打开文件夹…", "adddir", ""},
+	"pinFolder":        {"pinFolder", "将当前文件夹加入工作区", "adddir", ""},
+	"removeFolderRoot": {"removeFolderRoot", "从工作区移除", "close", ""},
+	"switchFolder":     {"folderHome", "打开文件夹根目录", "folder", ""},
+
 	"new":           {"new", "新建压缩包", "plus", "Ctrl+N"},
 	"open":          {"open", "打开压缩包…", "zip", "Ctrl+O"},
 	"switchRoot":    {"switchRoot", "切换到此压缩包", "zip", ""},
@@ -58,7 +63,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu", "folderRootMenu"}
 
 type menuNode struct {
 	menuAction
@@ -103,14 +108,17 @@ func menuTree(kind string, portable bool) []menuNode {
 	copyMenu := func() { add("copyFiles"); sub("复制文本", "text", "copyNames", "copyPaths") }
 	switch kind {
 	case "rootMenu":
-		add("switchRoot", "renameRoot", "closeRoot", "", "new", "open")
+		add("switchRoot", "renameRoot", "closeRoot", "", "new", "open", "openFolderRoot")
+		return items
+	case "folderRootMenu":
+		add("switchFolder", "removeFolderRoot", "", "new", "open", "openFolderRoot")
 		return items
 	case "treeMenu":
-		add("new", "open")
+		add("new", "open", "openFolderRoot")
 		return items
 	case "localMenu", "localManyMenu", "localEmptyMenu", "localFileMenu", "localPhotoMenu", "localPackageMenu":
 		if kind == "localEmptyMenu" {
-			add("up", "refreshDir", "paste")
+			add("up", "refreshDir", "paste", "pinFolder")
 		} else {
 			if kind == "localMenu" {
 				add("openLocal", "")

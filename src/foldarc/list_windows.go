@@ -337,6 +337,9 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	if !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("treeScroll")), x, y) {
 		m.a.menuTab = m.rootAt(x, y)
+		if m.a.folderRoot(m.a.menuTab) != nil {
+			return m.popup("folderRootMenu", x, y)
+		}
 		if m.a.menuTab != 0 {
 			return m.popup("rootMenu", x, y)
 		}
@@ -394,11 +397,18 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			}
 		}
 	}
-	if m.creating != nil && m.creating() && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
-		input := m.find("destination")
-		m.ui("window_focus_widget", m.win, input)
-		m.ui("text_input_select_all", input)
+	if m.enabled() && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
+		m.enqueue(command{Op: "editAddress"})
 		return true
+	}
+	if m.pathBar.focused {
+		if k == 27 {
+			m.enqueue(command{Op: "endAddress"})
+			return true
+		}
+		if !ctrl || k != 'F' {
+			return false
+		}
 	}
 	if m.creating != nil && m.creating() && (m.typing || m.sourceInput != 0) {
 		return false
@@ -427,19 +437,6 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 	}
 	if !m.enabled() {
 		return false
-	}
-	if m.a.sources == nil && (ctrl && k == 'L' || k == 0x73 && !alt || alt && k == 'D') {
-		m.enqueue(command{Op: "editAddress"})
-		return true
-	}
-	if m.pathBar.focused {
-		if k == 27 {
-			m.enqueue(command{Op: "endAddress"})
-			return true
-		}
-		if !ctrl || k != 'F' {
-			return false
-		}
 	}
 	if ctrl && k == 'C' && shift && !m.typing {
 		m.enqueue(command{Op: "copyAddress"})
@@ -474,7 +471,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		case 'I':
 			op = "invert"
 		case 'N':
-			if shift && m.a.v.Local {
+			if shift && (m.a.v.Local || m.a.v.Options != nil) {
 				op = "newFolder"
 			} else {
 				op = "new"
@@ -670,10 +667,10 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					// The panel overlaps the scrollable tree and the splitter.
 					// Own the entire row, including the label and shortcut.
 					focus := -1
-					op := ""
-					for _, row := range m.newItemRows() {
-						if within(m.rect(m.find(row.id)), x, y) {
-							focus, op = row.focus, row.op
+					var action command
+					for _, row := range m.picker.items {
+						if within(row.area, x, y) {
+							focus, action = row.focus, row.action
 							break
 						}
 					}
@@ -684,7 +681,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					}
 					if msg == 0x201 || msg == 0x203 {
 						if focus >= 0 {
-							m.enqueue(command{Op: op})
+							m.enqueue(action)
 						} else if !within(m.rect(m.find("newBox")), x, y) {
 							m.closeViewPicker()
 						}

@@ -821,6 +821,10 @@ func desktop(a *app) error {
 				a.act(c)
 				set("newName", "")
 				set("action", nil)
+			case "toggleLock":
+				maskPasswords()
+				c.Password = saveSecret
+				a.act(c)
 			case "save":
 				if a.v.Options != nil {
 					c = a.v.Options.saveCommand(saveSecret)
@@ -959,10 +963,14 @@ func desktop(a *app) error {
 		} else if a.v.Options != nil {
 			mouse.sizePanels()
 			mouse.sizeInput("secret")
-			mouse.sizeInput("destination")
+			if mouse.pathBar.editing {
+				mouse.sizePath()
+			} else {
+				mouse.sizeInput("destination")
+			}
 			if displayedOutput != outputTip {
 				outputTip = displayedOutput
-				tip := wide(a.translate("保存位置和文件名") + "  Ctrl+L\n" + outputTip)
+				tip := wide(a.translate("保存位置和文件名") + "\n" + outputTip)
 				ui("widget_set_tooltip", find("destination"), uintptr(unsafe.Pointer(tip)))
 				runtime.KeepAlive(tip)
 			}

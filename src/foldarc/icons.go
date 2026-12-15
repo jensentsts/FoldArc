@@ -9,6 +9,7 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"compass":   "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16.5 7.5l-3 6-6 3 3-6Z",
 	"explorer":  "M2 5h8l3 3h9v12H2zM2 13l10 2 10-2",
 	"pc":        "M3 4h18v13H3zM8 21h8M12 17v4",
 	"minusZoom": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6",
@@ -78,7 +79,39 @@ var paths = map[string]string{
 	"tune":    "M3 7h9M17 7h4M3 17h4M12 17h9M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
 }
 
+func (f newFileType) icon() string {
+	icon := fileGlyphs["text"]
+	switch f.Ext {
+	case ".xlsx":
+		icon = fileGlyphs["sheet"]
+	case ".pptx":
+		icon = fileGlyphs["slide"]
+	case ".csv":
+		icon = strings.ReplaceAll(fileGlyphs["sheet"], "#1e976c", "#18868b")
+	case ".docx":
+		icon = strings.ReplaceAll(icon, "#4b87dc", "#2464bf")
+	case ".html":
+		icon = strings.ReplaceAll(icon, "#4b87dc", "#d26d30")
+	case ".json":
+		icon = strings.ReplaceAll(icon, "#4b87dc", "#9170cb")
+	case ".md":
+		icon = strings.ReplaceAll(icon, "#4b87dc", "#387e96")
+	default:
+		icon = strings.ReplaceAll(icon, "#4b87dc", "#75869c")
+	}
+	return `<svg class="glyph" width="19" height="19" viewBox="0 0 24 24">` + icon + "</svg>"
+}
+
 func nativeMarkup(s string) string {
+	var files strings.Builder
+	for i, f := range newFileTypes {
+		hint := f.Ext
+		if hint == "" {
+			hint = "自定义扩展名"
+		}
+		fmt.Fprintf(&files, `<div id="%s" v-show="!v.ReadOnly" class="newRow" :class="viewFocus==%d?'keyFocus':''" @click="doIt('newFile',%d)"><div class="newIcon">%s</div><label class="flex">%s</label><label class="newHint">%s</label></div>`, f.ID, i+3, i+1, f.icon(), f.Label, hint)
+	}
+	s = strings.Replace(s, "<!--@newFiles-->", files.String(), 1)
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var cells strings.Builder
 	for i := range fileColumns {

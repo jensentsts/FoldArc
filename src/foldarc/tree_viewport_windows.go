@@ -8,7 +8,7 @@ import (
 )
 
 func (m *listMouse) rootAt(x, y float32) int {
-	if m.a.v.TabID == 0 || m.a.cfg.HideTree || m.expanded || !within(m.rect(m.find("treeScroll")), x, y) {
+	if m.a.cfg.HideTree || m.expanded || !within(m.rect(m.find("treeScroll")), x, y) {
 		return 0
 	}
 	first := m.rect(m.find("treeNode"))
@@ -23,13 +23,15 @@ func (m *listMouse) rootAt(x, y float32) int {
 	return m.a.v.Tree[i].TabID
 }
 func (m *listMouse) hoverRoot(x, y float32) {
-	if m.a.v.TabID == 0 && m.treeHint == "" {
+	if len(m.a.tabs) == 0 && len(m.a.folders) == 0 && m.treeHint == "" {
 		return
 	}
 	hint := ""
 	if id := m.rootAt(x, y); id != 0 {
 		if t := m.a.tab(id); t != nil {
 			hint = t.file
+		} else if f := m.a.folderRoot(id); f != nil {
+			hint = f.dir
 		}
 	}
 	if hint != m.treeHint {

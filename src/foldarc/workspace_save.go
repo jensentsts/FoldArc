@@ -30,6 +30,11 @@ func (o creationOptions) saveCommand(password string) command {
 	c.Spanned = o.Format == 0 && o.Volume > 0 && o.ZipStyle == 1
 	return c
 }
+func (c command) withOptions(o creationOptions) command {
+	save := o.saveCommand(c.Password)
+	save.lockAfterSave = c.lockAfterSave
+	return save
+}
 func (a *app) saveArchive(c command) {
 	t := a.activeTab()
 	if t == nil || a.v.Options == nil || t.locked || !a.v.listing() {
@@ -40,7 +45,7 @@ func (a *app) saveArchive(c command) {
 		return
 	}
 	if c.Format == "" {
-		c = t.form.options.saveCommand(c.Password)
+		c = c.withOptions(t.form.options)
 	}
 	if !slices.Contains(createFormats, c.Format) {
 		a.status("请选择支持的格式", true)
@@ -81,7 +86,11 @@ func (a *app) saveArchive(c command) {
 		a.writeArchive(t, original, dest, c, limit, replace)
 	}
 	if replace && !t.confirmed {
-		a.ask(decision{Title: "保存到原压缩包？", Detail: dest, Note: "本次解锁期间，之后按 Ctrl+S 将直接保存。", Primary: "确认覆盖", Secondary: "另存为…"}, func(n int, _ string) {
+		note := "本次解锁期间，之后按 Ctrl+S 将直接保存。"
+		if c.lockAfterSave {
+			note = "保存成功后将切换为只读。"
+		}
+		a.ask(decision{Title: "保存到原压缩包？", Detail: dest, Note: note, Primary: "确认覆盖", Secondary: "另存为…"}, func(n int, _ string) {
 			if n == 2 {
 				a.chooseOutput()
 				if fileKey(t.form.options.Destination) != fileKey(dest) {
@@ -128,7 +137,7 @@ func (a *app) writeArchive(t *archiveTab, base *book, dest string, c command, li
 		if err != nil {
 			return nil, err
 		}
-		return func() { a.savedTab(t, ready, dir, replace) }, nil
+		return func() { a.savedTab(t, ready, dir, replace, c.lockAfterSave) }, nil
 	})
 }
 func readSaved(ctx context.Context, file, pw string) (*book, error) {
@@ -219,7 +228,7 @@ func repack(ctx context.Context, current, base *book, dest string, c command, li
 	b.file = dest
 	return b, nil
 }
-func (a *app) savedTab(t *archiveTab, b *book, dir string, confirmed bool) {
+func (a *app) savedTab(t *archiveTab, b *book, dir string, confirmed, lock bool) {
 	a.closeBooks()
 	t.base.Close()
 	t.clearCopies()
@@ -252,10 +261,17 @@ func (a *app) savedTab(t *archiveTab, b *book, dir string, confirmed bool) {
 	t.signature = signature(b)
 	t.form = &sourceDraft{tab: t, pinned: true}
 	t.resetForm(b, a.cfg.Level)
-	t.locked = b.formatForUpdate() == ""
+	t.locked = lock || b.formatForUpdate() == ""
+	if t.locked {
+		t.confirmed = false
+	}
 	b.tab = t
 	a.sortBy, a.descending = "", false
 	a.replaceVisible(b, dir)
 	a.v.Result = b.file
-	a.status("已保存压缩包", false)
+	if lock {
+		a.status("已保存并切换为只读", false)
+	} else {
+		a.status("已保存压缩包", false)
+	}
 }

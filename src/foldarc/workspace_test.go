@@ -290,6 +290,10 @@ func TestWorkspaceLockedDraftAndPaste(t *testing.T) {
 	workspaceStep(t, a, "new", 0)
 	a.stage([]string{src})
 	workspaceStep(t, a, "toggleLock", 0)
+	reply(t, a, 2, "")
+	if !a.v.ReadOnly || !a.v.Dirty {
+		t.Fatal("expected protected draft")
+	}
 	var opened string
 	a.edit.launch = func(p string) error { opened = p; return nil }
 	workspaceStep(t, a, "enter", 0)

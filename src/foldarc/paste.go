@@ -18,9 +18,10 @@ const maxClipboardPixels = 24 << 20
 var errClipboardImage = errors.New("剪贴板图片无效或尺寸过大")
 
 type pastePart struct {
-	name    string
-	data    []byte
-	convert func([]byte) ([]byte, error)
+	created, folder bool
+	name            string
+	data            []byte
+	convert         func([]byte) ([]byte, error)
 }
 
 // Only remove the exact snapshots we created, never a pasted file path,
@@ -93,6 +94,12 @@ func (a *app) stageParts(parts []pastePart, title string) {
 				return nil, err
 			}
 			data := part.data
+			if part.created && !part.folder {
+				data, err = newFileContents(part.name)
+				if err != nil {
+					return nil, err
+				}
+			}
 			if part.convert != nil {
 				data, err = part.convert(data)
 				if err != nil {
@@ -100,10 +107,10 @@ func (a *app) stageParts(parts []pastePart, title string) {
 				}
 			}
 			base := part.name
-			switch base {
-			case ".txt":
+			switch {
+			case !part.created && base == ".txt":
 				base = "剪贴板文本-" + stamp + ".txt"
-			case ".png":
+			case !part.created && base == ".png":
 				base = "剪贴板图片-" + stamp + ".png"
 			}
 			if !validLeaf(base) {
@@ -118,6 +125,19 @@ func (a *app) stageParts(parts []pastePart, title string) {
 				return nil, err
 			}
 			p := filepath.Join(dir, name)
+			if part.folder {
+				if err := os.Mkdir(p, 0700); err != nil {
+					return nil, err
+				}
+				info, err := os.Lstat(p)
+				if err != nil {
+					_ = os.Remove(p)
+					return nil, err
+				}
+				owned[p] = info
+				paths = append(paths, p)
+				continue
+			}
 			f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if err != nil {
 				return nil, err

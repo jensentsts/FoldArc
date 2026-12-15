@@ -69,7 +69,7 @@ func showMainWindow(ui uiCall, win, hwnd uintptr, win11 bool) {
 }
 
 var hints = map[string]string{
-	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "newRoot": "独立压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
+	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名", "jumpLocation": "转到路径  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "openFolderRoot": "打开文件夹…", "newRoot": "独立压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
 	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",
 	"add": "添加文件或文件夹", "joinDraft": "回到正在制作的压缩包，加入所选文件",
 	"pasteSource": "粘贴文件、图片或文字  Ctrl+V",
