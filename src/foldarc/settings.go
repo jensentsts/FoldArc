@@ -33,6 +33,7 @@ type preferences struct {
 	HideTree                                                                bool        `json:",omitempty"`
 	HidePreview                                                             bool        `json:",omitempty"`
 	Theme, Format, Level                                                    int
+	TiledTight                                                              bool `json:",omitempty"`
 	Compact, HidePacked, Loop, Prefetch, Reveal                             bool
 }
 
@@ -131,7 +132,15 @@ func (a *app) configure(key string, index int) {
 	switch key {
 	case "deleteMode":
 		p.DeleteMode = index
+	case "spacing":
+		if index != 0 && index != 1 {
+			return
+		}
+		p.TiledTight = index == 1
 	case "quickDelete":
+		if p.DeleteMode != deleteSystem {
+			return
+		}
 		p.QuickDelete = !p.QuickDelete
 	case "deleteKeys":
 		p.DisableDeleteKeys = !p.DisableDeleteKeys

@@ -26,6 +26,10 @@ type changeNote struct {
 	Version, Summary string
 }
 
+type changeDetail struct {
+	Topic, Body string
+}
+
 type credit struct {
 	Icon, Name, Role, License, Source string
 	section                           string
@@ -44,6 +48,8 @@ var credits = []credit{
 type aboutView struct {
 	Version, Platform, Author, Copyright, Repository, Releases string
 	Changes                                                    []changeNote
+	Release                                                    string
+	Sections                                                   []changeDetail
 	Credits                                                    []credit
 	Name, Source, Text                                         string
 }
@@ -91,12 +97,22 @@ func (a *app) aboutPage() *aboutView {
 		Version: version, Platform: strings.TrimSpace(osName + " " + arch),
 		Author: "jensentsts", Copyright: "© 2026 FoldArc contributors",
 		Repository: projectURL, Releases: releasesURL,
-		Changes: []changeNote{
-			{version, tr("在文件工作台切换多个压缩包，解锁后可编辑、保存或另存为。")},
-			{"", tr("新增剪切板历史和文件中转站，可暂存图文与文件。")},
-			{"1.5.3", tr("可在预览栏浏览压缩包目录，查看各文件夹占用的空间。")},
-		},
+		Changes: make([]changeNote, len(releaseHistory)),
 		Credits: append([]credit(nil), credits...),
+	}
+	lang := a.lang
+	if lang < 0 || lang >= len(releaseText{}) {
+		lang = 0
+	}
+	for i, r := range releaseHistory {
+		p.Changes[i] = changeNote{r.Version, r.Summary[lang]}
+		if i+1 == a.changeID {
+			p.Release = r.Version + "   ·   " + r.Title[lang]
+			p.Sections = make([]changeDetail, len(r.Sections))
+			for j, entry := range r.Sections {
+				p.Sections[j] = changeDetail{entry.Topic[lang], entry.Body[lang]}
+			}
+		}
 	}
 	for i := range p.Credits {
 		c := &p.Credits[i]

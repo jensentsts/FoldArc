@@ -6,7 +6,7 @@
 
 **从旧包挑资料，把刚复制的截图加进去，再交付一个新包。** 叠卷把本地文件夹、压缩包、剪切板和中转站放进同一棵目录树。中途切到别处，回来还能接着整理。
 
-**[下载 1.6.0](#下载与安装)**　·　[使用手册](docs/guide.zh-CN.md)　·　[文件工作台](#文件工作台)　·　[插件开发](docs/plugins.zh-CN.md)　·　[格式](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)
+**[下载正式版](#下载与安装)**　·　[1.6.1 更新记录](CHANGELOG.md)　·　[使用手册](docs/guide.zh-CN.md)　·　[文件工作台](#文件工作台)　·　[插件开发](docs/plugins.zh-CN.md)　·　[格式](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)
 
 ![评审资料从三个来源汇入文件中转站，核对后另存为 ZIP。外部编辑的工作副本可以检查修改，再决定保留或清理。](docs/workflow.svg)
 
@@ -24,15 +24,15 @@
 
 ## 下载与安装
 
-[正式版 1.6.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.0) · 文件在本机处理。完整包大小请看发布页。
+[正式版 1.6.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.1) · 文件在本机处理。完整包大小请看发布页。
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上和 Windows 11 使用原生界面。便携版请完整解压后启动 `FoldArc.exe`。Windows 安装程序未签名。
 

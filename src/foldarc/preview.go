@@ -311,6 +311,7 @@ func (a *app) refreshPreview() {
 	opts := a.cfg
 	ctx, cancel := context.WithCancel(opts.TempRoot.context(context.Background()))
 	a.peek.stop = cancel
+	wake := a.wake
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -357,6 +358,9 @@ func (a *app) refreshPreview() {
 			a.peek.data = data
 			a.v.Preview = data.preview
 		}:
+			if wake != nil {
+				wake()
+			}
 		case <-ctx.Done():
 		}
 	}()

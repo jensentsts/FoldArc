@@ -62,6 +62,60 @@ func TestAboutCreditsAndLanguage(t *testing.T) {
 	}
 }
 
+func TestReleaseHistory(t *testing.T) {
+	a := newShelfTest(t)
+	a.home()
+	a.act(command{Op: "settings"})
+	a.act(command{Op: "tab", Index: aboutTab})
+	if len(releaseHistory) == 0 || releaseHistory[0].Version != version {
+		t.Fatal("add the new version without relabeling previous releases")
+	}
+	seen := map[string]bool{}
+	for i, r := range releaseHistory {
+		if seen[r.Version] || r.Version == "" || len(r.Sections) == 0 {
+			t.Fatalf("missing or duplicate release %q", r.Version)
+		}
+		seen[r.Version] = true
+		for lang := range r.Title {
+			a.configure("language", lang)
+			a.act(command{Op: "changes", Index: i + 1})
+			p := a.present().About
+			if p.Name != "" || p.Text != "" || p.Release != r.Version+"   ·   "+r.Title[lang] ||
+				r.Title[lang] == "" || r.Summary[lang] == "" || p.Changes[i].Summary != r.Summary[lang] ||
+				len(p.Sections) != len(r.Sections) {
+				t.Fatalf("incorrect release %s for language %d", r.Version, lang)
+			}
+			topics := map[string]bool{}
+			for j, item := range p.Sections {
+				if item.Topic == "" || item.Body == "" || topics[item.Topic] ||
+					item.Topic != r.Sections[j].Topic[lang] || item.Body != r.Sections[j].Body[lang] {
+					t.Fatalf("%s language %d section %d", r.Version, lang, j)
+				}
+				topics[item.Topic] = true
+			}
+			a.act(command{Op: "changes"})
+			if overview := a.present().About; overview.Release != "" || len(overview.Sections) != 0 {
+				t.Fatal("back should only show summaries")
+			}
+		}
+	}
+	if !seen["1.6.0"] || !seen["1.5.3"] {
+		t.Fatal("missing earlier changes")
+	}
+	for _, id := range []int{-1, len(releaseHistory) + 1} {
+		a.act(command{Op: "changes", Index: id})
+		if a.present().About.Release != "" {
+			t.Fatal("invalid release opened")
+		}
+	}
+	a.act(command{Op: "changes", Index: 1})
+	a.act(command{Op: "tab", Index: 0})
+	a.act(command{Op: "tab", Index: aboutTab})
+	if a.present().About.Release != "" {
+		t.Fatal("stale release details after changing settings section")
+	}
+}
+
 func TestLiveLanguageRetainsWorkspace(t *testing.T) {
 	a := newShelfTest(t)
 	a.home()

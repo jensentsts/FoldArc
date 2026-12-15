@@ -100,15 +100,7 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 	if m.glide.dark {
 		main, sub, selected = ink(0xf5f5f5), ink(0xd0d0d0), ink(0x414141)
 	}
-	font := float32(13)
-	switch {
-	case m.geometry.Zoom > 155:
-		font = 21
-	case m.geometry.Zoom > 120:
-		font = 16
-	case m.geometry.Zoom < 90:
-		font = 11
-	}
+	font := float32(m.geometry.fileFont())
 	clip := m.rect(m.scroll)
 	origin := m.rect(m.glide.canvas)
 	h, cols := m.rowHeight(), m.across()
@@ -128,7 +120,12 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 			left += float32(slot%cols) * width
 		}
 		if row.Mark != "" {
-			fill(bounds{left, top, left + width, top + h}, selected)
+			pad := float32(m.geometry.Gap) / 2
+			xpad := float32(0)
+			if tile {
+				xpad = pad
+			}
+			fill(bounds{left + xpad, top + pad, left + width - xpad, top + h - pad}, selected)
 			text("✓", bounds{left + 14, top, left + 32, top + min(h, 29)}, main, 14, 2)
 		}
 		x, y, sz := left+43, top+(h-17)/2, float32(17)
@@ -162,7 +159,7 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 			fill(bounds{x + sz*.24, y + sz*.56, x + sz*.61, y + sz*.66}, ink(0xffffff))
 		}
 		if tile {
-			text(row.Display, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, 13, 2)
+			text(row.Display, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, font, 2)
 			continue
 		}
 		fields := [6]string{row.Display, row.Type, row.Size, row.Packed, row.Date, row.Ratio}

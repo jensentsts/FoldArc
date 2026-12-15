@@ -1,10 +1,12 @@
 #ifndef Version
-  #define Version "1.6.0"
+  #define Version "1.6.1"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
 AppName=FoldArc
 AppVersion={#Version}
+VersionInfoVersion={#Version}.0
+VersionInfoProductVersion={#Version}.0
 AppPublisher=FoldArc contributors
 AppPublisherURL=https://github.com/jensentsts/FoldArc
 AppSupportURL=https://github.com/jensentsts/FoldArc/issues
@@ -54,6 +56,7 @@ Source: "..\..\build-foldarc\windows-amd64\core-ui.dll"; DestDir: "{app}"; Flags
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Side-by-side menu payloads. Never replace a loaded DLL on upgrade or repair.
 Source: "..\..\build-foldarc\windows-amd64\FoldArcShell-{#Version}.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "..\..\build-foldarc\windows-amd64\FoldArcShell-{#Version}.exe"; DestDir: "{app}"; Flags: onlyifdoesntexist

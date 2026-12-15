@@ -20,7 +20,7 @@ type decision struct {
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
 	Deletion, Permanent, Lock, CanHold                   bool
-	Input, Secret, Transfer                              bool
+	Input, Secret, Transfer, Informational               bool
 }
 type editSession struct {
 	serial  int

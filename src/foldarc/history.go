@@ -186,7 +186,7 @@ func (a *app) resumeVisit() {
 	p := move.to
 	switch {
 	case move.from.settings != 0 || p.settings != 0:
-		a.noticeID = 0
+		a.noticeID, a.changeID = 0, 0
 		a.v.Settings = p.settings
 		if p.settings == 4 || p.settings == 6 {
 			a.pluginPanel()

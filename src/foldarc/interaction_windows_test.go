@@ -2,7 +2,95 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+func TestAppearanceCardGlow(t *testing.T) {
+	m := &listMouse{a: newApp()}
+	g := &m.glow
+	g.active = -1
+	m.a.v.Settings = 1
+	for i := firstChoiceGlow; i < len(glowTargets); i++ {
+		if !m.glowVisible(i) {
+			t.Fatal("hidden appearance card", i)
+		}
+		g.follow(i, 31, 24)
+		start := g.start
+		g.follow(i, 108, 55)
+		if g.active != i || g.start != start || g.cx != 31 || g.cy != 24 || g.x != 108 || g.y != 55 {
+			t.Fatal("the ripple must stay anchored while the glow follows", i)
+		}
+		g.dirty = false
+		g.follow(i, 108, 55)
+		if g.dirty {
+			t.Fatal("stationary pointer requested another frame")
+		}
+	}
+	m.a.v.Settings = aboutTab + 1
+	m.tickGlow(true, false)
+	if g.active != -1 || g.animating() {
+		t.Fatal("appearance animation survived navigation")
+	}
+}
+
+func TestHorizontalAboutGlow(t *testing.T) {
+	// The same curve stretches to the logo even when the window changes width.
+	for _, span := range []float32{300, 660, 1330} {
+		const left = 230
+		icon := left + span + 24
+		for _, tc := range []struct {
+			x    float32
+			want float64
+		}{
+			{-10, 0}, {left, 0}, {left + span/2, .5}, {icon - 24, 1}, {icon, 1}, {icon + 160, 1},
+		} {
+			if got := aboutGlowStrength(tc.x, left, icon); got != tc.want {
+				t.Fatalf("x=%v: got %v want %v", tc.x, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestAboutMotionRequiresThreeClicks(t *testing.T) {
+	var s aboutMotion
+	now := time.Unix(1234, 0)
+	click := func(inside bool) {
+		s.press(now)
+		s.lift(now.Add(40*time.Millisecond), inside)
+		now = now.Add(180 * time.Millisecond)
+	}
+	click(true)
+	click(true)
+	now = now.Add(time.Second)
+	click(true)  // timeout
+	click(false) // drag out
+	click(true)
+	click(true)
+	if s.unlocked || s.next != 0 || s.scale(now) != 1 {
+		t.Fatal("a partial sequence animated the static logo")
+	}
+	click(true)
+	if !s.unlocked || s.next != 1 || !s.bursts[0].release {
+		t.Fatal("third click did not unlock")
+	}
+	s.press(now)
+	if s.scale(now.Add(150*time.Millisecond)) >= 1 || s.bursts[1].release {
+		t.Fatal("missing compression or press stars")
+	}
+	now = now.Add(time.Second)
+	s.lift(now, true)
+	if s.next != 3 || !s.bursts[2].release || s.scale(now.Add(135*time.Millisecond)) <= 1 || s.scale(now.Add(time.Second)) != 1 {
+		t.Fatal("missing release stars or rebound")
+	}
+	for range 50 {
+		click(true)
+	}
+	if s.down || s.next != 3 {
+		t.Fatal("repeated clicks did not reuse burst slots")
+	}
+}
 
 func TestMarqueeCrossesParentWithoutSelectingIt(t *testing.T) {
 	// Parent occupies [70,100). Its lower edge starts the first real row.
@@ -115,5 +203,53 @@ func TestSplitterHoverLimits(t *testing.T) {
 	}
 	if (bounds{212, 114, 212, 694}).onSplitter(212, 151) {
 		t.Fatal("hidden grip")
+	}
+}
+
+func TestContextSpacing(t *testing.T) {
+	a := demoBook(t, "x", "y", "z")
+	m := listMouse{a: a}
+	check := func(b bounds, x, y float32, want int) {
+		t.Helper()
+		if i := m.contextRowAt(x, y, b); i != want {
+			t.Fatalf("mode %d gap %d at %.1f,%.1f got %d want %d", m.geometry.Mode, m.geometry.Gap, x, y, i, want)
+		}
+	}
+	for _, mode := range []int{0, 1} {
+		a.cfg.Table.Mode = mode
+		m.geometry = tableGeometry{Mode: mode, Count: 1, Zoom: 100, Gap: 4, Slots: a.columnLayout(750, a.cfg)}
+		b := bounds{10, 10, 748, 43}
+		check(b, 25, 15, parentSlot)
+		check(b, 112, 42, outsideRows)
+		check(b, 112, 43, outsideRows)
+		check(b, 600, 51, 0)
+		m.geometry.Gap = 0
+		check(b, 600, 51, outsideRows)
+		check(b, 80, 51, 0)
+		check(b, 32, 51, 0)
+		if m.rowAt(600, 51, b) != 0 {
+			t.Fatal("dense primary click lost full width")
+		}
+		a.v.Offset = 1
+		check(b, 80, 15, 0)
+		a.v.Offset = 0
+	}
+	a.cfg.Table.Mode = 0
+	a.cfg.Table.Order = "tnspdr"
+	m.geometry = tableGeometry{Mode: 0, Count: 1, Zoom: 100, Slots: a.columnLayout(1000, a.cfg)}
+	b := bounds{0, 0, 988, 33}
+	check(b, 80, 42, outsideRows)
+	check(b, checkWidth+74+5, 42, 0)
+	for _, mode := range []int{2, 3} {
+		m.geometry = tableGeometry{Count: 3, Tile: 126, Mode: mode, Gap: 6, Zoom: 100, IconSize: 42}
+		b := bounds{0, 0, 126, 106}
+		check(b, 128, 46, outsideRows)
+		check(b, 140, 104, outsideRows)
+		check(b, 180, 40, 0)
+		m.geometry.Gap = 0
+		check(b, 129, 70, outsideRows)
+		check(b, 134, 10, 0)
+		check(b, 189, 40, 0)
+		check(b, 189, 82, 0)
 	}
 }

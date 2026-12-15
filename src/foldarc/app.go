@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-const version = "1.6.0"
+const version = "1.6.1"
 const pageSize = 48
 
 type row struct {
@@ -26,6 +26,7 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	FailureTitle, FailureMessage         string     `json:",omitempty"`
 	About                                *aboutView `json:",omitempty"`
 	Vacant                               bool
 	Plugins                              *shelfPanel `json:",omitempty"`
@@ -65,7 +66,8 @@ type view struct {
 
 	AllSelected                                                                                                    bool
 	MatchCount                                                                                                     int
-	SortName, SortSize, SortDate, SortPacked, SortType, SortRatio                                                  string
+	SortKey                                                                                                        string
+	SortDescending                                                                                                 bool
 	Screen, Title, Kind, Description, Status, Summary, PageText, Caption, Number, Dimensions, Result, ProgressName string
 	Busy, Failed, Prev, Next, HasPics, HasArchive, HasBook, CanAdd                                                 bool
 	Progress, Pages, PhotoCount, Selected                                                                          int
@@ -82,6 +84,7 @@ type command struct {
 }
 type app struct {
 	noticeID     int
+	changeID     int
 	pluginDetail int
 	device       clipboardDevice
 	plugins      pluginRuntime
@@ -116,6 +119,8 @@ type app struct {
 	current                  *frame
 	cache                    frames
 	update                   chan func()
+	wake                     func()
+	failureDetail            string
 	worker                   sync.Mutex
 	cancel, stopImage        context.CancelFunc
 	closing, settingsError   bool
@@ -156,11 +161,33 @@ func size(n int64) string {
 }
 
 func (a *app) status(s string, failed bool) {
+	a.failureDetail = ""
 	a.settingsError = false
 	a.v.Status = s
 	a.v.Failed = failed
 	a.revision++
 }
+func (a *app) failOperation(err error) {
+	var target *os.PathError
+	if errors.As(err, &target) {
+		var reason string
+		switch {
+		case errors.Is(err, os.ErrPermission):
+			reason = "没有访问权限"
+		case errors.Is(err, os.ErrNotExist):
+			reason = "找不到文件或文件夹"
+		case errors.Is(err, os.ErrExist):
+			reason = "同名文件或文件夹已存在"
+		}
+		if reason != "" {
+			a.status(reason+"  "+target.Path, true)
+			a.failureDetail = err.Error()
+			return
+		}
+	}
+	a.status(err.Error(), true)
+}
+
 func (a *app) drain() {
 	for {
 		select {
@@ -237,6 +264,7 @@ func (a *app) run(title string, fn job) {
 	a.status(title, false)
 	ctx, cancel := context.WithCancel(a.cfg.TempRoot.context(context.Background()))
 	a.cancel = cancel
+	wake := a.wake
 	go func() {
 		a.worker.Lock()
 		defer a.worker.Unlock()
@@ -266,13 +294,16 @@ func (a *app) run(title string, fn job) {
 			if errors.Is(err, context.Canceled) {
 				a.status("已取消", false)
 			} else if err != nil {
-				a.status(err.Error(), true)
+				a.failOperation(err)
 			} else if after != nil {
 				after()
 			}
 			if a.v.listing() && a.v.Preview.Kind == "" {
 				a.refreshPreview()
 			}
+		}
+		if wake != nil {
+			wake()
 		}
 	}()
 }
@@ -359,6 +390,41 @@ func (a *app) reorder() {
 	a.refreshPreview()
 }
 
+// Panels select an explicit key or direction. Column clicks toggle a key.
+func (a *app) sortState() (string, bool) {
+	if a.sortBy != "" {
+		return a.sortBy, a.descending
+	}
+	if a.b != nil && a.b.shelf != nil {
+		return "date", true
+	}
+	return "name", false
+}
+
+func (a *app) setSort(key string, explicit bool) {
+	field, desc := a.sortState()
+	switch key {
+	case "asc", "desc":
+		desc = key == "desc"
+	case "source", "origin", "packed", "ratio", "name", "size", "type", "date":
+		if (key == "source" || key == "origin") && !a.v.Draft ||
+			(key == "packed" || key == "ratio") && (a.v.Local || a.v.Draft) {
+			return
+		}
+		if !explicit {
+			desc = a.sortBy == key && !desc
+		}
+		field = key
+	default:
+		return
+	}
+	if field == a.sortBy && desc == a.descending {
+		return
+	}
+	a.sortBy, a.descending = field, desc
+	a.reorder()
+}
+
 func (a *app) orderEntries() {
 	a.page = 0
 	a.nav.offset = 0
@@ -376,7 +442,11 @@ func (a *app) orderEntries() {
 				types[id] = typeName(items[id])
 			}
 		}
-		if a.sortBy != "source" {
+		if a.sortBy == "source" {
+			if a.descending {
+				slices.Reverse(a.order)
+			}
+		} else {
 			slices.SortFunc(a.order, func(i, j int) int {
 				l, r := &items[i], &items[j]
 
@@ -511,7 +581,7 @@ func (a *app) renderRows(scroll bool) {
 			continue
 		}
 		e := a.b.items[id]
-		r := row{ID: id, Name: e.name, Type: typeName(e), Ratio: savingsLabel(e), Size: size(e.size), Packed: size(e.packed), Date: "—", Class: "entry", Mark: ""}
+		r := row{ID: id, Name: e.name, Type: typeName(e), Ratio: savingsLabel(e), Size: size(e.size), Packed: size(e.packed), Date: "—"}
 		if a.query == "" {
 			r.Name = path.Base(e.name)
 		}
@@ -563,91 +633,100 @@ func (a *app) renderRows(scroll bool) {
 				r.Size = "—"
 			}
 		}
-		if a.selection[id] {
-			r.Mark = "✓"
-			if len(a.selection) == 1 {
-				v.ScrollRow = max(start, j-5)
-			}
-			r.Class = "entry chosen"
-		}
+		a.markRow(&r, j)
 		v.Rows = append(v.Rows, r)
 	}
-	if scroll {
+	if !scroll {
+		a.selectionSummary()
+	}
+}
+
+func (a *app) markRow(r *row, position int) {
+	if a.selection[r.ID] {
+		r.Mark, r.Class = "✓", "entry chosen"
+		if len(a.selection) == 1 {
+			a.v.ScrollRow = max(a.v.Offset, position-5)
+		}
+	} else {
+		r.Mark, r.Class = "", "entry"
+	}
+}
+
+// Selection alone never changes file metadata. Reuse the visible rows and
+// retain the complete rebuild when navigation also moved the viewport.
+func (a *app) updateSelection() {
+	v := &a.v
+	if v.Offset != a.nav.offset || v.MatchCount != len(a.order) || !v.listing() {
+		a.rows()
 		return
 	}
-	{
-		v.Selected = len(a.selection)
-		v.MatchCount = n
-		v.AllSelected = n > 0 && v.Selected >= n
-		if v.AllSelected && n != len(a.b.items) {
-			for _, id := range a.order {
-				if !a.selection[id] {
-					v.AllSelected = false
-					break
-				}
+	v.ScrollRow = v.Offset
+	for i := range v.Rows {
+		a.markRow(&v.Rows[i], v.Offset+i)
+	}
+	a.selectionSummary()
+}
+
+func (a *app) selectionSummary() {
+	v := &a.v
+	n := len(a.order)
+	v.Selected = len(a.selection)
+	v.MatchCount = n
+	v.AllSelected = n > 0 && v.Selected >= n
+	if v.AllSelected && n != len(a.b.items) {
+		for _, id := range a.order {
+			if !a.selection[id] {
+				v.AllSelected = false
+				break
 			}
 		}
-		marker := func(key string) string {
-			if key != a.sortBy && !(key == "name" && a.sortBy == "") {
-				return ""
-			}
-			if a.descending {
-				return "  ↓"
-			}
-			return "  ↑"
-		}
-		v.SortName = marker("name")
-		v.SortType = marker("type")
-		v.SortRatio = marker("ratio")
-		v.SortSize = marker("size")
-		v.SortDate = marker("date")
-		v.SortPacked = marker("packed")
-		v.Summary = fmt.Sprintf("当前 %d 项", n)
+	}
+	v.SortKey, v.SortDescending = a.sortState()
+	v.Summary = fmt.Sprintf("当前 %d 项", n)
+	if v.Computer {
+		v.Summary = fmt.Sprintf("%d 个驱动器", len(v.Drives))
+		v.Description = "此电脑"
+	}
+	if a.query != "" {
+		matches := n
 		if v.Computer {
-			v.Summary = fmt.Sprintf("%d 个驱动器", len(v.Drives))
-			v.Description = "此电脑"
+			matches = len(v.Drives)
 		}
-		if a.query != "" {
-			matches := n
-			if v.Computer {
-				matches = len(v.Drives)
+		v.Summary = fmt.Sprintf("匹配 %d 项", matches)
+	}
+	v.Estimate = "预计解压后  " + size(a.b.total)
+	if v.HasArchive && v.Selected > 0 {
+		v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    " + v.Estimate
+	}
+	if !v.HasArchive {
+		v.Estimate = size(a.b.total)
+		if v.Local {
+			v.Estimate = "当前目录  " + size(a.b.total)
+			if a.b.shelf != nil && len(a.order) != len(a.b.items) {
+				v.Estimate = size(a.b.shelf.visible.bytes)
 			}
-			v.Summary = fmt.Sprintf("匹配 %d 项", matches)
-		}
-		v.Estimate = "预计解压后  " + size(a.b.total)
-		if v.HasArchive && v.Selected > 0 {
-			v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    " + v.Estimate
-		}
-		if !v.HasArchive {
-			v.Estimate = size(a.b.total)
-			if v.Local {
-				v.Estimate = "当前目录  " + size(a.b.total)
-				if a.b.shelf != nil && len(a.order) != len(a.b.items) {
-					v.Estimate = size(a.b.shelf.visible.bytes)
-				}
-				if v.Computer {
+			if v.Computer {
+				v.Estimate = ""
+			}
+			if v.Selected > 0 {
+				if n := a.localSelectionSize(); n >= 0 {
+					v.Estimate = "已选  " + size(n)
+				} else {
 					v.Estimate = ""
 				}
-				if v.Selected > 0 {
-					if n := a.localSelectionSize(); n >= 0 {
-						v.Estimate = "已选  " + size(n)
-					} else {
-						v.Estimate = ""
-					}
-				}
 			}
 		}
-		if v.Vacant {
-			v.Estimate = ""
-		}
-		if v.Draft {
-			v.CanAdd = len(a.files) > 0
-			v.Summary = fmt.Sprintf("共 %d 个来源", len(a.files))
-			v.Estimate = ""
-		}
-		if v.Selected > 0 {
-			v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
-		}
+	}
+	if v.Vacant {
+		v.Estimate = ""
+	}
+	if v.Draft {
+		v.CanAdd = len(a.files) > 0
+		v.Summary = fmt.Sprintf("共 %d 个来源", len(a.files))
+		v.Estimate = ""
+	}
+	if v.Selected > 0 {
+		v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
 	}
 }
 
@@ -881,6 +960,20 @@ func (a *app) act(c command) {
 	if a.v.Dialog != nil || a.edit.exit {
 		return
 	}
+	if c.Op == "dismissError" || c.Op == "errorDetails" {
+		if a.v.Failed && !a.v.Busy {
+			if c.Op == "dismissError" {
+				a.status("就绪", false)
+			} else {
+				detail := a.failureDetail
+				if detail == "" {
+					detail = a.present().Status
+				}
+				a.ask(decision{Title: "文件操作失败", Informational: true, Detail: shorten(detail, 460), Primary: "确定", settingsTab: a.v.Settings}, nil)
+			}
+		}
+		return
+	}
 	if c.Op == "pref" {
 		a.configure(c.Text, c.Index)
 		return
@@ -928,7 +1021,7 @@ func (a *app) act(c command) {
 	case "insert", "insertDir", "replace", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
 	case "settings":
-		a.noticeID = 0
+		a.noticeID, a.changeID = 0, 0
 		if a.v.Settings != 0 {
 			a.travel(false)
 		} else {
@@ -938,7 +1031,11 @@ func (a *app) act(c command) {
 		}
 	case "notice":
 		if a.v.Settings == aboutTab+1 && c.Index >= 0 && c.Index <= len(credits) {
-			a.noticeID = c.Index
+			a.noticeID, a.changeID = c.Index, 0
+		}
+	case "changes":
+		if a.v.Settings == aboutTab+1 && c.Index >= 0 && c.Index <= len(releaseHistory) {
+			a.changeID, a.noticeID = c.Index, 0
 		}
 	case "aboutLink":
 		if url := aboutURL(c.Index, a.noticeID); a.v.Settings == aboutTab+1 && url != "" {
@@ -948,7 +1045,7 @@ func (a *app) act(c command) {
 		}
 	case "tab":
 		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab+1 {
-			a.noticeID = 0
+			a.noticeID, a.changeID = 0, 0
 			a.v.Settings = c.Index + 1
 			if c.Index == 5 || c.Index == 3 {
 				a.pluginPanel()
@@ -1221,9 +1318,7 @@ func (a *app) act(c command) {
 			a.query = strings.TrimSpace(c.Text)
 			a.reorder()
 		case "sort":
-			a.descending = a.sortBy == c.Text && !a.descending
-			a.sortBy = c.Text
-			a.reorder()
+			a.setSort(c.Text, c.Index == 1)
 		case "focusParent", "select", "all", "none", "invert", "batch", "marquee":
 			a.selectEntries(c)
 		case "photo", "external", "chooseViewer":

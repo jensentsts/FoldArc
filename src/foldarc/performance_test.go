@@ -69,6 +69,20 @@ func BenchmarkBrowser(b *testing.B) {
 			b.Fatal("unexpected matches", a.v.MatchCount)
 		}
 	})
+	b.Run("SelectOne", func(b *testing.B) {
+		a.cfg.HidePreview = true
+		a.browse(folder, false)
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			a.act(command{Op: "select", Index: a.order[i%pageSize]})
+			i++
+		}
+		if len(a.selection) != 1 {
+			b.Fatal("selection lost")
+		}
+		a.cfg.HidePreview = false
+	})
 	b.Run("ScrollAllSelected", func(b *testing.B) {
 		a.browse(folder, false)
 		a.act(command{Op: "all"})

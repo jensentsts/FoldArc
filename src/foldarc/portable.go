@@ -58,6 +58,7 @@ func init() {
 	initLanguages.Do(buildLanguages)
 	messages, _ := json.Marshal(labels)
 	html = strings.Replace(html, "/*MESSAGES*/{}", string(messages), 1)
+	html = strings.Replace(html, "/*ABOUT_ICON*/", base64.StdEncoding.EncodeToString(ui.Icon), 1)
 }
 
 func showError(e error)        { fmt.Fprintln(os.Stderr, e) }

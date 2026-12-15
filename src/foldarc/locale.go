@@ -111,6 +111,15 @@ func (a *app) present() view {
 	v.HasUnsaved = a.unsavedCount() > 0
 	v.CanEdit = v.HasArchive && !v.ReadOnly
 	v.Exit = a.edit.exit
+	if v.Failed {
+		v.FailureTitle = a.translate("文件操作失败")
+		v.FailureMessage = a.translate(v.Status)
+		if reason, detail, ok := strings.Cut(v.Status, "  "); ok && a.failureDetail != "" {
+			v.FailureTitle = a.translate(reason)
+			v.FailureMessage = detail
+		}
+		v.FailureMessage = strings.Join(strings.Fields(v.FailureMessage), " ")
+	}
 
 	if a.lang == 0 {
 		return v
@@ -220,8 +229,8 @@ const catalog = `
 删除快捷键|Delete shortcuts|削除キー
 快捷删除|Quick delete|クイック削除
 Del 删除 · Shift+Del 永久删除|Del to delete · Shift+Del to skip the bin|Del で削除 · Shift+Del で完全に削除
-Ctrl+Z 撤销上一次回收|Ctrl+Z to undo the last recycle|Ctrl+Z で直前の削除を元に戻す
-仅适用于本地文件和文件夹。压缩包、剪切板和中转站单独管理。|Applies to local files and folders only. Archives, clipboard history and the file shelf have separate controls.|ローカルのファイルとフォルダーのみが対象です。書庫内の項目、クリップボード履歴、一時保管は個別に管理します。
+Ctrl+Z 撤销上一次回收|Ctrl+Z to undo deletion|Ctrl+Z で削除を元に戻す
+仅适用于本地文件和文件夹。压缩包、剪切板和中转站单独管理。|Local files and folders only. Archives, clipboard history and the file shelf are managed separately.|ローカル項目のみが対象です。書庫、クリップボード履歴、一時保管は個別に管理します。
 优先回收，无法回收时不会静默删除。|Stop if the item cannot be recycled.|ごみ箱に移動できない場合は停止します。
 跳过叠卷的回收确认，保留系统提示|Skip the FoldArc prompt. Keep Windows warnings.|叠卷の確認を省略し、Windows の警告は表示します
 跳过回收站。每次都需确认，无法撤销。|Skip the bin and always confirm. This cannot be undone.|毎回確認して、ごみ箱を経由せずに削除します。元に戻せません。
@@ -315,9 +324,6 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 项目主页|Project page|プロジェクトページ
 返回关于页|Back to About|概要に戻る
 无法打开链接|Unable to open link|リンクを開けません
-在文件工作台切换多个压缩包，解锁后可编辑、保存或另存为。|Switch archives in the workspace. Unlock to edit, save or save a copy.|ワークスペースで書庫を切り替え、ロックを解除して編集、保存、別名で保存。
-新增剪切板历史和文件中转站，可暂存图文与文件。|Keep text, images and files in Clipboard History and the File Shelf.|クリップボード履歴とファイルシェルフにテキスト、画像、ファイルを一時保存。
-可在预览栏浏览压缩包目录，查看各文件夹占用的空间。|Browse archive folders and compare sizes in the preview pane.|プレビューで書庫内のフォルダーを閲覧し、使用容量を確認。
 按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
 单选后按 Ctrl+C 还原|Select one item and press Ctrl+C|項目を選択して Ctrl+C で復元
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
@@ -563,6 +569,16 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 深色|Dark|ダーク
 界面语言|Language|表示言語
 文件列表|File list|ファイル一覧
+密铺|Dense|密に配置
+间隔|Spaced|間隔あり
+右键文件名或图标|Right-click names or icons|名前かアイコンを右クリック
+右键间隙打开空白菜单|Right-click a gap|隙間で背景メニュー
+删除时可选择是否回收|Choose when deleting|削除時に選択
+无法回收时停止删除|Stop if unavailable|移せない場合は中止
+跳过回收站，无法撤销|Cannot be undone|元に戻せません
+跳过叠卷确认，交由 Windows 处理|Leave confirmation to Windows|Windows の確認のみ
+仅跟随系统时可用|Only with system defaults|システム設定時のみ
+添加顺序|Added order|追加順
 紧凑行距|Compact rows|行間を狭くする
 隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
 新建压缩包|New archive|新規アーカイブ
@@ -906,6 +922,9 @@ HTML 网页|HTML page|HTML ページ
 移动|Move|移動
 以压缩包打开|Open as archive|アーカイブとして開く
 正在移动…|Moving…|移動中…
+没有访问权限|Access denied|アクセス権がありません
+找不到文件或文件夹|File or folder not found|ファイルまたはフォルダーが見つかりません
+同名文件或文件夹已存在|A file or folder with this name already exists|同名のファイルまたはフォルダーがあります
 文件操作失败|File operation failed|ファイル操作に失敗しました
 请选择有效的文件或文件夹|Select valid files or folders|有効なファイルまたはフォルダーを選択してください
 目标位于源目录内|The destination is inside the source folder|移動先が元のフォルダー内にあります

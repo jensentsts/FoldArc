@@ -124,12 +124,12 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu", "folderRootMenu", "shelfMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu", "folderRootMenu", "shelfMenu", "parentMenu"}
 
 // Virtual locations and Windows Shell nodes have their own commands. Keep
 // Windows verbs out of the browser frontend.
 var desktopMenuTypes = append(append([]string(nil), menuTypes...), "driveMenu", "computerMenu", "computerEmptyMenu", "savedRootMenu", "mixedFilesMenu", "diskFolderMenu", "memberMenu",
-	"diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu", "binMenu", "parentMenu", "treeFolderMenu", "treeSourceMenu", "workspaceEmptyMenu", "clipEmptyMenu", "stationEmptyMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "shelfChildManyMenu", "shelfManyMenu", "localGalleryMenu")
+	"diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu", "binMenu", "treeFolderMenu", "treeSourceMenu", "workspaceEmptyMenu", "clipEmptyMenu", "stationEmptyMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "shelfChildManyMenu", "shelfManyMenu", "localGalleryMenu")
 
 type menuNode struct {
 	menuAction
@@ -212,10 +212,12 @@ func menuTree(kind string, portable bool) []menuNode {
 		other = append(other, "revealItems", "deleteForever", "", "moreShell")
 		sub("更多", "more", other...)
 	}
+	if kind == "parentMenu" {
+		add("up")
+		return items
+	}
 	if !portable {
 		switch kind {
-		case "parentMenu":
-			add("up")
 		case "binMenu":
 			add("binOpen", "undoBin", "", "binEmpty", "", "deletePrefs", "binProperties")
 		case "workspaceEmptyMenu":

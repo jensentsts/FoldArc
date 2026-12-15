@@ -105,7 +105,26 @@ func TestLocalDeleteGuards(t *testing.T) {
 	a.cfg.DisableDeleteKeys = true
 	key(46, false, false, "")
 	key(46, false, true, "")
+	m.askDelete(false)
+	if d := a.v.Dialog; d == nil || d.Primary != "移入回收站" || d.Secondary != "永久删除…" || d.Permanent {
+		t.Fatalf("missing explicit recycle decision: %+v", d)
+	}
+	a.answer(command{Request: a.v.Dialog.ID, Index: 2})
+	if d := a.v.Dialog; d == nil || !d.Permanent || a.v.Busy {
+		t.Fatal("missing second confirmation", d)
+	}
+	a.answer(command{Request: a.v.Dialog.ID})
 	a.cfg.QuickDelete = true
+	a.cfg.DeleteMode = deleteRecycle
+	a.configure("quickDelete", 0)
+	if !a.cfg.QuickDelete {
+		t.Fatal("disabled setting was toggled")
+	}
+	m.askDelete(false)
+	if d := a.v.Dialog; d == nil || d.Primary != "移入回收站" || d.Secondary != "" || a.v.Busy {
+		t.Fatalf("quick preference bypassed recycle-only mode: %+v", d)
+	}
+	a.answer(command{Request: a.v.Dialog.ID})
 	for _, mode := range []int{deleteSystem, deleteRecycle, deletePermanent} {
 		a.cfg.DeleteMode = mode
 		m.askDelete(mode != deletePermanent)

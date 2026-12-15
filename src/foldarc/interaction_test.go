@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -60,6 +61,12 @@ func TestContextMenuCommands(t *testing.T) {
 			}
 			if ops["chooseEditor"] != (kind == "filesMenu") || ops["chooseViewer"] != (kind == "photosMenu" || kind == "galleryMenu") {
 				t.Fatalf("wrong Open With action in %s", kind)
+			}
+			if kind == "parentMenu" {
+				if len(ops) != 1 || !ops["up"] {
+					t.Fatal(kind, ops)
+				}
+				continue
 			}
 			if kind == "shelfMenu" {
 				if !ops["shelfHome"] || !ops["shelfSettings"] || len(ops) != 2 {
@@ -189,5 +196,74 @@ func TestParentIsNavigationOnly(t *testing.T) {
 	a.act(command{Op: "up"})
 	if !a.v.CanUp || !a.v.ArchiveRoot || a.v.Selected != 0 || len(a.v.Rows) != 1 {
 		t.Fatal("up navigation", a.v.Rows)
+	}
+}
+
+func TestPanelSortAndSpacing(t *testing.T) {
+	a := demoBook(t, "b.txt", "a-long-name.md")
+	a.act(command{Op: "sort", Text: "size", Index: 1})
+	if a.v.SortKey != "size" || a.v.SortDescending || a.v.Rows[0].Name != "b.txt" {
+		t.Fatal(a.v.SortKey, a.v.Rows)
+	}
+	a.act(command{Op: "sort", Text: "desc", Index: 1})
+	a.act(command{Op: "sort", Text: "size", Index: 1})
+	if !a.v.SortDescending || a.v.Rows[0].Name != "a-long-name.md" || a.columnLayout(960, a.cfg)[2].Direction != -1 {
+		t.Fatal("panel changed direction or lost the header marker")
+	}
+	a.act(command{Op: "sort", Text: "size"})
+	if a.v.SortDescending {
+		t.Fatal("header did not toggle")
+	}
+	for _, key := range []string{"name", "type", "date", "ratio", "packed"} {
+		a.act(command{Op: "sort", Index: 1, Text: key})
+		if a.v.SortKey != key {
+			t.Fatal(key)
+		}
+	}
+	a.act(command{Op: "sort", Index: 1, Text: "origin"})
+	if a.v.SortKey != "packed" {
+		t.Fatal("invalid draft sort")
+	}
+	a.configure("spacing", 1)
+	a.configure("spacing", 9)
+	b := newApp()
+	defer b.shutdown()
+	b.loadPreferences()
+	if !b.cfg.TiledTight {
+		t.Fatal("dense spacing not persisted")
+	}
+	b.configure("spacing", 0)
+	if b.cfg.TiledTight {
+		t.Fatal("could not switch to gaps")
+	}
+}
+
+func TestOperationNotice(t *testing.T) {
+	a := demoBook(t, "a.txt")
+	for _, e := range []struct {
+		err  error
+		want string
+	}{
+		{os.ErrPermission, "没有访问权限"}, {os.ErrNotExist, "找不到文件或文件夹"}, {os.ErrExist, "同名文件或文件夹已存在"},
+	} {
+		err := &os.PathError{Op: "open", Path: "长文件名/临时文件", Err: e.err}
+		a.failOperation(err)
+		v := a.present()
+		if !v.Failed || v.FailureTitle != e.want || v.FailureMessage != err.Path {
+			t.Fatal(v.Status)
+		}
+		a.act(command{Op: "errorDetails"})
+		if d := a.v.Dialog; d == nil || d.Detail != err.Error() || !d.Informational {
+			t.Fatal(d)
+		}
+		a.answer(command{Request: a.v.Dialog.ID, Index: 1})
+		if a.v.Dialog != nil || a.v.Failed {
+			t.Fatal("notice persisted")
+		}
+	}
+	a.status("error", true)
+	a.act(command{Op: "dismissError"})
+	if a.v.Failed || a.failureDetail != "" || a.v.Dialog != nil || a.v.Status != "就绪" {
+		t.Fatal(a.v.Status)
 	}
 }

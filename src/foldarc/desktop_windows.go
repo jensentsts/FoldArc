@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -307,6 +308,9 @@ func desktop(a *app) error {
 			set("newName", "")
 		}
 		v := a.present()
+		if v.Failed && a.failureDetail != "" {
+			v.FailureMessage, _ = shortCrumb(v.FailureMessage, 286)
+		}
 		assets.decorate(a, &v)
 		// Keep selection and scrolling intact on unrelated state updates.
 		plain := v.Preview.Plain
@@ -401,7 +405,24 @@ func desktop(a *app) error {
 		ui("window_invalidate", win)
 	}
 	var commands []command
-	enqueue := func(c command) { commands = append(commands, c) }
+	// Post one UI-thread wake-up per burst. A command must run after the
+	// native input callback returns, without waiting for the polling timer.
+	var pending atomic.Bool
+	post := user.NewProc("PostMessageW")
+	hwnd := owner
+	a.wake = func() {
+		if pending.CompareAndSwap(false, true) {
+			if ok, _, _ := post.Call(hwnd, wakeInput, 0, 0); ok == 0 {
+				pending.Store(false)
+			}
+		}
+	}
+	enqueue := func(c command) {
+		commands = append(commands, c)
+		if c.Op != "seekMedia" && c.Op != "volumeMedia" && c.Op != "search" {
+			a.wake()
+		}
+	}
 	inSettings := false
 	refreshMenus := false
 	bar := find("caption")
@@ -482,6 +503,7 @@ func desktop(a *app) error {
 	showSettings := func(on bool) {
 		maskPasswords()
 		inSettings = on
+		mouse.hoverSettings(-1, -1)
 		set("settings", on)
 		if on {
 			set("tab", max(0, a.v.Settings-1))
@@ -496,7 +518,7 @@ func desktop(a *app) error {
 	watch := syscall.NewCallback(func(_ uintptr, _ *byte, js *byte, _ uintptr) uintptr {
 		var c command
 		if json.Unmarshal(readC(js), &c) == nil && c.Op != "" {
-			commands = append(commands, c)
+			enqueue(c)
 		}
 		return 0
 	})
@@ -531,7 +553,7 @@ func desktop(a *app) error {
 		if k == 188 {
 			down, _, _ := user.NewProc("GetKeyState").Call(17)
 			if down&0x8000 != 0 {
-				commands = append(commands, command{Op: "settings"})
+				enqueue(command{Op: "settings"})
 				return 0
 			}
 		}
@@ -540,10 +562,12 @@ func desktop(a *app) error {
 			return 0
 		}
 		if inSettings {
-			if k == 27 && a.v.Settings == aboutTab+1 && a.noticeID != 0 {
-				commands = append(commands, command{Op: "notice"})
+			if k == 27 && a.v.Settings == aboutTab+1 && a.changeID != 0 {
+				enqueue(command{Op: "changes"})
+			} else if k == 27 && a.v.Settings == aboutTab+1 && a.noticeID != 0 {
+				enqueue(command{Op: "notice"})
 			} else if k == 27 {
-				commands = append(commands, command{Op: "settings"})
+				enqueue(command{Op: "settings"})
 			}
 			return 0
 		}
@@ -556,11 +580,11 @@ func desktop(a *app) error {
 		if a.v.Screen == "gallery" {
 			switch k {
 			case 37, 33:
-				commands = append(commands, command{Op: "step", Index: -1})
+				enqueue(command{Op: "step", Index: -1})
 			case 39, 34, 32:
-				commands = append(commands, command{Op: "step", Index: 1})
+				enqueue(command{Op: "step", Index: 1})
 			case 27:
-				commands = append(commands, command{Op: "list"})
+				enqueue(command{Op: "list"})
 			}
 		}
 		if k == 78 && a.v.Screen == "home" && keyDown(17) {
@@ -695,6 +719,9 @@ func desktop(a *app) error {
 		// An idle tick only needs to drain worker updates and observe geometry.
 		// Keep a second layout pass after state changes for Core UI flex inputs.
 		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || mouse.sourceInput != 0 || a.v.Dialog != nil
+		if area.b-area.t != lastArea.b-lastArea.t {
+			set("windowHeight", int(area.b-area.t))
+		}
 		if area.r-area.l != lastArea.r-lastArea.l {
 			set("windowWidth", int(area.r-area.l))
 			inset := 0
@@ -728,7 +755,7 @@ func desktop(a *app) error {
 				ui("window_invalidate", win)
 			}
 		}
-		mouse.tickGlow(a.v.Screen == "home" && !inSettings && a.v.Dialog == nil, dark)
+		mouse.tickGlow((inSettings || a.v.Screen == "home") && a.v.Dialog == nil, dark)
 		if !needsLayout && hosted.child == 0 && player.player == nil && !fitNext && (a.v.Screen != "gallery" || frameID == a.frameID) && smoke == "" && !a.v.Busy && themeBefore == dark {
 			return 0
 		}
@@ -781,7 +808,7 @@ func desktop(a *app) error {
 			if mouse.volumeOpen && c.Op != "volumeMenu" && c.Op != "setVolume" && c.Op != "setZipStyle" {
 				mouse.closeVolume()
 			}
-			if mouse.picker.open && c.Op != "viewMenu" && !(c.Op == "pref" && (c.Text == "column" || c.Text == "zoom" || c.Text == "compact" || c.Text == "columnsReset")) {
+			if mouse.picker.open && c.Op != "viewMenu" && !(c.Op == "sort" && c.Index == 1) && !(c.Op == "pref" && (c.Text == "column" || c.Text == "zoom" || c.Text == "compact" || c.Text == "columnsReset")) {
 				mouse.closeViewPicker()
 			}
 			switch c.Op {
@@ -954,6 +981,9 @@ func desktop(a *app) error {
 					showSettings(false)
 				}
 				a.act(c)
+			case "changes":
+				a.act(c)
+				ui("debug_scroll_set", find("releaseScroll"), 0)
 			case "peek":
 				if mouse.enabled() && a.v.Selected == 1 {
 					mouse.setExpanded(true)
@@ -1035,6 +1065,13 @@ func desktop(a *app) error {
 			default:
 				a.act(c)
 			}
+		}
+		// A fast folder read posts its own wake-up. Leave the previous frame
+		// intact for one tick instead of rebuilding it solely for a busy label.
+		// Slow I/O still gets progress and cancellation on the next timer tick.
+		if len(queue) == 1 && (queue[0].Op == "enter" || queue[0].Op == "up" || queue[0].Op == "dir") &&
+			a.v.Busy && a.v.Local && !inSettings && !areaChanged && smoke == "" {
+			return 0
 		}
 		if (a.v.Settings != 0) != inSettings {
 			showSettings(a.v.Settings != 0)
@@ -1702,8 +1739,8 @@ func desktop(a *app) error {
 		switch {
 		case mouse.minimized:
 			next = 80
-		case !inSettings && (mouse.glide.active || mouse.splitter != nil || mouse.column != nil ||
-			mouse.gesture != nil || mouse.glow.animating() || mouse.picker.animating() ||
+		case mouse.glow.animating() || !inSettings && (mouse.glide.active || mouse.splitter != nil || mouse.column != nil ||
+			mouse.gesture != nil || mouse.picker.animating() ||
 			playing && a.peek.data != nil && a.peek.data.animation != nil):
 			next = 15
 		}
@@ -1714,6 +1751,12 @@ func desktop(a *app) error {
 		}
 		return result
 	})
+	mouse.flushInput = func() {
+		pending.Store(false)
+		if !ticking && !mouse.minimized && smoke == "" {
+			tickFn(0, 0, 0, 0)
+		}
+	}
 	// Drive hidden UI checks only after the initial layout is complete.
 	smoke = os.Getenv("FOLDARC_SMOKE")
 	if smoke == "" {

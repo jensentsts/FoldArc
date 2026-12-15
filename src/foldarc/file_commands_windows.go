@@ -198,13 +198,7 @@ func (m *listMouse) fileCommand(op string) {
 		if a.b == nil || !a.v.listing() || a.v.Computer {
 			return
 		}
-		switch op {
-		case "sortAsc", "sortDesc":
-			a.descending = op == "sortDesc"
-		default:
-			a.sortBy = strings.ToLower(op[4:])
-		}
-		a.reorder()
+		a.setSort(strings.ToLower(op[4:]), true)
 		a.revision++
 	}
 	if err != nil {

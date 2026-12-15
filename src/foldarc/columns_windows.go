@@ -25,7 +25,7 @@ type tableGeometry struct {
 	First                                            int
 	Slots                                            [6]columnSlot
 	Width, Height, Count, Tile, Mode, Zoom, IconSize int
-	HintInset                                        int
+	HintInset, Gap                                   int
 }
 type columnDrag struct {
 	slot          columnSlot
@@ -93,6 +93,13 @@ func (m *listMouse) sizeTable() {
 			size = 64
 		}
 		g.IconSize = min(g.Tile-16, g.Height-34, size*g.Zoom/100)
+	}
+	if !p.TiledTight {
+		g.Gap = 4
+		if g.Mode >= 2 {
+			g.Gap = 6
+		}
+		g.Height += g.Gap
 	}
 	g.Slots = m.a.columnLayout(w, p)
 	for _, s := range g.Slots {
@@ -220,6 +227,20 @@ func (m *listMouse) rowAt(x, y float32, first bounds) int {
 		col = int((x - first.l) / float32(max(1, m.geometry.Tile)))
 		if col >= m.across() || col < 0 {
 			return outsideRows
+		}
+	}
+	h := first.b - first.t
+	if inset := float32(m.geometry.Gap) / 2; inset > 0 {
+		dy := y - first.t - float32(row)*h
+		if dy < inset || dy >= h-inset {
+			return outsideRows
+		}
+		if m.geometry.Mode >= 2 {
+			w := float32(m.geometry.Tile)
+			dx := x - first.l - float32(col)*w
+			if dx < inset || dx >= w-inset {
+				return outsideRows
+			}
 		}
 	}
 	return row*m.across() + col - m.a.v.mountedLead()

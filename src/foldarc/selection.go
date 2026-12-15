@@ -66,7 +66,7 @@ func (a *app) selectEntries(c command) {
 			for _, id := range a.order[min(lo, hi) : max(lo, hi)+1] {
 				a.selection[id] = true
 			}
-			a.rows()
+			a.updateSelection()
 			return
 		default:
 			clear(a.selection)
@@ -121,7 +121,7 @@ func (a *app) selectEntries(c command) {
 			a.anchor = id
 		}
 	}
-	a.rows()
+	a.updateSelection()
 }
 
 func (a *app) selectedIDs() map[int]bool {

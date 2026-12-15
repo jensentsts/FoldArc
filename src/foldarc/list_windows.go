@@ -26,7 +26,11 @@ type gesture struct {
 	original                        map[int]bool
 	lastLo, lastHi                  int
 }
+
+const wakeInput = 0x8000 + 0x5af // WM_APP
+
 type listMouse struct {
+	flushInput                     func()
 	undoBin                        []binReceipt
 	menuMember                     int
 	menuLeft, menuTop              int
@@ -359,6 +363,11 @@ func (m *listMouse) release() {
 	case g.check || g.ctrl:
 		mode = "toggle"
 	}
+	// A second plain click must not restart a decoder or reset playback.
+	if mode == "" && len(m.a.selection) == 1 && m.a.selection[g.id] && m.a.v.Preview.Note == "" && !m.a.v.Failed {
+		m.a.anchor = g.id
+		return
+	}
 	m.a.act(command{Op: "select", Index: g.id, Mode: mode})
 }
 
@@ -399,10 +408,10 @@ func (m *listMouse) context(x, y float32) bool {
 		return false
 	}
 	id := -1
-	if len(m.a.v.Rows) > 0 || m.a.v.mountedLead() > 0 {
+	if x < grid.r-listGutter && (len(m.a.v.Rows) > 0 || m.a.v.mountedLead() > 0) {
 		first := m.firstRect()
 		if first.b > first.t {
-			i := m.rowAt(x, y, first)
+			i := m.contextRowAt(x, y, first)
 			if i == parentSlot {
 				return m.popup("parentMenu", x, y)
 			}
@@ -714,6 +723,12 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if msg == wakeInput {
+			if m.flushInput != nil {
+				m.flushInput()
+			}
+			return 0
+		}
 		if msg == 0x0005 { // WM_SIZE
 			m.minimized = wp == 1 // SIZE_MINIMIZED
 			if m.minimized {
@@ -722,7 +737,10 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				return 0
 			}
 		}
-		if m.a.v.Screen == "home" && m.a.v.Dialog == nil {
+		if m.glow.enabled && (m.glow.roll.down || m.aboutVisible()) && m.aboutInput(hwnd, msg, lp) {
+			return 0
+		}
+		if (m.a.v.Screen == "home" || m.a.v.Settings != 0) && m.a.v.Dialog == nil {
 			if msg == 0x200 {
 				scale := scaleFor(hwnd)
 				m.homeMove(float32(int16(lp))*scale, float32(int16(lp>>16))*scale)
@@ -897,6 +915,12 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		case 0x2a3: // WM_MOUSELEAVE
 			m.hover(-1, -1)
 		case 0x201, 0x203, 0x200, 0x202, 0x205:
+			if m.a.v.Failed && m.gesture == nil && m.splitter == nil && m.column == nil {
+				scale := scaleFor(hwnd)
+				if within(m.rect(m.find("errorBanner")), float32(int16(lp))*scale, float32(int16(lp>>16))*scale) {
+					break // Let the notice own clicks even over the file list.
+				}
+			}
 			// Clicking Go blurs the input on mouse-down. Keep the draft and
 			// button alive through mouse-up even when a frame runs in between.
 			if m.pathBar.editing && (msg == 0x201 || msg == 0x203 || msg == 0x202 && m.pathBar.pressingGo) {
@@ -953,7 +977,11 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				if g := m.gesture; g != nil && (g.files || g.root > 0) {
 					m.trackTreeDrag(x, y, true)
 				}
+				before := m.a.revision
 				m.release()
+				if before != m.a.revision && m.a.wake != nil {
+					m.a.wake()
+				}
 				if resizing && m.splitterAt(x, y) == "" {
 					// Capture suppresses WM_SETCURSOR. Restore the control's
 					// usual cursor if the drag stopped at a width limit.

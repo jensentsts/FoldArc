@@ -158,7 +158,7 @@ jobs:
             foreach ($key in ($handlers + $server)) {
               if (Test-Path -LiteralPath $key) { throw "Unexpected automatic menu registration $key" }
             }
-            foreach ($file in 'core-ui.dll',"FoldArcShell-$version.dll","FoldArcShell-$version.exe","FoldArcShell-$version.msix",'LICENSE','THIRD_PARTY.txt','README.md') {
+            foreach ($file in 'core-ui.dll',"FoldArcShell-$version.dll","FoldArcShell-$version.exe","FoldArcShell-$version.msix",'LICENSE','THIRD_PARTY.txt','README.md','CHANGELOG.md') {
               if (!(Test-Path -LiteralPath "$target\$file")) { throw "Missing $file" }
             }
             if (Test-Path -LiteralPath "$target\FoldArcShell.dll") { throw 'Legacy file would collide with existing Explorer extensions' }
@@ -304,7 +304,7 @@ jobs:
             ditto -x -k "dist/$file.zip" "$arch/unpacked"
             cp -R "$arch/unpacked/FoldArc.app" "$arch/root/"
             app="$arch/root/FoldArc.app"
-            cp "$arch/unpacked/"{README.md,LICENSE,THIRD_PARTY.txt} "$app/Contents/Resources/"
+            cp "$arch/unpacked/"{README.md,CHANGELOG.md,LICENSE,THIRD_PARTY.txt} "$app/Contents/Resources/"
             chmod +x "$app/Contents/MacOS/foldarc"
             cpu="$arch"
             if [[ "$arch" == x64 ]]; then cpu=x86_64; fi

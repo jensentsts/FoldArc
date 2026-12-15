@@ -244,7 +244,10 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 	p := &m.picker
 	p.open, p.creating, p.dark, p.focus = true, creating, dark, -1
 	p.moving, p.started, p.beam = !creating && clientAnimations(), time.Now(), -glintRadius
-	width, height := float32(350), float32(446)
+	width, height := float32(350), float32(419)
+	if !m.a.v.Local {
+		height += 66
+	}
 	if creating {
 		if c.Text != "header" {
 			left = anchor.l

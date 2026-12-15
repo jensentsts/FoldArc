@@ -24,26 +24,41 @@ func (m *listMouse) askDelete(permanent bool) {
 		mode = deletePermanent
 	}
 	book, visit := a.b, a.v.Visit
-	apply := func(choice int, _ string) {
-		if choice != 1 || a.b != book || a.v.Visit != visit || a.v.Settings != 0 || a.v.Busy || a.v.Dialog != nil {
-			return
-		}
-		m.removeLocal(items, mode)
+	stillHere := func() bool {
+		return a.b == book && a.v.Visit == visit && a.v.Settings == 0 && !a.v.Busy && a.v.Dialog == nil
 	}
-	if mode != deletePermanent && a.cfg.QuickDelete {
-		apply(1, "")
+	if mode == deleteSystem && a.cfg.QuickDelete {
+		m.removeLocal(items, deleteSystem)
 		return
 	}
 	detail := a.removalDetail(items)
-	d := decision{Deletion: true, Title: "删除所选项目？", Detail: detail, Note: "按 Windows 设置处理。永久删除前由系统确认。", Primary: "删除"}
-	switch mode {
-	case deleteRecycle:
-		d.Title, d.Primary, d.Note = "移入回收站？", "移入回收站", "可从 Windows 回收站还原。"
-	case deletePermanent:
-		d.Title, d.Primary, d.Note = "永久删除所选项目？", "永久删除", "将跳过回收站，无法撤销。"
-		d.Permanent = true
+	confirmPermanent := func() {
+		a.ask(decision{Deletion: true, Permanent: true, Title: "永久删除所选项目？", Detail: detail,
+			Note: "将跳过回收站，无法撤销。", Primary: "永久删除"}, func(choice int, _ string) {
+			if choice == 1 && stillHere() {
+				m.removeLocal(items, deletePermanent)
+			}
+		})
 	}
-	a.ask(d, apply)
+	if mode == deletePermanent {
+		confirmPermanent()
+		return
+	}
+	d := decision{Deletion: true, Title: "移入回收站？", Detail: detail, Primary: "移入回收站", Note: "可从 Windows 回收站还原。"}
+	if mode == deleteSystem {
+		d.Secondary = "永久删除…"
+	}
+	a.ask(d, func(choice int, _ string) {
+		if !stillHere() {
+			return
+		}
+		switch choice {
+		case 1:
+			m.removeLocal(items, deleteRecycle)
+		case 2:
+			confirmPermanent()
+		}
+	})
 }
 func (m *listMouse) removeLocal(items []deleteItem, mode int) {
 	a := m.a

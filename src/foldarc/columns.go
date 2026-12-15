@@ -120,6 +120,7 @@ const checkWidth = 68
 
 func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 	var slots [6]columnSlot
+	field, desc := a.sortState()
 	left := available - checkWidth - listGutter
 	for pos, c := range p.Table.order() {
 		slots[pos].Order = pos
@@ -141,9 +142,9 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 			w = spec.width
 		}
 		direction := 0
-		if a.sortBy == spec.key || a.sortBy == "" && id == 0 {
+		if field == spec.key {
 			direction = 1
-			if a.descending {
+			if desc {
 				direction = -1
 			}
 		}
@@ -181,7 +182,7 @@ func (a *app) columnLayout(available int, p preferences) [6]columnSlot {
 		if sum() <= left {
 			break
 		}
-		if c := find(id); c != nil && p.Table.Width[id] == 0 && a.sortBy != c.Key && !(id == 5 && p.visibleColumn(5)) {
+		if c := find(id); c != nil && p.Table.Width[id] == 0 && field != c.Key && !(id == 5 && p.visibleColumn(5)) {
 			c.Width = 0
 		}
 	}

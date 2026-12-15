@@ -2,7 +2,7 @@
 
 [项目首页](../README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
 
-本手册适用于叠卷 1.6.0。
+本手册适用于叠卷 1.6.1。点击「设置 → 关于叠卷」中的版本行，可离线阅读该版的改动。也可以查看[完整更新记录](../CHANGELOG.md)。
 
 ## 副本清理
 
@@ -16,17 +16,19 @@
 
 ## 下载与安装
 
+下面列出叠卷 1.6.1 的安装包和便携包。
+
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和三个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.6.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.6.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -187,6 +189,13 @@ Windows 上的本地文件夹、程序和快捷方式优先显示系统提供的
 
 点击工具栏左侧的四格图标，浮动面板会展示详细信息、列表、中等图标和大图标的布局。单击小图切换视图，按 Esc 关闭面板。系统关闭动画时，布局示意图保持静止。压缩所选、添加、校验、解压和智能解压位于工具栏右侧。双击列边界可恢复自动宽度，右击表头可选显示项。名称列始终保留。狭窄窗口会收起部分自动列。列宽、顺序、可见性、视图与列表缩放会保存。
 
+面板里的「排序」可以单独选择字段和方向。所有文件列表都可以按名称、类型、大小或修改时间排序。压缩包还可以按压缩后的大小和节省空间的比例排序，草稿可以按原位置或添加顺序排列。单击表头可切换排序方向。
+
+「设置 → 外观 → 文件列表」有两种布局，均适用于四种视图。
+
+- **间隔**会在相邻项目之间留出空白。右击间隙打开当前目录的菜单，右击项目本身打开文件菜单。
+- **密铺**把项目紧挨着排列。右击文件名、图标或复选框可操作该项目。右击名称后的空白、大小或日期可操作当前目录。普通单击仍能选中整行。
+
 `Ctrl + 滚轮` 调整指针所在区域的缩放。滚轮默认上下滚动。目录树中，点小箭头展开分支，点文件夹名称进入目录。底部一行显示项目数、所选大小和预计解压大小。执行任务时，进度线沿底部直边展开。Windows 下，本地文件的剪切、复制和删除都可从工具栏操作。
 
 ![视图和显示列浮动面板](view-panel.png)
@@ -269,11 +278,11 @@ Windows 上的本地文件夹、程序和快捷方式优先显示系统提供的
 
 | 删除方式 | 行为 |
 | --- | --- |
-| 跟随系统（默认） | 使用 Windows 对各驱动器的回收设置，保留系统警告 |
+| 跟随系统（默认） | 删除时可选「移入回收站」或「永久删除…」。永久删除需再次确认 |
 | 移入回收站 | 请求系统回收。无法回收时不静默改用永久删除 |
 | 永久删除 | 跳过回收站，每次都要确认，无法撤销 |
 
-「快捷删除」省去叠卷的回收确认，保留系统提示。「删除快捷键」单独控制本地列表里的 `Del` 和 `Shift+Del`。后者与「更多 → 永久删除」一样，即使开启快捷删除也要确认。
+仅「跟随系统」可开启「快捷删除」。开启后，普通删除跳过叠卷的选择框，由 Windows 按驱动器设置处理，保留系统提示。选定「移入回收站」或「永久删除」后，快捷删除置灰并停止生效。「删除快捷键」单独控制本地列表里的 `Del` 和 `Shift+Del`。后者与「更多 → 永久删除」一样，即使开启快捷删除也要确认。
 
 **撤销删除**　在同一窗口的本地文件列表按 `Ctrl+Z`，或右击空白处选择「撤销删除」，还原最近一批被回收的项目。原位置已有同名文件时不会覆盖。要找更早的记录、处理重名或在重启后还原，请打开系统回收站。
 

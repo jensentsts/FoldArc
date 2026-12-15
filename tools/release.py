@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.6.0'
+VER='1.6.1'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -125,6 +125,7 @@ MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;applica
         ('usr/share/icons/hicolor/scalable/apps/foldarc.svg', (ROOT/'src/ui/assets/mark.svg').read_bytes(), 0o644),
         ('usr/share/doc/foldarc/copyright', (ROOT/'LICENSE').read_bytes()+b'\n'+notices, 0o644),
         ('usr/share/doc/foldarc/README.md', (ROOT/'README.md').read_bytes(), 0o644),
+        ('usr/share/doc/foldarc/CHANGELOG.md', (ROOT/'CHANGELOG.md').read_bytes(), 0o644),
     ]
     control = f"""Package: foldarc
 Version: {VER}
@@ -164,7 +165,7 @@ def package(platform,notices):
     if platform.startswith('linux'):
         debian(OUT/(tag+'.deb'),platform.split('-')[1],d/'foldarc',notices)
         with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=9) as tar:
-            for f in [d/'foldarc',ROOT/'README.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'src/ui/assets/foldarc.png',ROOT/'src/ui/assets/mark.svg']:
+            for f in [d/'foldarc',ROOT/'README.md',ROOT/'CHANGELOG.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'src/ui/assets/foldarc.png',ROOT/'src/ui/assets/mark.svg']:
                 info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
                 info.mode=0o755 if f.name=='foldarc' else 0o644
                 info.uid=info.gid=0
@@ -193,15 +194,16 @@ def package(platform,notices):
             prefix=''
         z.write(ROOT/'LICENSE',prefix+'LICENSE')
         z.write(ROOT/'README.md',prefix+'README.md')
+        z.write(ROOT/'CHANGELOG.md',prefix+'CHANGELOG.md')
         z.write(d/'THIRD_PARTY.txt',prefix+'THIRD_PARTY.txt')
 
 def source():
     # Include only build inputs, project documents and assets.
     patterns = (
-        "LICENSE", "THIRD_PARTY.txt", "README.md", "RELEASE.md", ".gitignore", ".gitattributes",
-        "notices.go", "src/**/*.go", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
+        "LICENSE", "THIRD_PARTY.txt", "README.md", "CHANGELOG.md", "RELEASE.md", ".gitignore", ".gitattributes",
+        "notices.go", "src/**/*.go", "src/plugins/*.json", "docs/examples/*.json", "docs/*.svg", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
         "src/windows/*.cmake", "src/windows/*.cpp", "src/windows/*.h", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
-        "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
+        "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/**/*.go", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
         "src/ui/assets/*.json", "src/ui/assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
