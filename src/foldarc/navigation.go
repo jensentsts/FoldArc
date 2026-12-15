@@ -190,6 +190,9 @@ func (a *app) navigate(c command) {
 		return
 	}
 	n, t := &a.nav, a.b.tree
+	if c.Op == "enter" && c.Index < 0 && a.v.ParentFocus && a.v.CanUp {
+		c.Op = "up"
+	}
 	if a.b.local && a.navigateFolderTree(c) {
 		return
 	}

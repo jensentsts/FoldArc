@@ -448,6 +448,10 @@ func desktop(a *app) error {
 			}
 			return 0
 		}
+		if k == 'O' && keyDown(17) {
+			enqueue(command{Op: "open"})
+			return 0
+		}
 		if k == 188 {
 			down, _, _ := user.NewProc("GetKeyState").Call(17)
 			if down&0x8000 != 0 {
@@ -483,12 +487,6 @@ func desktop(a *app) error {
 		}
 		if k == 78 && a.v.Screen == "home" && keyDown(17) {
 			enqueue(command{Op: "new"})
-		}
-		if k == 79 {
-			down, _, _ := user.NewProc("GetKeyState").Call(17)
-			if down&0x8000 != 0 {
-				commands = append(commands, command{Op: "open"})
-			}
 		}
 		return 0
 	}), 0)
@@ -550,6 +548,10 @@ func desktop(a *app) error {
 			fitNext = false
 		}
 		a.drain()
+		if mouse.minimized && !a.closing && !a.edit.exit && len(commands) == 0 && len(drops) == 0 {
+			// Background jobs keep running. Commit any new view on restore.
+			return 0
+		}
 		if assets.book != a.tiles.book || assets.revision != a.tiles.next {
 			assets.update(&a.tiles)
 		}
@@ -1139,6 +1141,13 @@ func desktop(a *app) error {
 					return 0
 				}
 				snap("home")
+				// Hit-test through the decorative canvas without opening an OS dialog.
+				before := len(commands)
+				click("open")
+				if len(commands) != before+1 || commands[before].Op != "open" {
+					smokeErr = errors.New("首页打开文件按钮未响应")
+				}
+				commands = commands[:before]
 				click("new")
 			case 1:
 				snap("create")
@@ -1505,7 +1514,7 @@ func desktop(a *app) error {
 	// Drive hidden UI checks only after the initial layout is complete.
 	smoke = os.Getenv("FOLDARC_SMOKE")
 	if smoke == "" {
-		ui("window_show", win)
+		showMainWindow(ui, win, owner, rounded)
 	} else {
 		if coldOpen {
 			snap("first-paint")

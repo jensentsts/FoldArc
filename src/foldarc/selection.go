@@ -12,6 +12,11 @@ func (a *app) selectEntries(c command) {
 	if !a.v.listing() || a.b == nil {
 		return
 	}
+	if c.Op == "focusParent" && (!a.v.CanUp || a.v.Offset != 0) {
+		return
+	}
+	// The parent can take focus but must never enter the file selection.
+	a.v.ParentFocus = c.Op == "focusParent"
 	defer a.refreshPreview()
 	if a.selection == nil {
 		a.selection = make(map[int]bool)
@@ -24,7 +29,7 @@ func (a *app) selectEntries(c command) {
 		}
 	}
 	switch c.Op {
-	case "none":
+	case "none", "focusParent":
 		clear(a.selection)
 		a.anchor = -1
 	case "all", "invert":

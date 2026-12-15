@@ -28,6 +28,63 @@ func clientAnimations() bool {
 	return ok != 0 && enabled != 0
 }
 
+const (
+	gwlStyle   = ^uintptr(15)
+	wsMaximize = 0x01000000
+	wsPopup    = 0x80000000
+	wsCaption  = 0x00c00000
+)
+
+// Keep the custom non-client layout, but let DWM animate the prepared window.
+func showMainWindow(ui uiCall, win, hwnd uintptr, win11 bool) {
+	if win11 {
+		const (
+			frameChanged                = 0x20 | 0x10 | 0x04 | 0x02 | 0x01
+			dwmTransitionsForceDisabled = 3
+		)
+		style, _, _ := getWindowStyle.Call(hwnd, gwlStyle)
+		if style != 0 {
+			setWindowStyle.Call(hwnd, gwlStyle, style&^wsPopup|wsCaption)
+			user.NewProc("SetWindowPos").Call(hwnd, 0, 0, 0, 0, 0, frameChanged)
+		}
+		var disabled int32
+		if !clientAnimations() {
+			disabled = 1
+		}
+		syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute").Call(
+			hwnd, dwmTransitionsForceDisabled, uintptr(unsafe.Pointer(&disabled)), unsafe.Sizeof(disabled))
+	}
+	// ShowImmediate commits a complete first frame. Show would disable DWM
+	// again and start a separate layered-window slide.
+	if win11 || !clientAnimations() {
+		ui("window_show_immediate", win)
+	} else {
+		ui("window_show", win)
+	}
+}
+
+// Windows extends maximized captioned windows beyond the work area.
+// Core UI renders edge to edge, including the title bar. Drop that invisible
+// frame on maximize only, before Windows computes the final bounds.
+func syncWindowFrame(hwnd uintptr) {
+	style, _, _ := getWindowStyle.Call(hwnd, gwlStyle)
+	if style == 0 || style&wsPopup != 0 {
+		return
+	}
+	next := style | wsCaption
+	if style&wsMaximize != 0 {
+		next = style &^ wsCaption
+	}
+	if style != next {
+		setWindowStyle.Call(hwnd, gwlStyle, next)
+	}
+}
+
+var (
+	getWindowStyle = user.NewProc("GetWindowLongW")
+	setWindowStyle = user.NewProc("SetWindowLongW")
+)
+
 var hints = map[string]string{
 	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "newRoot": "新建压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
 	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",

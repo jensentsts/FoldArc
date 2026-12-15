@@ -380,6 +380,12 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 文件|File|ファイル
 返回文件列表|Back to list|一覧に戻る
 打开压缩包或图片|Open archive or image|アーカイブか画像を開く
+打开文件或文件夹|Open file or folder|ファイルまたはフォルダーを開く
+打开文件夹、图片或压缩包|Open a folder, image or archive|フォルダー、画像、アーカイブを開く
+打开当前文件夹|Open current folder|現在のフォルダーを開く
+打开所选文件夹|Open selected folder|選択したフォルダーを開く
+压缩包和图片|Archives and images|アーカイブと画像
+压缩包和文档包|Archives and document packages|アーカイブと文書パッケージ
 已复制包内路径|Archive paths copied|パスをコピーしました
 未能写入剪贴板|Clipboard unavailable|コピーに失敗しました
 拖动调整宽度|Drag to resize|ドラッグで幅を変更

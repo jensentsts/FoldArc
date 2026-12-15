@@ -97,7 +97,9 @@ td.name span[draggable=true]{cursor:grab}
 td.name span[draggable=true]:active{cursor:grabbing}
 tr[data-do]{cursor:default}
 tbody tr:hover{background:var(--hover)}
-tbody tr.chosen{background:var(--selected)}
+tbody tr.chosen,tbody tr.parentFocus{background:var(--selected)}
+.parentRow:active{background:var(--selected)}
+.parentFocus td.name{color:var(--accent)}
 .chosen td.name{color:var(--accent)}
 .compact td{padding-block:4px}
 .box .glyph{width:16px;height:16px;display:block}
@@ -492,7 +494,7 @@ function paintSettings(){
 function home(){
  const item=(ic,op,title,detail)=>'<button data-do="'+op+'"><span class="badge">'+svg(ic)+'</span><strong>'+title+'</strong>'+space+'<small>'+esc(detail)+'</small>'+svg('right')+'</button>';
  main.innerHTML='<section class="hero"><h2>文件</h2>'+(view.HasBook?item('list','list','返回文件列表',''):'')+
-  item('folder','open','打开压缩包或图片','Ctrl + O')+item('box','new','新建压缩包','Ctrl + N')+
+  item('folder','open','打开文件或文件夹','Ctrl + O')+item('box','new','新建压缩包','Ctrl + N')+
   item('folder','explore','文件管理器','浏览本地文件和压缩包')+'</section>';
 }
 
@@ -1091,7 +1093,7 @@ function tableRows(v,create){
  if(v.Offset)txt+=spacer(v.Offset+lead);
  else if(lead){
   const title=v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录';
-  txt+='<tr class="parentRow" id="parentRow" role="button" tabindex="0" aria-label="'+title+'"><td>'+svg('parentTurn')+'</td>'+
+  txt+='<tr class="parentRow'+(v.ParentFocus?' parentFocus':'')+'" id="parentRow" role="button" tabindex="0" aria-label="'+title+'"><td>'+svg('parentTurn')+'</td>'+
    cols.map(c=>c.i?'<td></td>':'<td class="name type-dir">'+svg('parentFolder')+'<span>'+title+'</span></td>').join('')+'</tr>';
  }
  for(const r of v.Rows){
@@ -1511,9 +1513,13 @@ document.onclick=e=>{
  if(eye){reveal(eye,eye.getAttribute('aria-pressed')!=='true',true);return}
  if(clickAfterDrag&&e.detail){clickAfterDrag=false;return}
  if(e.target.closest('#parentRow')){
-  lastRowClick=null;
-  if(e.detail===2)send('up');
-  return
+  if(e.ctrlKey||e.metaKey||e.shiftKey){lastRowClick=null;return}
+  const now=performance.now();
+  if(e.detail===2||(lastRowClick?.id==='parent'&&now-lastRowClick.time<360)){
+   lastRowClick=null;send('up');return
+  }
+  lastRowClick={id:'parent',time:now};
+  send('focusParent');return
  }
  const b=e.target.closest('[data-do]');
  if(!b){
@@ -1557,6 +1563,9 @@ document.onkeydown=e=>{
  if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)&&!view.Dialog){
   e.preventDefault();if(!view.Busy)send(e.key==='ArrowLeft'?'backDir':'forwardDir');return
  }
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'){
+  e.preventDefault();if(!view.Dialog&&!view.Busy&&!e.isComposing)send('open');return
+ }
  if(e.target.id==='previewNumber'){
   if(e.key==='Enter'){e.preventDefault();queue.push({Op:'jumpPreview',Text:e.target.value});refresh()}
   if(e.key==='Escape'){e.target.value=view.Preview.Page;e.target.blur()}
@@ -1589,7 +1598,7 @@ document.onkeydown=e=>{
  if(key===' '&&!e.target.closest('input,button,select,textarea')&&$('.mediaBar .playPause')){e.preventDefault();$('.mediaBar .playPause').click();return}
  if(e.target.id==='query'&&key==='enter')send('search');
  if(e.target.matches('input:not([type=checkbox]),select,textarea'))return;
- if(mod&&['o','n'].includes(key)){e.preventDefault();send(key==='o'?'open':'new');return}
+ if(mod&&key==='n'){e.preventDefault();send('new');return}
  if(['list'].includes(view.Screen)){
   if(key==='f5'&&view.Local){e.preventDefault();send('refreshDir');return}
   if(mod&&key==='c'&&view.Selected&&!String(window.getSelection())){e.preventDefault();send('copyFiles');return}
@@ -1602,7 +1611,7 @@ document.onkeydown=e=>{
    return;
   }
   if(key==='escape')send('none');
-  if(key==='enter'&&view.Selected&&!e.target.closest('button'))send('enter');
+  if(key==='enter'&&(view.ParentFocus||view.Selected)&&!e.target.closest('button'))send('enter');
   if(key==='backspace'){e.preventDefault();send('up')}
   if(e.altKey&&key==='p'){e.preventDefault();send('preview')}
 

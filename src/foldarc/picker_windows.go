@@ -92,23 +92,32 @@ type guid struct {
 }
 type com struct{ vt *[32]uintptr }
 
+//go:uintptrescapes
 func (o *com) call(i int, args ...uintptr) uintptr {
 	v, _, _ := syscall.SyscallN(o.vt[i], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
 	return v
 }
-func directory(title string) ([]string, error) {
-	// IFileOpenDialog with FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST.
+func newFileDialog() (*com, error) {
 	cls := guid{0xdc1c5a9c, 0xe88a, 0x4dde, [8]byte{0xa5, 0xa1, 0x60, 0xf8, 0x2a, 0x20, 0xae, 0xf7}}
 	iid := guid{0xd57c7288, 0xd4ad, 0x4768, [8]byte{0xbe, 2, 0x9d, 0x96, 0x95, 0x32, 0xd9, 0x60}}
 	var d *com
 	hr, _, _ := ole.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&cls)), 0, 1, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&d)))
-	if int32(hr) < 0 {
-		return nil, fmt.Errorf("无法打开目录对话框 %x", hr)
+	if int32(hr) < 0 || d == nil {
+		return nil, fmt.Errorf("文件选择失败 %08X", uint32(hr))
+	}
+	return d, nil
+}
+
+func directory(title string) ([]string, error) {
+	d, err := newFileDialog()
+	if err != nil {
+		return nil, err
 	}
 	defer d.call(2)
+	// FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR
 	d.call(9, 0x20|0x40|0x800|0x8)
 	d.call(17, uintptr(unsafe.Pointer(wide(title))))
-	hr = d.call(3, owner)
+	hr := d.call(3, owner)
 	if uint32(hr) == 0x800704c7 {
 		return nil, nil
 	}
@@ -120,12 +129,10 @@ func directory(title string) ([]string, error) {
 		return nil, errors.New("无法读取目录")
 	}
 	defer item.call(2)
-	var p *uint16
-	if int32(item.call(5, 0x80058000, uintptr(unsafe.Pointer(&p)))) < 0 {
-		return nil, errors.New("请选择本地目录")
+	if path := shellItemPath(item); path != "" {
+		return []string{path}, nil
 	}
-	defer ole.NewProc("CoTaskMemFree").Call(uintptr(unsafe.Pointer(p)))
-	return []string{readWide(p)}, nil
+	return nil, errors.New("请选择本地目录")
 }
 func choose(kind, hint string) ([]string, error) {
 	title := map[string]string{"folder": "选择文件夹", "adddir": "添加文件夹", "temp": "选择临时解压根目录", "dest": "选择解压位置，将自动创建子目录", "viewer": "选择本次会话使用的看图软件 (.exe)", "open": "打开压缩包或图片", "add": "添加文件", "replace": "选择替换文件", "save": "创建压缩包"}[kind]

@@ -50,6 +50,7 @@ type view struct {
 	Tree, Crumbs, Places                 []nodeView
 	Dir, Offset, ScrollRow               int
 	CanUp, CanBack, CanForward, MoreDirs bool
+	ParentFocus                          bool
 	Address                              string
 	Query, Estimate                      string
 	Preview                              preview
@@ -318,6 +319,7 @@ func (a *app) list() {
 	}
 }
 func (a *app) reorder() {
+	a.v.ParentFocus = false
 	a.orderEntries()
 	a.treeRows()
 	a.rows()
@@ -741,6 +743,18 @@ func (a *app) drop(paths []string) {
 		a.stage(paths)
 	}
 }
+
+// Some platform pickers only support one kind of selection per dialog.
+func (a *app) chooseOpenKind(pw string) {
+	a.ask(decision{Title: "打开文件或文件夹", Primary: "打开压缩包或图片", Secondary: "打开文件夹"}, func(choice int, _ string) {
+		if choice == 2 {
+			a.act(command{Op: "folder"})
+		} else if choice == 1 {
+			a.openMany(a.pick("open", ""), pw)
+		}
+	})
+}
+
 func (a *app) pick(kind, hint string) []string {
 	p, err := choose(kind, hint)
 	if err != nil {
@@ -822,13 +836,11 @@ func (a *app) act(c command) {
 			a.remember()
 		}
 		a.list()
-	case "open", "folder":
-		if p := a.pick(c.Op, ""); len(p) > 0 {
-			if c.Op == "folder" {
-				a.explore(p[0], "", "dir")
-			} else {
-				a.openMany(p, c.Password)
-			}
+	case "open":
+		a.requestOpen(c.Password)
+	case "folder":
+		if p := a.pick("folder", ""); len(p) > 0 {
+			a.explore(p[0], "", "dir")
 		}
 	case "new":
 		if a.sources != nil {
@@ -1041,7 +1053,7 @@ func (a *app) act(c command) {
 			a.descending = a.sortBy == c.Text && !a.descending
 			a.sortBy = c.Text
 			a.reorder()
-		case "select", "all", "none", "invert", "batch", "marquee":
+		case "focusParent", "select", "all", "none", "invert", "batch", "marquee":
 			a.selectEntries(c)
 		case "photo", "external", "chooseViewer":
 			pos := a.pos

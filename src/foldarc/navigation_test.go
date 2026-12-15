@@ -84,6 +84,37 @@ func TestDirectoryNavigation(t *testing.T) {
 		t.Fatal("restore")
 	}
 }
+func TestParentTakesFocusWithoutBecomingAFile(t *testing.T) {
+	a := demoBook(t, "empty/", "note.txt")
+	a.act(command{Op: "all"})
+	a.act(command{Op: "focusParent"})
+	if !a.v.ParentFocus || a.v.Selected != 0 || len(a.selection) != 0 || a.anchor != -1 || a.nav.dir != rootID {
+		t.Fatal("parent entry changed location or left files selected")
+	}
+	a.act(command{Op: "select", Index: a.v.Rows[0].ID})
+	if a.v.ParentFocus || a.v.Selected != 1 {
+		t.Fatal("a file selection must release parent focus")
+	}
+	a.act(command{Op: "enter", Index: a.v.Rows[0].ID})
+	inside := a.nav.dir
+	if inside == rootID || !a.v.CanUp || len(a.v.Rows) != 0 {
+		t.Fatal("empty folder fixture")
+	}
+	a.act(command{Op: "focusParent"})
+	if a.nav.dir != inside || !a.v.ParentFocus || a.v.Selected != 0 {
+		t.Fatal("single click must only focus the parent")
+	}
+	a.act(command{Op: "none"})
+	if a.v.ParentFocus {
+		t.Fatal("Escape must release focus")
+	}
+	a.act(command{Op: "focusParent"})
+	a.act(command{Op: "enter", Index: -1})
+	if a.nav.dir != rootID || a.v.ParentFocus {
+		t.Fatal("Enter must follow a focused parent once")
+	}
+}
+
 func TestSmartLayout(t *testing.T) {
 	for _, c := range []struct {
 		names       []string

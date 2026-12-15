@@ -44,7 +44,7 @@ type listMouse struct {
 	menus                       map[string]uintptr
 	setField                    func(string, any)
 	lastTree, lastPeek          int
-	expanded                    bool
+	expanded, minimized         bool
 	splitter                    *splitterDrag
 	a                           *app
 	ui                          uiCall
@@ -191,6 +191,7 @@ func (m *listMouse) move(x, y float32) {
 			}
 		}
 		g.boxing = true
+		a.v.ParentFocus = false
 		g.original = a.selection
 		m.ui("widget_set_visible", m.overlay, 1)
 	}
@@ -302,7 +303,10 @@ func (m *listMouse) release() {
 		return
 	}
 	if g.parent {
-		return // A single click neither navigates nor selects a file.
+		if !g.ctrl && !g.shift {
+			m.a.act(command{Op: "focusParent"})
+		}
+		return
 	}
 	if g.id < 0 {
 		if !g.ctrl && !g.shift {
@@ -541,7 +545,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 // Only subclass our own window. Leave the native scroll thumb, text fields,
 // controls, nonclient region and other windows to their default handlers.
 func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr, enabled func() bool, enqueue func(command)) (*listMouse, error) {
-	m := &listMouse{hoverFile: -1, a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
+	m := &listMouse{hoverFile: outsideRows, a: a, ui: ui, win: win, find: find, scroll: find("scroll"), overlay: find("marquee"), query: find("query"), enabled: enabled, enqueue: enqueue}
 	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
@@ -582,6 +586,14 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if msg == 0x0005 { // WM_SIZE
+			m.minimized = wp == 1 // SIZE_MINIMIZED
+			if m.minimized {
+				// Keep the last frame and layout. A zero-size resize discards
+				// the list geometry, including its scroll and preview anchors.
+				return 0
+			}
+		}
 		if m.a.v.Screen == "home" && m.a.v.Dialog == nil {
 			if msg == 0x200 {
 				scale := scaleFor(hwnd)
@@ -770,6 +782,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 		}
 		ret, _, _ := next.Call(hwnd, msg, wp, lp)
+		if msg == 0x0046 && lp != 0 { // WM_WINDOWPOSCHANGING
+			syncWindowFrame(hwnd)
+		}
 		return ret
 	})
 	ok, _, _ := comctl.NewProc("SetWindowSubclass").Call(owner, proc, 0x475a, 0)
@@ -891,10 +906,12 @@ func (m *listMouse) hover(x, y float32) {
 	if m.setField == nil {
 		return
 	}
-	id := -1
-	if x >= 0 && m.enabled() && !m.expanded && len(m.a.v.Rows) > 0 {
+	id := outsideRows
+	if x >= 0 && m.enabled() && !m.expanded && (len(m.a.v.Rows) > 0 || m.a.v.mountedLead() > 0) {
 		if b := m.rect(m.scroll); x >= b.l && x < b.r-listGutter && y >= b.t && y < b.b {
-			if i := m.rowAt(x, y, m.firstRect()); i >= 0 && i < len(m.a.v.Rows) {
+			if i := m.rowAt(x, y, m.firstRect()); i == parentSlot {
+				id = parentSlot
+			} else if i >= 0 && i < len(m.a.v.Rows) {
 				id = m.a.v.Rows[i].ID
 			}
 		}

@@ -61,6 +61,8 @@ func launch(p string) error {
 	go cmd.Wait()
 	return nil
 }
+func (a *app) requestOpen(pw string) { a.chooseOpenKind(pw) }
+
 func choose(kind, hint string) ([]string, error) {
 	folder := kind == "folder" || kind == "adddir" || kind == "dest" || kind == "temp"
 	multi := kind == "add" || kind == "open"
