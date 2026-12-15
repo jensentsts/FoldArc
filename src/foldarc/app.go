@@ -311,7 +311,8 @@ func (a *app) list() {
 		a.v.Status = "此镜像请挂载后浏览"
 	}
 	if a.v.Vacant {
-		a.v.Title, a.v.Kind, a.v.Description, a.v.HasBook = "压缩包", "压缩包", "", false
+		a.v.Title = a.translate(workspaceTitle)
+		a.v.Kind, a.v.Description, a.v.HasBook = a.v.Title, "", false
 	} else if b.local {
 		a.v.Kind = "本地文件"
 		a.v.Title = folderLabel(b.file)

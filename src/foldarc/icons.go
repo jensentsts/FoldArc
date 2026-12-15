@@ -9,6 +9,7 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"workbench": "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 4v16M12 9h6m-6 5h4",
 	"station":   "M3 13l3-9h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 13h5l2 3h4l2-3h5 M9 8h6",
 	"plugins":   "M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8",
 	"compass":   "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16.5 7.5l-3 6-6 3 3-6Z",

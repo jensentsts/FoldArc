@@ -185,9 +185,10 @@ footer:has(#notice:empty):has(#actions:empty){display:none}
 .treeRows .beforeDrop{box-shadow:inset 0 2px var(--accent)}
 .treeRows .afterDrop{box-shadow:inset 0 -2px var(--accent)}
 .tree.receive{outline:2px solid var(--accent);outline-offset:-3px;background:var(--selected)}
-.plainPreview{display:block;flex:1;resize:none;overflow:auto;width:100%;min-height:160px;padding:10px;box-sizing:border-box;background:transparent;color:inherit;font:inherit;line-height:1.55;border:1px solid var(--border);border-radius:6px;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+.plainPreview{display:block;flex:1;resize:none;overflow:auto;width:100%;min-width:0;min-height:60px;padding:10px;box-sizing:border-box;background:transparent;color:inherit;font:inherit;line-height:1.55;border:1px solid var(--border);border-radius:6px;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
 .plainPreview:focus{outline:1px solid var(--accent)}
-.peekBody:has(.plainPreview){display:flex;flex-direction:column}
+.peekBody:has(.plainPreview){display:flex;flex:1;flex-direction:column;min-width:0}
+.peekBody:has(.plainPreview)>:is(strong,small,.note){flex:none}
 .treeRows>div{display:flex;gap:0;align-items:center;border-radius:6px;height:30px}
 .treeRows button{height:100%;border:none;background:none;min-width:0;font-size:13px;text-align:left;justify-content:start;padding:3px;gap:6px}
 .treeRows .glyph{width:16px;color:#d1912f}
@@ -480,11 +481,11 @@ function paintHead(){
   h=btn('list','list','文件列表')+'<span id="caption" title="'+esc(v.Caption)+'"></span><small id="dims"></small>'+btn('fit','fit','适应窗口')+btn('actual','actual','原始大小')+btn('rotate','rotate','旋转');
  }else if(v.Screen!=='home'){
   h='<button class="tool" data-do="home" title="首页" aria-label="首页">'+logo+'</button>'+svg('right')+'<div class="heading" title="'+esc(v.Title)+'">'+esc(v.Title)+'</div>';
-  if(v.Screen==='list'&&!v.Draft)h+=btn('archives','box','压缩包');
+  if(v.Screen==='list'&&!v.Draft)h+=btn('archives','workbench','文件工作台');
   if(v.HasBook&&v.Draft)h+=btn('list','list','文件列表');
   h+=v.Local?btn('folder','folder','选择文件夹'):btn('open','folder','打开文件');
  }
- if(v.Screen==='home')h+=btn('archives','box','压缩包');
+ if(v.Screen==='home')h+=btn('archives','workbench','文件工作台');
  if(v.Screen==='home'||v.Screen==='gallery'){
   if(v.CanBack)h+=btn('backDir','left','后退');
   if(v.CanForward)h+=btn('forwardDir','right','前进')
@@ -764,7 +765,7 @@ function trail(v){
  const crumb=(n,i)=>'<button class="segment" data-do="'+(n.Active?'editAddress':'dir')+'" data-id="'+n.ID+'" title="'+esc(n.Name)+'"'+(n.Active?' aria-current="location"':'')+'>'+(i?svg('right'):'')+'<span>'+esc(n.Name)+'</span></button>';
  const more=btn('parentsMenu','down','上级目录列表');
  return nav+
-  '<div class="pathBrowse"><div class="location">'+svg(v.Local?'folder':'zip')+'<div class="crumbs">'+parts.map((n,i)=>crumb(n,i)+(i===0?'<button class="ellipsis" data-do="parentsMenu" title="上级目录列表" hidden>…</button>':'')).join('')+
+  '<div class="pathBrowse"><div class="location">'+svg(v.Vacant?'workbench':v.Local?'folder':'zip')+'<div class="crumbs">'+parts.map((n,i)=>crumb(n,i)+(i===0?'<button class="ellipsis" data-do="parentsMenu" title="上级目录列表" hidden>…</button>':'')).join('')+
   '<button class="addressBlank" title="'+esc(v.Address)+'" aria-label="编辑路径" data-do="editAddress"></button></div>'+(nodes.length>1?more:'')+'</div>'+btn('copyAddress','copy','复制当前路径')+'</div>'+
   '<div class="addressForm" hidden><input id="address" aria-label="编辑路径" autocomplete="off" spellcheck="false">'+btn('goAddress','right','转到路径  Enter')+'</div>'+
   (!v.Local&&v.Query?'<small>包含子目录</small>':'')+(v.Editing?btn('review','rename','检查修改 ('+v.Editing+')',-1,''):'')+searchGroup(v)+'</div>'
@@ -1358,7 +1359,7 @@ async function renderView(data){
  const canPaste=v.EmptyArchive&&v.Draft&&!v.ReadOnly;
  const emptyText=v.Vacant?'拖入文件或打开压缩包':v.MountOnly?'此镜像请挂载后浏览':v.Query?'没有匹配的条目':v.ShelfTop?(v.ShelfDays||v.ShelfKind?'没有匹配的记录':'拖入文件或按 Ctrl+V 放入副本'):v.EmptyArchive?'空压缩包':'空文件夹';
  const emptyHint=canPaste?'<small>拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字</small>':'';
- const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(v.EmptyArchive||v.Vacant?'box':'search')+emptyText+emptyHint+'</div>';
+ const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(v.Vacant?'workbench':v.EmptyArchive?'box':'search')+emptyText+emptyHint+'</div>';
  const selectTools=(v.Selected?btn('none','close','取消选择'):'');
  const pager='';
  main.innerHTML=txt+'</tbody></table>'+empty+'</div>'+((cfg.HidePreview?'':splitter('previewWidth'))+inspector(v.Preview)+'</div>')+'<div class="nav">' +selectTools+'<span class="stats">'+esc(v.Summary)+'</span>'+space+'<span class="metadata">'+esc(v.Description)+'</span>'+space+'<strong>'+esc(v.Estimate)+'</strong>'+pager+'</div>';

@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+const workspaceTitle = "文件工作台"
+
 // An inactive, clean archive keeps only a navigation bookmark and a small
 // directory signature. Uncommitted edits retain their original reader.
 type archiveTab struct {

@@ -9,6 +9,19 @@ import (
 	"testing"
 )
 
+func TestFileWorkspaceTitle(t *testing.T) {
+	for lang, want := range []string{"文件工作台", "File workspace", "ファイルワークスペース"} {
+		a := newShelfTest(t)
+		a.lang = lang
+		a.home()
+		workspaceStep(t, a, "archives", 0)
+		v := a.present()
+		if !v.Vacant || v.Title != want || v.Kind != want || len(v.Crumbs) != 1 || v.Crumbs[0].Name != want || v.Preview.Title != want {
+			t.Fatalf("lang %d: title %q, kind %q, path %v, preview %q", lang, v.Title, v.Kind, v.Crumbs, v.Preview.Title)
+		}
+	}
+}
+
 func TestVacantWorkspaceNavigation(t *testing.T) {
 	a := newShelfTest(t)
 	a.cfg.Station.State = activated

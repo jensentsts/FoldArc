@@ -784,7 +784,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="jumpLocation" v-show="v.Options" @click="doIt('editAddress')"><!--@compass--></div>
    <div class="pathField" v-show="!v.Options||editingPath">
    <div id="location" class="location" v-show="!editingPath">
-    <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
+    <div class="itemIcon" v-show="v.Vacant"><!--@workbench--></div><div class="itemIcon archive" v-show="!v.Local&&!v.Vacant"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
     <div class="crumbSpace" id="crumbSpace">
      <div class="crumb" v-for="crumb in trail" :key="crumb.ID" :class="crumb.Icon=='drive'?'driveRoot':(crumb.Active?'current':'')" @click="doIt(crumb.ID==-1000001?'parentsMenu':(crumb.Active&&v.Screen=='list'?'editAddress':'dir'),crumb.ID)">
       <div class="crumbArrow" v-show="crumb.ID!=trail[0].ID"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name}}</label>
@@ -864,7 +864,8 @@ button.flat:hover{background:var(--btn-hover);}
     <div id="emptyHint" enabled="false" class="emptyHint" v-show="!v.Rows.length&&!v.Opening&&!v.Computer">
      <div v-show="gridLayout.HintInset>0" :height="gridLayout.HintInset"/>
      <div class="empty">
-      <div class="iconSlot" v-show="v.EmptyArchive||v.Vacant"><!--@box--></div>
+      <div class="iconSlot" v-show="v.Vacant"><!--@workbench--></div>
+      <div class="iconSlot" v-show="v.EmptyArchive"><!--@box--></div>
       <div class="iconSlot" v-show="!v.EmptyArchive&&!v.Vacant"><!--@search--></div>
       <label class="sub">{{v.Vacant?'拖入文件或打开压缩包':v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':(v.ShelfTop?(v.ShelfDays||v.ShelfKind?'没有匹配的记录':v.Shelf==1?'复制的内容将显示在这里':'拖入文件或按 Ctrl+V 放入副本'):v.EmptyArchive?'空压缩包':'空文件夹'))}}</label>
       <label class="small" v-show="v.EmptyArchive&&v.Draft&&!v.ReadOnly">点「＋」添加文件或文件夹，或按 Ctrl+V 粘贴</label>
@@ -1021,7 +1022,7 @@ button.flat:hover{background:var(--btn-hover);}
       <div class="tool" id="zipNext" @click="adjust('browseOutline',-4)"><!--@right--></div><div class="flex"/>
      </div>
     </div>
-    <textarea id="plainPreview" class="plainPreview" :class="'textStep'+(3+textStep)" wrap="soft" v-show="v.Preview.Selectable" />
+    <textarea id="plainPreview" class="plainPreview" :width="peekWidth-16" :class="'textStep'+(3+textStep)" wrap="soft" v-show="v.Preview.Selectable" />
     <ScrollView id="previewScroll" class="scroll" v-show="!v.Preview.Selectable && v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
      <div class="pBody" :class="'textStep'+(3+textStep)">
       <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">

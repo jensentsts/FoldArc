@@ -195,6 +195,7 @@ const catalog = `
 近 7 天|7 days|7 日間
 全部|All|すべて
 文本|Text|テキスト
+文件工作台|File workspace|ファイルワークスペース
 拖入文件或打开压缩包|Drop files or open an archive|ファイルをドロップするか書庫を開く
 选择左侧项目或打开压缩包|Select an item on the left or open an archive|左側の項目を選択するか書庫を開く
 复制全文|Copy all text|全文をコピー

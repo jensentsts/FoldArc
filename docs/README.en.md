@@ -12,7 +12,7 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-**[1.6 preview](guide.zh-CN.md#压缩包工作区)** · Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Use the folder button beside the directory tree to keep local folders alongside archives. Press `Ctrl+L` and enter an archive path to open it. The New panel creates text files and blank Word, Excel and PowerPoint documents. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. When you lock an edited archive, you can save your changes, discard them or cancel. A draft can stay locked in memory until you exit. The workspace is available in the 1.6 preview.
+**[1.6 preview](guide.zh-CN.md#文件工作台)** · Choose **File workspace** in the title bar to use folders and plugins even when no archive is open. Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Use the folder button beside the directory tree to keep local folders alongside archives. Press `Ctrl+L` and enter an archive path to open it. The New panel creates text files and blank Word, Excel and PowerPoint documents. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. When you lock an edited archive, you can save your changes, discard them or cancel. A draft can stay locked in memory until you exit. The workspace is available in the 1.6 preview.
 
 ## Download 1.5.3
 

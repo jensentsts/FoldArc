@@ -316,7 +316,7 @@ func (a *app) treeRows() {
 	if v.Vacant {
 		v.CanUp, v.ArchiveRoot = false, false
 		v.Address = ""
-		v.Crumbs = []nodeView{{ID: rootID, Name: "压缩包", Active: true}}
+		v.Crumbs = []nodeView{{ID: rootID, Name: v.Title, Active: true}}
 		a.tabTree()
 		return
 	}

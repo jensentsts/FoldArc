@@ -94,7 +94,7 @@ var hints = map[string]string{
 
 	"holdLock": "修改保留至退出，解锁可继续", "holdDraft": "修改保留至退出，解锁可继续", "renameItem": "重命名  F2", "pasteLocal": "粘贴文件  Ctrl+V", "copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
 	"settings": "设置  Ctrl+,", "backSettings": "返回  Esc", "toDark": "深色模式", "toLight": "浅色模式", "home": "首页",
-	"newTop": "压缩包", "resume": "文件列表", "openTop": "打开  Ctrl+O", "quick": "就地解压",
+	"newTop": workspaceTitle, "resume": "文件列表", "openTop": "打开  Ctrl+O", "quick": "就地解压",
 	"find": "搜索  Enter", "test": "测试压缩包", "all": "全选 / 取消选择", "previousPage": "上一页", "nextPage": "下一页",
 	"back": "文件列表  Esc", "fit": "适应窗口", "rotate": "顺时针旋转 90°", "actual": "原始大小",
 	"prev": "上一张  ←", "next": "下一张  →", "clear": "清理外部相册和拖出缓存", "reveal": "打开目录", "resetViewer": "系统默认",
