@@ -59,18 +59,23 @@ func (p preferences) store(id int) (shelfStore, error) {
 	var err error
 	switch shelves[id].Source {
 	case "clipboard":
-		base = os.Getenv("FOLDARC_CONFIG_DIR")
-		if base == "" {
-			base, err = os.UserCacheDir()
-			if err != nil {
-				return s, err
-			}
-			base = filepath.Join(base, "FoldArc")
+		base, err = shelfHome()
+		if err != nil {
+			return s, err
 		}
 	case "manual":
 		root := p.TempRoot
 		if root == "" {
-			root = tempRoot(os.TempDir())
+			root = p.stationFallback
+		}
+		if root == "" {
+			// A temporary shelf has a retention policy, but must survive
+			// changing the installation directory and OS temp cleanups.
+			base, err := shelfHome()
+			if err != nil {
+				return s, err
+			}
+			root = tempRoot(base)
 		}
 		base = filepath.Join(string(root), workFolder)
 	default:
@@ -87,6 +92,11 @@ func (p preferences) store(id int) (shelfStore, error) {
 func (s shelfStore) ensure() error {
 	parent := filepath.Dir(s.base)
 	if s.id == stationID {
+		if home, e := shelfHome(); e == nil && fileKey(home) == fileKey(filepath.Dir(parent)) {
+			if err := os.MkdirAll(home, 0700); err != nil {
+				return err
+			}
+		}
 		if _, err := tempRoot(filepath.Dir(parent)).dir(""); err != nil {
 			return err
 		}

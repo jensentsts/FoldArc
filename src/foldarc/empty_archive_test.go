@@ -41,6 +41,10 @@ func TestNewEmptyZipTargets(t *testing.T) {
 	}
 	reply(t, a, 0, "")
 	workspaceStep(t, a, "archives", 0)
+	if !a.v.Vacant || len(a.tabs) != 0 {
+		t.Fatal("workspace created a draft")
+	}
+	workspaceStep(t, a, "new", 0)
 	if !a.v.Draft || !a.present().EmptyArchive {
 		t.Fatal("new empty draft", a.v.Dir)
 	}

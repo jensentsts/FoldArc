@@ -95,6 +95,11 @@ func (m *listMouse) sizeTable() {
 	}
 	m.geometry = g
 	m.a.tileCols = g.Count
+	// Only switch row templates when crossing between list and tiles.
+	// Rebinding both virtual lists on every column resize disrupts row updates.
+	if (old.Mode >= 2) != (g.Mode >= 2) {
+		m.setField("tileMode", g.Mode >= 2)
+	}
 	m.setField("gridLayout", g)
 	// Keep the virtualized window aligned to a complete tile row.
 	if old.Count != g.Count || old.Mode != g.Mode {

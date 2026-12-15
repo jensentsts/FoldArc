@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -393,7 +394,8 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/paste" {
-		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || (a.v.Options == nil && a.v.Shelf != stationID) || a.v.ReadOnly {
+		tree := r.URL.Query().Get("tree") == "1"
+		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || !a.v.listing() || !tree && (a.v.Options == nil && a.v.Shelf != stationID || a.v.ReadOnly) {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -420,6 +422,17 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			part := pastePart{data: data}
+			if tree && p.FormName() != "options" {
+				kind, name, ok := strings.Cut(p.FormName(), "/")
+				part.name, err = url.PathUnescape(name)
+				part.folder = kind == "d"
+				if !ok || err != nil || kind != "f" && !part.folder || part.folder && len(data) != 0 || !validUploadPath(part.name) {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				parts = append(parts, part)
+				continue
+			}
 			switch p.FormName() {
 			case "options":
 				if len(data) > 32768 || json.Unmarshal(data, &options) != nil {
@@ -440,7 +453,14 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			parts = append(parts, part)
 		}
-		if a.v.Shelf == stationID {
+		if tree {
+			if len(parts) == 0 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			a.applyDraftOptions(options)
+			a.uploadTree(parts)
+		} else if a.v.Shelf == stationID {
 			var items []capture
 			for _, p := range parts {
 				data := p.data

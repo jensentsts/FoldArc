@@ -10,6 +10,8 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	stationFallback                                                         tempRoot    // session only when an older store is on another volume
+	StationFirst                                                            bool        `json:",omitempty"`
 	Clip, Station                                                           pluginPrefs `json:",omitzero"`
 	InternalViewer                                                          bool        `json:",omitempty"`
 	Table                                                                   tablePrefs  `json:",omitzero"`
@@ -60,6 +62,9 @@ func (a *app) loadPreferences() {
 	if err != nil || json.Unmarshal(buf, &p) != nil || !p.valid() {
 		a.preferenceError("无法读取设置，已使用默认值")
 		return
+	}
+	if err := p.adoptLegacyStation(); err != nil {
+		a.preferenceError("已保留原中转站 · " + err.Error())
 	}
 	a.cfg = p
 	a.lang = p.Language
@@ -172,27 +177,32 @@ func (a *app) configure(key string, index int) {
 
 // Multiple shell invocations can keep separate windows alive. A stale window
 // must not restore clipboard consent when it saves an unrelated preference.
-func storedPlugins() (pluginPrefs, pluginPrefs, bool) {
+func storedProviderSettings() (preferences, bool) {
 	file, e := configPath()
 	if e != nil {
-		return pluginPrefs{}, pluginPrefs{}, false
+		return preferences{}, false
 	}
 	b, e := os.ReadFile(file)
 	var p preferences
 	if e != nil || json.Unmarshal(b, &p) != nil || !p.valid() {
-		return pluginPrefs{}, pluginPrefs{}, false
+		return preferences{}, false
 	}
-	return p.Clip, p.Station, true
+	return p, true
+}
+func storedPlugins() (pluginPrefs, pluginPrefs, bool) {
+	p, ok := storedProviderSettings()
+	return p.Clip, p.Station, ok
 }
 func (p *preferences) preservePlugins(changed int) {
-	clip, station, ok := storedPlugins()
+	stored, ok := storedProviderSettings()
 	if !ok {
 		return
 	}
+	p.StationFirst = stored.StationFirst
 	if changed != clipID {
-		p.Clip = clip
+		p.Clip = stored.Clip
 	}
 	if changed != stationID {
-		p.Station = station
+		p.Station = stored.Station
 	}
 }

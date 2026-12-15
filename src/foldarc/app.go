@@ -25,9 +25,10 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	Vacant                               bool
 	Plugins                              *shelfPanel `json:",omitempty"`
 	Shelf, ShelfKind, ShelfDays          int
-	ShelfTop, Restorable                 bool
+	ShelfTop, Restorable, TextClip       bool
 	ShelfUsage                           string
 	HasUnsaved                           bool
 	FolderID, TabID, Saves               int
@@ -193,6 +194,7 @@ func (a *app) shutdown() {
 	}
 	a.tabs = nil
 	a.cleanReadCopies()
+	a.releaseTreeCopies()
 }
 
 type job func(context.Context, progress) (func(), error)
@@ -283,7 +285,7 @@ func (a *app) list() {
 	if kind == "FOLDER" {
 		kind = "本地相册"
 	}
-	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, HasArchive: b.kind != "folder", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪",
+	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, Vacant: b.kind == "workspace", HasArchive: b.kind != "folder" && b.kind != "workspace", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪",
 		Description: size(b.total)}
 	a.v.Description = fmt.Sprintf("全包 %d 项", b.tree.raw)
 	if b.parts != nil {
@@ -308,7 +310,9 @@ func (a *app) list() {
 		a.v.HasArchive = false
 		a.v.Status = "此镜像请挂载后浏览"
 	}
-	if b.local {
+	if a.v.Vacant {
+		a.v.Title, a.v.Kind, a.v.Description, a.v.HasBook = "压缩包", "压缩包", "", false
+	} else if b.local {
 		a.v.Kind = "本地文件"
 		a.v.Title = folderLabel(b.file)
 		a.v.Description = fmt.Sprintf("%d 个文件夹", len(b.tree.dirs[rootID].dirs))
@@ -583,6 +587,9 @@ func (a *app) renderRows(scroll bool) {
 			v.Estimate = size(a.b.total)
 			if v.Local {
 				v.Estimate = "当前目录  " + size(a.b.total)
+				if a.b.shelf != nil && len(a.order) != len(a.b.items) {
+					v.Estimate = size(a.b.shelf.visible.bytes)
+				}
 				if v.Computer {
 					v.Estimate = ""
 				}
@@ -594,6 +601,9 @@ func (a *app) renderRows(scroll bool) {
 					}
 				}
 			}
+		}
+		if v.Vacant {
+			v.Estimate = ""
 		}
 		if v.Draft {
 			v.CanAdd = len(a.files) > 0
@@ -730,6 +740,10 @@ func (a *app) drop(paths []string) { a.dropWithKeys(paths, false, false) }
 
 func (a *app) dropWithKeys(paths []string, ctrl, shift bool) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
+		return
+	}
+	if a.v.Vacant {
+		a.dropOnTree(paths)
 		return
 	}
 	// A folder is a transfer target even if every source is ZIP-compatible.
@@ -874,7 +888,9 @@ func (a *app) act(c command) {
 		a.defaults()
 	case "mount", "eject":
 		a.manageDisc(c.Op == "eject")
-	case "insert", "insertDir", "replace", "rename", "delete", "editFile", "chooseEditor", "review":
+	case "rename":
+		a.renameSelected()
+	case "insert", "insertDir", "replace", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
 	case "settings":
 		if a.v.Settings != 0 {
@@ -938,6 +954,7 @@ func (a *app) act(c command) {
 		i := c.Index
 		if a.v.Draft && i >= 0 && i < len(a.files) {
 			a.pasted.remove(a.files[i])
+			delete(a.sources.draft.names, a.files[i])
 			a.files = append(a.files[:i], a.files[i+1:]...)
 			a.loadSources()
 		}
@@ -989,14 +1006,19 @@ func (a *app) act(c command) {
 		a.v.Options.Destination = out
 		a.sources.draft.result = ""
 		files := a.files
+		names := a.sources.draft.names
+		if singleFormat(ext) && len(names) != 0 {
+			a.status("单文件流无法保存自定义名称，请改用 ZIP 或 TAR", true)
+			return
+		}
 		t := a.activeTab()
 		a.run("正在保存压缩包…", func(ctx context.Context, fn progress) (func(), error) {
 			if _, statErr := os.Lstat(out); statErr == nil {
 				return nil, errors.New("保存位置已有同名文件，请更换文件名")
 			}
-			writer := packVolumes
+			writer := packNamedVolumes
 			if c.Spanned {
-				writer = packSpanned
+				writer = packNamedSpanned
 			}
 			var err error
 			if len(files) == 0 {
@@ -1004,7 +1026,7 @@ func (a *app) act(c command) {
 					err = writeEmptyZip(out)
 				}
 			} else {
-				err = writer(ctx, files, out, c.Mode, c.Password, limit, fn)
+				err = writer(ctx, files, out, c.Mode, c.Password, limit, fn, names)
 			}
 			if err != nil {
 				return nil, err

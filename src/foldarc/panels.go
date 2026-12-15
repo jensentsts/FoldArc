@@ -63,6 +63,9 @@ func toolbarSize(width, preview, language int) toolbarMetrics {
 	} else {
 		reserved += 15
 	}
+	if width >= 1120 {
+		reserved += 35 // Rename next to Copy, when the editor has room.
+	}
 	if width < 960 {
 		reserved -= 35
 	}

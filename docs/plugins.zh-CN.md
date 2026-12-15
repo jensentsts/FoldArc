@@ -30,6 +30,8 @@ go test -tags portable ./...
 - [adapter.go](../src/plugins/adapter.go) 定义 `Clipboard`、`Item` 和 `Representation`。`Sequence` 只提供变化标识。`Capture` 在工作线程返回自有字节或用户主动选择的来源。`Restore` 仅响应用户操作。平台句柄只在适配层短暂有效，持久化只存字节和名称。
 - [plugin_runtime.go](../src/foldarc/plugin_runtime.go) 管理采集时机。启动和重新启用时先建立基线，不回读旧内容。自动采集前复核最新授权。宿主通过 `a.update` 在主线程提交视图更新。
 - [shelf_store.go](../src/foldarc/shelf_store.go) 负责暂存、同名处理、去重、限额、回收和占用保护。`files` 是可浏览副本，`records` 是收据与额外格式。记录名由可见文件名的 SHA-256 生成，额外格式只用数字编号。未登记的文件不会被清理。摘要只用于完整性检查，数据没有加密。
+- [shelf_upgrade.go](../src/foldarc/shelf_upgrade.go) 负责识别和接续旧版默认中转站。`-v1` 表示存储结构版本，与应用版本无关。保留插件 ID 和存储位置，升级时不能按新版本号重建空库。
+- [shelf_rename.go](../src/foldarc/shelf_rename.go) 在写锁内同步改名、移动记录目录并更新清单。`Named` 标记用户命名，避免列表摘要遮住新名称。改名保留采集时间、原始格式和内容校验值。
 - [shelf_view.go](../src/foldarc/shelf_view.go) 复用文件列表、缩略图、预览、选择、筛选和压缩草稿。存入文件中转站采用复制语义。剪切板自动读取文件列表时不主动遍历源目录。
 - 接口测试使用 [fakeDevice](../src/foldarc/shelf_test.go)，不需要读写用户剪切板。Windows 的 [原生测试](../src/foldarc/plugin_clip_windows_test.go) 分别验证内存块、图像转换及可选的独立窗口站。不能分配独立窗口站时，系统往返用例跳过。
 

@@ -192,7 +192,9 @@ func (s nativeSnapshot) materialize(auto bool) ([]string, []capture, error) {
 			s.formats[0].Data = nil
 		}
 		base.Extra = append(base.Extra, s.formats...)
-		if base.Kind != "对象" {
+		// Application metadata (e.g. a capture tool's editing state)
+		// accompanies the pixels; it must not hide an image from Pictures.
+		if base.Kind == "文本" {
 			for _, f := range s.formats {
 				if !strings.EqualFold(f.Name, "HTML Format") && !strings.EqualFold(f.Name, "Rich Text Format") {
 					base.Kind = "对象"
@@ -275,7 +277,7 @@ func platformRestore(in capture) error {
 		return nil
 	}
 	for i, f := range in.Extra {
-		if i == 0 && len(f.Data) == 0 && filepath.Ext(in.Name) == ".bin" {
+		if i == 0 && len(f.Data) == 0 && strings.EqualFold(filepath.Ext(in.Name), ".bin") {
 			f.Data = in.Data
 		}
 		if f.Name == "@text" {
@@ -291,7 +293,7 @@ func platformRestore(in capture) error {
 			return e
 		}
 	}
-	switch filepath.Ext(in.Name) {
+	switch strings.ToLower(filepath.Ext(in.Name)) {
 	case ".txt":
 		w, e := syscall.UTF16FromString(string(in.Data))
 		if e != nil {

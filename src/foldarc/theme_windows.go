@@ -69,7 +69,7 @@ func showMainWindow(ui uiCall, win, hwnd uintptr, win11 bool) {
 }
 
 var hints = map[string]string{
-	"shelfRestore": "还原到系统剪切板", "shelfAdd": "放入文件或文件夹", "shelfOptions": "插件设置", "shelfDelete": "移除所选记录  Del", "sendStation": "放入文件中转站", "pluginScan": "刷新用量", "p1Folder": "打开剪切板目录", "p2Folder": "打开中转站目录", "showEdits": "打开编辑副本", "tempScan": "刷新用量", "clearAlbums": "清理外部相册", "clearTransfers": "清理拖出副本",
+	"copyPreview": "复制选区，无选区时复制预览全文", "shelfRestore": "还原到系统剪切板", "shelfAdd": "放入文件或文件夹", "shelfOptions": "插件设置", "shelfDelete": "移除所选记录  Del", "sendStation": "放入文件中转站", "pluginScan": "刷新用量", "p1Folder": "打开剪切板目录", "p2Folder": "打开中转站目录", "showEdits": "打开编辑副本", "tempScan": "刷新用量", "clearAlbums": "清理外部相册", "clearTransfers": "清理拖出副本",
 	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名", "jumpLocation": "转到路径  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "openFolderRoot": "打开文件夹…", "newRoot": "独立压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
 	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",
 	"add": "添加文件或文件夹", "joinDraft": "回到正在制作的压缩包，加入所选文件",
@@ -92,7 +92,7 @@ var hints = map[string]string{
 	"mediaSeek": "播放进度", "mediaVolume": "音量", "muteMedia": "静音 / 取消静音",
 	"playMedia": "播放 / 暂停  Space", "restartMedia": "从头播放", "extract": "选择目标位置",
 
-	"pasteLocal": "粘贴文件  Ctrl+V", "copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
+	"holdLock": "修改保留至退出，解锁可继续", "holdDraft": "修改保留至退出，解锁可继续", "renameItem": "重命名  F2", "pasteLocal": "粘贴文件  Ctrl+V", "copyFiles": "复制为文件  Ctrl+C", "invert": "反选  Ctrl+I", "dense": "紧凑行距", "clearSel": "取消选择  Esc", "clearSearch": "清空搜索",
 	"settings": "设置  Ctrl+,", "backSettings": "返回  Esc", "toDark": "深色模式", "toLight": "浅色模式", "home": "首页",
 	"newTop": "压缩包", "resume": "文件列表", "openTop": "打开  Ctrl+O", "quick": "就地解压",
 	"find": "搜索  Enter", "test": "测试压缩包", "all": "全选 / 取消选择", "previousPage": "上一页", "nextPage": "下一页",

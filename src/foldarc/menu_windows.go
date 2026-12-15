@@ -55,11 +55,14 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				continue
 			}
 			enabled := uintptr(1)
+			if it.Op == "rename" && (m.a.v.Computer || len(m.a.selection) != 1) {
+				enabled = 0
+			}
 			if (it.Op == "cutFiles" || it.Op == "pinFolder") && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
 				enabled = 0
 			}
 			editor := it.Op == "editFile" || it.Op == "chooseEditor"
-			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || (it.Op == "paste" && !m.a.v.Local) || it.Op == "insert" || it.Op == "insertDir" || it.Op == "rename" || it.Op == "replace" || editor
+			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || (it.Op == "paste" && !m.a.v.Local) || it.Op == "insert" || it.Op == "insertDir" || it.Op == "replace" || editor
 			if editor {
 				for id := range m.a.selection {
 					if !canChooseEditor(m.a.b.items[id].name) {

@@ -34,6 +34,12 @@ func (a *app) suggestDestination() {
 		}
 		break
 	}
+	if a.temporaryInput(dir) {
+		dir, _ = os.UserHomeDir()
+		if len(a.files) > 1 {
+			base = "新建压缩包"
+		}
+	}
 	if !validLeaf(base) {
 		base = "新建压缩包"
 	}
@@ -90,7 +96,7 @@ func (d *sourceDraft) output(ext string) (string, error) {
 	return path, nil
 }
 
-func (a *app) chooseOutput() {
+func (a *app) chooseOutput() bool {
 	d := a.activeTab().form
 	ext := createFormats[d.options.Format]
 	hint, err := d.output(ext)
@@ -100,5 +106,7 @@ func (a *app) chooseOutput() {
 	if files := a.pick("save", hint); len(files) > 0 {
 		d.pinned = true
 		d.options.Destination = withExtension(files[0], ext)
+		return true
 	}
+	return false
 }

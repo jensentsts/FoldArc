@@ -18,6 +18,7 @@ type decision struct {
 	settingsTab                                          int
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
+	Lock, CanHold                                        bool
 	Input, Secret, Transfer                              bool
 }
 type editSession struct {
@@ -44,7 +45,7 @@ func (a *app) answer(c command) {
 	if d == nil || c.Request != d.ID || a.v.Busy {
 		return
 	}
-	if c.Index < 0 || c.Index > 3 || c.Index == 1 && d.Primary == "" || c.Index == 2 && d.Secondary == "" || c.Index == 3 && d.Other == "" {
+	if c.Index < 0 || c.Index > 4 || c.Index == 4 && !d.CanHold || c.Index == 1 && d.Primary == "" || c.Index == 2 && d.Secondary == "" || c.Index == 3 && d.Other == "" {
 		return
 	}
 	if d.settingsTab != 0 {
@@ -143,7 +144,7 @@ func (a *app) editAction(c command) {
 	}
 	switch c.Op {
 	case "rename":
-		a.ask(decision{Title: "重命名", Detail: e.name, Input: true, Name: path.Base(e.name), Primary: "下一步"}, func(_ int, name string) {
+		a.askRename(e, e.name, "下一步", func(name string) {
 			plan, err := a.b.renamePlan(id, name)
 			if err != nil {
 				a.status(err.Error(), true)

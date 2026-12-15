@@ -22,7 +22,7 @@ var menuActions = map[string]menuAction{
 	"open":          {"open", "打开压缩包…", "zip", "Ctrl+O"},
 	"switchRoot":    {"switchRoot", "切换到此压缩包", "zip", ""},
 	"closeRoot":     {"closeRoot", "关闭压缩包", "close", "Ctrl+W"},
-	"renameRoot":    {"renameRoot", "命名压缩包…", "rename", ""},
+	"renameRoot":    {"renameRoot", "重命名压缩包…", "rename", ""},
 	"openSelected":  {"openSelected", "批量打开压缩包", "zip", "Enter"},
 	"removeSources": {"removeSources", "从清单移除", "trash", "Del"},
 	"runProgram":    {"enter", "解压并运行…", "play", "Enter"},
@@ -141,6 +141,9 @@ func menuTree(kind string, portable bool) []menuNode {
 				add("openSelected")
 			}
 			add("packSelection", "cutFiles", "copyFiles", "paste")
+			if kind != "localManyMenu" {
+				add("rename")
+			}
 			sub("复制文本", "text", "copyNames", "localPaths")
 		}
 		add("", "systemFolder", "")
@@ -162,6 +165,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	case "sourcesMenu", "sourceChildMenu":
 		add("openLocal")
 		copyMenu()
+		add("rename")
 		if kind == "sourcesMenu" {
 			add("removeSources")
 		}

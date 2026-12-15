@@ -279,7 +279,7 @@ func (a *app) navigate(c command) {
 	}
 }
 func (a *app) upFromRoot() {
-	if a.sources != nil {
+	if a.sources != nil || a.v.Vacant {
 		return
 	}
 	if len(a.parents) > 0 {
@@ -313,6 +313,13 @@ func (a *app) treeRows() {
 	v.FolderID = 0
 	v.Shelf = 0
 	v.ShelfTop = false
+	if v.Vacant {
+		v.CanUp, v.ArchiveRoot = false, false
+		v.Address = ""
+		v.Crumbs = []nodeView{{ID: rootID, Name: "压缩包", Active: true}}
+		a.tabTree()
+		return
+	}
 	if a.b.local {
 		if f := a.containingFolder(a.b.file); f != nil {
 			v.FolderID = f.id

@@ -129,3 +129,14 @@ func TestMarkupIcons(t *testing.T) {
 		t.Fatal("unknown icon in native markup")
 	}
 }
+
+// The bootstrap columns have no Order until the first layout. Duplicate keys
+// can orphan Core UI bindings when the first real set of columns replaces them.
+func TestNativeColumnSlotKeys(t *testing.T) {
+	raw, err := os.ReadFile("../ui/main.uix")
+	must(t, err)
+	const keyed = `v-for="(c,slot) in gridLayout.Slots" :key="slot"`
+	if strings.Count(string(raw), keyed) != 2 || strings.Contains(string(raw), `:key="c.Order"`) {
+		t.Fatal("header and parent row require unique column keys before the first layout")
+	}
+}

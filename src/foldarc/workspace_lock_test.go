@@ -121,7 +121,7 @@ func TestLockReviewsExternalEditsFirst(t *testing.T) {
 		t.Fatal("external changes skipped", a.v.Status)
 	}
 	reply(t, a, 1, "")
-	if a.v.Dialog == nil || a.v.Dialog.Primary != "保存后只读" || a.v.ReadOnly || member(t, a.b, "edit.txt") != "changed" {
+	if a.v.Dialog == nil || a.v.Dialog.Primary != "保存" || a.v.ReadOnly || member(t, a.b, "edit.txt") != "changed" {
 		t.Fatal("lost external changes", a.v.Status)
 	}
 	reply(t, a, 1, "")
@@ -142,7 +142,7 @@ func TestLockPreservesNamedEmptyDraft(t *testing.T) {
 	workspaceStep(t, a, "renameRoot", tab.id)
 	reply(t, a, 1, "待补充")
 	workspaceStep(t, a, "toggleLock", 0)
-	if a.v.Dialog == nil || a.v.Dialog.Secondary != "保留草稿并锁定" {
+	if a.v.Dialog == nil || a.v.Dialog.Secondary != "仅锁定" {
 		t.Fatal("name change missing")
 	}
 	reply(t, a, 2, "")

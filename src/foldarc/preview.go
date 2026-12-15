@@ -35,6 +35,8 @@ type preview struct {
 	columns                           []string
 	Title, Info, Kind, Note, Modified string
 	Lines                             []previewLine
+	Plain                             string `json:",omitempty"`
+	Selectable, Partial               bool
 	Serial                            uint64
 }
 type previewData struct {
@@ -164,6 +166,11 @@ func (a *app) refreshPreview() {
 	b := a.b
 	id := a.nav.dir
 	p := preview{Serial: a.peek.serial, Title: a.v.Title, Kind: "summary"}
+	if a.v.Vacant {
+		p.Info = "选择左侧项目或打开压缩包"
+		a.v.Preview = p
+		return
+	}
 	if b.file == pcPath {
 		p.Info = fmt.Sprintf("%d 个驱动器", len(b.drives))
 		for _, drive := range b.drives {
@@ -207,6 +214,9 @@ func (a *app) refreshPreview() {
 		if id == rootID {
 			p.Info = a.v.Kind + "  ·  " + a.v.Description
 			if a.v.ShelfTop {
+				if b.shelf != nil && len(a.order) != len(b.items) {
+					d = &b.shelf.visible
+				}
 				if a.v.Shelf == clipID {
 					p.Info = "按日期、类型或内容查找"
 					p.Note = "单选后按 Ctrl+C 还原"
@@ -261,6 +271,16 @@ func (a *app) refreshPreview() {
 	e := b.items[id]
 	ext := strings.ToLower(strings.TrimPrefix(path.Ext(e.name), "."))
 	p.Info = strings.ToUpper(shorten(ext, 12)) + "  ·  " + size(e.size)
+	delay := 85 * time.Millisecond
+	if a.v.Shelf == clipID && b.shelf != nil {
+		if rec := b.shelf.records[e.name]; rec != nil && rec.Kind == "文本" {
+			delay = 0
+			if !rec.Named {
+				p.Title = "剪切板文本"
+			}
+			p.Info = size(e.size)
+		}
+	}
 	if nestedArchive(e.name) && (outlineKind(e.name) == "" || (!b.local && e.size > 32<<20)) {
 		p.Kind = "info"
 		p.Note = "双击打开压缩包"
@@ -279,7 +299,7 @@ func (a *app) refreshPreview() {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(85 * time.Millisecond):
+		case <-time.After(delay):
 		}
 		a.worker.Lock()
 		defer a.worker.Unlock()
@@ -494,6 +514,16 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		if err != cut && !oneOf(ext, "txt md markdown mdx csv tsv json xml yaml yml toml ini log conf rst tex srt ass go rs java c cpp cc h hpp py js css html") && d.systemThumbnail(ctx, raw) {
 			return nil
 		}
+		if err == cut && !utf8.Valid(raw) {
+			// A UTF-8 prefix may end in the middle of a character. Do
+			// not decode the entire prefix as a different encoding.
+			for i := 1; i < utf8.UTFMax && i < len(raw); i++ {
+				if !utf8.FullRune(raw[len(raw)-i:]) && utf8.Valid(raw[:len(raw)-i]) {
+					raw = raw[:len(raw)-i]
+					break
+				}
+			}
+		}
 		txt, ok := decodeText(raw)
 		if !ok {
 			return errors.New("二进制文件 · 仅显示属性")
@@ -520,7 +550,30 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 			}
 			d.plain(txt, false)
 		default:
-			d.plain(txt, oneOf(ext, "md markdown mdx"))
+			markdown := oneOf(ext, "md markdown mdx")
+			note := d.Note
+			d.plain(txt, markdown)
+			if !markdown && txt != "" {
+				// Use the decoded source, not the whitespace-normalized line
+				// summary. The preview never needs the whole of a large file.
+				const bound = 256 << 10
+				d.Note = note
+				d.Partial = err == cut || len(txt) > bound
+				if len(txt) > bound {
+					txt = txt[:bound]
+				}
+				if d.Partial {
+					for len(txt) > 0 {
+						if _, n := utf8.DecodeLastRuneInString(txt); n != 1 || txt[len(txt)-1] < utf8.RuneSelf {
+							break
+						}
+						txt = txt[:len(txt)-1]
+					}
+					d.Note = "仅预览开头内容"
+				}
+				d.Plain = txt
+				d.Selectable = txt != "" && !strings.ContainsRune(txt, 0)
+			}
 		}
 	}
 	return nil

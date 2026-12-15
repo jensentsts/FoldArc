@@ -25,6 +25,7 @@ type shelfRecord struct {
 	Created         time.Time
 	Bytes           int64
 	Formats         []string `json:",omitempty"`
+	Named           bool     `json:",omitempty"`
 }
 type capture = plugins.Item
 type rawFormat = plugins.Representation
@@ -87,6 +88,11 @@ func (s shelfStore) index() ([]*shelfRecord, error) {
 		var r shelfRecord
 		if e != nil || json.Unmarshal(b, &r) != nil || !validLeaf(r.Name) || receipt(r.Name) != d.Name() || r.Bytes < 0 || r.Bytes > 2048<<20 || r.Created.IsZero() || len(r.Formats) > maxShelfObjects {
 			continue
+		}
+		// v1 could classify an image with an extra native format as an
+		// object. Correct the projection, keeping the original bytes intact.
+		if r.Kind == "对象" && r.Key != "" && picture(r.Name) {
+			r.Kind = "图片"
 		}
 		out = append(out, &r)
 	}

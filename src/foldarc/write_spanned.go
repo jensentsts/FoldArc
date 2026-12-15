@@ -25,7 +25,10 @@ func (w *volumeWriter) reserve(size int64) (int, int64, error) {
 	}
 	return w.count - 1, w.used, nil
 }
-func packSpanned(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) (err error) {
+func packSpanned(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) error {
+	return packNamedSpanned(ctx, files, out, mode, pw, limit, notify, nil)
+}
+func packNamedSpanned(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress, names draftNames) (err error) {
 	if formatOf(out) != "zip" || limit < 64<<10 || limit > 1<<40 {
 		return errors.New("传统 ZIP 分卷需要指定 ZIP 格式和分卷大小")
 	}
@@ -42,7 +45,7 @@ func packSpanned(ctx context.Context, files []string, out, mode, pw string, limi
 	}
 	defer os.RemoveAll(stage)
 	src := filepath.Join(stage, "source.zip")
-	if err = packWithPassword(ctx, files, src, mode, pw, notify); err != nil {
+	if err = packNamedVolumes(ctx, files, src, mode, pw, 0, notify, names); err != nil {
 		return err
 	}
 	f, err := os.Open(src)

@@ -16,15 +16,18 @@ import (
 
 type bounds struct{ l, t, r, b float32 }
 type gesture struct {
-	parent                     bool
-	pointerX, pointerY         float32
-	x, y, top, h               float32
-	id                         int
-	ctrl, shift, check, boxing bool
-	original                   map[int]bool
-	lastLo, lastHi             int
+	root, target                    int
+	focused, files, dragging, after bool
+	parent                          bool
+	pointerX, pointerY              float32
+	x, y, top, h                    float32
+	id                              int
+	ctrl, shift, check, boxing      bool
+	original                        map[int]bool
+	lastLo, lastHi                  int
 }
 type listMouse struct {
+	dropTree                    bool
 	treeHint                    string
 	treeFocused                 bool
 	glow                        homeGlow
@@ -72,6 +75,9 @@ func (m *listMouse) finish(cancel bool) {
 		return
 	}
 	m.gesture = nil
+	if g.files || g.root > 0 {
+		m.hideDrop()
+	}
 	if g.boxing {
 		m.ui("widget_set_visible", m.overlay, 0)
 		m.ui("window_invalidate", m.win)
@@ -90,7 +96,7 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	if !m.enabled() || m.expanded {
 		return false
 	}
-	if m.beginSplitter(x, y, double) || m.pressHeader(x, y, double) {
+	if m.beginSplitter(x, y, double) || m.pressHeader(x, y, double) || m.beginRootDrag(x, y) {
 		return true
 	}
 	a := m.a
@@ -157,6 +163,10 @@ func (m *listMouse) move(x, y float32) {
 	}
 	a := m.a
 	clip := m.rect(m.scroll)
+	if g.root > 0 || g.files {
+		m.trackTreeDrag(x, y, false)
+		return
+	}
 	if !g.boxing {
 		dx, dy := abs32(x-g.x), abs32(y-g.y)
 		if dx < 4 && dy < 4 {
@@ -182,12 +192,12 @@ func (m *listMouse) move(x, y float32) {
 				nameLeft += float32(slot.Width)
 			}
 			onName := g.x >= nameLeft && g.x <= min(clip.r-12, nameRight+nameLeft-clip.l)
-			if (onName || m.geometry.Mode >= 2) && (a.selection[g.id] || dx >= dy) {
+			if onName || m.geometry.Mode >= 2 && (a.selection[g.id] || dx >= dy || m.inTree(x, y)) {
 				if !a.selection[g.id] {
 					a.act(command{Op: "select", Index: g.id})
 				}
-				m.gesture = nil
-				m.enqueue(command{Op: "dragFiles"})
+				g.files = true
+				m.trackTreeDrag(x, y, false)
 				return
 			}
 		}
@@ -249,6 +259,10 @@ func (g *gesture) hits(y, first float32, count, cols, lead int) (int, int) {
 // anchor in content coordinates even while the viewport moves.
 func (m *listMouse) autoScroll() {
 	g := m.gesture
+	if g != nil && g.root > 0 && g.dragging && g.target > 0 {
+		m.scrollRoots(g)
+		return
+	}
 	if g == nil || !g.boxing {
 		return
 	}
@@ -290,6 +304,12 @@ func (m *listMouse) release() {
 		return
 	}
 	m.finish(false)
+	if g.files || g.root > 0 {
+		if m.enabled() {
+			m.endTreeDrag(g)
+		}
+		return
+	}
 	if g.boxing {
 		m.a.refreshPreview()
 		m.a.revision++
@@ -564,6 +584,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
+	text := find("plainPreview")
+	ui("widget_on_focus", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
+	ui("widget_on_blur", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
 	pageNumber := find("previewNumber")
 	ui("widget_on_focus", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; ui("text_input_select_all", pageNumber); return 0 }), 0)
 	ui("widget_on_blur", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
@@ -719,6 +742,11 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			return 1
 		}
 		switch msg {
+		case 0x233: // WM_DROPFILES, before Core UI consumes the HDROP
+			var pt [2]int32
+			ok, _, _ := shell.NewProc("DragQueryPoint").Call(wp, uintptr(unsafe.Pointer(&pt[0])))
+			k := scaleFor(hwnd)
+			m.dropTree = ok != 0 && m.enabled() && m.inTree(float32(pt[0])*k, float32(pt[1])*k)
 		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
 			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
 				setCursor.Call(resizeCursor)
@@ -820,6 +848,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				return 0
 			case 0x202:
 				resizing := m.splitter != nil
+				if g := m.gesture; g != nil && (g.files || g.root > 0) {
+					m.trackTreeDrag(x, y, true)
+				}
 				m.release()
 				if resizing && m.splitterAt(x, y) == "" {
 					// Capture suppresses WM_SETCURSOR. Restore the control's

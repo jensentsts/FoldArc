@@ -19,6 +19,7 @@ type shelfListing struct {
 	search, labels map[string]string
 	usage          string
 	days, kind     int
+	visible        branch
 }
 
 var shelfTypes = []string{"全部", "文本", "图片", "文件", "对象"}
@@ -84,7 +85,9 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 				}
 			}
 		}
-		if label != "" {
+		if r.Kind == "文本" && label != "" && !r.Named {
+			l.labels[item.name] = label
+		} else if label != "" && !r.Named {
 			l.labels[item.name] = r.Created.Local().Format("01-02 15:04") + "   " + label
 		}
 		l.search[item.name] = extra
@@ -98,6 +101,7 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 }
 func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 	var out []int
+	l.visible = branch{packed: -1}
 	q = strings.ToLower(q)
 	now := time.Now()
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1-l.days)
@@ -109,6 +113,12 @@ func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 		}
 		if q == "" || containsLower(e.name, q) || containsLower(l.search[e.name], q) {
 			out = append(out, id)
+			if e.dir {
+				l.visible.folders++
+			} else {
+				l.visible.files++
+			}
+			l.visible.bytes += max(0, e.size)
 		}
 	}
 	return out

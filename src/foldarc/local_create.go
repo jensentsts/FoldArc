@@ -33,7 +33,7 @@ type createTarget struct {
 }
 
 func (a *app) newItem(c command) {
-	if !a.v.listing() || a.b == nil || a.denyWrite() {
+	if !a.v.listing() || a.v.Vacant || a.b == nil || a.denyWrite() {
 		return
 	}
 	t := createTarget{local: a.b.local, title: "新建文件"}

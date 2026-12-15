@@ -55,7 +55,7 @@ func (a *app) jump(text string) {
 		text += "\\"
 	}
 	name := filepath.ToSlash(text)
-	if !a.b.local {
+	if !a.b.local && !a.v.Vacant {
 		prefix := filepath.ToSlash(a.archiveAddress())
 		if name == prefix {
 			a.browse(rootID, true)

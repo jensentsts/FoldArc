@@ -43,6 +43,9 @@ func (a *app) itemKey(id int) string {
 
 func (a *app) location() location {
 	p := location{screen: a.v.Screen, settings: a.v.Settings}
+	if a.v.Vacant && p.settings == 0 {
+		return location{screen: "workspace"}
+	}
 	if a.v.Opening {
 		return location{screen: "home"}
 	}
@@ -88,7 +91,7 @@ func (a *app) location() location {
 
 func (a *app) historyFlags() {
 	h := &a.history
-	a.v.CanBack = len(h.past) > 0 || a.v.Screen == "list" && a.b != nil && a.b.kind != "folder"
+	a.v.CanBack = len(h.past) > 0 || a.v.Screen == "list" && a.b != nil && a.b.kind != "folder" && !a.v.Vacant
 	a.v.CanForward = len(h.future) > 0 || a.v.Screen == "list" && a.nav.reenter != 0 && a.v.Settings == 0
 	a.v.HistoryPos = h.position
 	a.v.HasDraft = a.adding != nil || h.draft != nil && !h.draft.tab.locked && h.draft.result == "" && a.sources == nil
@@ -184,6 +187,8 @@ func (a *app) resumeVisit() {
 		if p.settings == 4 || p.settings == 6 {
 			a.pluginPanel()
 		}
+	case p.screen == "workspace":
+		a.emptyWorkspace()
 	case p.screen == "home":
 		a.stop()
 		a.home()

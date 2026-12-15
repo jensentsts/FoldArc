@@ -1,0 +1,153 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+)
+
+// A drop on the tree adds a workspace root. The contents of the active
+// book, including a locked draft, are never the target of this gesture.
+func (a *app) dropOnTree(paths []string) {
+	if !a.v.listing() || a.v.Settings != 0 || a.v.Dialog != nil || a.v.Busy || len(paths) == 0 {
+		return
+	}
+	if len(a.edit.copies) > 0 {
+		a.review(func() { a.dropOnTree(paths) })
+		return
+	}
+	if len(paths) == 1 {
+		info, err := os.Stat(paths[0])
+		if err != nil {
+			a.status(err.Error(), true)
+			return
+		}
+		if info.IsDir() {
+			a.explore(paths[0], "", "pin")
+			return
+		}
+		if nestedArchive(paths[0]) {
+			a.open(paths[0], "")
+			return
+		}
+	}
+	a.remember()
+	a.leaveSources()
+	a.startDraft(nil)
+	a.appendFiles(paths)
+	a.loadSources()
+}
+
+// Retain internal archive extractions until the end of the session. Cache
+// cleanup may only retire completed transfers, never an active draft input.
+type treeCopy struct {
+	dir  string
+	info os.FileInfo
+}
+
+func (a *app) releaseTreeCopies() {
+	for _, c := range a.treeCopies {
+		if st, err := os.Lstat(c.dir); err == nil && os.SameFile(st, c.info) {
+			if f, e := os.OpenFile(filepath.Join(c.dir, transferMarker), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); e == nil {
+				_, _ = f.WriteString(filepath.Base(c.dir))
+				_ = f.Close()
+			}
+		}
+	}
+	a.treeCopies = nil
+}
+
+func (a *app) dropSelectionOnTree() {
+	if !a.v.listing() || a.v.Settings != 0 || a.b == nil || len(a.selection) == 0 || a.v.Computer {
+		return
+	}
+	if len(a.edit.copies) > 0 {
+		a.review(a.dropSelectionOnTree)
+		return
+	}
+	if a.b.local {
+		var paths []string
+		for _, id := range a.order {
+			if a.selection[id] {
+				paths = append(paths, filepath.Join(a.b.file, a.b.items[id].name))
+			}
+		}
+		a.dropOnTree(paths)
+		return
+	}
+	sel := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.selection)}
+	owned := maps.Clone(a.pasted)
+	a.run("正在准备工作区…", func(ctx context.Context, notify progress) (func(), error) {
+		batch, err := sel.prepareTransfer(ctx, notify)
+		if err != nil {
+			return nil, err
+		}
+		handed := false
+		defer func() {
+			if !handed && batch.dir != "" {
+				_ = os.RemoveAll(batch.dir)
+			}
+		}()
+		if batch.dir != "" {
+			if err = os.Remove(filepath.Join(batch.dir, transferMarker)); err != nil {
+				return nil, err
+			}
+		} else if len(owned) > 0 {
+			// Closing a source draft may remove its pasted files. Keep an
+			// independent snapshot for the new tab.
+			for i, file := range batch.paths {
+				if _, ok := owned[file]; !ok {
+					continue
+				}
+				if batch.dir == "" {
+					base, e := jobRoot(ctx).cache("transfers")
+					if e != nil {
+						return nil, e
+					}
+					if e = os.MkdirAll(base, 0700); e != nil {
+						return nil, e
+					}
+					batch.dir, err = os.MkdirTemp(base, "transfer-")
+					if err != nil {
+						return nil, err
+					}
+				}
+				name := filepath.Join(batch.dir, filepath.Base(file))
+				if _, err = (shelfStore{base: batch.dir}).copyInput(ctx, file, name, maxTransferSize); err != nil {
+					return nil, err
+				}
+				batch.paths[i] = name
+			}
+		}
+		if len(batch.paths) == 0 {
+			return nil, errors.New("请先选择文件或目录")
+		}
+		var info os.FileInfo
+		if batch.dir != "" {
+			info, err = os.Lstat(batch.dir)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		handed = true
+		return func() {
+			if batch.dir != "" {
+				a.treeCopies = append(a.treeCopies, treeCopy{batch.dir, info})
+			}
+			a.dropOnTree(batch.paths)
+		}, nil
+	})
+}
+
+func (a *app) temporaryInput(path string) bool {
+	if _, ok := a.cfg.shelfAt(path); ok {
+		return true
+	}
+	return slices.ContainsFunc(a.treeCopies, func(c treeCopy) bool { return under(c.dir, path) })
+}

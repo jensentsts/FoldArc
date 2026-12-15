@@ -30,6 +30,8 @@ type archiveTab struct {
 type workspace struct {
 	adding          *archiveTab
 	tabs            []*archiveTab
+	rootOrder       []int
+	treeCopies      []treeCopy
 	folders         []*folderRoot
 	serial, menuTab int
 	batchNote       string
@@ -171,7 +173,7 @@ func (a *app) workspaceView() {
 func (a *app) tabTree() {
 	t := a.activeTab()
 	v := &a.v
-	if a.cfg.HideTree || len(v.Tree) == 0 || (t == nil && (!v.Local || len(a.folders) == 0 && len(a.tabs) == 0 && !a.cfg.hasShelves())) {
+	if a.cfg.HideTree || !v.Vacant && (len(v.Tree) == 0 || t == nil && (!v.Local || len(a.folders) == 0 && len(a.tabs) == 0 && !a.cfg.hasShelves())) {
 		return
 	}
 	// Inactive roots use a different ID range from disk.nodes and crumbs.
@@ -193,17 +195,25 @@ func (a *app) tabTree() {
 		rows = append(rows, n)
 		rows = append(rows, v.Tree[1:]...)
 	}
+	roots := make([]nodeView, 0, len(a.tabs)+len(a.folders)+2)
 	for _, other := range a.tabs {
-		appendRoot(nodeView{TabID: other.id, ID: -4000000 - other.id, Name: other.title(), Hint: other.file, Dirty: other.unsaved(), Indent: "indent0"}, other == t)
+		roots = append(roots, nodeView{TabID: other.id, ID: -4000000 - other.id, Name: other.title(), Hint: other.file, Dirty: other.unsaved(), Indent: "indent0"})
 	}
 	for _, f := range a.folders {
-		appendRoot(nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: "folder", Name: folderLabel(f.dir), Hint: f.dir, Indent: "indent0"}, f.id == v.FolderID)
+		roots = append(roots, nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: "folder", Name: folderLabel(f.dir), Hint: f.dir, Indent: "indent0"})
 	}
-	for id := 1; id < len(shelves); id++ {
+	providers := []int{clipID, stationID}
+	if a.cfg.StationFirst {
+		slices.Reverse(providers)
+	}
+	for _, id := range providers {
 		if f := a.shelfRoot(id); f != nil {
 			m := shelves[id]
-			appendRoot(nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: m.Icon, Name: m.Name, Hint: f.dir, Indent: "indent0"}, v.FolderID == f.id)
+			roots = append(roots, nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: m.Icon, Name: m.Name, Hint: f.dir, Indent: "indent0"})
 		}
+	}
+	for _, r := range a.orderedRoots(roots) {
+		appendRoot(r, t != nil && t.id == r.TabID || r.TabID == v.FolderID)
 	}
 	if v.Local && v.FolderID == 0 {
 		rows = append(rows, v.Tree...)
@@ -211,9 +221,19 @@ func (a *app) tabTree() {
 	v.Tree = rows
 }
 
+func (a *app) emptyWorkspace() {
+	a.stop()
+	a.closeBooks()
+	a.adding = nil
+	// Give the shared list a real, empty tree, with no filesystem target
+	// and no draft. Only New or an explicit file drop creates a tab.
+	a.b = &book{kind: "workspace"}
+	a.list()
+}
+
 // The caption switches workspaces. Only explicit New actions add another root.
 func (a *app) showArchives() {
-	if !a.v.listing() {
+	if a.v.Vacant || !a.v.listing() && a.v.Screen != "home" {
 		return
 	}
 	if t := a.activeTab(); t != nil {
@@ -233,7 +253,7 @@ func (a *app) showArchives() {
 		a.rootAction(command{Op: "switchRoot", Index: a.tabs[0].id})
 		return
 	}
-	a.act(command{Op: "new"})
+	a.switchTo(location{screen: "workspace"}, nil)
 }
 
 func (a *app) rootAction(c command) {
@@ -288,7 +308,7 @@ func (a *app) rootAction(c command) {
 		a.browse(rootID, true)
 		return
 	}
-	if !a.v.listing() {
+	if !a.v.listing() && a.v.Screen != "home" {
 		return
 	}
 	p := t.last
@@ -362,8 +382,8 @@ func (a *app) closeTab(t *archiveTab) {
 			p.draft = next.form
 		}
 		a.switchTo(p, nil)
-	} else if len(a.folders) > 0 {
-		a.explore(a.folders[0].dir, "", "dir")
+	} else {
+		a.emptyWorkspace()
 	}
 }
 func (a *app) toggleLock() { a.requestLock("") }
@@ -378,18 +398,16 @@ func (a *app) requestLock(password string) {
 		return
 	}
 	if !t.locked && t.unsaved() {
-		d := decision{Title: "切换为只读前保存更改？", Detail: t.title(), Note: "放弃修改将恢复上次保存的内容和压缩设置。", Primary: "保存后只读", Secondary: "放弃修改"}
+		d := decision{Lock: true, Title: "切换为只读", Detail: t.title(), Primary: "保存", Secondary: "仅锁定", Other: "另存为…"}
 		if t.file != "" {
-			d.Detail = t.file
-		}
-		if t.file == "" {
-			d.Note, d.Secondary = "保留草稿仅在本次会话中有效，解锁后可继续编辑。", "保留草稿并锁定"
+			d.Secondary, d.CanHold = "放弃修改", true
 		}
 		a.ask(d, func(choice int, _ string) {
 			if t != a.activeTab() || t.locked {
 				return
 			}
-			if choice == 1 {
+			switch choice {
+			case 1, 3:
 				if t.hasSecret && password == "" {
 					a.status("请重新输入密码后再保存", true)
 					return
@@ -398,11 +416,26 @@ func (a *app) requestLock(password string) {
 					a.status("当前格式不支持密码，请更换格式或清空密码", true)
 					return
 				}
+				if choice == 3 {
+					if !a.chooseOutput() {
+						return
+					}
+					a.treeRows()
+					if t.file != "" && fileKey(t.form.options.Destination) == fileKey(t.file) {
+						a.status("另存为请选择其他文件名", true)
+						return
+					}
+				}
 				a.act(command{Op: "save", Password: password, lockAfterSave: true})
-			} else if t.file == "" {
+			case 2:
+				if t.file != "" {
+					a.discardAndLock(t)
+					return
+				}
+				fallthrough
+			case 4:
 				a.setLock(t, true)
-			} else {
-				a.discardAndLock(t)
+				a.status("已锁定 · 未保存的更改保留至本次退出", false)
 			}
 		})
 		return
@@ -452,6 +485,10 @@ func (a *app) workspaceAction(c command) bool {
 	switch c.Op {
 	case "toggleLock":
 		a.requestLock(c.Password)
+	case "moveRoot":
+		a.moveRoot(c.Index, c.End, c.Mode == "after")
+	case "treeDrop":
+		a.dropSelectionOnTree()
 	case "openFolderRoot":
 		if a.v.listing() {
 			if p := a.pick("folder", ""); len(p) > 0 {

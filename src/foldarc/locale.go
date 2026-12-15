@@ -54,6 +54,7 @@ func (a *app) present() view {
 		for id := range a.selection {
 			r := a.b.shelf.records[a.b.items[id].name]
 			v.Restorable = r != nil && r.Key != ""
+			v.TextClip = v.Restorable && v.Shelf == clipID && r.Kind == "文本"
 		}
 	}
 	if a.b != nil && (v.listing() || v.Screen == "gallery") {
@@ -194,6 +195,12 @@ const catalog = `
 近 7 天|7 days|7 日間
 全部|All|すべて
 文本|Text|テキスト
+拖入文件或打开压缩包|Drop files or open an archive|ファイルをドロップするか書庫を開く
+选择左侧项目或打开压缩包|Select an item on the left or open an archive|左側の項目を選択するか書庫を開く
+复制全文|Copy all text|全文をコピー
+复制选区，无选区时复制预览全文|Copy selection or all preview text|選択範囲またはプレビュー全文をコピー
+剪切板文本|Clipboard text|クリップボードのテキスト
+已复制文本|Text copied|テキストをコピーしました
 对象|Object|オブジェクト
 天|d|日
 临时文件与副本|Temporary files and copies|一時ファイルとコピー
@@ -408,12 +415,18 @@ HTML 网页|HTML page|HTML ページ
 添加文件|Add files|ファイルを追加
 保存压缩包|Save archive|保存
 只读|Read only|読取専用
-切换为只读前保存更改？|Save changes before switching to read-only?|読み取り専用にする前に変更を保存しますか？
-保存后只读|Save and lock|保存してロック
-放弃修改|Discard changes|変更を破棄
-保留草稿并锁定|Keep draft and lock|下書きを残してロック
-保留草稿仅在本次会话中有效，解锁后可继续编辑。|The draft stays in this session. Unlock to resume editing.|下書きはこのセッションに残ります。ロックを解除して編集できます。
-放弃修改将恢复上次保存的内容和压缩设置。|Discarding reverts the contents and settings to the last save.|破棄すると内容と圧縮設定が前回の保存時に戻ります。
+切换为只读|Switch to read-only|読み取り専用に切り替え
+保存|Save|保存
+仅锁定|Lock only|ロックのみ
+未保存|Unsaved|未保存
+正在准备工作区…|Preparing workspace…|ワークスペースを準備中…
+拖到此处新建压缩包|Drop to create an archive|ここにドロップして書庫を作成
+拖到此处打开|Drop to open|ここにドロップして開く
+剪切板快照需保留原扩展名|Keep the original clipboard file extension|元の拡張子を維持してください
+修改保留至退出，解锁可继续|Keep changes until exit. Unlock to continue.|変更は終了まで保持されます
+已锁定 · 未保存的更改保留至本次退出|Locked · Unsaved changes stay until exit|ロック中 · 未保存の変更は終了まで保持
+另存为请选择其他文件名|Choose a different name for the copy|別のファイル名を選択してください
+放弃修改|Discard|変更を破棄
 已保存并切换为只读|Saved and locked|保存してロックしました
 已放弃修改并切换为只读|Changes discarded and archive locked|変更を破棄してロックしました
 请重新输入密码后再保存|Re-enter the password before saving|パスワードを再入力してください
@@ -568,6 +581,15 @@ HTML 网页|HTML page|HTML ページ
 没有可用的默认应用|No default app available|既定のアプリがありません
 无法打开应用选择器，请先解压后打开|App chooser unavailable. Extract the file to open it.|アプリを選択できません。展開してから開いてください。
 重命名|Rename|名前を変更
+重命名压缩包…|Rename archive…|書庫の名前を変更…
+正在重命名…|Renaming…|名前を変更中…
+只更改包内名称，原文件保持不变。|Changes the name in the archive only. Source files are kept intact.|書庫内の名前のみを変更します。元のファイルは変更されません。
+只更改历史记录的名称，保留原始内容。|Only the name of this history item will change.|履歴内の名前のみを変更します。
+只更改中转副本的名称，保留原件。|Only the temporary copy will be renamed.|一時コピーの名前のみを変更します。
+此项正在使用，请先关闭压缩包或从草稿移除。|This item is in use. Close its archive or remove it from the draft first.|使用中です。書庫を閉じるか、下書きから削除してください。
+项目已变化，请刷新后重试|The item has changed. Refresh and try again.|項目が変更されました。更新してから再試行してください。
+未填写扩展名时保留|If omitted, keep extension|省略時に維持する拡張子
+单文件流无法保存自定义名称，请改用 ZIP 或 TAR|Use ZIP or TAR to store custom names.|名前を保存するには ZIP または TAR を選択してください。
 替换文件|Replace file|ファイルを置換
 删除|Delete|削除
 打开文件夹|Open folder|フォルダーを開く

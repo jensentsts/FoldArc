@@ -116,6 +116,12 @@ func TestShelfIsolatedClipboard(t *testing.T) {
 	if err != nil || len(items) == 0 || !bytes.Equal(items[0].Data, txt.Data) || !bytes.HasPrefix(items[0].Extra[0].Data, raw) {
 		t.Fatal("native restore", err)
 	}
+	const body = "首行  正文\r\n\r\n\t粘贴 📝"
+	must(t, copyPathText(body))
+	_, texts, err := platformCapture(true, false)
+	if err != nil || len(texts) != 1 || texts[0].Kind != "文本" || string(texts[0].Data) != body {
+		t.Fatal("plain text copy", err)
+	}
 	var pix bytes.Buffer
 	im := image.NewNRGBA(image.Rect(0, 0, 5, 5))
 	im.Set(1, 1, color.NRGBA{1, 2, 3, 255})
@@ -206,10 +212,10 @@ func TestNativeMixedClipboardBuffers(t *testing.T) {
 	im.Set(2, 1, color.NRGBA{4, 26, 63, 255})
 	must(t, png.Encode(&buf, im))
 	dib := block(pngDIB(buf.Bytes()))
-	snap := nativeSnapshot{text: text, pixels: dib, formats: []rawFormat{{Name: "Sample Object", Data: raw}}}
+	snap := nativeSnapshot{text: text, pixels: dib, formats: []rawFormat{{Name: "application/x-capturer-status", Data: raw}}}
 	_, items, e := snap.materialize(true)
 	must(t, e)
-	if len(items) != 1 || items[0].Kind != "对象" || len(items[0].Extra) != 2 {
+	if len(items) != 1 || items[0].Kind != "图片" || len(items[0].Extra) != 2 {
 		t.Fatal("mixed formats")
 	}
 	s, _ := a.cfg.store(1)

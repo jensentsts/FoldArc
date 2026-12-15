@@ -259,6 +259,9 @@ func desktop(a *app) error {
 	var revealed string
 	var maskPasswords = func() {}
 	lastPageNumber, lastPageCount := 0, 0
+	var plainControl uintptr
+	var lastPlain string
+	var lastTextSerial uint64
 	push := func() {
 		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
@@ -280,7 +283,23 @@ func desktop(a *app) error {
 		}
 		v := a.present()
 		assets.decorate(a, &v)
+		// Keep selection and scrolling intact on unrelated state updates.
+		plain := v.Preview.Plain
+		if !v.Preview.Selectable || a.cfg.HidePreview || !v.listing() {
+			plain = ""
+		}
+		v.Preview.Plain = ""
+		if v.Preview.Selectable {
+			v.Preview.Lines = nil
+		}
 		set("v", v)
+		if plainControl != 0 && (lastPlain != plain || plain != "" && lastTextSerial != v.Preview.Serial) {
+			ptr := wide(plain)
+			ui("text_area_set_text", plainControl, uintptr(unsafe.Pointer(ptr)))
+			runtime.KeepAlive(ptr)
+			ui("text_area_set_selection", plainControl, 0, 0)
+			lastPlain, lastTextSerial = plain, v.Preview.Serial
+		}
 		if v.Preview.Page != lastPageNumber || v.Preview.Pages != lastPageCount {
 			lastPageNumber, lastPageCount = v.Preview.Page, v.Preview.Pages
 			set("pageDraft", fmt.Sprint(lastPageNumber))
@@ -288,6 +307,9 @@ func desktop(a *app) error {
 		if focus && dialogInput != 0 {
 			ui("window_relayout", win)
 			ui("window_focus_widget", win, dialogInput)
+			if d := a.v.Dialog; d != nil && d.Name != "" && !d.Secret {
+				ui("text_input_select_all", dialogInput)
+			}
 		}
 	}
 	push()
@@ -324,6 +346,8 @@ func desktop(a *app) error {
 		}
 		return w
 	}
+	plainControl = find("plainPreview")
+	ui("text_area_set_read_only", plainControl, 1)
 	dialogInput = find("editInput")
 	maskPasswords = func() {
 		if revealed == "" {
@@ -600,7 +624,12 @@ func desktop(a *app) error {
 			if !a.v.Draft && !a.v.Busy && !a.v.Local {
 				set("q", "")
 			}
-			a.dropWithKeys(drops, dropCtrl, dropShift)
+			if mouse.dropTree {
+				a.dropOnTree(drops)
+			} else {
+				a.dropWithKeys(drops, dropCtrl, dropShift)
+			}
+			mouse.dropTree = false
 			drops = nil
 		}
 		queue := commands
@@ -846,6 +875,24 @@ func desktop(a *app) error {
 			case "peek":
 				a.act(c)
 				ui("debug_scroll_set", find("previewScroll"), 0)
+			case "copyPreview":
+				if lastPlain != "" && a.v.Preview.Selectable && lastTextSerial == a.v.Preview.Serial {
+					var lo, hi int32
+					part := ui("text_area_get_selection", plainControl, uintptr(unsafe.Pointer(&lo)), uintptr(unsafe.Pointer(&hi))) != 0
+					value := lastPlain
+					if part {
+						buf, _ := syscall.UTF16FromString(lastPlain)
+						if lo < 0 || hi <= lo || int(hi) >= len(buf) {
+							continue
+						}
+						value = syscall.UTF16ToString(buf[lo:hi])
+					}
+					if err := copyPathText(value); err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.status("已复制文本", false)
+					}
+				}
 			case "copyPaths", "copyNames":
 				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
 					if err := copyPathText(a.copyText(c.Op == "copyNames")); err != nil {
@@ -1371,7 +1418,7 @@ func desktop(a *app) error {
 				r := mouse.rect(find("firstrow"))
 				mouse.press(r.l+90, r.t+10, 1, false)
 				mouse.move(r.l+115, r.t+13)
-				if len(commands) != 1 || commands[0].Op != "dragFiles" || a.v.Selected != 3 {
+				if mouse.gesture == nil || !mouse.gesture.files || a.v.Selected != 3 {
 					smokeErr = errors.New("拖出手势未保留多选")
 				}
 				commands = nil

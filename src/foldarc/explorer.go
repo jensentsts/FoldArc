@@ -265,11 +265,18 @@ func (a *app) explore(dir, focus, op string) {
 			} else {
 				d.pcClosed = false
 			}
+			query, sortBy, descending := a.query, a.sortBy, a.descending
 			a.closeBooks()
 			a.initNav()
 			a.b = b
 			a.visit++
 			a.sortBy, a.descending = "", false
+			if op == "refresh" && old != nil && old.local && fileKey(old.file) == fileKey(dir) {
+				a.sortBy, a.descending = sortBy, descending
+				if focus != "" {
+					a.query = query
+				}
+			}
 			a.page, a.pos, a.current = 0, 0, nil
 			a.cache = frames{}
 			settings := a.v.Settings
@@ -331,6 +338,9 @@ func (a *app) localRows() {
 			v.ShelfDays = p.days
 			v.ShelfKind = p.kind
 			v.Description = fmt.Sprintf("%d 项", len(b.items))
+			if len(a.order) != len(b.items) {
+				v.Description = fmt.Sprintf("%d / %d 项", len(a.order), len(b.items))
+			}
 		}
 	}
 	v.Drives = b.drives

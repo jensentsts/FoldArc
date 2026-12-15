@@ -23,6 +23,7 @@ type sourceDraft struct {
 	pastes            pasteFiles
 	id                uint64
 	files             []string
+	names             draftNames
 	options           creationOptions
 	result, suggested string
 	pinned            bool
@@ -110,7 +111,7 @@ func (a *app) loadSources() {
 				continue
 			}
 		}
-		e := entry{name: filepath.Base(file), packed: -1}
+		e := entry{name: s.draft.names.leaf(file, file), packed: -1}
 		if fi, err := os.Stat(file); err == nil {
 			e.dir = fi.IsDir()
 			e.mod = fi.ModTime()
@@ -178,7 +179,11 @@ func (a *app) loadSourceChildren(id int, then func()) bool {
 				return
 			}
 			for _, e := range sub.items {
-				s.paths = append(s.paths, filepath.Join(dir, e.name))
+				src := filepath.Join(dir, e.name)
+				s.paths = append(s.paths, src)
+				if len(s.draft.names) != 0 {
+					e.name = s.draft.names.leaf(s.rootPath(a.b, id), src)
+				}
 				a.b.appendSource(id, e)
 			}
 			s.loaded[id] = true
@@ -205,6 +210,7 @@ func (a *app) removeSources() {
 	for id, f := range a.files {
 		if a.selection[id] {
 			a.pasted.remove(f)
+			delete(a.sources.draft.names, f)
 		} else {
 			kept = append(kept, f)
 		}

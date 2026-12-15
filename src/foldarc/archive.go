@@ -233,7 +233,10 @@ func (in packInput) copyTo(m *meter, w io.Writer) error {
 	return m.copy(w, f, entry{name: in.name, size: in.info.Size()})
 }
 
-func packVolumes(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) (err error) {
+func packVolumes(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress) error {
+	return packNamedVolumes(ctx, files, out, mode, pw, limit, notify, nil)
+}
+func packNamedVolumes(ctx context.Context, files []string, out, mode, pw string, limit int64, notify progress, names draftNames) (err error) {
 	if len(files) == 0 {
 		return errors.New("请添加文件或目录")
 	}
@@ -267,6 +270,7 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 	m := meter{ctx: ctx, notify: notify}
 	seen := map[string]bool{}
 	for _, p := range files {
+		aliases := names[p]
 		p, err = filepath.Abs(p)
 		if err != nil {
 			return err
@@ -293,6 +297,9 @@ func packVolumes(ctx context.Context, files []string, out, mode, pw string, limi
 			n, x := filepath.Rel(filepath.Dir(p), f)
 			if x != nil {
 				return x
+			}
+			if len(aliases) != 0 {
+				n = draftMemberName(n, aliases)
 			}
 			n = filepath.ToSlash(n)
 			if _, x = safeName(n); x != nil || strings.Contains(n, "\\") {

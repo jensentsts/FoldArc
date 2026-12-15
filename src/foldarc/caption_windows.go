@@ -117,7 +117,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			case "open":
 				show = show && v.Screen != "home"
 			case "archives":
-				show = show && v.listing() && !v.Draft
+				show = show && (v.listing() && !v.Draft || v.Screen == "home")
 			}
 			if v.Dialog != nil {
 				show = false
