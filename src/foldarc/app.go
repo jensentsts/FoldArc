@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -25,6 +26,7 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	About                                *aboutView `json:",omitempty"`
 	Vacant                               bool
 	Plugins                              *shelfPanel `json:",omitempty"`
 	Shelf, ShelfKind, ShelfDays          int
@@ -78,8 +80,9 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
-	device  clipboardDevice
-	plugins pluginRuntime
+	noticeID int
+	device   clipboardDevice
+	plugins  pluginRuntime
 	workspace
 	history                  navigationHistory
 	rowSpare                 []row
@@ -131,8 +134,9 @@ func size(n int64) string {
 	if n < 0 {
 		return "—"
 	}
+	var buf [32]byte
 	if n < 1024 {
-		return fmt.Sprintf("%d B", n)
+		return string(append(strconv.AppendInt(buf[:0], n, 10), ' ', 'B'))
 	}
 	f := float64(n) / 1024
 	for i, u := range []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"} {
@@ -141,7 +145,8 @@ func size(n int64) string {
 			if i >= 2 {
 				digits = 2
 			}
-			return fmt.Sprintf("%.*f %s", digits, f, u)
+			s := strconv.AppendFloat(buf[:0], f, 'f', digits, 64)
+			return string(append(append(s, ' '), u...))
 		}
 		f /= 1024
 	}
@@ -199,6 +204,19 @@ func (a *app) shutdown() {
 
 type job func(context.Context, progress) (func(), error)
 
+// Isolate third-party readers and encoders at the job boundary. Let the
+// job unwind its cleanup first, then use the normal failure path on the UI
+// thread. Never run a success callback or retry a write after a panic.
+func runArchiveJob(ctx context.Context, fn job, notify progress) (after func(), err error) {
+	defer func() {
+		if recover() != nil {
+			after = nil
+			err = errors.New("压缩任务异常中止，请检查文件后重试")
+		}
+	}()
+	return fn(ctx, notify)
+}
+
 // Only the UI thread mutates view state. Archive tasks and the decoder share one lock.
 func (a *app) run(title string, fn job) {
 	if a.v.Busy {
@@ -223,14 +241,14 @@ func (a *app) run(title string, fn job) {
 		notify := func(done, total int64, name string) {
 			p := 0
 			if total > 0 {
-				p = int(100 * float64(done) / float64(total))
+				p = int(100 * float64(min(total, max(0, done))) / float64(total))
 			}
 			select {
 			case a.update <- func() { a.v.Progress = p; a.v.ProgressName = path.Base(name) }:
 			default:
 			}
 		}
-		after, err := fn(ctx, notify)
+		after, err := runArchiveJob(ctx, fn, notify)
 		a.update <- func() {
 			cancel()
 			a.cancel = nil
@@ -894,6 +912,7 @@ func (a *app) act(c command) {
 	case "insert", "insertDir", "replace", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
 	case "settings":
+		a.noticeID = 0
 		if a.v.Settings != 0 {
 			a.travel(false)
 		} else {
@@ -901,8 +920,19 @@ func (a *app) act(c command) {
 			a.v.Settings = 1
 			a.historyFlags()
 		}
+	case "notice":
+		if a.v.Settings == aboutTab+1 && c.Index >= 0 && c.Index <= len(credits) {
+			a.noticeID = c.Index
+		}
+	case "aboutLink":
+		if url := aboutURL(c.Index, a.noticeID); a.v.Settings == aboutTab+1 && url != "" {
+			if err := launch(url); err != nil {
+				a.status("无法打开链接 · "+url, true)
+			}
+		}
 	case "tab":
-		if a.v.Settings != 0 && c.Index >= 0 && c.Index < 6 {
+		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab {
+			a.noticeID = 0
 			a.v.Settings = c.Index + 1
 			if c.Index == 5 || c.Index == 3 {
 				a.pluginPanel()

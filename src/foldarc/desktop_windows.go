@@ -37,13 +37,21 @@ func readC(p *byte) []byte {
 	return unsafe.Slice(p, n)
 }
 func desktop(a *app) error {
-	pickerLanguage = a.lang
 	dir, _ := os.Executable()
 	lib, err := syscall.LoadDLL(filepath.Join(filepath.Dir(dir), "core-ui.dll"))
 	if err != nil {
 		return err
 	}
 	calls := map[string]*syscall.Proc{}
+	// Older / incomplete portable installs may still have an incompatible DLL.
+	// Report that at startup before binding any new text or controls.
+	for _, name := range []string{"page_load_language_string", "page_set_locale", "text_area_set_text", "text_area_set_selection"} {
+		p, e := lib.FindProc("ui_" + name)
+		if e != nil {
+			return fmt.Errorf("core-ui.dll 与当前叠卷版本不匹配，请完整解压或重新安装：%w", e)
+		}
+		calls[name] = p
+	}
 	ui := func(name string, args ...uintptr) uintptr {
 		p := calls[name]
 		if p == nil {
@@ -74,13 +82,16 @@ func desktop(a *app) error {
 		}
 	}()
 	rounded := systemRoundedCorners()
-	src := cstr(a.translate(nativeMarkup(windowLayout(markup, rounded))))
+	template, words := bindNativeLabels(nativeMarkup(windowLayout(markup, rounded)))
+	src := cstr(template)
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
 	if page == 0 {
 		return errors.New("Core UI 页面加载失败")
 	}
 	defer ui("page_destroy", page)
+	applyLocale := nativeLocale(ui, page, words)
+	applyLocale(a)
 	set := func(field string, val any) {
 		key := cstr(field)
 		js, _ := json.Marshal(val)
@@ -253,13 +264,18 @@ func desktop(a *app) error {
 			prevCfg = a.cfg
 		}
 	}
+	// Materialize the repeated rows before Core UI applies the initial palette.
+	installed := installedHere()
+	set("installed", installed)
+	set("about", a.aboutPage())
 	setup(true)
 	lastDialog := 0
 	var dialogInput uintptr
 	var revealed string
 	var maskPasswords = func() {}
 	lastPageNumber, lastPageCount := 0, 0
-	var plainControl uintptr
+	var plainControl, noticeControl uintptr
+	var lastNotice string
 	var lastPlain string
 	var lastTextSerial uint64
 	push := func() {
@@ -292,7 +308,22 @@ func desktop(a *app) error {
 		if v.Preview.Selectable {
 			v.Preview.Lines = nil
 		}
+		// Keep large license texts out of the UI script and preserve selection
+		// on theme, layout and background updates.
+		notice := ""
+		if page := v.About; page != nil {
+			notice, page.Text = page.Text, ""
+			set("about", page)
+			v.About = nil
+		}
 		set("v", v)
+		if noticeControl != 0 && notice != lastNotice {
+			ptr := wide(notice)
+			ui("text_area_set_text", noticeControl, uintptr(unsafe.Pointer(ptr)))
+			runtime.KeepAlive(ptr)
+			ui("text_area_set_selection", noticeControl, 0, 0)
+			lastNotice = notice
+		}
 		if plainControl != 0 && (lastPlain != plain || plain != "" && lastTextSerial != v.Preview.Serial) {
 			ptr := wide(plain)
 			ui("text_area_set_text", plainControl, uintptr(unsafe.Pointer(ptr)))
@@ -346,6 +377,8 @@ func desktop(a *app) error {
 		}
 		return w
 	}
+	noticeControl = find("noticeBody")
+	ui("text_area_set_read_only", noticeControl, 1)
 	plainControl = find("plainPreview")
 	ui("text_area_set_read_only", plainControl, 1)
 	dialogInput = find("editInput")
@@ -405,13 +438,16 @@ func desktop(a *app) error {
 		mouse.menus[name] = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
 		runtime.KeepAlive(menuName)
 	}
-	for id, tip := range hints {
-		if w := find(id); w != 0 {
-			t := wide(a.translate(tip))
-			ui("widget_set_tooltip", w, uintptr(unsafe.Pointer(t)))
-			runtime.KeepAlive(t)
+	setHints := func() {
+		for id, tip := range hints {
+			if w := find(id); w != 0 {
+				t := wide(a.translate(tip))
+				ui("widget_set_tooltip", w, uintptr(unsafe.Pointer(t)))
+				runtime.KeepAlive(t)
+			}
 		}
 	}
+	setHints()
 	canvas := find("canvas")
 	peekCanvas := find("peekCanvas")
 	ui("gh_img_view_set_shadow", peekCanvas, 0)
@@ -495,7 +531,9 @@ func desktop(a *app) error {
 			return 0
 		}
 		if inSettings {
-			if k == 27 {
+			if k == 27 && a.v.Settings == aboutTab+1 && a.noticeID != 0 {
+				commands = append(commands, command{Op: "notice"})
+			} else if k == 27 {
 				commands = append(commands, command{Op: "settings"})
 			}
 			return 0
@@ -637,7 +675,7 @@ func desktop(a *app) error {
 		area := mouse.rect(root)
 		// An idle tick only needs to drain worker updates and observe geometry.
 		// Keep a second layout pass after state changes for Core UI flex inputs.
-		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || inSettings || mouse.sourceInput != 0 || a.v.Dialog != nil
+		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || mouse.sourceInput != 0 || a.v.Dialog != nil
 		if area.r-area.l != lastArea.r-lastArea.l {
 			set("windowWidth", int(area.r-area.l))
 			inset := 0
@@ -729,6 +767,12 @@ func desktop(a *app) error {
 				mouse.closeViewPicker()
 			}
 			switch c.Op {
+			case "manageInstall":
+				if installed && a.v.Settings == aboutTab+1 {
+					if err := launch("ms-settings:appsfeatures"); err != nil {
+						a.status(err.Error(), true)
+					}
+				}
 			case "jumpPreview":
 				lastPageNumber = -1
 				a.act(c)
@@ -936,7 +980,7 @@ func desktop(a *app) error {
 			case "resetviewer":
 				viewerProgram = ""
 				a.status("已恢复系统默认看图程序", false)
-				ui("page_set_text", page, uintptr(unsafe.Pointer(cstr("player"))), uintptr(unsafe.Pointer(wide("系统默认"))))
+				set("player", "")
 			case "fit":
 				ui("gh_img_view_fit", canvas)
 			case "rotate":
@@ -948,6 +992,17 @@ func desktop(a *app) error {
 		}
 		if (a.v.Settings != 0) != inSettings {
 			showSettings(a.v.Settings != 0)
+		}
+		if prevCfg.Language != a.lang {
+			applyLocale(a)
+			setHints()
+			set("about", a.aboutPage())
+			if viewerProgram == "" {
+				set("player", "")
+			}
+			outputTip = ""
+			refreshMenus = inSettings && a.v.Settings == 2
+			ui("window_relayout", win)
 		}
 		if refreshMenus && inSettings && !a.v.Busy {
 			refreshMenus = false
@@ -1015,7 +1070,9 @@ func desktop(a *app) error {
 		}
 		syncCaption(a, dark, inSettings)
 		if inSettings {
-			mouse.sizeInput("pwd")
+			if a.v.Settings == 4 {
+				mouse.sizeInput("pwd")
+			}
 		} else if a.v.Options != nil {
 			mouse.sizePanels()
 			mouse.sizeInput("secret")
@@ -1582,7 +1639,33 @@ func desktop(a *app) error {
 			tickFn(0, 0, 0, 0)
 		}
 	}
-	tick := syscall.NewCallback(tickFn)
+	// Request a shorter interval only while drawing moving content. A 20ms
+	// Windows timer can round up to two scheduler ticks during thumb drags.
+	// Keep the default system timer resolution for other applications.
+	setTimer := user.NewProc("SetTimer")
+	const timerID = 0x5af1
+	var tick uintptr
+	period := uintptr(20)
+	tick = syscall.NewCallback(func(h, msg, id, stamp uintptr) uintptr {
+		if ticking {
+			return 0
+		}
+		result := tickFn(h, msg, id, stamp)
+		next := uintptr(20)
+		switch {
+		case mouse.minimized:
+			next = 80
+		case !inSettings && (mouse.glide.active || mouse.splitter != nil || mouse.column != nil ||
+			mouse.gesture != nil || mouse.glow.animating() || playing && a.peek.data != nil && a.peek.data.animation != nil):
+			next = 15
+		}
+		if next != period {
+			if t, _, _ := setTimer.Call(owner, timerID, next, tick); t != 0 {
+				period = next
+			}
+		}
+		return result
+	})
 	// Drive hidden UI checks only after the initial layout is complete.
 	smoke = os.Getenv("FOLDARC_SMOKE")
 	if smoke == "" {
@@ -1593,7 +1676,7 @@ func desktop(a *app) error {
 		}
 		next = time.Now().Add(260 * time.Millisecond)
 	}
-	timer, _, ex := user.NewProc("SetTimer").Call(owner, 0x5af1, 20, tick)
+	timer, _, ex := setTimer.Call(owner, timerID, period, tick)
 	if timer == 0 {
 		return ex
 	}

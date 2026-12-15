@@ -7,7 +7,6 @@ import (
 	"image"
 	"image/draw"
 	"image/gif"
-	"io"
 	"sort"
 	"time"
 )
@@ -68,21 +67,6 @@ func gifBudget(p []byte) bool {
 		}
 	}
 	return false
-}
-func readAnimation(ctx context.Context, b *book, id int) *gifTimeline {
-	var raw []byte
-	err := b.each(ctx, map[int]bool{id: true}, func(_ int, e entry, r io.Reader) error {
-		var x error
-		raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, e.size))
-		if x != nil {
-			return x
-		}
-		return errFrameDone
-	})
-	if err != errFrameDone {
-		return nil
-	}
-	return buildAnimation(ctx, raw)
 }
 func buildAnimation(ctx context.Context, raw []byte) *gifTimeline {
 	if !gifBudget(raw) {

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -47,6 +48,25 @@ func (a *app) preferenceError(message string) {
 	a.settingsError = true
 }
 
+// Normal preferences are a few KiB. Avoid reading a corrupt or unrelated
+// multi-gigabyte file into memory, including in the plugin refresh path.
+func readPreferences(file string) ([]byte, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const limit = 1 << 20
+	if info, err := f.Stat(); err == nil && info.Size() > limit {
+		return nil, errors.New("设置文件过大")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if len(data) > limit {
+		return nil, errors.New("设置文件过大")
+	}
+	return data, err
+}
+
 func (a *app) loadPreferences() {
 	a.cfg = defaults()
 	file, err := configPath()
@@ -54,7 +74,7 @@ func (a *app) loadPreferences() {
 		a.preferenceError(err.Error())
 		return
 	}
-	buf, err := os.ReadFile(file)
+	buf, err := readPreferences(file)
 	if os.IsNotExist(err) {
 		return
 	}
@@ -108,6 +128,9 @@ func (a *app) configure(key string, index int) {
 	case "level":
 		p.Level = index
 	case "language":
+		if index == a.lang && index == p.Language {
+			return
+		}
 		p.Language = index
 	case "treeWidth":
 		p.TreeWidth = index
@@ -155,14 +178,22 @@ func (a *app) configure(key string, index int) {
 		a.preferenceError("设置未保存 · " + err.Error())
 		return
 	}
-	a.cfg = p
+	languageChanged := a.lang != p.Language
+	a.cfg, a.lang = p, p.Language
 	if key == "reset" {
 		a.resetTempView()
 	}
 	if a.v.listing() {
-		switch key {
-		case "tree", "reset":
+		if languageChanged && a.v.Vacant {
+			a.v.Title = a.translate(workspaceTitle)
+			a.v.Kind = a.v.Title
+			a.refreshPreview()
+		}
+		if languageChanged || key == "tree" || key == "reset" {
 			a.treeRows()
+		}
+		if languageChanged && a.v.Draft {
+			a.rows()
 		}
 		switch key {
 		case "preview", "systemPreview", "officeGraphics", "engineeringTools", "drawings", "reset":
@@ -182,7 +213,7 @@ func storedProviderSettings() (preferences, bool) {
 	if e != nil {
 		return preferences{}, false
 	}
-	b, e := os.ReadFile(file)
+	b, e := readPreferences(file)
 	var p preferences
 	if e != nil || json.Unmarshal(b, &p) != nil || !p.valid() {
 		return preferences{}, false

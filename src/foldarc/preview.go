@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -362,12 +361,12 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	ext := d.ext
 	d.Kind = "content"
 	if e.picture {
-		pos := slices.Index(b.photos, id)
-		if pos < 0 {
-			return errors.New("未找到图片")
+		raw, x := b.pictureBytes(ctx, id)
+		if x != nil {
+			return x
 		}
 		if ext == "gif" && e.size <= 16<<20 {
-			if g := readAnimation(ctx, b, id); g != nil {
+			if g := buildAnimation(ctx, raw); g != nil && len(g.frames) > 0 {
 				d.animation = g
 				d.Animated = true
 				for _, end := range g.ends {
@@ -379,15 +378,27 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 				return nil
 			}
 		}
-		f, x := b.readFrame(ctx, pos)
-		if x != nil {
-			return x
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		d.Info = fmt.Sprintf("%d × %d   ·   %s", f.w, f.h, size(e.size))
 		if isVector(e.name) {
+			f, err := vectorFrame(ctx, raw, false)
+			if err != nil {
+				return err
+			}
 			d.Info = strings.ToUpper(ext) + "   ·   " + size(e.size)
+			d.frame = f
+		} else {
+			im, err := decodePhoto(raw)
+			if err != nil {
+				return err
+			}
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			d.Info = fmt.Sprintf("%d × %d   ·   %s", im.Bounds().Dx(), im.Bounds().Dy(), size(e.size))
+			d.frame = previewImage(im)
 		}
-		d.frame = thumbnail(f)
 		d.Kind = "image"
 		return nil
 	}
@@ -431,14 +442,10 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	cut := errors.New("preview prefix")
 	err = b.each(ctx, map[int]bool{id: true}, func(_ int, _ entry, r io.Reader) error {
 		var x error
-		if d.mime != "" && e.size > 0 {
-			// A known-size video should not grow a series of intermediate buffers.
-			// Preserve the reader's final checksum and short-read errors.
-			buf := bytes.NewBuffer(make([]byte, 0, e.size+bytes.MinRead+1))
-			_, x = buf.ReadFrom(io.LimitReader(cancelReader{ctx, r}, e.size+1))
-			raw = buf.Bytes()
+		if e.size <= limit {
+			raw, x = readSized(ctx, r, e.size)
 		} else {
-			raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, min(e.size+1, limit)))
+			raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, limit))
 		}
 		if x != nil {
 			return x
@@ -647,25 +654,28 @@ func (p *preview) plain(txt string, md bool) {
 
 const previewEdge = 2048
 
-func thumbnail(f *frame) *frame {
-	if max(f.w, f.h) <= previewEdge {
-		return f
-	}
-	img := &image.RGBA{Pix: f.pixels, Stride: 4 * f.w, Rect: image.Rect(0, 0, f.w, f.h)}
-	w, h := max(1, f.w*previewEdge/max(f.w, f.h)), max(1, f.h*previewEdge/max(f.w, f.h))
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Src, nil)
-	return &frame{pos: f.pos, w: w, h: h, pixels: dst.Pix}
-}
+// Downsample directly from the decoder. GIF canvases can change again,
+// so a published preview always has its own, bounded backing store.
 func previewImage(src image.Image) *frame {
-	img := image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
-	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Src)
+	bounds := src.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if edge := max(w, h); edge > previewEdge {
+		w, h = max(1, w*previewEdge/edge), max(1, h*previewEdge/edge)
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Src, nil)
+		return displayFrame(dst)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), src, bounds.Min, draw.Src)
+	return displayFrame(dst)
+}
+func displayFrame(img *image.RGBA) *frame {
 	if useBGRA {
 		for i := 0; i < len(img.Pix); i += 4 {
 			img.Pix[i], img.Pix[i+2] = img.Pix[i+2], img.Pix[i]
 		}
 	}
-	return thumbnail(&frame{w: img.Rect.Dx(), h: img.Rect.Dy(), pixels: img.Pix})
+	return &frame{w: img.Rect.Dx(), h: img.Rect.Dy(), pixels: img.Pix}
 }
 func convertPDF(ctx context.Context, raw []byte, tool string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

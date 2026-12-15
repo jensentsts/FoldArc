@@ -14,7 +14,8 @@ func (a *app) suggestDestination() {
 	if d.pinned || d.options.Destination != d.suggested {
 		return
 	}
-	dir, base := a.disk.last, "新建压缩包"
+	defaultName := a.translate("新建压缩包")
+	dir, base := a.disk.last, defaultName
 	if prev := a.sources.previous.b; prev != nil && prev.local {
 		dir = prev.file
 	}
@@ -37,11 +38,11 @@ func (a *app) suggestDestination() {
 	if a.temporaryInput(dir) {
 		dir, _ = os.UserHomeDir()
 		if len(a.files) > 1 {
-			base = "新建压缩包"
+			base = defaultName
 		}
 	}
 	if !validLeaf(base) {
-		base = "新建压缩包"
+		base = defaultName
 	}
 	if dir != "" && dir != pcPath && !filepath.IsAbs(dir) {
 		dir, _ = filepath.Abs(dir)

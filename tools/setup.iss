@@ -17,6 +17,8 @@ MinVersion=10.0.16299
 OutputDir=..\..\releases
 OutputBaseFilename=FoldArc-{#Version}-windows-x64-setup
 SetupIconFile=..\src\ui\assets\foldarc.ico
+Uninstallable=yes
+UninstallDisplayName={cm:InstalledName}
 UninstallDisplayIcon={app}\FoldArc.exe
 Compression=lzma2/max
 SolidCompression=yes
@@ -38,6 +40,9 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
+zh.InstalledName=叠卷 · FoldArc
+en.InstalledName=FoldArc
+ja.InstalledName=FoldArc
 zh.FilesBusy=叠卷的程序文件正在使用。请先保存更改并退出叠卷，再重试。无需关闭资源管理器。
 en.FilesBusy=FoldArc files are in use. Save your changes, exit FoldArc and try again. Leave File Explorer running.
 ja.FilesBusy=FoldArc のファイルを使用中です。変更を保存し、FoldArc を終了してから再試行してください。エクスプローラーを閉じる必要はありません。

@@ -2,8 +2,8 @@
 <script>
 export default {
  data(){return {
-   pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
-   player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
+   about:{Changes:[],Credits:[],Name:""},pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   player:'',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,installed:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
    doIt(op,index,text){
@@ -168,6 +168,8 @@ button.flat:hover{background:var(--btn-hover);}
 .secretInput{height:26px;border:1px solid #ffffff;background:#ffffff;padding:0 5px;}
 .night .secretInput{border:1px solid #2b2b2b;background:#2b2b2b;}
 .wideInput{min-width:0;height:36px;}
+.inputHint{position:absolute;left:11px;font-size:13px;color:#627083;height:20px;}
+.night .inputHint{color:#bcbcbc;}
 .dialogField{height:38px;flex-direction:row;align-items:center;gap:6px;}
 .actions .dropdown{height:32px;}
 .mutedTool .glyph{color:var(--fg-3);}
@@ -566,13 +568,63 @@ button.flat:hover{background:var(--btn-hover);}
 .outlineRows.textStep9 .zipName{font-size:20px;}
 .zipDetail{gap:3px;padding:8px 14px;border-top:1px solid #d6dbe3;}
 .night .zipDetail{border-top:1px solid #373737;}
+.aboutNav{gap:9px;padding:0 12px;}
+.aboutNav .small{font-size:12px;}
+.aboutPage{gap:10px;padding-right:9px;padding-bottom:6px;}
+.aboutHero{height:174px;flex-direction:row;align-items:center;background:#e0f2ed;border-radius:16px;padding-left:26px;}
+.night .aboutHero{background:#143936;}
+.rollArt{width:294px;height:174px;align-items:center;justify-content:center;}
+.rollLines{color:#b7dfd4;}
+.rollLineFrame{position:absolute;left:0;top:0;width:294px;height:174px;}
+.rollSmall .aboutLogo{margin-left:0;}
+.githubMark{width:18px;height:18px;color:#000000;}
+.night .githubMark{color:#ffffff;}
+.night .rollLines{color:#26534e;}
+.aboutLogo{width:174px;height:138px;margin-left:18px;}
+.brandInfo{gap:9px;}
+.brandHeading{height:40px;flex-direction:row;align-items:center;gap:13px;}
+.brandName{font-size:29px;font-weight:700;color:#123f38;}
+.night .brandName{color:#f2fffa;}
+.buildNumber{padding:3px 8px;border-radius:6px;background:#c4e6dc;color:#09574b;font-size:14px;font-weight:600;}
+.night .buildNumber{background:#28544e;color:#a9f3da;}
+.aboutMeta{font-size:13px;color:#406960;}
+.night .aboutMeta{color:#b5d7d0;}
+.aboutLink{flex-direction:row;align-items:center;gap:7px;cursor:pointer;border-radius:6px;height:30px;padding:0 7px;}
+.aboutLink label,.aboutLink .glyph{font-size:14px;color:#225daf;}
+.night .aboutLink label,.night .aboutLink .glyph{color:#abd0ff;}
+.aboutLink:hover{background:#215abb12;}
+.night .aboutLink:hover{background:#ffffff13;}
+.projectLink{margin-left:-7px;}
+.projectLink label,.projectLink .glyph{font-weight:600;color:#066757;}
+.night .projectLink label,.night .projectLink .glyph{color:#8de5c8;}
+.aboutLink .glyph,.creditTail .glyph{width:16px;height:16px;}
+.aboutHead{height:36px;flex-direction:row;align-items:center;padding:6px 2px 0 2px;}
+.aboutHead .h2{font-size:17px;}
+.changeLog{padding:10px 18px;gap:1px;}
+.changeRow{flex-direction:row;align-items:center;gap:12px;min-height:30px;}
+.changeVersion{width:63px;font-size:14px;font-weight:600;color:#195dbc;}
+.night .changeVersion{color:#a8caff;}
+.changeText{font-size:14px;color:#35465c;}
+.night .changeText{color:#dadee3;}
+.credits{padding:5px;gap:1px;}
+.creditRow{height:47px;flex-direction:row;align-items:center;gap:10px;cursor:pointer;padding:0 12px;border-radius:9px;}
+.creditRow:hover{background:#edf3fa;}
+.night .creditRow:hover{background:#2b2b2b;}
+.creditRow .glyph{color:#536782;}
+.night .creditRow .glyph{color:#c3d0df;}
+.creditTitle{font-weight:600;font-size:14px;width:168px;}
+.creditTail{flex-direction:row;align-items:center;gap:10px;}
+.noticePage{gap:12px;}
+.noticeTitle{font-size:17px;font-weight:600;}
+.noticeText{margin:0 0 2px 0;padding:17px;border-radius:12px;}
 </style>
 <template>
 <div class="shell" :class="night?'night':'day'">
  <TitleBar class="windowCaption" id="caption" title="叠卷"/>
  <div class="head" v-show="settings">
   <div id="backSettings" class="tool" @click="doIt('settings')"><!--@back--></div><label class="name">设置</label><div class="flex"/>
-  <div id="restore" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
+  <div id="manageInstall" class="aboutLink" v-show="tab==6&&installed" @click="doIt('manageInstall')"><label>卸载应用</label><!--@external--></div>
+  <div id="restore" v-show="tab!=6" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
  </div>
  <div class="settings" v-show="settings">
   <div class="rail">
@@ -582,7 +634,8 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab3" :class="tab==3?'active':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
    <div class="tab" id="tab4" :class="tab==4?'active':''" @click="section(4)"><!--@display--><label class="sub">文件预览</label></div>
    <div class="tab" id="tab5" :class="tab==5?'active':''" @click="section(5)"><!--@plugins--><label class="sub">插件</label></div>
-   <div class="flex"/><label class="small" style="padding:0 14px;">叠卷   1.6.0</label>
+   <div class="flex"/>
+   <div class="tab aboutNav" id="tab6" :class="tab==6?'active':''" @click="section(6)"><!--@info--><label class="sub flex">关于叠卷</label><label class="small"><!--@version--></label></div>
   </div>
   <div class="pane" v-show="tab==0">
    <label class="h2">主题</label>
@@ -591,7 +644,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="tile" id="theme1" :class="cfg.Theme==1?'picked':''" @click="doIt('pref',1,'theme')"><div class="mini daypic"><svg class="preview" width="144" height="88" viewBox="0 0 144 88"><path fill="#ffffff" d="M6 6H138v76H6Z"/><path fill="#d4deed" d="M6 6H138v13H6Z"/><path fill="#c4ddff" d="M12 25H132v26H12Z"/><path fill="#edf1f7" d="M12 56H132v18H12Z"/><path fill="#ffffff" d="M70 55H74v20H70Z"/><path fill="#2864d1" d="M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z"/><path fill="#6593e3" d="M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z"/></svg></div><div class="choiceName"><!--@sun--><label class="sub">浅色</label><div class="flex"/><div class="circle" v-show="cfg.Theme==1"><!--@check--></div></div></div>
     <div class="tile" id="theme2" :class="cfg.Theme==2?'picked':''" @click="doIt('pref',2,'theme')"><div class="mini nightpic"><svg class="preview" width="144" height="88" viewBox="0 0 144 88"><path fill="#1d222d" d="M6 6H138v76H6Z"/><path fill="#333c50" d="M6 6H138v13H6Z"/><path fill="#24447b" d="M12 25H132v26H12Z"/><path fill="#3c4558" d="M12 56H132v18H12Z"/><path fill="#242c3a" d="M70 55H74v20H70Z"/><path fill="#2864d1" d="M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z"/><path fill="#6593e3" d="M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z"/></svg></div><div class="choiceName"><!--@moon--><label class="sub">深色</label><div class="flex"/><div class="circle" v-show="cfg.Theme==2"><!--@check--></div></div></div>
    </div>
-   <div class="langRow"><label class="sub">界面语言</label><label class="small flex">重启后生效</label><div class="seg" id="lang0" :class="!cfg.Language?'active':''" @click="doIt('pref',0,'language')"><label class="sub">简体中文</label></div><div class="seg" id="lang1" :class="cfg.Language==1?'active':''" @click="doIt('pref',1,'language')"><label class="sub">English</label></div><div class="seg" id="lang2" :class="cfg.Language==2?'active':''" @click="doIt('pref',2,'language')"><label class="sub">日本語</label></div></div>
+   <div class="langRow"><label class="sub">界面语言</label><div class="flex"/><div class="seg" id="lang0" :class="!cfg.Language?'active':''" @click="doIt('pref',0,'language')"><label class="sub">简体中文</label></div><div class="seg" id="lang1" :class="cfg.Language==1?'active':''" @click="doIt('pref',1,'language')"><label class="sub">English</label></div><div class="seg" id="lang2" :class="cfg.Language==2?'active':''" @click="doIt('pref',2,'language')"><label class="sub">日本語</label></div></div>
    <label class="caption">文件列表</label>
    <div class="panel">
     <div class="option"><!--@density--><label class="sub flex">紧凑行距</label><toggle id="listDensity" :checked="cfg.Compact" @change="doIt('pref',0,'compact')"/></div>
@@ -636,7 +689,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="option"><!--@quick--><label class="sub flex">预读相邻图片</label><toggle id="prefetch" :checked="cfg.Prefetch" @change="doIt('pref',0,'prefetch')"/></div>
    </div>
    <label class="caption">外部看图 · 当前会话</label>
-   <div class="panel"><div class="option"><!--@external--><label class="sub flex">{{player}}</label><div id="pickViewer" class="tool" @click="doIt('viewer')"><!--@folder--></div><div id="resetViewer" class="tool" @click="doIt('resetviewer')"><!--@restore--></div></div></div>
+   <div class="panel"><div class="option"><!--@external--><label class="sub flex">{{player||'系统默认'}}</label><div id="pickViewer" class="tool" @click="doIt('viewer')"><!--@folder--></div><div id="resetViewer" class="tool" @click="doIt('resetviewer')"><!--@restore--></div></div></div>
   </div>
   <div class="pane" v-show="tab==4">
    <label class="h2">文件预览</label>
@@ -673,9 +726,40 @@ button.flat:hover{background:var(--btn-hover);}
     <label class="detail">{{v.Plugins.Diagnostic}}</label>
    </div>
   </ScrollView>
+  <ScrollView id="aboutScroll" class="scroll" v-show="tab==6&&!about.Name">
+   <div class="aboutPage">
+    <div class="aboutHero">
+     <div class="brandInfo flex">
+      <div class="brandHeading"><label class="brandName">叠卷 · FoldArc</label><label class="buildNumber">v{{about.Version}}</label><label class="aboutMeta" v-show="windowWidth>=986">{{about.Platform}}</label></div>
+      <label class="aboutMeta">{{'作者'}}  {{about.Author}}     ·     {{about.Copyright}}</label>
+      <div class="row"><div class="aboutLink projectLink" id="aboutRepo" @click="doIt('aboutLink',0)"><!--@github--><label>{{about.Repository}}</label><!--@external--></div></div>
+     </div>
+     <div class="rollArt" :class="windowWidth<1010?'rollSmall':''" :width="windowWidth>=1010?294:184">
+      <div v-show="windowWidth>=1010" class="rollLineFrame"><!--@rollLines--></div>
+      <img class="aboutLogo" :src="settings&&tab==6&&!about.Name?'foldarc.png':''" width="174" height="138" object-fit="contain"/>
+     </div>
+    </div>
+    <div class="aboutHead"><label class="h2">更新记录</label><div class="flex"/><div id="aboutReleases" class="aboutLink" @click="doIt('aboutLink',1)"><label>所有版本</label><!--@external--></div></div>
+    <div class="panel changeLog">
+     <div class="changeRow" v-for="(r,i) in about.Changes" :key="i"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label></div>
+    </div>
+    <div class="aboutHead"><label class="h2">许可与致谢</label></div>
+    <div class="panel credits">
+     <div v-for="(r,i) in about.Credits" :key="i" class="creditRow" @click="doIt('notice',i+1)">
+      <div v-show="r.Icon=='box'"><!--@box--></div><div v-show="r.Icon=='display'"><!--@display--></div><div v-show="r.Icon=='codeBranch'"><!--@codeBranch--></div><div v-show="r.Icon=='notice'"><!--@notice--></div>
+      <label class="creditTitle">{{r.Name}}</label><label class="small flex">{{r.Role}}</label>
+      <div class="creditTail"><label class="small">{{r.License}}</label><!--@right--></div>
+     </div>
+    </div>
+   </div>
+  </ScrollView>
+  <div class="pane noticePage" v-show="tab==6&&about.Name">
+   <div class="row"><div class="aboutLink" id="noticeBack" @click="doIt('notice',0)"><!--@back--><label>返回关于页</label></div><label class="noticeTitle flex">{{about.Name}}</label><div class="aboutLink" v-show="about.Source" id="noticeSource" @click="doIt('aboutLink',2)"><label>项目主页</label><!--@external--></div></div>
+   <textarea id="noticeBody" class="plainPreview noticeText" :width="windowWidth-274" wrap="soft"/>
+  </div>
   <ScrollView id="tempScroll" class="scroll" v-show="tab==3"><div class="pane cachePane">
    <label class="h2">压缩包密码</label>
-   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex"><input class="wideInput" id="pwd" v-model="password" placeholder="仅本次打开" @submit="doIt('open')"/></div><div class="tool" id="pwdEye" @click="doIt('togglePassword',0,'pwd')"><div class="iconSlot" v-show="revealed!='pwd'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='pwd'"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
+   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex" style="height:36px;"><input class="wideInput" id="pwd" v-model="password" @submit="doIt('open')"/><label hit-transparent="true" class="inputHint" style="top:8px;" v-show="!password">仅本次打开</label></div><div class="tool" id="pwdEye" @click="doIt('togglePassword',0,'pwd')"><div class="iconSlot" v-show="revealed!='pwd'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='pwd'"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('open')"><!--@folder--><label>打开</label></div></div></div>
    <label class="caption">临时解压根目录</label>
    <div class="panel"><div class="option"><!--@drive--><label class="sub flex">{{v.Plugins.Temp||cfg.TempRoot||'系统默认'}}</label>
     <div class="tool" id="showTemp" @click="doIt('showTemp')"><!--@explorer--></div>
@@ -754,7 +838,7 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <label class="small" v-show="/*@singleFormats*/false">仅单个文件</label>
    <div id="passwordRow" class="passwordRow" :width="barSize.Password" v-show="fmt==0||fmt==4">
-    <!--@lock--><div id="secretSlot" class="flex"><input id="secret" v-model="secret" placeholder="可选密码" class="secretInput"/></div>
+    <!--@lock--><div id="secretSlot" class="flex" style="height:26px;"><input id="secret" v-model="secret" class="secretInput"/><label hit-transparent="true" class="inputHint" style="top:3px;" v-show="!secret">可选密码</label></div>
     <div class="tool" id="secretEye" @click="doIt('togglePassword',0,'secret')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
    </div>
    <select id="createFormat" class="barSelect" :width="barSize.Format" v-model="fmt"><!--@formats--></select>
@@ -784,7 +868,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="jumpLocation" v-show="v.Options" @click="doIt('editAddress')"><!--@compass--></div>
    <div class="pathField" v-show="!v.Options||editingPath">
    <div id="location" class="location" v-show="!editingPath">
-    <div class="itemIcon" v-show="v.Vacant"><!--@workbench--></div><div class="itemIcon archive" v-show="!v.Local&&!v.Vacant"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
+    <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
     <div class="crumbSpace" id="crumbSpace">
      <div class="crumb" v-for="crumb in trail" :key="crumb.ID" :class="crumb.Icon=='drive'?'driveRoot':(crumb.Active?'current':'')" @click="doIt(crumb.ID==-1000001?'parentsMenu':(crumb.Active&&v.Screen=='list'?'editAddress':'dir'),crumb.ID)">
       <div class="crumbArrow" v-show="crumb.ID!=trail[0].ID"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name}}</label>
@@ -795,16 +879,16 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <div id="addressSlot" class="flex" v-show="editingPath"><input id="address" class="navInput" v-model="draft" @submit="doIt('address',0,draft)"/></div>
    </div>
-   <div id="destinationSlot" class="flex" v-show="v.Options&&!editingPath"><input id="destination" class="navInput" v-model="destination" placeholder="保存位置和文件名"/></div>
+   <div id="destinationSlot" class="flex" style="height:30px;" v-show="v.Options&&!editingPath"><input id="destination" class="navInput" v-model="destination"/><label hit-transparent="true" class="inputHint" style="top:5px;" v-show="!destination">保存位置和文件名</label></div>
    <div class="pathAction">
    <div id="chooseOutput" class="tool" v-show="v.Options&&!editingPath" @click="doIt('chooseOutput')"><!--@folder--></div>
    <div id="copyAddress" class="tool" v-show="!v.Options&&!editingPath" :enabled="!v.Vacant" @click="doIt('copyAddress')"><!--@copy--></div>
    <div id="goAddress" class="tool" v-show="editingPath" @click="doIt('address',0,draft)"><!--@right--></div>
    </div>
-   <div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">检查修改 ({{v.Editing}})</label></div><label class="small" v-show="v.HasArchive && v.Query!=''">包含子目录</label>
+   <div class="crumb" id="review" v-show="v.Editing>0" @click="doIt('review')"><!--@rename--><label class="green">{{'检查修改'}} ({{v.Editing}})</label></div><label class="small" v-show="v.HasArchive && v.Query!=''">包含子目录</label>
    </div>
    <div class="searchGroup" :width="barSize.Search" :enabled="!v.Vacant">
-   <input id="query" :width="barSize.Search-(q!=''?60:30)" v-model="q" class="navInput" placeholder="搜索  Ctrl+F" @submit="doIt('search',0,q)"/>
+   <input id="query" :width="barSize.Search-(q!=''?60:30)" v-model="q" class="navInput" @submit="doIt('search',0,q)"/><label hit-transparent="true" class="inputHint" style="top:5px;" v-show="!q">搜索  Ctrl+F</label>
    <div id="clearSearch" v-show="q!=''" class="tool" @click="clearSearch()"><!--@close--></div>
    <div id="find" class="tool" @click="doIt('search',0,q)"><!--@search--></div>
    </div>
@@ -814,11 +898,11 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
   <div class="browser" id="browser">
    <div class="directory" id="directory" :width="treeWidth" v-show="!cfg.HideTree && !peekExpanded">
-    <div class="columnHead rootHead"><label class="flex">目录</label>
+    <div class="columnHead rootHead"><label class="flex" style="white-space:nowrap;">{{cfg.Language?'目录树':'目录'}}</label>
      <div id="readOnly" class="readSwitch" v-show="v.TabID" :enabled="!v.FixedLock" @click="doIt('toggleLock')">
-      <label class="sub">只读</label><div class="track" :class="v.ReadOnly?'on':''"><div class="knob"/></div>
+      <label class="sub" v-show="treeWidth>=(cfg.Language?208:173)">只读</label><div class="track" :class="v.ReadOnly?'on':''"><div class="knob"/></div>
      </div>
-     <div id="openFolderRoot" class="tool" v-show="treeWidth>=195||!v.TabID" @click="doIt('openFolderRoot')"><!--@adddir--></div>
+     <div id="openFolderRoot" class="tool" v-show="treeWidth>=(cfg.Language?236:195)||!v.TabID" @click="doIt('openFolderRoot')"><!--@adddir--></div>
      <div id="newRoot" class="tool" @click="doIt('new')"><!--@plus--></div>
      <div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
@@ -864,8 +948,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div id="emptyHint" enabled="false" class="emptyHint" v-show="!v.Rows.length&&!v.Opening&&!v.Computer">
      <div v-show="gridLayout.HintInset>0" :height="gridLayout.HintInset"/>
      <div class="empty">
-      <div class="iconSlot" v-show="v.Vacant"><!--@workbench--></div>
-      <div class="iconSlot" v-show="v.EmptyArchive"><!--@box--></div>
+      <div class="iconSlot" v-show="v.EmptyArchive||v.Vacant"><!--@box--></div>
       <div class="iconSlot" v-show="!v.EmptyArchive&&!v.Vacant"><!--@search--></div>
       <label class="sub">{{v.Vacant?'拖入文件或打开压缩包':v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':(v.ShelfTop?(v.ShelfDays||v.ShelfKind?'没有匹配的记录':v.Shelf==1?'复制的内容将显示在这里':'拖入文件或按 Ctrl+V 放入副本'):v.EmptyArchive?'空压缩包':'空文件夹'))}}</label>
       <label class="small" v-show="v.EmptyArchive&&v.Draft&&!v.ReadOnly">点「＋」添加文件或文件夹，或按 Ctrl+V 粘贴</label>
@@ -953,7 +1036,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div id="expandPeek" class="tool" @click="doIt('expandPeek')"><div class="iconSlot" v-show="!peekExpanded"><!--@expand--></div><div class="iconSlot" v-show="peekExpanded"><!--@shrink--></div></div>
      <div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
     <div class="appArt" v-show="!!v.Preview.FileIcon"><img :src="v.Preview.FileIcon||''" width="72" height="72" object-fit="contain"/></div>
-    <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified">修改时间　{{v.Preview.Modified}}</label></div>
+    <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
     <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
     <div class="columnHead" v-show="v.Preview.Pages>1"><div class="flex"/>
      <div id="prevPreviewPage" class="tool" :class="v.Preview.Page>1?'':'off'" @click="doIt('previewPage',-1)"><!--@left--></div>
@@ -976,7 +1059,7 @@ button.flat:hover{background:var(--btn-hover);}
       <div class="tool" id="zipRoot" @click="adjust('browseOutline',-2)"><!--@zip--></div>
       <div class="tool" id="zipUp" :class="v.Preview.Outline.Dir?'':'dimmed'" @click="adjust('browseOutline',-1)"><!--@up--></div>
       <label class="zipName flex">{{v.Preview.Outline.Path}}</label>
-      <label class="detail" v-show="!v.Preview.Outline.BySize">{{v.Preview.Outline.Count}} 项</label>
+      <label class="detail" v-show="!v.Preview.Outline.BySize">{{v.Preview.Outline.Count}} {{'项'}}</label>
       <label class="detail" v-show="v.Preview.Outline.BySize&&peekWidth>380">解压后</label>
       <label class="detail" v-show="v.Preview.Outline.BySize&&peekWidth>280">{{v.Preview.Outline.Total}}</label>
       <div id="zipUsage" class="zipStat" :class="v.Preview.Outline.BySize?'on':''" @click="adjust('browseOutline',-5)">
@@ -1013,8 +1096,8 @@ button.flat:hover{background:var(--btn-hover);}
      </ScrollView>
      <div class="zipDetail" v-show="v.Preview.Outline.Picked>=0">
       <label class="zipName" :width="peekWidth-30" :wrap="true">{{v.Preview.Outline.Title}}</label>
-      <label class="detail">大小　{{v.Preview.Outline.Detail}}</label>
-      <label class="detail" v-show="!!v.Preview.Outline.Date">修改时间　{{v.Preview.Outline.Date}}</label>
+      <label class="detail">{{'大小'}}　{{v.Preview.Outline.Detail}}</label>
+      <label class="detail" v-show="!!v.Preview.Outline.Date">{{'修改时间'}}　{{v.Preview.Outline.Date}}</label>
      </div>
      <div class="zipNav" v-show="v.Preview.Outline.Pages>1"><div class="flex"/>
       <div class="tool" id="zipPrev" @click="adjust('browseOutline',-3)"><!--@left--></div>

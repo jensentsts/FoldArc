@@ -117,7 +117,6 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 		}
 		r.iconRequest = ""
 	}
-	v.Rows = append([]row{}, v.Rows...)
 	wanted := map[string]bool{}
 	var missing []string
 	lookup := func(key string) string {
@@ -135,20 +134,25 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 		if row.Thumb != "" {
 			continue
 		}
-		v.Rows[i].Thumb = lookup(a.iconKey(row))
+		if key := lookup(a.iconKey(row)); key != "" {
+			v.Rows = writableSlice(v.Rows, a.v.Rows)
+			v.Rows[i].Thumb = key
+		}
 		if v.Selected == 1 && row.Mark != "" && (v.Preview.Kind == "info" || row.Icon == "dir" && v.Local) {
 			v.Preview.FileIcon = v.Rows[i].Thumb
 		}
 	}
 	if v.Local && len(v.Tree) > 0 {
-		v.Tree = append([]nodeView(nil), v.Tree...)
 		for i, n := range v.Tree {
 			if n.TabID > shelfBase {
 				continue
 			}
 			key := a.disk.nodes[n.ID]
 			if iconPath(key) && (wanted[key] || len(wanted) < 320) {
-				v.Tree[i].Thumb = lookup(key)
+				if thumb := lookup(key); thumb != "" && thumb != n.Thumb {
+					v.Tree = writableSlice(v.Tree, a.v.Tree)
+					v.Tree[i].Thumb = thumb
+				}
 			}
 		}
 	}

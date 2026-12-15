@@ -18,3 +18,12 @@ var Portable string
 
 //go:embed assets/mark-small.svg
 var SmallIcon []byte
+
+// GitHub Invertocat, from https://brand.github.com/foundations/logo.
+// The original path inherits the black or white foreground of the link.
+//
+//go:embed assets/github.svg
+var GitHubMark string
+
+//go:embed assets/roll-lines.svg
+var RollLines string

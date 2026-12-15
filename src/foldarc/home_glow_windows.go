@@ -65,6 +65,9 @@ func (m *listMouse) homeMove(x, y float32) {
 		g.leave = now
 	}
 }
+func (g *homeGlow) animating() bool {
+	return g.active >= 0 && (g.dirty || !g.leave.IsZero() || g.last.Sub(g.start) <= 850*time.Millisecond)
+}
 func (m *listMouse) tickGlow(show, dark bool) {
 	g := &m.glow
 	if g.active < 0 {
@@ -75,10 +78,10 @@ func (m *listMouse) tickGlow(show, dark bool) {
 		return
 	}
 	now := time.Now()
-	if !g.dirty && g.leave.IsZero() && g.last.Sub(g.start) > 850*time.Millisecond {
+	if !g.animating() {
 		return
 	}
-	if now.Sub(g.last) < time.Second/45 {
+	if now.Sub(g.last) < 14*time.Millisecond {
 		return
 	}
 	if !g.leave.IsZero() && now.Sub(g.leave) > 200*time.Millisecond {

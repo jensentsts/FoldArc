@@ -136,7 +136,7 @@ func (b *book) add(e entry) error {
 	if !b.local {
 		e.name = strings.ReplaceAll(e.name, "\\", "/")
 	}
-	if len(e.name) > 32768 || !utf8.ValidString(e.name) {
+	if len(e.name) > 32768 || !utf8.ValidString(e.name) || strings.IndexByte(e.name, 0) >= 0 {
 		return errors.New("无法解析文件名")
 	}
 	if strings.HasSuffix(e.name, "/") && e.size == 0 {
@@ -225,9 +225,13 @@ func openSource(ctx context.Context, file, pw string, section *io.SectionReader)
 	b.sortPhotos()
 	return b, nil
 }
-func (b *book) finishIndex(ctx context.Context, pw string) (*book, error) {
+func (b *book) finishIndex(ctx context.Context, pw string) (result *book, err error) {
+	defer func() {
+		if result == nil {
+			b.Close()
+		}
+	}()
 	if err := b.index(ctx, pw); err != nil {
-		b.Close()
 		return nil, err
 	}
 	if b.encrypted {
@@ -505,7 +509,7 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if i >= len(b.items) || b.items[i].dir != (e.dir || e.size == 0 && strings.HasSuffix(e.name, "\\")) || !b.items[i].dir && b.items[i].size != e.size || b.items[i].name != strings.ReplaceAll(e.name, "\\", "/") {
+			if i < 0 || i >= len(b.items) || b.items[i].dir != (e.dir || e.size == 0 && strings.HasSuffix(e.name, "\\")) || !b.items[i].dir && b.items[i].size != e.size || b.items[i].name != strings.ReplaceAll(e.name, "\\", "/") {
 				return errors.New("压缩包已更改，请重新打开")
 			}
 			count++
@@ -526,6 +530,9 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 	first, last := 0, len(b.items)
 	if len(ids) == 1 {
 		for id := range ids {
+			if id < 0 || id >= len(b.items) {
+				return errors.New("压缩包已更改，请重新打开")
+			}
 			first, last = id, id+1
 		}
 	}
@@ -544,6 +551,9 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 			continue
 		}
 		if b.encrypted && b.rawZIP != nil {
+			if i >= len(b.rawZIP.File) {
+				return errors.New("压缩包已更改，请重新打开")
+			}
 			f := b.rawZIP.File[i]
 			if f.Flags&1 != 0 && f.Method == 99 && f.CompressedSize64 > bufferedAES {
 				if err := authenticateAES(ctx, f, b.password); err != nil {
@@ -551,26 +561,38 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 				}
 			}
 		}
-		r, err := e.open()
-		if err != nil {
+		if err := visitMember(i, e, v); err != nil {
 			return err
-		}
-		if e.crc != 0 {
-			h := crc32.NewIEEE()
-			err = v(i, e, io.TeeReader(r, h))
-			if (err == nil || errors.Is(err, errFrameDone)) && h.Sum32() != e.crc {
-				err = errors.New("7Z CRC 校验失败，请检查密码或压缩包")
-			}
-		} else {
-			err = v(i, e, r)
-		}
-		closeErr := r.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
 		}
 	}
 	return nil
+}
+
+// Close the stream on cancellation and during decoder error unwinding.
+// A successful early stop still needs to surface close-time integrity errors.
+func visitMember(i int, e entry, v visitor) (err error) {
+	if e.open == nil {
+		return errors.New("压缩包已更改，请重新打开")
+	}
+	r, err := e.open()
+	if err != nil {
+		return err
+	}
+	if r == nil {
+		return io.ErrUnexpectedEOF
+	}
+	defer func() {
+		if closeErr := r.Close(); closeErr != nil && (err == nil || err == errFrameDone) {
+			err = closeErr
+		}
+	}()
+	if e.crc == 0 {
+		return v(i, e, r)
+	}
+	h := crc32.NewIEEE()
+	err = v(i, e, io.TeeReader(r, h))
+	if (err == nil || errors.Is(err, errFrameDone)) && h.Sum32() != e.crc {
+		return errors.New("7Z CRC 校验失败，请检查密码或压缩包")
+	}
+	return err
 }

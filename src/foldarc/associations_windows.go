@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -9,6 +10,21 @@ import (
 )
 
 const archiveSuffixes = "zip zipx z01 001 7z rar tar gz tgz gzip bz2 bzip2 tbz tbz2 xz txz lzma tlz zst zstd tzst lz4 tlz4 br tbr zlib sz cpio cbz cbr cb7 cbt"
+
+// A portable copy must not offer to uninstall a different installation.
+func installedHere() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\FoldArc.Desktop_is1`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	dir, _, err := k.GetStringValue("InstallLocation")
+	if err != nil || !filepath.IsAbs(dir) {
+		return false
+	}
+	exe, err := os.Executable()
+	return err == nil && strings.EqualFold(filepath.Dir(exe), filepath.Clean(dir))
+}
 
 // Register candidates for Open With, leaving the protected user choice to Settings.
 func registerArchives(remove bool) error {

@@ -199,7 +199,7 @@ def source():
     # Include only build inputs, project documents and assets.
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", "RELEASE.md", ".gitignore", ".gitattributes",
-        "src/**/*.go", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
+        "notices.go", "src/**/*.go", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
         "src/windows/*.cmake", "src/windows/*.cpp", "src/windows/*.h", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
         "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
         "src/ui/assets/*.json", "src/ui/assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",

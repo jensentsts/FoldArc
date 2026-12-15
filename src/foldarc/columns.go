@@ -1,9 +1,9 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -230,5 +230,6 @@ func savingsLabel(e entry) string {
 	if math.IsInf(v, 0) {
 		return "—"
 	}
-	return fmt.Sprintf("%.1f%%", v)
+	var buf [32]byte
+	return string(append(strconv.AppendFloat(buf[:0], v, 'f', 1, 64), '%'))
 }

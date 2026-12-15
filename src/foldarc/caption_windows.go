@@ -24,7 +24,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		h            uintptr
 	}
 	localView := false
-	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "workbench", "archives", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}, {"historyNext", "right", "forwardDir", 0}, {"historyBack", "left", "backDir", 0}}
+	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "archives", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}, {"historyNext", "right", "forwardDir", 0}, {"historyBack", "left", "backDir", 0}}
 	for i := range buttons {
 		b := &buttons[i]
 		b.h = ui("titlebar_add_caption_button", bar, 0)
@@ -63,10 +63,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			} else if v.Screen == "home" {
 				title = "FoldArc"
 			} else {
-				name := v.Title
-				if v.Draft {
-					name = a.translate(name)
-				}
+				name := a.displayTitle(v.Title)
 				title = name + "   —   FoldArc"
 			}
 		}

@@ -36,10 +36,43 @@ func (a *app) translate(s string) string {
 		return s
 	}
 	initLanguages.Do(buildLanguages)
-	return languages[a.lang-1].Replace(s)
+	if translated, ok := labels[s]; ok {
+		return translated[a.lang-1]
+	}
+	// Every source phrase contains a Han character. Skip formatting for
+	// numeric fields, file extensions and UI values already in English.
+	for _, r := range s {
+		if r >= 0x3400 && r <= 0x9fff {
+			return languages[a.lang-1].Replace(s)
+		}
+	}
+	return s
 }
+
+// A presented view starts as a shallow snapshot. Copy each slice only once
+// on its first write, even if thumbnails, localization and Shell icons all
+// touch the same rows. The model stays reusable across language switches.
+func writableSlice[T any](data, original []T) []T {
+	if len(data) != 0 && len(original) != 0 && &data[0] == &original[0] {
+		return append([]T(nil), data...)
+	}
+	return data
+}
+
+// The output field, tab and title must agree, even after switching
+// languages. The destination is a filename once a draft has one.
+func (a *app) displayTitle(title string) string {
+	if a.v.Screen == "home" || a.v.Computer || a.v.ShelfTop || a.v.Draft && title == "新建压缩包" && a.activeTab() == nil {
+		return a.translate(title)
+	}
+	return title
+}
+
 func (a *app) present() view {
 	v := a.v
+	if v.Settings == aboutTab+1 {
+		v.About = a.aboutPage()
+	}
 	v.EmptyArchive = v.listing() && !v.MountOnly && v.Query == "" && v.Dir == rootID && (v.Draft || v.HasArchive) && len(v.Rows) == 0
 	if d := a.history.draft; d != nil && v.Screen != "home" {
 		v.DraftID = d.id
@@ -52,6 +85,9 @@ func (a *app) present() view {
 	}
 	if v.ShelfTop && a.b != nil && a.b.shelf != nil && len(a.selection) == 1 && historyAvailable {
 		for id := range a.selection {
+			if id < 0 || id >= len(a.b.items) {
+				continue
+			}
 			r := a.b.shelf.records[a.b.items[id].name]
 			v.Restorable = r != nil && r.Key != ""
 			v.TextClip = v.Restorable && v.Shelf == clipID && r.Kind == "文本"
@@ -60,6 +96,9 @@ func (a *app) present() view {
 	if a.b != nil && (v.listing() || v.Screen == "gallery") {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
+				if id < 0 || id >= len(a.b.items) {
+					continue
+				}
 				e := a.b.items[id]
 				v.Current = &row{ID: id, Archive: !e.dir && nestedArchive(e.name), Mark: "✓", Picture: e.picture, CanOpen: !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))}
 				if e.dir {
@@ -78,9 +117,9 @@ func (a *app) present() view {
 	}
 	tr := a.translate
 	if a.cfg.hasShelves() {
-		v.Tree = append([]nodeView(nil), v.Tree...)
 		for i, n := range v.Tree {
 			if n.TabID > shelfBase {
+				v.Tree = writableSlice(v.Tree, a.v.Tree)
 				v.Tree[i].Name = tr(n.Name)
 			}
 		}
@@ -89,16 +128,18 @@ func (a *app) present() view {
 			v.Crumbs[0].Name = tr(v.Crumbs[0].Name)
 		}
 		if v.ShelfTop {
-			v.Title = tr(v.Title)
 			v.ShelfUsage = tr(v.ShelfUsage)
 		}
 	}
-	if v.Draft || v.Screen == "home" {
-		v.Title = tr(v.Title)
-	}
-	if v.Draft && len(v.Tree) > 0 && v.Tree[0].ID == rootID {
-		v.Tree = append([]nodeView(nil), v.Tree...)
-		v.Tree[0].Name = tr(v.Tree[0].Name)
+	v.Title = a.displayTitle(v.Title)
+	if v.Draft && v.Title != a.v.Title {
+		for i, n := range v.Tree {
+			if n.ID == rootID && n.Name == a.v.Title {
+				v.Tree = writableSlice(v.Tree, a.v.Tree)
+				v.Tree[i].Name = v.Title
+				break
+			}
+		}
 	}
 	v.Kind = tr(v.Kind)
 	v.Description = tr(v.Description)
@@ -109,22 +150,27 @@ func (a *app) present() view {
 	} else {
 		v.Status = tr(v.Status)
 	}
-	v.Rows = append([]row{}, v.Rows...)
-	for i, r := range v.Rows {
-		if r.Type == "目录" || r.Type == "文件" || v.Draft {
-			v.Rows[i].Type = tr(r.Type)
+	for i := range v.Rows {
+		kind := v.Rows[i].Type
+		if kind == "目录" || kind == "文件" || v.Draft {
+			if translated := tr(kind); translated != kind {
+				v.Rows = writableSlice(v.Rows, a.v.Rows)
+				v.Rows[i].Type = translated
+			}
 		}
 	}
 	if v.Preview.Kind == "summary" {
 		v.Preview.Info = tr(v.Preview.Info)
-		if v.Selected > 1 || v.Draft && v.Selected == 0 && v.Dir == rootID {
+		if v.Selected > 1 {
 			v.Preview.Title = tr(v.Preview.Title)
+		} else if v.Selected == 0 && v.Dir == rootID && v.Preview.Title == a.v.Title {
+			v.Preview.Title = v.Title
 		}
 	}
 	v.Preview.Note = tr(v.Preview.Note)
-	v.Preview.Lines = append([]previewLine{}, v.Preview.Lines...)
 	for i, l := range v.Preview.Lines {
 		if l.Kind == "pair" {
+			v.Preview.Lines = writableSlice(v.Preview.Lines, a.v.Preview.Lines)
 			v.Preview.Lines[i].Text = tr(l.Text)
 		}
 	}
@@ -163,6 +209,43 @@ func (a *app) present() view {
 }
 
 const catalog = `
+中转站随临时目录切换，旧文件保留在原位。清理仅移除已完成的相册和拖出副本。|The file shelf follows the temporary folder. Existing files stay in place. Cleanup removes only finished album and drag copies.|一時保管の場所は一時フォルダーに従います。元のファイルは残り、完了したアルバムとドラッグ用のコピーのみ削除されます。
+管理插件|Manage plugins|プラグインの管理
+保留时间|Keep for|保存期間
+打开存储目录|Open storage folder|保存先を開く
+随叠卷提供 · 离线重装 · 卸载保留数据|Included with FoldArc · Reinstall offline · Uninstalling keeps data|標準付属 · オフラインで再インストール可能 · 削除後もデータを保持
+自动记录仅限 Windows 桌面版。此版本仅响应主动粘贴。|Automatic history is available on Windows desktop. Paste manually in this version.|自動記録は Windows デスクトップ版のみです。この版では手動で貼り付けます。
+主动放入文件、图片或文字。中转副本随容量和期限清理，重要内容请另存。|Add files, images or text. Save important items elsewhere before the shelf reaches its size or time limit.|ファイル、画像、テキストを追加できます。容量や期限により削除されるので重要な内容は別途保存してください。
+每个插件最多 512 项。|Up to 512 items per plugin.|各プラグインは最大 512 件です。
+页码|Page number|ページ番号
+播放或暂停|Play or pause|再生または一時停止
+缩小|Zoom out|縮小
+放大|Zoom in|拡大
+拖到左侧目录|Drag to the tree|左のツリーにドラッグ
+粘贴|Paste|貼り付け
+移除所选记录|Remove selected entries|選択した記録を削除
+删除所选项目|Delete selection|選択した項目を削除
+请使用 Ctrl+V 粘贴|Use Ctrl+V to paste|Ctrl+V で貼り付けてください
+拖入失败，请使用打开文件或文件夹|Drop failed. Use Open file or folder.|ドロップに失敗しました。ファイルまたはフォルダーを開いてください。
+请用放入按钮选择文件夹|Use Add to select a folder|追加ボタンでフォルダーを選択してください
+此压缩包为只读，请先解锁|This archive is read-only. Unlock it first.|読み取り専用です。先にロックを解除してください。
+关于叠卷|About|アプリ情報
+叠卷 · FoldArc|FoldArc|FoldArc
+作者|Author|作者
+更新记录|Release notes|更新履歴
+所有版本|All releases|すべてのリリース
+许可与致谢|Licenses & credits|ライセンスと謝辞
+叠卷源代码|Application source|アプリのソースコード
+Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI フレームワーク · ghboke
+7z 读取库 · Matt Dainty|7z reader · Matt Dainty|7z 読み込み · Matt Dainty
+全部第三方声明|Third-party notices|サードパーティの声明
+组件、版权与许可原文|Components and full licenses|コンポーネントとライセンス原文
+项目主页|Project page|プロジェクトページ
+返回关于页|Back to About|概要に戻る
+无法打开链接|Unable to open link|リンクを開けません
+在文件工作台切换多个压缩包，解锁后可编辑、保存或另存为。|Switch archives in the workspace. Unlock to edit, save or save a copy.|ワークスペースで書庫を切り替え、ロックを解除して編集、保存、別名で保存。
+新增剪切板历史和文件中转站，可暂存图文与文件。|Keep text, images and files in Clipboard History and the File Shelf.|クリップボード履歴とファイルシェルフにテキスト、画像、ファイルを一時保存。
+可在预览栏浏览压缩包目录，查看各文件夹占用的空间。|Browse archive folders and compare sizes in the preview pane.|プレビューで書庫内のフォルダーを閲覧し、使用容量を確認。
 按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
 单选后按 Ctrl+C 还原|Select one item and press Ctrl+C|項目を選択して Ctrl+C で復元
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
@@ -176,6 +259,7 @@ const catalog = `
 放入中转站|Send to shelf|一時保管へ
 中转站|Shelf|一時保管
 启用历史|Enable history|履歴を有効化
+卸载应用|Uninstall app|アプリのアンインストール
 卸载|Remove|削除
 重新安装|Reinstall|再インストール
 停用|Disable|無効化
@@ -357,7 +441,6 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 浅色|Light|ライト
 深色|Dark|ダーク
 界面语言|Language|表示言語
-重启后生效|Restart to apply|再起動後に適用
 文件列表|File list|ファイル一覧
 紧凑行距|Compact rows|行間を狭くする
 隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
@@ -532,7 +615,11 @@ HTML 网页|HTML page|HTML ページ
 下一张|Next|次へ
 添加目录|Add folder|フォルダーを追加
 仅单个文件|One file only|単一ファイルのみ
-目录树|Folder tree|ツリー
+压缩任务异常中止，请检查文件后重试|Archive task stopped unexpectedly. Check the files and try again.|処理が中断されました。ファイルを確認して再試行してください。
+无法解码图片|Cannot decode the image|画像をデコードできません
+无效的预览大小|Invalid preview size|プレビューサイズが無効です
+文件大于目录记录|The file is larger than its archive entry|ファイルがアーカイブの記録より大きくなっています
+目录树|Tree|ツリー
 测试压缩包|Test archive|アーカイブをテスト
 添加文件夹|Add folder|フォルダーを追加
 删除所选|Delete selection|選択を削除

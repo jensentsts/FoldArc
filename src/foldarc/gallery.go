@@ -59,35 +59,103 @@ func (c *frames) put(f *frame) {
 	copy(next[1:], c.recent[:n])
 	c.recent = next
 }
-func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
-	id := b.photos[pos]
+
+// Limit each read and probe for EOF, including a CRC error returned with
+// the final chunk. Do not allocate the full declared size for an empty stream.
+func readSized(ctx context.Context, r io.Reader, size int64) ([]byte, error) {
+	if size < 0 || size > maxImage {
+		return nil, errors.New("无效的预览大小")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	limit := int(size) + 1
+	buf := make([]byte, min(limit, 64<<10))
+	for pos, stalls := 0, 0; ; {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if pos == len(buf) {
+			if pos == limit {
+				return nil, errors.New("文件大于目录记录")
+			}
+			full := make([]byte, limit)
+			copy(full, buf)
+			buf = full
+		}
+		part := buf[pos:min(pos+(256<<10), len(buf))]
+		n, err := r.Read(part)
+		if n < 0 || n > len(part) {
+			return nil, io.ErrUnexpectedEOF
+		}
+		pos += n
+		if err == io.EOF {
+			if int64(pos) != size {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return buf[:pos], nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			stalls++
+			if stalls >= 100 {
+				return nil, io.ErrNoProgress
+			}
+		} else {
+			stalls = 0
+		}
+	}
+}
+
+// Image readers also run outside the archive job in background gallery and
+// thumbnail workers. Unwind the member stream before reporting a failure.
+func (b *book) visitPictures(ctx context.Context, ids map[int]bool, fn visitor) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("无法解码图片")
+		}
+	}()
+	return b.each(ctx, ids, fn)
+}
+
+func (b *book) pictureBytes(ctx context.Context, id int) ([]byte, error) {
+	if id < 0 || id >= len(b.items) {
+		return nil, errors.New("未找到图片")
+	}
 	e := b.items[id]
 	if e.size > maxImage {
 		return nil, errors.New("图片文件超过 128 MiB，请使用外部看图")
 	}
 	var data []byte
-	stop := errFrameDone
-	err := b.each(ctx, map[int]bool{id: true}, func(_ int, _ entry, r io.Reader) error {
+	err := b.visitPictures(ctx, map[int]bool{id: true}, func(_ int, _ entry, r io.Reader) error {
 		var x error
-		data, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, e.size+1))
+		data, x = readSized(ctx, r, e.size)
 		if x != nil {
 			return x
 		}
-		if int64(len(data)) != e.size {
-			return io.ErrUnexpectedEOF
-		}
-		return stop
+		return errFrameDone
 	})
-	if err != stop {
+	if err != errFrameDone {
 		if err == nil {
 			err = io.ErrUnexpectedEOF
 		}
 		return nil, err
 	}
-	if err = ctx.Err(); err != nil {
+	return data, ctx.Err()
+}
+
+func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
+	if pos < 0 || pos >= len(b.photos) {
+		return nil, errors.New("未找到图片")
+	}
+	id := b.photos[pos]
+	data, err := b.pictureBytes(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	if isVector(e.name) {
+	if isVector(b.items[id].name) {
 		f, err := vectorFrame(ctx, data, false)
 		if f != nil {
 			f.pos = pos
@@ -98,17 +166,22 @@ func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, h := im.Bounds().Dx(), im.Bounds().Dy()
-	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(rgba, rgba.Bounds(), im, im.Bounds().Min, draw.Src)
-	if useBGRA {
-		px := rgba.Pix
-		for i := 0; i < len(px); i += 4 {
-			px[i], px[i+2] = px[i+2], px[i]
-		}
+	if err = ctx.Err(); err != nil {
+		return nil, err
 	}
-	return &frame{pos: pos, w: w, h: h, pixels: rgba.Pix}, nil
+	w, h := im.Bounds().Dx(), im.Bounds().Dy()
+	// This freshly decoded image has no other owners. Opaque PNGs, BMPs
+	// and QOI often already have a tightly packed pixel buffer.
+	rgba, ok := im.(*image.RGBA)
+	if !ok || rgba.Stride != w*4 || len(rgba.Pix) != 4*w*h {
+		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(rgba, rgba.Bounds(), im, im.Bounds().Min, draw.Src)
+	}
+	f := displayFrame(rgba)
+	f.pos = pos
+	return f, nil
 }
+
 func (f *frame) png(w io.Writer) error {
 	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, &image.RGBA{Pix: f.pixels, Stride: 4 * f.w, Rect: image.Rect(0, 0, f.w, f.h)})
 }

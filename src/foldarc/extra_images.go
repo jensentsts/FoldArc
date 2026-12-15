@@ -12,7 +12,14 @@ import (
 
 // Decode a static image only after bounding its dimensions. Cursor/icon
 // directories and QOI headers have a different structure from image.Decode.
-func decodePhoto(data []byte) (image.Image, error) {
+func decodePhoto(data []byte) (result image.Image, failure error) {
+	// A malformed decoder input must not take down the gallery worker.
+	defer func() {
+		if recover() != nil {
+			result = nil
+			failure = errors.New("无法解码图片")
+		}
+	}()
 	if bytes.HasPrefix(data, []byte("qoif")) {
 		return decodeQOI(data)
 	}

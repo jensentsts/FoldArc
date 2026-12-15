@@ -46,9 +46,11 @@ func (a *app) tileView(v *view) {
 	}
 	v.ThumbRev = t.next
 	v.ThumbBusy = t.cancel != nil
-	v.Rows = append([]row{}, v.Rows...)
 	for i, r := range v.Rows {
-		v.Rows[i].Thumb = t.items[r.ID].key
+		if thumb := t.items[r.ID].key; thumb != r.Thumb {
+			v.Rows = writableSlice(v.Rows, a.v.Rows)
+			v.Rows[i].Thumb = thumb
+		}
 	}
 }
 func (a *app) syncTiles() {
@@ -158,6 +160,9 @@ func (a *app) syncTiles() {
 func (b *book) readTiles(ctx context.Context, ids []int) map[int][]byte {
 	wanted := map[int]bool{}
 	for _, id := range ids {
+		if id < 0 || id >= len(b.items) {
+			continue
+		}
 		if e := b.items[id]; e.picture && e.size > 0 && e.size <= 32<<20 {
 			wanted[id] = true
 		}
@@ -166,8 +171,8 @@ func (b *book) readTiles(ctx context.Context, ids []int) map[int][]byte {
 	if len(wanted) == 0 {
 		return out
 	}
-	_ = b.each(ctx, wanted, func(i int, e entry, r io.Reader) error {
-		raw, err := io.ReadAll(io.LimitReader(cancelReader{ctx, r}, e.size+1))
+	_ = b.visitPictures(ctx, wanted, func(i int, e entry, r io.Reader) error {
+		raw, err := readSized(ctx, r, e.size)
 		if err != nil {
 			return err
 		}

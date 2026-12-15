@@ -52,7 +52,10 @@ func init() {
 	html = strings.Replace(html, "/*FORMATORDER*/[]", string(order), 1)
 	formats, _ := json.Marshal(createFormats)
 	html = strings.Replace(html, "/*FORMATS*/[]", string(formats), 1)
-	html = strings.Replace(html, "/*VERSION*/", version, 1)
+	html = aboutMarkup(html)
+	initLanguages.Do(buildLanguages)
+	messages, _ := json.Marshal(labels)
+	html = strings.Replace(html, "/*MESSAGES*/{}", string(messages), 1)
 }
 
 func showError(e error)        { fmt.Fprintln(os.Stderr, e) }
@@ -241,7 +244,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" && r.Method == "GET" {
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, s.app.translate(html))
+		fmt.Fprint(w, html)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/export/") && r.Method == "GET" {
