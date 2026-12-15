@@ -13,11 +13,27 @@ import (
 
 // Four tiny layout samples. The glint moves across the file and text
 // silhouettes only, so the selected frame and labels stay easy to read.
-const sketchW, sketchH = 260, 100
+const (
+	sketchW, sketchH           = 260, 100
+	sketchExtent               = sketchW + sketchH/3
+	glintRadius                = 94
+	glintOrigin                = sketchExtent + glintRadius
+	glintPeriod                = 2600 * time.Millisecond
+	glintColStep, glintRowStep = 310, 45
+	glintEnd                   = glintOrigin + glintColStep + glintRowStep
+)
 
-type sketchDot struct {
-	at, beam int
-	tone     byte
+// Each rounded block is a collection of opaque horizontal runs. The rest
+// of the shared bitmap stays transparent. A run samples consecutive colors.
+type sketchRun struct {
+	at, beam, width, tone int
+}
+
+type sketchRenderer struct {
+	runs   [4][]sketchRun
+	pixels [sketchW * sketchH]uint32
+	colors [3][2*glintOrigin + 1]uint32
+	dark   bool
 }
 
 type newItemRow struct {
@@ -53,27 +69,51 @@ type viewPicker struct {
 	items                                   []newItemRow
 	open, moving, dark, creating, rootFirst bool
 	focus                                   int
-	started, last                           time.Time
-	dots                                    [4][]sketchDot
-	pixels                                  []byte
+	started                                 time.Time
+	beam                                    int
+	renderer                                *sketchRenderer
 }
 
-func (p *viewPicker) makeSketch(mode int) {
-	block := func(x, y, w, h, r int, tone byte) {
+func (p *viewPicker) animating() bool {
+	return p.open && !p.creating && p.moving && p.beam < glintEnd
+}
+
+// Sample elapsed time once per UI tick for all four sketches. Skip the
+// stationary tail of the cycle, but keep checking for the next sweep.
+func (p *viewPicker) advance(now time.Time, dark bool) bool {
+	if !p.open || p.creating {
+		return false
+	}
+	beam := -glintRadius
+	if p.moving {
+		elapsed := now.Sub(p.started) % glintPeriod
+		beam = min(glintEnd, max(-glintRadius, int(elapsed*960/glintPeriod)-100))
+	}
+	changed := beam != p.beam || p.dark != dark
+	p.beam, p.dark = beam, dark
+	return changed
+}
+
+func (r *sketchRenderer) makeSketch(mode int) {
+	block := func(x, y, w, h, radius, tone int) {
 		x *= 2
 		y *= 2
 		w *= 2
 		h *= 2
-		r *= 2
+		radius *= 2
 		for j := 0; j < h; j++ {
-			for i := 0; i < w; i++ {
-				dx := max(0, 2*r-1-2*min(i, w-1-i))
-				dy := max(0, 2*r-1-2*min(j, h-1-j))
-				if dx*dx+dy*dy > 4*r*r {
-					continue
+			dy := max(0, 2*radius-1-2*min(j, h-1-j))
+			inset := 0
+			for ; inset < radius; inset++ {
+				dx := 2*radius - 1 - 2*inset
+				if dx*dx+dy*dy <= 4*radius*radius {
+					break
 				}
-				p.dots[mode] = append(p.dots[mode], sketchDot{((y+j)*sketchW + x + i) * 4, x + i + (y+j)/3, tone})
 			}
+			left := x + inset
+			r.runs[mode] = append(r.runs[mode], sketchRun{
+				at: (y+j)*sketchW + left, beam: left + (y+j)/3, width: w - inset*2, tone: tone,
+			})
 		}
 	}
 	switch mode {
@@ -92,56 +132,73 @@ func (p *viewPicker) makeSketch(mode int) {
 	case 2:
 		for i := 0; i < 8; i++ {
 			x, y := 8+32*(i%4), 1+26*(i/4)
-			block(x, y, 17, 15, 3, byte(1-i%3/2))
+			block(x, y, 17, 15, 3, 1-i%3/2)
 			block(x-2, y+18, 21, 3, 1, 2)
 		}
 	case 3:
 		for i := 0; i < 3; i++ {
 			x := 5 + i*44
-			block(x, 4, 32, 31, 5, byte(1-i%2))
+			block(x, 4, 32, 31, 5, 1-i%2)
 			block(x+1, 40, 30, 4, 2, 2)
 		}
 	}
 }
-func (p *viewPicker) draw(m *listMouse, ctx, rect uintptr, mode int) {
-	if !p.open || p.creating {
-		return
-	}
-	if p.pixels == nil {
-		p.pixels = make([]byte, sketchW*sketchH*4)
-	}
-	if p.dots[mode] == nil {
-		p.makeSketch(mode)
-	}
-	// Palette in BGR order. Only a single narrow band is bright at a time.
+
+// Precompute the three BGRA gradients on first use and theme changes.
+// Windows is little endian. The bitmap is copied by Core UI on submission.
+func (r *sketchRenderer) palette(dark bool) {
+	r.dark = dark
 	base := [3][3]int{{174, 158, 139}, {216, 149, 76}, {203, 193, 180}}
 	target := [3]int{255, 238, 213}
-	if p.dark {
+	if dark {
 		base = [3][3]int{{142, 133, 124}, {213, 153, 91}, {106, 100, 94}}
 		target = [3]int{255, 244, 221}
 	}
-	var ramp [sketchW + sketchH/3][3][3]byte
-	phase := float64(time.Since(p.started)%(2600*time.Millisecond)) / float64(2600*time.Millisecond)
-	center := phase*960 - 100 - float64(mode%2)*310 - float64(mode/2)*45
-	for i := range ramp {
+	for d := 0; d <= glintOrigin; d++ {
 		v := 0.
-		if dist := math.Abs(float64(i) - center); p.moving && dist < 94 {
-			v = 0.35 * (1 + math.Cos(math.Pi*dist/94))
+		if d < glintRadius {
+			v = 0.35 * (1 + math.Cos(math.Pi*float64(d)/glintRadius))
 		}
 		for j, c := range base {
+			pixel := uint32(0xff000000)
 			for k, b := range c {
-				ramp[i][j][k] = byte(b + int(float64(target[k]-b)*v))
+				pixel |= uint32(b+int(float64(target[k]-b)*v)) << (8 * k)
 			}
+			r.colors[j][glintOrigin+d] = pixel
+			r.colors[j][glintOrigin-d] = pixel
 		}
 	}
-	clear(p.pixels)
-	for _, d := range p.dots[mode] {
-		color := ramp[d.beam][d.tone]
-		dst := p.pixels[d.at : d.at+4]
-		dst[0], dst[1], dst[2], dst[3] = color[0], color[1], color[2], 255
+}
+
+func (p *viewPicker) sketch(mode int) []uint32 {
+	if p.renderer == nil {
+		p.renderer = new(sketchRenderer)
+		p.renderer.palette(p.dark)
 	}
-	m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&p.pixels[0])), sketchW, sketchH, sketchW*4, rect)
-	runtime.KeepAlive(p)
+	r := p.renderer
+	if r.dark != p.dark {
+		r.palette(p.dark)
+	}
+	if r.runs[mode] == nil {
+		r.makeSketch(mode)
+	}
+	center := p.beam - mode%2*glintColStep - mode/2*glintRowStep
+	offset := glintOrigin - min(glintOrigin, max(-glintRadius, center))
+	clear(r.pixels[:])
+	for _, run := range r.runs[mode] {
+		src := run.beam + offset
+		copy(r.pixels[run.at:run.at+run.width], r.colors[run.tone][src:src+run.width])
+	}
+	return r.pixels[:]
+}
+
+func (p *viewPicker) draw(m *listMouse, ctx, rect uintptr, mode int) {
+	if !p.open || p.creating || mode < 0 || mode >= 4 {
+		return
+	}
+	pixels := p.sketch(mode)
+	m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&pixels[0])), sketchW, sketchH, sketchW*4, rect)
+	runtime.KeepAlive(pixels)
 }
 func (m *listMouse) installViewPicker() {
 	draw := syscall.NewCallback(func(_, ctx, rect, mode uintptr) uintptr {
@@ -185,11 +242,10 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 		left, top = float32(c.Index), float32(c.End)+4
 	}
 	p := &m.picker
-	p.open, p.dark, p.moving, p.focus, p.started = true, dark, clientAnimations(), -1, time.Now()
-	p.creating = creating
+	p.open, p.creating, p.dark, p.focus = true, creating, dark, -1
+	p.moving, p.started, p.beam = !creating && clientAnimations(), time.Now(), -glintRadius
 	width, height := float32(350), float32(446)
 	if creating {
-		p.moving = false
 		left, width, height = anchor.l, 300, float32(24+(3+len(newFileTypes))*36)
 		if m.a.v.ReadOnly {
 			height = 86

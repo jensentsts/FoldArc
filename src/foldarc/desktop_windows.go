@@ -705,8 +705,7 @@ func desktop(a *app) error {
 		if p := &mouse.picker; p.open {
 			if !mouse.enabled() || areaChanged {
 				mouse.closeViewPicker()
-			} else if p.dark != dark || p.moving && time.Since(p.last) >= 32*time.Millisecond {
-				p.last, p.dark = time.Now(), dark
+			} else if p.advance(time.Now(), dark) {
 				ui("window_invalidate", win)
 			}
 		}
@@ -1656,7 +1655,8 @@ func desktop(a *app) error {
 		case mouse.minimized:
 			next = 80
 		case !inSettings && (mouse.glide.active || mouse.splitter != nil || mouse.column != nil ||
-			mouse.gesture != nil || mouse.glow.animating() || playing && a.peek.data != nil && a.peek.data.animation != nil):
+			mouse.gesture != nil || mouse.glow.animating() || mouse.picker.animating() ||
+			playing && a.peek.data != nil && a.peek.data.animation != nil):
 			next = 15
 		}
 		if next != period {
