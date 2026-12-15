@@ -41,6 +41,7 @@ type view struct {
 	Options                              *creationOptions `json:",omitempty"`
 	Computer                             bool
 	DrivePicked                          int
+	LocationIcon                         string      `json:",omitempty"`
 	Drives                               []driveView `json:",omitempty"`
 	ThumbRev                             uint64
 	ThumbBusy                            bool
@@ -596,7 +597,11 @@ func (a *app) renderRows(scroll bool) {
 			v.Description = "此电脑"
 		}
 		if a.query != "" {
-			v.Summary = fmt.Sprintf("匹配 %d 项", n)
+			matches := n
+			if v.Computer {
+				matches = len(v.Drives)
+			}
+			v.Summary = fmt.Sprintf("匹配 %d 项", matches)
 		}
 		v.Estimate = "预计解压后  " + size(a.b.total)
 		if v.HasArchive && v.Selected > 0 {
@@ -1172,15 +1177,9 @@ func (a *app) act(c command) {
 				}
 			}
 		case "pickDrive":
-			if a.v.Computer && b.local && c.Index >= 0 && c.Index < len(b.drives) {
-				d := b.drives[c.Index]
+			if a.v.Computer && b.local && c.Index >= -1 && c.Index < len(a.v.Drives) {
 				a.v.DrivePicked = c.Index + 1
-				p := preview{Title: d.Name, Info: d.Info, Kind: "summary", Serial: a.peek.serial}
-				if d.Label != "" {
-					p.Title = d.Label + " (" + strings.TrimRight(d.Name, "\\") + ")"
-				}
-				p.Note = "双击打开文件夹"
-				a.v.Preview = p
+				a.refreshPreview()
 			}
 		case "browseOutline":
 			a.navigateOutline(c)

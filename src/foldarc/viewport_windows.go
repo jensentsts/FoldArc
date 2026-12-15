@@ -81,7 +81,7 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 	if gallery {
 		w = m.find("canvas")
 		f = a.current
-	} else if !a.cfg.HidePreview && within(m.rect(m.find("inspector")), x, y) {
+	} else if !a.previewHidden() && within(m.rect(m.find("inspector")), x, y) {
 		if a.peek.data != nil {
 			f = a.peek.data.frame
 		}

@@ -7,31 +7,44 @@ import (
 	"unsafe"
 )
 
-func (m *listMouse) rootAt(x, y float32) int {
+func (m *listMouse) treeAt(x, y float32) *nodeView {
 	if m.a.cfg.HideTree || m.expanded || !within(m.rect(m.find("treeScroll")), x, y) {
-		return 0
+		return nil
 	}
 	first := m.rect(m.find("treeNode"))
 	step := first.b - first.t + 2
 	if y < first.t || step < 10 {
-		return 0
+		return nil
 	}
 	i := int((y - first.t) / step)
 	if i >= len(m.a.v.Tree) || y >= first.b+float32(i)*step {
-		return 0
+		return nil
 	}
-	return m.a.v.Tree[i].TabID
+	return &m.a.v.Tree[i]
 }
+
+func (m *listMouse) rootAt(x, y float32) int {
+	if n := m.treeAt(x, y); n != nil {
+		return n.TabID
+	}
+	return 0
+}
+
 func (m *listMouse) hoverRoot(x, y float32) {
-	if len(m.a.tabs) == 0 && len(m.a.folders) == 0 && !m.a.cfg.hasShelves() && m.treeHint == "" {
+	if !m.a.v.Local && len(m.a.tabs) == 0 && len(m.a.folders) == 0 && !m.a.cfg.hasShelves() && m.treeHint == "" {
 		return
 	}
 	hint := ""
-	if id := m.rootAt(x, y); id != 0 {
-		if t := m.a.tab(id); t != nil {
-			hint = t.file
-		} else if f := m.a.folderRoot(id); f != nil {
-			hint = f.dir
+	if n := m.treeAt(x, y); n != nil {
+		id := n.TabID
+		if n.Volume != "" {
+			hint = n.Name
+		} else if id != 0 {
+			if t := m.a.tab(id); t != nil {
+				hint = t.file
+			} else if f := m.a.folderRoot(id); f != nil {
+				hint = f.dir
+			}
 		}
 	}
 	if hint != m.treeHint {

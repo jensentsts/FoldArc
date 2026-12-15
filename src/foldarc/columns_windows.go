@@ -6,7 +6,22 @@ import (
 	"math"
 )
 
+type driveLayout struct {
+	Columns, Tile, Icon, Bar, Height int
+}
+
+// Use the same column count for wrapping, scrolling and arrow-key navigation.
+func layoutDrives(width, zoom int) driveLayout {
+	avail := max(1, width-32)
+	icon := min(72, max(36, 48*zoom/100))
+	minTile := 202 + icon
+	cols := max(1, avail/minTile)
+	tile := min(minTile+36, avail/cols)
+	return driveLayout{Columns: cols, Tile: tile, Icon: icon, Bar: max(1, tile-30-icon), Height: max(72, icon+18)}
+}
+
 type tableGeometry struct {
+	Drive                                            driveLayout
 	First                                            int
 	Slots                                            [6]columnSlot
 	Width, Height, Count, Tile, Mode, Zoom, IconSize int
@@ -46,6 +61,7 @@ func (m *listMouse) sizeTable() {
 		return
 	}
 	g := tableGeometry{Width: w, Mode: p.Table.Mode, Zoom: p.Table.scale(), Count: 1}
+	g.Drive = layoutDrives(w, g.Zoom)
 	g.Height = 29
 	if p.Compact {
 		g.Height = 26

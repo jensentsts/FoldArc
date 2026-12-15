@@ -106,7 +106,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 	if r.iconBook != a.b {
 		if v.Local && a.b != nil {
 			for k := range r.icons {
-				if k == a.b.file || filepath.Dir(k) == a.b.file {
+				if k == a.b.file || filepath.Dir(k) == a.b.file || v.Computer && isDriveRoot(k) {
 					delete(r.icons, k)
 				}
 			}
@@ -130,32 +130,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 		wanted[key] = true
 		return item.key
 	}
-	for i, row := range v.Rows {
-		if row.Thumb != "" {
-			continue
-		}
-		if key := lookup(a.iconKey(row)); key != "" {
-			v.Rows = writableSlice(v.Rows, a.v.Rows)
-			v.Rows[i].Thumb = key
-		}
-		if v.Selected == 1 && row.Mark != "" && (v.Preview.Kind == "info" || row.Icon == "dir" && v.Local) {
-			v.Preview.FileIcon = v.Rows[i].Thumb
-		}
-	}
-	if v.Local && len(v.Tree) > 0 {
-		for i, n := range v.Tree {
-			if n.TabID > shelfBase {
-				continue
-			}
-			key := a.disk.nodes[n.ID]
-			if iconPath(key) && (wanted[key] || len(wanted) < 320) {
-				if thumb := lookup(key); thumb != "" && thumb != n.Thumb {
-					v.Tree = writableSlice(v.Tree, a.v.Tree)
-					v.Tree[i].Thumb = thumb
-				}
-			}
-		}
-	}
+	r.decorateLocations(a, v, lookup, wanted)
 	// Deliver visible entries before resolving a long navigation tree.
 	if len(missing) > 64 {
 		missing = missing[:64]
@@ -189,22 +164,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 			if ctx.Err() != nil {
 				return
 			}
-			var icon shellTile
-			if filepath.IsAbs(k) {
-				if strings.EqualFold(filepath.Ext(k), ".lnk") {
-					// IShellItemImageFactory returns only the target. Ask for the
-					// Shell's own link overlay to distinguish a shortcut.
-					icon.data = shellArtwork(k, 0x8100, &icon.bitmap)
-				} else {
-					icon.data = objectArtwork(k, &icon.bitmap)
-				}
-				if len(icon.data) == 0 {
-					icon.data = shellArtwork(k, 0x100, &icon.bitmap)
-				}
-			} else {
-				icon.data = shellArtwork(k, 0x110, &icon.bitmap)
-			}
-			batch[k] = icon
+			batch[k] = loadShellIcon(k)
 		}
 		select {
 		case <-ctx.Done():

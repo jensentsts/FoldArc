@@ -29,6 +29,7 @@ type directoryIndex struct {
 }
 
 type nodeView struct {
+	Volume               string `json:",omitempty"`
 	TabID                int
 	Hint                 string `json:",omitempty"`
 	Dirty, Focused       bool

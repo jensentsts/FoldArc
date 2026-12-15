@@ -60,6 +60,8 @@ func init() {
 
 func showError(e error)        { fmt.Fprintln(os.Stderr, e) }
 func openImage(p string) error { return openAssociated(p, false, nil, nil) }
+func runShellDialog() error    { return errors.New("仅支持 Windows 桌面版") }
+
 func launch(p string) error {
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {

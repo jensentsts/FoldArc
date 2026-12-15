@@ -70,9 +70,18 @@ func desktop(a *app) error {
 		return errors.New("Core UI 初始化失败")
 	}
 	defer ui("shutdown")
-	accent := cstr("#2864d1")
-	ui("theme_set_accent_hex", uintptr(unsafe.Pointer(accent)))
-	runtime.KeepAlive(accent)
+	accent := ""
+	refreshAccent := func() {
+		color := systemAccent()
+		if accent == color {
+			return
+		}
+		accent = color
+		p := cstr(color)
+		ui("theme_set_accent_hex", uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
+	}
+	refreshAccent()
 	assets := &desktopAssets{ui: ui}
 	assets.update(&a.tiles)
 	defer assets.clear()
@@ -301,7 +310,7 @@ func desktop(a *app) error {
 		assets.decorate(a, &v)
 		// Keep selection and scrolling intact on unrelated state updates.
 		plain := v.Preview.Plain
-		if !v.Preview.Selectable || a.cfg.HidePreview || !v.listing() {
+		if !v.Preview.Selectable || a.previewHidden() || !v.listing() {
 			plain = ""
 		}
 		v.Preview.Plain = ""
@@ -433,7 +442,7 @@ func desktop(a *app) error {
 	}
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
-	for _, name := range menuTypes {
+	for _, name := range desktopMenuTypes {
 		menuName := cstr(name)
 		mouse.menus[name] = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
 		runtime.KeepAlive(menuName)
@@ -624,6 +633,11 @@ func desktop(a *app) error {
 		if assets.book != a.tiles.book || assets.revision != a.tiles.next {
 			assets.update(&a.tiles)
 		}
+		if mouse.accentChanged {
+			mouse.accentChanged = false
+			refreshAccent()
+		}
+		mouse.syncDevices()
 		mouse.autoScroll()
 		if a.v.listing() && !inSettings && last == a.revision {
 			before := a.v.Offset
@@ -688,7 +702,7 @@ func desktop(a *app) error {
 		lastArea = area
 		needsLayout := layout || layoutNext
 		layoutNext = layout
-		if d := a.peek.data; d != nil && d.animation != nil && !inSettings && a.v.listing() && !a.cfg.HidePreview && previewSerial == d.Serial {
+		if d := a.peek.data; d != nil && d.animation != nil && !inSettings && a.v.listing() && !a.previewHidden() && previewSerial == d.Serial {
 			g := d.animation
 			if i := g.advance(time.Now()); i != g.displayed {
 				g.displayed = i
@@ -798,10 +812,15 @@ func desktop(a *app) error {
 				if mouse.enabled() {
 					mouse.parentsMenu()
 				}
-			case "copyAddress":
+			case "copyAddress", "copyDrive":
 				if mouse.enabled() {
 					address := a.v.Address
-					if a.v.Options != nil {
+					if c.Op == "copyDrive" {
+						address = a.v.pickedVolume()
+						if address == "" {
+							continue
+						}
+					} else if a.v.Options != nil {
 						address = a.v.Options.Destination
 					}
 					if err := copyPathText(address); err != nil {
@@ -843,8 +862,12 @@ func desktop(a *app) error {
 					showSettings(false)
 				}
 				a.act(c)
+			case "stepLook":
+				if mouse.enabled() && mouse.expanded && (c.Index == -1 || c.Index == 1) {
+					mouse.stepLook(c.Index)
+				}
 			case "expandPeek", "collapsePeek":
-				if mouse.enabled() && !a.cfg.HidePreview {
+				if mouse.enabled() {
 					mouse.setExpanded(c.Op == "expandPeek" && !mouse.expanded)
 				}
 			case "peekFit", "peekActual":
@@ -859,7 +882,7 @@ func desktop(a *app) error {
 					data.animation.control(c.Op, c.Index)
 					continue
 				}
-				if !mouse.enabled() || a.cfg.HidePreview || data == nil || len(data.media) == 0 || (c.Text != "" && c.Text != fmt.Sprint(data.Serial)) {
+				if !mouse.enabled() || a.previewHidden() || data == nil || len(data.media) == 0 || (c.Text != "" && c.Text != fmt.Sprint(data.Serial)) {
 					continue
 				}
 				var mediaErr error
@@ -916,7 +939,11 @@ func desktop(a *app) error {
 				}
 				a.act(c)
 			case "peek":
-				a.act(c)
+				if mouse.enabled() && a.v.Selected == 1 {
+					mouse.setExpanded(true)
+				} else {
+					a.act(c)
+				}
 				ui("debug_scroll_set", find("previewScroll"), 0)
 			case "copyPreview":
 				if lastPlain != "" && a.v.Preview.Selectable && lastTextSerial == a.v.Preview.Serial {
@@ -935,6 +962,10 @@ func desktop(a *app) error {
 					} else {
 						a.status("已复制文本", false)
 					}
+				}
+			case "openMember", "memberProps", "memberCopy", "systemFolder", "showTarget", "properties", "moreShell", "targetProps", "targetShell", "copyTarget", "openTarget", "pinTarget", "exploreTarget":
+				if mouse.enabled() || mouse.gallery() {
+					mouse.locationAction(c.Op)
 				}
 			case "copyPaths", "copyNames":
 				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
@@ -1027,7 +1058,7 @@ func desktop(a *app) error {
 				mouse.closeViewPicker()
 				mouse.editAddress(false)
 			}
-			if switched || !a.v.listing() || a.cfg.HidePreview {
+			if switched || !a.v.listing() || a.previewHidden() {
 				mouse.setExpanded(false)
 			}
 			if revealed == "secret" && (a.v.Options == nil || switched) {
@@ -1102,7 +1133,7 @@ func desktop(a *app) error {
 				ui("window_relayout", win)
 			}
 		}
-		if inSettings || a.v.Dialog != nil || !a.v.listing() || a.cfg.HidePreview || player.serial != a.peek.serial {
+		if inSettings || a.v.Dialog != nil || !a.v.listing() || a.previewHidden() || player.serial != a.peek.serial {
 			if player.player != nil {
 				player.close()
 				set("canSeek", false)
@@ -1112,9 +1143,10 @@ func desktop(a *app) error {
 		}
 		if !inSettings && a.v.listing() {
 			mouse.sizeTable()
+			mouse.restoreList()
 			if !a.cfg.HideTree && !mouse.expanded {
 				treeFocus.sync(mouse)
-			} else {
+			} else if !mouse.expanded {
 				treeFocus = treeViewport{}
 			}
 			if player.player != nil {
@@ -1127,7 +1159,7 @@ func desktop(a *app) error {
 			}
 		}
 		hosted.sync(mouse, inSettings || a.v.Dialog != nil || a.v.Busy, dark)
-		if !a.v.listing() || a.cfg.HidePreview || a.peek.data == nil {
+		if !a.v.listing() || a.previewHidden() || a.peek.data == nil {
 			if previewSerial != 0 {
 				ui("gh_img_view_clear", peekCanvas)
 				previewSerial = 0
@@ -1157,7 +1189,7 @@ func desktop(a *app) error {
 			lastPage = d
 			previewSerial = a.peek.serial
 		}
-		if !inSettings && a.v.listing() && !a.cfg.HidePreview && a.peek.data != nil && a.peek.data.frame != nil {
+		if !inSettings && a.v.listing() && !a.previewHidden() && a.peek.data != nil && a.peek.data.frame != nil {
 			if r := mouse.rect(peekCanvas); r != lastPeekRect {
 				mouse.layoutPage(peekCanvas, a.peek.data, lastPeekRect, r, false, 0)
 				lastPeekRect = r
@@ -1466,7 +1498,7 @@ func desktop(a *app) error {
 					smokeErr = errors.New("Ctrl/Shift 未响应")
 				}
 				snap("multi")
-				for _, kind := range menuTypes {
+				for _, kind := range desktopMenuTypes {
 					if mouse.menus[kind] == 0 {
 						smokeErr = errors.New("未加载右键菜单 " + kind)
 					}

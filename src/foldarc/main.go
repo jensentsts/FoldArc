@@ -88,6 +88,12 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "--windows-shell-ui":
+			if err := runShellDialog(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "--preview-render":
 			if !renderHelper(args[1:]) {
 				os.Exit(2)

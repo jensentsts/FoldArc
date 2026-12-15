@@ -30,6 +30,7 @@ func (a *app) selectEntries(c command) {
 	}
 	switch c.Op {
 	case "none", "focusParent":
+		a.v.DrivePicked = 0
 		clear(a.selection)
 		a.anchor = -1
 	case "all", "invert":

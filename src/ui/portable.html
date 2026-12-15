@@ -1413,7 +1413,7 @@ async function renderView(data){
   shelf='<div class="bar">'+choices('Days',[[0,tx('所有日期')],[1,tx('今天')],[7,tx('近 7 天')]])+divider+choices('Kind',[[0,tx('全部')],[1,tx('文本')],[2,tx('图片')],[3,tx('文件')],[4,tx('对象')]])+space+'<small>'+esc(v.ShelfUsage)+'</small>'+btn('shelfSettings','gear',tx('插件设置'))+'</div>'
  }
  txt+='</div>'+trail(v)+shelf+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth'))+'<div class="box files '+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';
- txt+=v.Computer?(v.Drives||[]).map(d=>'<tr><td colspan="7">'+btn('dir','drive',esc(d.Name+' '+d.Info),d.ID,'flat')+'</td></tr>').join(''):tableRows(v,v.Draft);
+ txt+=v.Computer?(v.Drives||[]).map(d=>'<tr><td colspan="7">'+btn('dir','drive',esc((d.Title||d.Name)+' '+d.Info),d.ID,'flat')+'</td></tr>').join(''):tableRows(v,v.Draft);
  const canPaste=v.EmptyArchive&&v.Draft&&!v.ReadOnly;
  const emptyText=v.Vacant?tx('拖入文件或打开压缩包'):v.MountOnly?tx('此镜像请挂载后浏览'):v.Query?tx('没有匹配的条目'):v.ShelfTop?(v.ShelfDays||v.ShelfKind?tx('没有匹配的记录'):tx('拖入文件或按 Ctrl+V 放入副本')):v.EmptyArchive?tx('空压缩包'):tx('空文件夹');
  const emptyHint=canPaste?'<small>'+tx('拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字')+'</small>':'';

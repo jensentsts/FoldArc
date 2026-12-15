@@ -1,6 +1,12 @@
 package main
 
-import "golang.org/x/sys/windows"
+import (
+	"math"
+	"runtime"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
 
 // Ask the shell for redirected folders, including profiles using OneDrive.
 func folderShortcuts() []shortcut {
@@ -38,19 +44,63 @@ func diskRoots() []string {
 	return dirs
 }
 
+func driveKind(t uint32) string {
+	switch t {
+	case windows.DRIVE_FIXED:
+		return "本地磁盘"
+	case windows.DRIVE_REMOVABLE:
+		return "可移动磁盘"
+	case windows.DRIVE_REMOTE:
+		return "网络驱动器"
+	case windows.DRIVE_CDROM:
+		return "光盘驱动器"
+	case windows.DRIVE_RAMDISK:
+		return "内存盘"
+	}
+	return "驱动器"
+}
+
+var (
+	driveKernel        = windows.NewLazySystemDLL("kernel32.dll")
+	threadErrorMode    = driveKernel.NewProc("SetThreadErrorMode")
+	getThreadErrorMode = driveKernel.NewProc("GetThreadErrorMode")
+)
+
+// Keep "no disk in drive" prompts out of the directory and artwork workers.
+// Do not change the process error mode or inherit this setting on the UI thread.
+func quietDrives() func() {
+	runtime.LockOSThread()
+	var old uint32
+	mode, _, _ := getThreadErrorMode.Call()
+	ok, _, _ := threadErrorMode.Call(mode|1, uintptr(unsafe.Pointer(&old))) // SEM_FAILCRITICALERRORS
+	return func() {
+		if ok != 0 {
+			threadErrorMode.Call(uintptr(old), 0)
+		}
+		runtime.UnlockOSThread()
+	}
+}
+
 func driveInfo(i int, p string) driveView {
-	d := driveView{ID: i, Name: p}
+	d := driveView{ID: i, Name: p, kind: "驱动器"}
 	ptr, err := windows.UTF16PtrFromString(p)
-	if err == nil && windows.GetDriveType(ptr) == windows.DRIVE_FIXED {
-		var label [261]uint16
-		if windows.GetVolumeInformation(ptr, &label[0], uint32(len(label)), nil, nil, nil, nil, 0) == nil {
-			d.Label = windows.UTF16ToString(label[:])
-		}
-		var free, total uint64
-		if windows.GetDiskFreeSpaceEx(ptr, &free, &total, nil) == nil && total > 0 {
-			d.Info = size(int64(free)) + " 可用，共 " + size(int64(total))
-			d.Used = int(180 * (1 - float64(free)/float64(total)))
-		}
+	if err != nil {
+		return d
+	}
+	t := windows.GetDriveType(ptr)
+	d.kind = driveKind(t)
+	// Never connect a mapped share, or spin up an optical drive to draw a tile.
+	if t != windows.DRIVE_FIXED && t != windows.DRIVE_RAMDISK && t != windows.DRIVE_REMOVABLE {
+		return d
+	}
+	defer quietDrives()()
+	var label, fs [261]uint16
+	if windows.GetVolumeInformation(ptr, &label[0], uint32(len(label)), nil, nil, nil, &fs[0], uint32(len(fs))) == nil {
+		d.label, d.fs = windows.UTF16ToString(label[:]), windows.UTF16ToString(fs[:])
+	}
+	var free, total uint64
+	if windows.GetDiskFreeSpaceEx(ptr, &free, &total, nil) == nil && total > 0 && total <= math.MaxInt64 {
+		d.free, d.total = int64(min(free, total)), int64(total)
 	}
 	return d
 }

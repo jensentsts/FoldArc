@@ -192,6 +192,9 @@ func (a *app) configure(key string, index int) {
 		if languageChanged || key == "tree" || key == "reset" {
 			a.treeRows()
 		}
+		if languageChanged && a.v.Computer {
+			a.refreshPreview()
+		}
 		if languageChanged && a.v.Draft {
 			a.rows()
 		}

@@ -118,6 +118,9 @@ func (a *app) folderRows(current string) []nodeView {
 		n := d.folders[p]
 		open := n != nil && n.open
 		add(p, label, icon, depth, p == current, open, n == nil || !n.loaded || len(n.children) != 0)
+		if icon == "drive" && len(filepath.VolumeName(p)) == 2 {
+			nodes[len(nodes)-1].Volume = "(" + strings.ToUpper(filepath.VolumeName(p)) + ")"
+		}
 		if !open || depth >= 64 {
 			return
 		}
@@ -141,9 +144,12 @@ func (a *app) folderRows(current string) []nodeView {
 		}
 	}
 	for _, root := range roots {
-		label := root
-		if vol := filepath.VolumeName(root); len(vol) == 2 {
-			label = a.translate("本地磁盘") + " (" + strings.ToUpper(vol) + ")"
+		label := a.driveTitle(driveView{Name: root})
+		for _, drive := range d.volumes {
+			if strings.EqualFold(drive.Name, root) {
+				label = a.driveTitle(drive)
+				break
+			}
 		}
 		walk(root, label, "drive", 1)
 	}

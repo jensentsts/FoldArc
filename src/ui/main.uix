@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   about:{Changes:[],Credits:[],Name:""},pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   about:{Changes:[],Credits:[],Name:""},pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,installed:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -30,8 +30,8 @@ export default {
 .sub{font-size:14px;color:var(--fg-2);white-space:nowrap;}
 .green{font-size:13px;color:#007b62;font-weight:600;}
 .night .green{color:#75dfbb;}
-button{border-radius:8px;font-size:14px;background:#2663cf;color:#ffffff;padding:8px 17px;cursor:pointer;}
-button:hover{background:#006651;}
+button{border-radius:8px;font-size:14px;background:var(--accent);color:#ffffff;padding:8px 17px;cursor:pointer;}
+button:hover{background:var(--accent-press);}
 button:disabled{background:var(--disabled-bg);color:var(--disabled-text);cursor:default;}
 button.flat{background:var(--card-bg);color:var(--fg);padding:8px 14px;}
 button.flat:hover{background:var(--btn-hover);}
@@ -42,8 +42,8 @@ button.flat:hover{background:var(--btn-hover);}
 .tool:hover{background:var(--btn-hover);}
 .tool:pressed{background:var(--border);}
 .tool:hover .glyph{color:#245ccd;}
-.primary{height:36px;padding:0 16px;background:#2663cf;cursor:pointer;}
-.primary:hover{background:#1d51b9;}
+.primary{height:36px;padding:0 16px;background:var(--accent);cursor:pointer;}
+.primary:hover{background:var(--accent-press);}
 .primary .glyph{color:#ffffff;}
 .primary label{color:#ffffff;font-weight:600;font-size:14px;}
 .large{height:44px;padding:0 22px;}
@@ -221,17 +221,37 @@ button.flat:hover{background:var(--btn-hover);}
 .gripLine{width:1px;flex:1;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
 
+.lookNav,.lookSteps{flex-direction:row;align-items:center;gap:8px;}
+.lookNav{flex:1;min-width:0;}
+.lookSteps{margin-left:12px;border-radius:8px;background:#e5eaf1;gap:4px;padding:1px 3px;}
+.night .lookSteps{background:#343434;}
+.looking .columnHead{height:42px;gap:8px;padding:0 14px;}
+.looking .columnHead .tool{width:27px;height:27px;}
+.looking .columnHead .glyph{width:16px;height:16px;}
+.looking .appArt{height:156px;}
+.looking .appArt .glyph{width:92px;height:92px;}
+.looking .pInfo{padding:10px 18px;align-items:center;}
+.looking .pInfo label{text-align:center;}
+.looking .pBody{align-items:center;}
+.looking .pNote{text-align:center;}
+.looking .pTitle{font-size:16px;}
 .rootHead{gap:2px;padding:0 5px 0 10px;}
 .readSwitch{height:26px;flex-direction:row;align-items:center;gap:5px;padding:0 4px;cursor:pointer;border-radius:5px;}
 .readSwitch:hover{background:rgba(128,144,160,0.14);}
 .readSwitch .sub{font-size:12px;font-weight:400;}
 .track{width:29px;height:16px;padding:0 3px;border-radius:8px;flex-direction:row;align-items:center;background:#8792a2;}
-.track.on{background:#276bd3;justify-content:flex-end;}
+.track.on{background:var(--accent);justify-content:flex-end;}
 .knob{width:10px;height:10px;border-radius:5px;background:#ffffff;}
 .rootName{font-weight:600;}
 .rootDot{width:6px;height:6px;border-radius:3px;background:#357ae2;}
 .night .rootDot{background:#92c5ff;}
-.treeList{gap:2px;padding:7px 13px 7px 5px;}
+.treeList{gap:2px;padding:7px 12px 7px 7px;}
+.directory .branch.current{background:#dce7f7;}
+.night .directory .branch.current{background:#3d3d3d;}
+.directory .branch.current:hover{background:#d1e3fc;}
+.night .directory .branch.current:hover{background:#494949;}
+.directory .branch .triangle .glyph{color:#707c8c;}
+.night .directory .branch .triangle .glyph{color:#bdbdbd;}
 .branch{height:30px;gap:0;flex-direction:row;align-items:center;cursor:pointer;border-radius:6px;padding:0 6px 0 2px;}
 .branch.indent1{padding-left:14px;}.branch.indent2{padding-left:26px;}.branch.indent3{padding-left:38px;}.branch.indent4{padding-left:50px;}.branch.indent5{padding-left:62px;}.branch.indent6{padding-left:74px;}
 .branch .glyph{width:16px;height:16px;color:#d39839;}
@@ -240,7 +260,12 @@ button.flat:hover{background:var(--btn-hover);}
 .nodeName{flex:1;min-width:0;flex-direction:row;align-items:center;gap:6px;height:29px;cursor:pointer;}
 .nodeName .pin{width:18px;height:18px;align-items:center;justify-content:center;}
 .nodeName .pin .glyph{color:var(--fg-2);}
+.nodeName .provider .glyph{color:#2464bd;}
+.night .nodeName .provider .glyph{color:#82baff;}
 .nodeName .glyph{width:18px;height:18px;}.nodeName label{font-size:13px;color:var(--fg);white-space:nowrap;}
+.treeVolume{flex:1;min-width:0;flex-direction:row;align-items:center;gap:4px;}
+.treeVolumeName{min-width:0;flex-shrink:1;}
+.letter{flex-shrink:0;}
 .current label{font-weight:600;}
 .inspector{background:var(--card-bg);border-bottom:1px solid var(--border);gap:0;}
 .pInfo{padding:9px 15px;gap:3px;border-bottom:1px solid var(--border-subtle);}
@@ -251,7 +276,7 @@ button.flat:hover{background:var(--btn-hover);}
 .pText{padding:2px 0;}
 .plainPreview{flex:1;min-height:0;min-width:0;margin:0 8px 8px;padding:8px;font-size:14px;color:#202b3f;background:#ffffff;border:1px solid #e9ebf0;border-radius:5px;}
 .night .plainPreview{background:#191919;color:#f5f5f5;border-color:#333333;}
-.plainPreview:focus{border-color:#609cec;}
+.plainPreview:focus{border-color:var(--accent);}
 .pRow{gap:5px;flex-direction:row;align-items:center;}
 .pvpair .pRow{height:29px;}
 .pvpair{height:30px;border-bottom:1px solid var(--border-subtle);}
@@ -310,7 +335,7 @@ button.flat:hover{background:var(--btn-hover);}
 .grid,.inspector,.card,.panel,.tile,.confirmBox{background:#ffffff;border-bottom:1px solid #dfe4ec;}
 .night .grid,.night .inspector,.night .card,.night .panel,.night .tile,.night .confirmBox{background:#191919;border-bottom:1px solid #343434;}
 .directory{background:#f7f9fc;border-bottom:1px solid #dfe4ec;}
-.night .directory{background:#191919;border-bottom:1px solid #343434;}
+.night .directory{background:#1e1e1e;border-bottom:1px solid #343434;}
 .pathbar{border-top:0;border-bottom:1px solid #dfe4ec;padding:0 11px 4px 11px;gap:3px;}
 .night .pathbar{border-top:0;border-bottom:1px solid #343434;}
 .location,.navInput{height:30px;min-width:0;border-radius:7px;background:#ffffff;border:1px solid #cedae5;}
@@ -438,22 +463,34 @@ button.flat:hover{background:var(--btn-hover);}
 .taskRail{height:3px;flex-direction:row;gap:0;padding:0;}
 .taskFill{height:3px;background:#3478ef;border-radius:1px;}
 .night .taskFill{background:#86b1ff;}
-.driveArea{padding:12px 10px;gap:8px;}
-.driveArea .caption{margin-left:6px;}
-.driveRow{width:250px;height:76px;gap:10px;padding:0 6px;align-items:center;flex-direction:row;cursor:pointer;border-radius:6px;}
-.driveRow:hover{background:#ebf2fa;}
-.night .driveRow:hover{background:#303030;}
-.driveMeter{width:180px;height:7px;background:#aaaaaa;}
-.driveUsed{height:7px;background:#138ada;}
-.nearlyFull{background:#d93f30;}
-.driveRow .glyph{width:36px;height:36px;color:#8897a8;}
-.driveInfo{gap:5px;flex:1;min-width:0;}
+/* Keep the device artwork and capacity track aligned as the panels resize. */
+.driveArea{padding:14px 16px 12px 10px;gap:8px;}
+.deviceHeading{height:24px;flex-direction:row;align-items:center;gap:10px;padding:0 6px;}
+.deviceHeading label{font-size:13px;color:var(--fg-2);font-weight:600;}
+.deviceRule{height:1px;background:#e6ebf1;flex:1;}
+.night .deviceRule{background:#333333;}
+.driveRow{gap:10px;padding:0 10px;align-items:center;flex-direction:row;cursor:pointer;border-radius:7px;}
+.driveRow:hover{background:#eff3f9;}
+.night .driveRow:hover{background:#2c2c2c;}
+.driveMeter{height:9px;background:#dfe5eb;}
+.night .driveMeter{background:#676767;}
+.driveUsed{height:9px;background:var(--accent);}
+.night .driveUsed{background:#4ca9ef;}
+.driveUsed.nearlyFull,.night .driveUsed.nearlyFull{background:#db4032;}
+.driveImage{align-items:center;justify-content:center;}
+.driveImage .glyph{width:40px;height:40px;}
+.driveInfo{gap:5px;min-width:0;}
 .driveName{font-size:13px;white-space:nowrap;color:var(--fg);}
-.night .driveName{color:#efefef;}
-.driveRow.drivePicked{background:#e0ebff;}
+.night .driveName{color:#f4f4f4;}
+.driveRow .detail{color:#555f6b;}
+.night .driveRow .detail{color:#c3c3c3;}
+.driveRow.drivePicked{background:#dfebff;}
 .night .driveRow.drivePicked{background:#414141;}
-
-.appArt{height:132px;align-items:center;justify-content:center;background:var(--bg-2);}
+.driveRow.drivePicked:hover{background:#d3e3fd;}
+.night .driveRow.drivePicked:hover{background:#4c4c4c;}
+.appArt{height:124px;align-items:center;justify-content:center;background:#f6f8fb;}
+.night .appArt{background:#222222;}
+.appArt .glyph{width:72px;height:72px;}
 .actions{height:42px;padding:0 11px;}
 .browseActions .inactiveSave{background:#dce4ef;cursor:default;}
 .browseActions .inactiveSave label,.browseActions .inactiveSave .glyph{color:#72839a;}
@@ -474,7 +511,7 @@ button.flat:hover{background:var(--btn-hover);}
 .browseActions .active,.night .browseActions .active{background:transparent;}
 .browseActions .tool:hover{background:#e6ebf3;}
 .night .browseActions .tool:hover{background:#333333;}
-.browseActions .active .glyph{color:#2563c5;}
+.browseActions .active .glyph{color:var(--accent);}
 .night .browseActions .active .glyph{color:#8ebeff;}
 
 /* The view picker floats above the browser, outside its flex flow. */
@@ -524,7 +561,7 @@ button.flat:hover{background:var(--btn-hover);}
 .viewPick{width:104px;gap:7px;height:27px;padding:0 4px;border-radius:5px;cursor:pointer;}
 .viewCheck{width:15px;height:15px;align-items:center;justify-content:center;}
 .viewMark{width:15px;height:15px;align-items:center;justify-content:center;border:1px solid #929ba5;border-radius:4px;}
-.viewMark.on{background:#276bd3;border:1px solid #276bd3;}
+.viewMark.on{background:var(--accent);border:1px solid var(--accent);}
 .viewMark .glyph,.night .viewMark .glyph{width:13px;height:13px;color:#ffffff;}
 .viewFoot{height:29px;gap:7px;padding:0 4px;cursor:pointer;border-radius:6px;}
 .viewPick:hover,.viewZoom:hover,.viewFoot:hover{background:#e9eef6;}
@@ -809,7 +846,7 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
  </div>
  <div class="body" v-show="v.Screen=='list' && !settings">
-  <div class="actions browseActions">
+  <div class="actions browseActions" v-show="!peekExpanded">
    <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
    <div class="rule"/>
    <div id="add" class="tool" v-show="v.Options" @click="doIt('pickSources')"><!--@plus--></div>
@@ -820,17 +857,17 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="shelfAdd" class="seg" v-show="v.Shelf==2" @click="doIt('shelfAdd')"><!--@plus--><label>放入</label></div>
    <div id="shelfRestore" class="seg" v-show="v.Shelf==1||v.Restorable" :enabled="v.Restorable" @click="doIt('shelfRestore')"><!--@paste--><label>{{v.TextClip?'复制全文':'还原到剪切板'}}</label></div>
    <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
-   <div class="rule" v-show="v.Local||v.Options"/>
-   <div class="tool" id="cut" v-show="!v.Vacant&&!v.Options&&!v.Shelf" :enabled="v.Local&&!v.Computer&&v.Selected>0" :class="v.Local&&!v.Computer&&v.Selected?'readyTool':'locked'" @click="doIt('cutFiles')"><!--@cut--></div>
-   <div id="copyFiles" class="tool" v-show="!v.Vacant" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
-   <div id="renameItem" class="tool" v-show="!v.Vacant&&(!v.Options||windowWidth>=1120)" :enabled="v.Selected==1&&!v.ReadOnly&&!v.Computer" :class="v.Selected==1&&!v.ReadOnly&&!v.Computer?'readyTool':'mutedTool'" @click="doIt('rename')"><!--@rename--></div>
-   <div id="pasteLocal" class="tool" v-show="v.Local&&v.Shelf!=1" @click="doIt('paste')"><!--@paste--></div>
-   <div class="tool locked" id="delete" v-show="!v.Vacant&&!v.Options&&!v.Shelf" enabled="false"><!--@trash--></div>
+   <div class="rule" v-show="v.Local&&!v.Computer||v.Options"/>
+   <div class="tool" id="cut" v-show="!v.Computer&&!v.Vacant&&!v.Options&&!v.Shelf" :enabled="v.Local&&!v.Computer&&v.Selected>0" :class="v.Local&&!v.Computer&&v.Selected?'readyTool':'locked'" @click="doIt('cutFiles')"><!--@cut--></div>
+   <div id="copyFiles" class="tool" v-show="!v.Computer&&!v.Vacant" :enabled="v.Selected>0" :class="v.Selected?'readyTool':'mutedTool'" @click="doIt('copyFiles')"><!--@copy--></div>
+   <div id="renameItem" class="tool" v-show="!v.Computer&&!v.Vacant&&(!v.Options||windowWidth>=1120)" :enabled="v.Selected==1&&!v.ReadOnly&&!v.Computer" :class="v.Selected==1&&!v.ReadOnly&&!v.Computer?'readyTool':'mutedTool'" @click="doIt('rename')"><!--@rename--></div>
+   <div id="pasteLocal" class="tool" v-show="!v.Computer&&v.Local&&v.Shelf!=1" @click="doIt('paste')"><!--@paste--></div>
+   <div class="tool locked" id="delete" v-show="!v.Computer&&!v.Vacant&&!v.Options&&!v.Shelf" enabled="false"><!--@trash--></div>
    <div id="shelfDelete" class="tool" v-show="v.ShelfTop" :enabled="v.Selected>0" @click="doIt('shelfDelete')"><!--@trash--></div>
    <div id="removeSources" class="tool" v-show="v.Options" @click="doIt(v.Draft?'removeSources':'delete')"><!--@trash--></div>
-   <div class="rule"/>
-   <div id="invert" v-show="!v.Vacant&&windowWidth>=960" class="tool" @click="doIt('invert')"><!--@invert--></div>
-   <div id="viewMode" class="tool viewPicker" :class="viewPanel&&!newPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
+   <div class="rule" v-show="!v.Computer&&!v.Vacant"/>
+   <div id="invert" v-show="!v.Computer&&!v.Vacant&&windowWidth>=960" class="tool" @click="doIt('invert')"><!--@invert--></div>
+   <div id="viewMode" v-show="!v.Computer&&!v.Vacant" class="tool viewPicker" :class="viewPanel&&!newPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
    <div class="flex"/>
    <div class="creationTools" v-show="v.Options">
    <div class="seg volumeButton" id="volume" :width="barSize.Volume" @click="doIt('volumeMenu')">
@@ -859,7 +896,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="seg quietAction" id="smart" v-show="v.HasArchive&&!v.Options" @click="doIt('smart')"><!--@smart--><label class="sub" v-show="windowWidth>=1010">智能解压</label></div>
    <div class="rule" v-show="!v.Computer"/><div class="tool" id="previewSwitch" :class="cfg.HidePreview?'':'active'" @click="doIt('pref',0,'preview')"><!--@side--></div>
   </div>
-  <div class="pathbar">
+  <div class="pathbar" v-show="!peekExpanded">
    <div class="tool" id="backDir" :enabled="v.CanBack" @click="doIt('backDir')"><!--@left--></div>
    <div class="tool" id="forwardDir" :enabled="v.CanForward" @click="doIt('forwardDir')"><!--@right--></div>
    <div class="barContent">
@@ -868,7 +905,14 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="jumpLocation" v-show="v.Options" @click="doIt('editAddress')"><!--@compass--></div>
    <div class="pathField" v-show="!v.Options||editingPath">
    <div id="location" class="location" v-show="!editingPath">
-    <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
+    <div class="itemIcon">
+     <img v-show="!!v.LocationIcon" :src="peekExpanded?'':(v.LocationIcon||'')" width="18" height="18" object-fit="contain"/>
+     <div v-show="!v.LocationIcon&&!v.Local"><!--@zip--></div>
+     <div v-show="!v.LocationIcon&&v.Computer"><!--@computerArt--></div>
+     <div v-show="!v.LocationIcon&&v.ShelfTop&&v.Shelf==1"><!--@paste--></div>
+     <div v-show="!v.LocationIcon&&v.ShelfTop&&v.Shelf==2"><!--@station--></div>
+     <div v-show="!v.LocationIcon&&v.Local&&!v.Computer&&!v.ShelfTop"><!--@folder--></div>
+    </div>
     <div class="crumbSpace" id="crumbSpace">
      <div class="crumb" v-for="crumb in trail" :key="crumb.ID" :class="crumb.Icon=='drive'?'driveRoot':(crumb.Active?'current':'')" @click="doIt(crumb.ID==-1000001?'parentsMenu':(crumb.Active&&v.Screen=='list'?'editAddress':'dir'),crumb.ID)">
       <div class="crumbArrow" v-show="crumb.ID!=trail[0].ID"><!--@right--></div><label :class="crumb.Active?'green':'sub'">{{crumb.Name}}</label>
@@ -912,19 +956,21 @@ button.flat:hover{background:var(--btn-hover);}
         <div style="width:14px;height:14px;" v-show="n.Branch && !n.Open"><!--@right--></div><div style="width:14px;height:14px;" v-show="n.Branch && n.Open"><!--@down--></div>
        </div>
        <div class="nodeName" @click="doIt(n.TabID&&!n.Focused?'switchRoot':'dir',n.TabID&&!n.Focused?n.TabID:n.ID)">
-        <img v-show="!!n.Thumb" :src="n.Thumb||''" width="18" height="18" object-fit="contain"/>
-        <div class="pin" v-show="n.Icon=='paste'"><!--@paste--></div>
-        <div class="pin" v-show="n.Icon=='station'"><!--@station--></div>
+        <img v-show="!!n.Thumb" :src="peekExpanded?'':(n.Thumb||'')" width="18" height="18" object-fit="contain"/>
+        <div class="pin provider" v-show="n.Icon=='paste'"><!--@paste--></div>
+        <div class="pin provider" v-show="n.Icon=='station'"><!--@station--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='home'"><!--@home--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='display'"><!--@display--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='download'"><!--@download--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='text'"><!--@text--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='picture'"><!--@picture--></div>
-        <div class="pin" v-show="!n.Thumb&&n.Icon=='pc'"><!--@display--></div>
+        <div class="pin" v-show="!n.Thumb&&n.Icon=='pc'"><!--@computerArt--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='music'"><!--@music--></div>
         <div class="pin" v-show="!n.Thumb&&n.Icon=='play'"><!--@play--></div>
-        <div class="pin" v-show="!n.Thumb&&n.Icon=='drive'"><!--@drive--></div>
-        <div style="width:18px;height:18px;align-items:center;justify-content:center;" v-show="!n.Thumb&&(n.Icon=='folder'||(!n.Icon&&!n.TabID&&(v.Local||n.ID!=-1)))"><!--@folder--></div><div style="width:18px;height:18px;align-items:center;justify-content:center;" v-show="n.Icon!='folder'&&n.Icon!='paste'&&n.Icon!='station'&&((!v.Local&&n.ID==-1)||n.TabID)"><!--@zip--></div><label class="flex" :class="n.Focused?'rootName':''">{{n.Name}}</label><div class="rootDot" v-show="n.Dirty"/>
+        <div class="pin" v-show="!n.Thumb&&n.Icon=='drive'"><!--@volumeArt--></div>
+        <div style="width:18px;height:18px;align-items:center;justify-content:center;" v-show="!n.Thumb&&(n.Icon=='folder'||(!n.Icon&&!n.TabID&&(v.Local||n.ID!=-1)))"><!--@folder--></div><div style="width:18px;height:18px;align-items:center;justify-content:center;" v-show="!n.Thumb&&n.Icon!='folder'&&n.Icon!='paste'&&n.Icon!='station'&&((!v.Local&&n.ID==-1)||n.TabID)"><!--@zip--></div><label class="flex" v-show="!n.Volume" :class="n.Focused?'rootName':''">{{n.Name}}</label>
+        <div class="treeVolume" v-show="!!n.Volume"><label class="treeVolumeName">{{n.Volume?n.Name.slice(0,-5):''}}</label><label class="letter">{{n.Volume}}</label></div>
+        <div class="rootDot" v-show="n.Dirty"/>
        </div>
       </div>
       <button class="flat" v-show="v.MoreDirs" @click="doIt('moreDirs')">显示更多目录</button>
@@ -967,7 +1013,7 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
      <div id="firstrow" v-for="(r,slot) in (tileMode?[]:v.Rows)" :key="slot" class="entry" :height="gridLayout.Height" v-show="gridLayout.Mode<2" :class="r.Mark=='✓'?'chosen':''" @click="doIt('select',r.ID)" @dblclick="doIt('enter',r.ID)">
       <div class="tick"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark&&hoverFile==r.ID"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
-       <div class="itemIcon" v-show="!!r.Thumb"><img :src="r.Thumb||''" width="17" height="17" object-fit="contain"/></div>
+       <div class="itemIcon" v-show="!!r.Thumb"><img :src="peekExpanded?'':(r.Thumb||'')" width="17" height="17" object-fit="contain"/></div>
        <div class="itemIcon" :class="r.Icon" v-show="!r.Thumb">
         <div v-show="r.Icon=='dir'"><!--@folder--></div>
         <div v-show="r.Icon=='archive'"><!--@zip--></div>
@@ -988,7 +1034,7 @@ button.flat:hover{background:var(--btn-hover);}
        <label class="tileText" :width="gridLayout.Tile-12">{{v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录'}}</label>
       </div>
       <div id="firstTile" class="fileTile" v-for="(r,slot) in (tileMode?v.Rows:[])" :key="slot" :width="gridLayout.Tile" :height="gridLayout.Height" :class="(r.Mark?'chosen ':'')+(gridLayout.Mode==3?'bigTile':'mediumTile')" @click="doIt('select',r.ID)" @dblclick="doIt('enter',r.ID)">
-       <img :src="r.Thumb||''" object-fit="contain" v-show="!!r.Thumb" :width="gridLayout.Tile-16" :height="r.Thumb&&r.Thumb.startsWith('type-')?gridLayout.IconSize:gridLayout.Height-38"/>
+       <img :src="peekExpanded?'':(r.Thumb||'')" object-fit="contain" v-show="!!r.Thumb" :width="gridLayout.Tile-16" :height="r.Thumb&&r.Thumb.startsWith('type-')?gridLayout.IconSize:gridLayout.Height-38"/>
        <div class="itemIcon" :class="r.Icon" v-show="!r.Thumb">
         <div v-show="r.Icon=='dir'"><!--@folder--></div>
         <div v-show="r.Icon=='archive'"><!--@zip--></div>
@@ -1009,16 +1055,20 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
    </ScrollView>
    <div class="empty" v-show="v.Opening"><div class="iconSlot"><!--@zip--></div><label class="sub">{{v.Title}}</label></div>
-   <ScrollView class="scroll" v-show="v.Computer">
+   <ScrollView class="scroll" id="driveScroll" v-show="v.Computer">
     <div class="driveArea">
-     <label class="caption">设备和驱动器</label>
-     <div class="tiles" :height="Math.ceil((v.Drives||[]).length/Math.max(1,Math.floor((gridLayout.Width-24)/250)))*76">
-      <div class="driveRow" id="driveTile" v-for="drive in (v.Drives||[])" :key="drive.ID" :class="v.DrivePicked==drive.ID+1?'drivePicked':''" @click="doIt('pickDrive',drive.ID)" @dblclick="doIt('dir',drive.ID)">
-       <!--@drive-->
-       <div class="driveInfo">
-        <label class="driveName">{{drive.Label?drive.Label+' ('+drive.Name.slice(0,2)+')':drive.Name}}</label>
-        <div class="driveMeter" v-show="!!drive.Info"><div :width="drive.Used" class="driveUsed" :class="drive.Used>=162?'nearlyFull':''"/></div>
-        <label class="detail" v-show="!!drive.Info">{{drive.Info}}</label>
+     <div class="deviceHeading"><label>设备和驱动器</label><div class="deviceRule"/></div>
+     <label class="detail" v-show="!(v.Drives||[]).length&&!!v.Query" style="padding:16px;text-align:center;">没有匹配的条目</label>
+     <div class="tiles" :height="Math.ceil((v.Drives||[]).length/gridLayout.Drive.Columns)*gridLayout.Drive.Height">
+      <div class="driveRow" id="driveTile" v-for="drive in (v.Drives||[])" :key="drive.Name" :width="gridLayout.Drive.Tile" :height="gridLayout.Drive.Height" :class="v.DrivePicked==drive.ID+1?'drivePicked':''" @click="doIt('pickDrive',drive.ID)" @dblclick="doIt('dir',drive.ID)">
+       <div class="driveImage" :width="gridLayout.Drive.Icon" :height="gridLayout.Drive.Icon">
+        <img v-show="!!drive.Thumb" :src="peekExpanded?'':(drive.Thumb||'')" :width="gridLayout.Drive.Icon" :height="gridLayout.Drive.Icon" object-fit="contain"/>
+        <div v-show="!drive.Thumb"><!--@volumeArt--></div>
+       </div>
+       <div class="driveInfo" :width="gridLayout.Drive.Bar">
+        <div style="flex-direction:row;align-items:center;gap:4px;"><label class="driveName treeVolumeName">{{drive.Caption}}</label><label v-show="!!drive.Volume" class="driveName letter">{{drive.Volume}}</label></div>
+        <div class="driveMeter" :width="gridLayout.Drive.Bar" v-show="!!drive.Info"><div :width="Math.round(drive.Used*gridLayout.Drive.Bar)" class="driveUsed" :class="drive.Low?'nearlyFull':''"/></div>
+        <label class="detail" :width="gridLayout.Drive.Bar" v-show="!!drive.Info">{{drive.Info}}</label>
        </div>
       </div>
      </div>
@@ -1027,16 +1077,34 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
   </div>
    <div id="previewGrip" class="grip" v-show="!cfg.HidePreview && !peekExpanded"><div class="gripLine"/></div>
-   <div class="inspector" id="inspector" :width="peekWidth" v-show="!cfg.HidePreview">
-    <div class="columnHead"><label class="flex">预览</label>
+   <div class="inspector" id="inspector" :width="peekWidth" :class="peekExpanded?'looking':''" v-show="!cfg.HidePreview||peekExpanded">
+    <div class="columnHead">
+     <label class="flex" v-show="!peekExpanded">预览</label>
+     <div class="lookNav" v-show="peekExpanded">
+      <label>快速查看</label>
+      <div v-show="lookCount>1" class="lookSteps">
+       <div class="tool" id="lookPrev" :enabled="lookIndex>0" :class="lookIndex>0?'':'mutedTool'" @click="doIt('stepLook',-1)"><!--@left--></div>
+       <label class="detail">{{lookIndex+1}} / {{lookCount}}</label>
+       <div class="tool" id="lookNext" :enabled="lookIndex+1<lookCount" :class="lookIndex+1<lookCount?'':'mutedTool'" @click="doIt('stepLook',1)"><!--@right--></div>
+      </div>
+     </div>
+     <div id="itemProperties" class="tool" v-show="(v.Computer&&v.DrivePicked)||(peekExpanded&&v.Selected)" @click="doIt('properties')"><!--@info--></div>
+     <div id="copyDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('copyDrive')"><!--@copy--></div>
+     <div id="enterDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('dir',v.DrivePicked-1)"><!--@right--></div>
      <div id="copyPreview" class="tool" v-show="v.Preview.Selectable" @click="doIt('copyPreview')"><!--@copy--></div>
      <div id="openPreview" class="tool" v-show="v.Current&&v.Current.CanOpen&&!v.Current.Archive" @click="doIt(v.Current.Picture?(v.Local?'openLocalFile':'external'):'enter',v.Current.ID)"><!--@external--></div>
      <div id="peekFit" class="tool" v-show="!usingHandler&&v.Preview.Kind=='image'" @click="doIt('peekFit')"><!--@fit--></div>
      <div id="peekActual" class="tool" v-show="!usingHandler&&v.Preview.Kind=='image'" @click="doIt('peekActual')"><!--@actual--></div>
-     <div id="expandPeek" class="tool" @click="doIt('expandPeek')"><div class="iconSlot" v-show="!peekExpanded"><!--@expand--></div><div class="iconSlot" v-show="peekExpanded"><!--@shrink--></div></div>
-     <div id="hidePreview" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div></div>
-    <div class="appArt" v-show="!!v.Preview.FileIcon"><img :src="v.Preview.FileIcon||''" width="72" height="72" object-fit="contain"/></div>
-    <div class="pInfo"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
+     <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
+     <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div>
+     <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div></div>
+    <div class="appArt" v-show="!!v.Preview.FileIcon||v.Computer||(peekExpanded&&v.Current&&v.Current.Icon=='dir')">
+     <img :src="v.Preview.FileIcon||''" v-show="!!v.Preview.FileIcon" width="80" height="80" object-fit="contain"/>
+     <div v-show="!v.Computer&&!v.Preview.FileIcon&&v.Current&&v.Current.Icon=='dir'"><!--@folder--></div>
+     <div v-show="v.Computer&&!v.Preview.FileIcon&&!v.DrivePicked"><!--@computerArt--></div>
+     <div v-show="v.Computer&&!v.Preview.FileIcon&&v.DrivePicked"><!--@volumeArt--></div>
+    </div>
+    <div class="pInfo"><label class="pTitle" :width="peekExpanded?peekWidth-40:peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified&&(!peekExpanded||v.Preview.Kind=='info'||v.Preview.Kind=='summary')">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
     <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
     <div class="columnHead" v-show="v.Preview.Pages>1"><div class="flex"/>
      <div id="prevPreviewPage" class="tool" :class="v.Preview.Page>1?'':'off'" @click="doIt('previewPage',-1)"><!--@left--></div>
@@ -1108,8 +1176,8 @@ button.flat:hover{background:var(--btn-hover);}
     <textarea id="plainPreview" class="plainPreview" :width="peekWidth-16" :class="'textStep'+(3+textStep)" wrap="soft" v-show="v.Preview.Selectable" />
     <ScrollView id="previewScroll" class="scroll" v-show="!v.Preview.Selectable && v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
      <div class="pBody" :class="'textStep'+(3+textStep)">
-      <div class="pLine" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">
-       <label class="pText" :width="peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
+      <div class="pLine" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" v-for="(l,i) in v.Preview.Lines" :key="i" :class="'pv'+l.Kind">
+       <label class="pText" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
        <div class="pRow" v-show="l.Kind=='pair' || l.Kind=='cell' || l.Kind=='head'">
         <label class="key flex" v-show="l.Kind=='pair'">{{l.Text}}</label>
         <label :width="(peekWidth-54)/3" :wrap="true" v-show="l.Kind!='pair'">{{l.Text}}</label>
@@ -1120,7 +1188,7 @@ button.flat:hover{background:var(--btn-hover);}
       </div>
      </div>
     </ScrollView>
-    <label class="pNote" v-show="!usingHandler&&v.Preview.Note!=''">{{v.Preview.Note}}</label>
+    <label class="pNote" v-show="!usingHandler&&v.Preview.Note!=''&&!(peekExpanded&&(v.Computer||(v.Current&&v.Current.Icon=='dir')))">{{v.Preview.Note}}</label>
    </div>
   </div>
  </div>
@@ -1136,7 +1204,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="next" class="tool" :class="v.Next?'':'off'" @click="doIt('step',1)"><!--@right--></div><div class="flex"/>
   </div>
  </div>
- <div class="pager" v-show="!settings&&v.Screen=='list'||v.Busy||v.Failed||settings&&v.Status!='就绪'||v.Screen=='home'&&v.Status!='就绪'&&v.Status!='已保存'">
+ <div class="pager" v-show="!settings&&v.Screen=='list'&&!peekExpanded||v.Busy||v.Failed||settings&&v.Status!='就绪'||v.Screen=='home'&&v.Status!='就绪'&&v.Status!='已保存'">
    <label class="green" v-show="v.Screen=='list'&&!settings">{{v.Kind}}</label><div class="rule" v-show="v.Screen=='list'&&!settings"/>
    <label class="small" v-show="!settings">{{v.Summary}}</label>
    <div id="clearSel" class="tool" v-show="!settings&&v.Selected" @click="doIt('none')"><!--@close--></div>
@@ -1250,10 +1318,15 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="row"><div class="iconSlot" v-show="v.Dialog&&(v.Dialog.Secret||v.Dialog.Lock)"><!--@lock--></div><div class="iconSlot" v-show="v.Dialog&&v.Dialog.Transfer"><!--@copy--></div><div class="iconSlot" v-show="!v.Dialog||(!v.Dialog.Secret&&!v.Dialog.Transfer&&!v.Dialog.Lock)"><!--@box--></div><label class="h2">{{v.Dialog?v.Dialog.Title:''}}</label></div>
    <div class="lockFile" v-show="v.Dialog&&v.Dialog.Lock"><!--@zip--><label class="flex">{{v.Dialog?v.Dialog.Detail:''}}</label><div class="rootDot"/><label class="small">未保存</label></div>
    <label class="confirmDetail" v-show="v.Dialog&&!v.Dialog.Lock" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Detail:''}}</label>
+   <div v-show="v.Dialog&&v.Dialog.Fields" style="gap:3px;">
+    <div class="pRow" style="height:28px;gap:12px;" v-for="(field,i) in ((v.Dialog&&v.Dialog.Fields)||[])" :key="i">
+     <label class="detail" :width="106">{{field.Text}}</label><label class="flex" style="white-space:nowrap;">{{field.Right}}</label>
+    </div>
+   </div>
    <div class="dialogField" v-show="v.Dialog&&v.Dialog.Input"><input id="editInput" class="wideInput" :width="v.Dialog&&v.Dialog.Secret?526:568" v-model="newName" @submit="doIt('answer',1,newName)"/><div class="tool" id="editInputEye" v-show="v.Dialog&&v.Dialog.Secret" @click="doIt('togglePassword',0,'editInput')"><div class="iconSlot" v-show="revealed!='editInput'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='editInput'"><!--@eyeOff--></div></div></div>
    <label class="confirmNote" v-show="v.Dialog&&v.Dialog.Note" :width="568" :wrap="true">{{v.Dialog?v.Dialog.Note:''}}</label>
    <div class="confirmActions">
-    <button class="flat" id="cancelEdit" @click="doIt('answer',0)">取消</button>
+    <button class="flat" id="cancelEdit" v-show="!v.Dialog||!v.Dialog.Fields" @click="doIt('answer',0)">取消</button>
     <div class="flex"/>
     <button class="flat" id="dropEdit" v-show="v.Dialog&&v.Dialog.CanHold" @click="doIt('answer',2)">{{v.Dialog?v.Dialog.Secondary:''}}</button>
     <button class="flat" id="keepEdit" v-show="v.Dialog&&v.Dialog.Other" @click="doIt('answer',3,newName)">{{v.Dialog?v.Dialog.Other:''}}</button>

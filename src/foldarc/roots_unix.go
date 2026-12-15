@@ -25,6 +25,6 @@ func folderShortcuts() []shortcut {
 func diskRoots() []string { return []string{"/"} }
 
 func driveInfo(i int, p string) driveView {
-	d := driveView{ID: i, Name: p}
+	d := driveView{ID: i, Name: p, kind: "本地磁盘"}
 	return d
 }

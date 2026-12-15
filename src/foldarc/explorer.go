@@ -13,16 +13,12 @@ import (
 
 const pcPath = "shell:MyComputerFolder"
 
-type driveView struct {
-	ID                int
-	Name, Label, Info string
-	Used              int
-}
 type shortcut struct {
 	dir, label, icon string
 }
 
 type diskNavigation struct {
+	volumes   []driveView
 	shortcuts []shortcut
 	folders   map[string]*folderBranch
 	nodes     map[int]string
@@ -37,10 +33,8 @@ type diskNavigation struct {
 func readDirectory(ctx context.Context, dir string) (*book, error) {
 	if dir == pcPath {
 		b := &book{file: dir, kind: "folder", local: true}
-		for i, p := range diskRoots() {
-			b.drives = append(b.drives, driveInfo(i, p))
-		}
-		return b, nil
+		b.drives = scanDrives(ctx)
+		return b, ctx.Err()
 	}
 	f, err := os.Open(dir)
 	if err != nil {
@@ -164,7 +158,11 @@ func (a *app) fileManager(op string) {
 	}
 	switch op {
 	case "systemFolder":
-		if err := launch(b.file); err != nil {
+		target := b.file
+		if drive := a.v.pickedVolume(); drive != "" {
+			target = drive
+		}
+		if err := launch(target); err != nil {
 			a.status(err.Error(), true)
 		}
 	case "refreshDir":
@@ -198,6 +196,7 @@ func (a *app) explore(dir, focus, op string) {
 	// subfolder, going up or restoring history must not create more roots.
 	pin := op == "pin" || old != nil && !old.local && (op == "address" || op == "dir")
 	shortcuts := a.disk.shortcuts
+	picked := a.v.pickedVolume()
 	cfg := a.cfg
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
 		var err error
@@ -250,6 +249,11 @@ func (a *app) explore(dir, focus, op string) {
 		return func() {
 			d := &a.disk
 			d.shortcuts = shortcuts
+			if dir == pcPath {
+				d.volumes = b.drives
+			} else if op == "refresh" {
+				d.volumes = nil
+			}
 			if op != "refresh" && (op != "archive" || len(a.history.past) > 0) && (a.v.Screen != "list" || old == nil || !old.local || old.file != dir) {
 				a.remember()
 			}
@@ -273,7 +277,7 @@ func (a *app) explore(dir, focus, op string) {
 			a.sortBy, a.descending = "", false
 			if op == "refresh" && old != nil && old.local && fileKey(old.file) == fileKey(dir) {
 				a.sortBy, a.descending = sortBy, descending
-				if focus != "" {
+				if focus != "" || dir == pcPath {
 					a.query = query
 				}
 			}
@@ -281,6 +285,9 @@ func (a *app) explore(dir, focus, op string) {
 			a.cache = frames{}
 			settings := a.v.Settings
 			a.list()
+			if op == "refresh" && dir == pcPath {
+				a.restoreDrive(picked)
+			}
 			if op == "refresh" && settings == 6 {
 				a.v.Settings = 6
 				a.pluginPanel()
@@ -343,7 +350,12 @@ func (a *app) localRows() {
 			}
 		}
 	}
-	v.Drives = b.drives
+	if v.Computer {
+		v.CanUp = a.query != ""
+		picked := v.pickedVolume()
+		v.Drives = a.displayDrives(b.drives)
+		v.selectVolume(picked)
+	}
 
 	v.MoreDirs = false
 	d.places = nil
@@ -359,7 +371,7 @@ func (a *app) localRows() {
 		return -2 - i
 	}
 	if v.Computer {
-		v.Crumbs = []nodeView{{ID: rootID, Name: a.translate("此电脑"), Active: true}}
+		v.Crumbs = []nodeView{{ID: rootID, Name: a.translate("此电脑"), Icon: "pc", Active: true}}
 		if !a.cfg.HideTree {
 			v.Tree = a.folderRows("")
 		}
@@ -400,8 +412,8 @@ func (a *app) navigateDisk(c command) bool {
 			a.explore(pcPath, "", "up")
 		}
 	case "dir":
-		if b.file == pcPath && c.Index >= 0 && c.Index < len(b.drives) {
-			a.explore(b.drives[c.Index].Name, "", "dir")
+		if b.file == pcPath && c.Index >= 0 && c.Index < len(a.v.Drives) {
+			a.explore(a.v.Drives[c.Index].Name, "", "dir")
 			return true
 		}
 		if c.Index == rootID {

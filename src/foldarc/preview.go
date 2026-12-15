@@ -51,10 +51,16 @@ type previewData struct {
 	media     []byte
 	mime, ext string
 }
+
+// A quick look may be opened while the persistent preview pane is hidden.
+// This flag never goes into preferences or navigation history.
+func (a *app) previewHidden() bool { return a.cfg.HidePreview && !a.peek.temporary }
+
 type previewState struct {
-	serial uint64
-	stop   context.CancelFunc
-	data   *previewData
+	temporary bool
+	serial    uint64
+	stop      context.CancelFunc
+	data      *previewData
 }
 
 const maxLines = 96
@@ -159,7 +165,7 @@ func (a *app) cancelPreview() {
 func (a *app) refreshPreview() {
 	a.stopTiles()
 	a.cancelPreview()
-	if !a.v.listing() || a.b == nil || a.cfg.HidePreview || a.v.Busy {
+	if !a.v.listing() || a.b == nil || a.previewHidden() || a.v.Busy {
 		return
 	}
 	b := a.b
@@ -171,10 +177,7 @@ func (a *app) refreshPreview() {
 		return
 	}
 	if b.file == pcPath {
-		p.Info = fmt.Sprintf("%d 个驱动器", len(b.drives))
-		for _, drive := range b.drives {
-			p.pair(drive.Name, drive.Info)
-		}
+		a.describeDrives(&p)
 		a.v.Preview = p
 		return
 	}

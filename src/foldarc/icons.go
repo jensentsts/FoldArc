@@ -9,6 +9,7 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"more":       "M4 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M11 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M18 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0",
 	"info":       "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM11 11h1v5h1M12 7.5v.3",
 	"codeBranch": "M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM8 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM21 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM5.5 7.5v9M18.5 7.5v1Q18.5 12 14 12H10q-4.5 0-4.5 4.5",
 	"notice":     "M6 3h12a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 19a2 2 0 0 1 2-2h14M8 8h8M8 12h5",
@@ -158,6 +159,8 @@ func nativeMarkup(s string) string {
 	repl = append(repl, "<!--@photoLine-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="`+paths["picture"]+`"/></svg>`)
 	parentBody := fileGlyphs["folder"] + `<path d="M8 14.5l4-4 4 4m-4-4v7" stroke="#67430c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
 	repl = append(repl,
+		"<!--@volumeArt-->", `<svg class="glyph" width="24" height="24" viewBox="0 0 24 24"><path fill="#a0abba" d="M1 14L5.3 7Q5.7 6 7 6H17Q18.3 6 18.7 7L23 14V18Q23 20 21 20H3Q1 20 1 18Z"/><path fill="#e2e8ee" d="M1.5 14L5.8 7H18.2L22.5 14Z"/><rect x="1" y="13" width="22" height="6" rx="1.7" fill="#4a5460"/><rect x="3" y="15" width="2.5" height="2" rx="1" fill="#89e38f"/></svg>`,
+		"<!--@computerArt-->", `<svg class="glyph" width="24" height="24" viewBox="0 0 24 24"><path fill="#97a6b0" d="M10 15h4v5h3v1H7v-1h3Z"/><rect x="1" y="3" width="22" height="15" rx="1.6" fill="#687987"/><path fill="#2294c7" d="M2 4h20v12H2z"/><path fill="#34baea" d="M2 4h20L2 16Z"/></svg>`,
 		"<!--@parentFolder-->", `<svg class="glyph" width="20" height="20" viewBox="0 0 24 24">`+parentBody+"</svg>",
 		"<!--@parentTileIcon-->", `<svg :width="gridLayout.IconSize" :height="gridLayout.IconSize" viewBox="0 0 24 24">`+parentBody+"</svg>")
 

@@ -338,7 +338,7 @@ func (c *outlineCatalog) view() *outlineView {
 
 func (a *app) navigateOutline(c command) {
 	d := a.peek.data
-	if d == nil || d.catalog == nil || !a.v.listing() || a.cfg.HidePreview ||
+	if d == nil || d.catalog == nil || !a.v.listing() || a.previewHidden() ||
 		c.Text != strconv.FormatUint(d.Serial, 10) {
 		return
 	}

@@ -304,6 +304,19 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 已还原到系统剪切板|Restored to clipboard|クリップボードに復元しました
 原位置|Original location|元の場所
 设备和驱动器|Devices and drives|デバイスとドライブ
+驱动器|Drive|ドライブ
+可移动磁盘|Removable Disk|リムーバブル ディスク
+网络驱动器|Network Drive|ネットワーク ドライブ
+光盘驱动器|Optical Drive|光学ドライブ
+内存盘|RAM Disk|RAM ディスク
+%s 可用，共 %s|%s free of %s|空き %s / %s
+%s 可用|%s free|空き %s
+位置|Location|場所
+文件系统|File system|ファイル システム
+容量|Capacity|容量
+已用空间|Used space|使用領域
+可用空间|Free space|空き領域
+双击打开驱动器|Double-click to open the drive|ダブルクリックでドライブを開く
 资源管理器 ZIP 预览|Explorer ZIP preview|エクスプローラーの ZIP プレビュー
 个驱动器|drives|ドライブ
 仅显示部分目录，双击打开压缩包|Partial listing. Double-click to open.|一部のみ表示。ダブルクリックで開きます
@@ -566,6 +579,11 @@ HTML 网页|HTML page|HTML ページ
 草稿根目录|Draft root|下書きのルート
 请选择目标文件夹|Select a destination folder|保存先フォルダーを選択
 空压缩包|Empty archive|空のアーカイブ
+快速查看|Quick Look|クイックルック
+打开驱动器|Open drive|ドライブを開く
+关闭快速查看|Close Quick Look|クイックルックを閉じる
+上一项|Previous item|前の項目
+下一项|Next item|次の項目
 预览|Preview|プレビュー
 暂停|Pause|一時停止
 播放|Play|再生
@@ -687,6 +705,17 @@ HTML 网页|HTML page|HTML ページ
 解压所选到|Extract selection|選択を展開
 全部解压到|Extract all|すべて展開
 校验压缩包|Test archive|アーカイブをテスト
+属性|Properties|プロパティ
+系统属性|System properties|システムのプロパティ
+显示更多选项|Show more options|その他のオプションを表示
+在文件资源管理器中打开|Open in File Explorer|エクスプローラーで開く
+在文件资源管理器中显示|Show in File Explorer|エクスプローラーで表示
+无法在文件资源管理器中显示|Cannot show in File Explorer|エクスプローラーで表示できません
+加入文件工作台|Add to workspace|ワークスペースに追加
+已加入文件工作台|Added to workspace|ワークスペースに追加しました
+包内位置|Path in archive|書庫内の場所
+无法显示系统菜单|Could not show the system menu|システムメニューを表示できません
+无法打开属性|Could not show properties|プロパティを表示できません
 复制路径|Copy path|パスをコピー
 已复制路径|Path copied|パスをコピーしました
 复制包内路径|Copy archive paths|パスをコピー

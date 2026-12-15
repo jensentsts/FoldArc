@@ -151,10 +151,16 @@ func shellArtwork(name string, flags uintptr, pixels **frame) []byte {
 		kind    [80]uint16
 	}
 	ok, _, _ := fileInfo.Call(uintptr(unsafe.Pointer(p)), 0x80, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), flags)
+	runtime.KeepAlive(p)
 	if ok == 0 || info.icon == 0 {
 		return nil
 	}
-	defer iconUser.NewProc("DestroyIcon").Call(info.icon)
+	return iconArtwork(info.icon, pixels)
+}
+
+// Takes ownership of a Shell-provided HICON.
+func iconArtwork(icon uintptr, pixels **frame) []byte {
+	defer iconUser.NewProc("DestroyIcon").Call(icon)
 	dc, _, _ := iconGDI.NewProc("CreateCompatibleDC").Call(0)
 	if dc == 0 {
 		return nil
@@ -181,7 +187,7 @@ func shellArtwork(name string, flags uintptr, pixels **frame) []byte {
 	}
 	ptr := unsafe.Slice((*byte)(data), side*side*4)
 	clear(ptr)
-	ok, _, _ = iconUser.NewProc("DrawIconEx").Call(dc, 0, 0, info.icon, side, side, 0, 0, 3)
+	ok, _, _ := iconUser.NewProc("DrawIconEx").Call(dc, 0, 0, icon, side, side, 0, 0, 3)
 	if ok == 0 {
 		return nil
 	}

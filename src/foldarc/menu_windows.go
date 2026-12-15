@@ -15,6 +15,7 @@ import (
 )
 
 func (m *listMouse) popup(kind string, x, y float32) bool {
+	kind = m.desktopMenu(kind)
 	h := m.menus[kind]
 	if h == 0 {
 		return false
@@ -46,7 +47,8 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 		m.setField("openerIcon", icon)
 		m.setField("openerLabel", m.a.openerLabel(app.Name))
 	}
-	for g, name := range menuTypes {
+	m.menuAnchor(x, y)
+	for g, name := range desktopMenuTypes {
 		if name != kind {
 			continue
 		}
@@ -59,6 +61,9 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 				enabled = 0
 			}
 			if (it.Op == "cutFiles" || it.Op == "pinFolder") && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
+				enabled = 0
+			}
+			if it.Op == "properties" && m.a.v.Vacant {
 				enabled = 0
 			}
 			editor := it.Op == "editFile" || it.Op == "chooseEditor"
@@ -87,6 +92,10 @@ func (m *listMouse) keyboardMenu() bool {
 	}
 	if !m.enabled() || m.typing || m.pathBar.focused {
 		return false
+	}
+	if m.a.v.Computer {
+		x, y := m.keyboardAnchor()
+		return m.driveMenuAt(m.a.v.DrivePicked-1, x, y)
 	}
 	clip := m.rect(m.scroll)
 	first := m.firstRect()

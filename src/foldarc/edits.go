@@ -15,6 +15,7 @@ import (
 )
 
 type decision struct {
+	Fields                                               []previewLine `json:",omitempty"`
 	settingsTab                                          int
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string

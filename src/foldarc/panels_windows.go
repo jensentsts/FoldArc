@@ -31,7 +31,23 @@ func (m *listMouse) setExpanded(on bool) {
 		return
 	}
 	m.finish(true)
+	if on {
+		m.beginLook()
+	} else {
+		m.look.returning = true
+	}
 	m.expanded = on
+	a := m.a
+	if a.cfg.HidePreview && on {
+		a.peek.temporary = true
+		a.refreshPreview()
+	} else if !on && a.peek.temporary {
+		a.peek.temporary = false
+		if a.cfg.HidePreview {
+			a.cancelPreview()
+		}
+	}
+	a.revision++
 	m.setField("peekExpanded", on)
 	m.ui("window_relayout", m.win)
 	m.sizePanels()
