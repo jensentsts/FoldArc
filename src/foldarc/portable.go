@@ -31,6 +31,7 @@ var html = ui.Portable
 var portableMark = ui.SmallIcon
 
 func init() {
+	html = windowLayout(html, systemRoundedCorners())
 	html = strings.Replace(html, "/*FOLDARC_MARK*/", base64.StdEncoding.EncodeToString(portableMark), 1)
 	menus := map[string][]menuNode{}
 	for _, name := range menuTypes {

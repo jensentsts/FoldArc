@@ -19,12 +19,19 @@ type sketchDot struct {
 	at, beam int
 	tone     byte
 }
+
+var newItemRows = [...]struct{ id, op string }{
+	{"newFolder", "newFolder"},
+	{"newArchive", "new"},
+	{"newFile", "newFile"},
+}
+
 type viewPicker struct {
-	open, moving, dark bool
-	focus              int
-	started, last      time.Time
-	dots               [4][]sketchDot
-	pixels             []byte
+	open, moving, dark, creating bool
+	focus                        int
+	started, last                time.Time
+	dots                         [4][]sketchDot
+	pixels                       []byte
 }
 
 func (p *viewPicker) makeSketch(mode int) {
@@ -73,7 +80,7 @@ func (p *viewPicker) makeSketch(mode int) {
 	}
 }
 func (p *viewPicker) draw(m *listMouse, ctx, rect uintptr, mode int) {
-	if !p.open {
+	if !p.open || p.creating {
 		return
 	}
 	if p.pixels == nil {
@@ -127,6 +134,7 @@ func (m *listMouse) closeViewPicker() {
 	}
 	m.picker.open = false
 	m.setField("viewPanel", false)
+	m.picker.creating = false
 	m.ui("window_invalidate", m.win)
 }
 func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
@@ -139,15 +147,30 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 	}
 	m.ui("window_focus_widget", m.win, 0)
 	m.hover(-1, -1)
-	anchor := m.rect(m.find("viewMode"))
+	creating := c.Op == "newMenu"
+	id := "viewMode"
+	if creating {
+		if !m.a.v.Local {
+			return
+		}
+		id = "newItem"
+	}
+	anchor := m.rect(m.find(id))
 	left, top := anchor.l-12, anchor.b+6
 	if c.Text == "header" {
 		left, top = float32(c.Index), float32(c.End)+4
 	}
 	p := &m.picker
 	p.open, p.dark, p.moving, p.focus, p.started = true, dark, clientAnimations(), -1, time.Now()
-	m.setField("viewLeft", max(8, min(left, area.r-358)))
-	m.setField("viewTop", max(38, min(top, area.b-454)))
+	p.creating = creating
+	width, height := float32(350), float32(446)
+	if creating {
+		p.moving = false
+		left, width, height = anchor.l, 292, 166
+	}
+	m.setField("newPanel", creating)
+	m.setField("viewLeft", max(8, min(left, area.r-width-8)))
+	m.setField("viewTop", max(38, min(top, area.b-height-8)))
 	m.setField("viewFocus", -1)
 	m.setField("viewPanel", true)
 	m.ui("window_relayout", m.win)
@@ -157,6 +180,26 @@ func (m *listMouse) pickerKey(k uintptr) bool {
 	p := &m.picker
 	if !p.open {
 		return false
+	}
+	if p.creating {
+		switch k {
+		case 27:
+			m.closeViewPicker()
+		case 13, 32:
+			if p.focus >= 0 {
+				m.enqueue(command{Op: newItemRows[p.focus].op})
+			}
+		case 38, 40, 9:
+			if k == 38 || k == 9 && keyDown(16) {
+				p.focus = (max(0, p.focus) + len(newItemRows) - 1) % len(newItemRows)
+			} else {
+				p.focus = (p.focus + 1) % len(newItemRows)
+			}
+			m.setField("viewFocus", p.focus)
+		default:
+			return false
+		}
+		return true
 	}
 	switch k {
 	case 27:

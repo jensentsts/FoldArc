@@ -13,18 +13,19 @@ import (
 // Each surface draws only a small patch surrounding the pointer. Reuse the
 // premultiplied BGRA scratch buffer and stop invalidating once the wave ends.
 type homeGlow struct {
-	canvases, surfaces   [3]uintptr
-	pixels               []byte
-	x, y, cx, cy         float32
-	active               int
-	start, last, leave   time.Time
-	dirty, enabled, dark bool
+	canvases, surfaces            [3]uintptr
+	pixels                        []byte
+	x, y, cx, cy                  float32
+	active                        int
+	start, last, leave            time.Time
+	dirty, enabled, dark, rounded bool
 }
 
-func (m *listMouse) installHomeGlow() {
+func (m *listMouse) installHomeGlow(rounded bool) {
 	g := &m.glow
 	g.active = -1
 	g.enabled = clientAnimations()
+	g.rounded = rounded
 	draw := syscall.NewCallback(func(_ uintptr, ctx uintptr, r *bounds, index uintptr) uintptr {
 		if r != nil && g.active == int(index) {
 			g.draw(m, ctx, m.rect(g.surfaces[index]))
@@ -111,6 +112,13 @@ func (g *homeGlow) draw(m *listMouse, ctx uintptr, r bounds) {
 	colors := [3][3]int{{255, 163, 55}, {178, 213, 32}, {255, 116, 107}}
 	c := colors[g.active]
 	wave := float32(138 * (1 - (1-t)*(1-t)))
+	var corner float32
+	if g.rounded {
+		corner = 16
+		if g.active == 0 {
+			corner = 18
+		}
+	}
 	for j := 0; j < h; j++ {
 		y := b.t + float32(j)
 		dy := y - g.y
@@ -121,9 +129,11 @@ func (g *homeGlow) draw(m *listMouse, ctx uintptr, r bounds) {
 			if soft <= 0 {
 				continue
 			}
-			u, v := max(0, 16-min(x-r.l, r.r-x)), max(0, 16-min(y-r.t, r.b-y))
-			if u*u+v*v > 240 {
-				continue
+			if corner > 0 {
+				u, v := max(0, corner-min(x-r.l, r.r-x)), max(0, corner-min(y-r.t, r.b-y))
+				if u*u+v*v > corner*(corner-1) {
+					continue
+				}
 			}
 			a := soft * soft * 42
 			if t < 1 {

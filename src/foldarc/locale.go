@@ -283,6 +283,14 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 紧凑行距|Compact rows|行間を狭くする
 隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
 新建压缩包|New archive|新規アーカイブ
+新建文件夹|New folder|新しいフォルダー
+新建文件|New file|新しいファイル
+新建|New|新規
+自定义扩展名|Any extension|任意の拡張子
+创建|Create|作成
+正在创建…|Creating…|作成中…
+请输入有效的名称|Enter a valid name|有効な名前を入力してください
+已存在同名项目，请换一个名称|This name is already in use. Choose another name.|同じ名前が既に存在します。別の名前を入力してください
 默认格式|Default format|既定の形式
 压缩级别|Compression|圧縮レベル
 均衡|Balanced|標準

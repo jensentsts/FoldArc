@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"foldarc/src/ui"
-	"golang.org/x/sys/windows"
 	"math"
 	"os"
 	"os/exec"
@@ -74,7 +73,8 @@ func desktop(a *app) error {
 			assets.stopIcons()
 		}
 	}()
-	src := cstr(a.translate(nativeMarkup(markup)))
+	rounded := systemRoundedCorners()
+	src := cstr(a.translate(nativeMarkup(windowLayout(markup, rounded))))
 	page := ui("page_load_string", uintptr(unsafe.Pointer(src)))
 	runtime.KeepAlive(src)
 	if page == 0 {
@@ -353,7 +353,7 @@ func desktop(a *app) error {
 	}
 	mouse.setField = set
 	mouse.installViewPicker()
-	mouse.installHomeGlow()
+	mouse.installHomeGlow(rounded)
 	mouse.installScrollLayer()
 	mouse.assets = assets
 	mouse.installAddress()
@@ -533,7 +533,6 @@ func desktop(a *app) error {
 	var lastVisit uint64
 	var lastModal, lastArea bounds
 	var treeFocus treeViewport
-	rounded := windows.RtlGetVersion().BuildNumber >= 22000
 	maximized := user.NewProc("IsZoomed")
 	var layoutNext bool
 
@@ -713,7 +712,7 @@ func desktop(a *app) error {
 				if mouse.volumeOpen && (c.Index == 0 || c.Index == 1) {
 					set("zipStyle", c.Index)
 				}
-			case "viewMenu":
+			case "viewMenu", "newMenu":
 				mouse.toggleViewPicker(area, c, dark)
 			case "parentsMenu":
 				if mouse.enabled() {
@@ -1514,7 +1513,7 @@ func desktop(a *app) error {
 	// Drive hidden UI checks only after the initial layout is complete.
 	smoke = os.Getenv("FOLDARC_SMOKE")
 	if smoke == "" {
-		showMainWindow(ui, win, owner, rounded)
+		showMainWindow(ui, win, owner, modernSupported())
 	} else {
 		if coldOpen {
 			snap("first-paint")

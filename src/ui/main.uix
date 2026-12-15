@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   pageDraft:"",usingHandler:false,viewPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -459,6 +459,16 @@ button.flat:hover{background:var(--btn-hover);}
 .viewBox{width:350px;gap:10px;padding:13px 15px 14px;border-radius:15px;border:1px solid #d5dbe3;background:#fcfdff;box-shadow:0 9px 26px 1px #10182836;}
 .night .viewBox{background:#252525;border:1px solid #494949;box-shadow:0 10px 28px 2px #00000066;}
 .volumeBox{width:318px;gap:9px;}
+.browseActions .newItem{width:86px;gap:5px;}
+.newItem label,.newRow label{font-size:13px;color:var(--fg);white-space:nowrap;}
+.viewBox.newBox{width:292px;gap:2px;padding:6px;border-radius:12px;}
+.newRow{flex-direction:row;align-items:center;gap:11px;padding:0 11px;height:42px;border-radius:7px;cursor:pointer;}
+.newRow:hover,.newRow.keyFocus{background:#e9eff9;}
+.night .newRow:hover,.night .newRow.keyFocus{background:#383838;}
+.newRow .glyph{width:21px;height:21px;}
+.newRow .newHint{color:var(--fg-3);font-size:12px;}
+.newRow .packageMark .glyph{color:#128464;}
+.night .newRow .packageMark .glyph{color:#7fe2bd;}
 .creationTools,.volumeLine{flex-direction:row;align-items:center;gap:6px;}
 .volumeLine .seg{flex:1;height:31px;padding:0 3px;}
 .volumeLine label{font-size:13px;}
@@ -662,7 +672,7 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="actions browseActions">
    <div class="tool" id="treeSwitch" :class="cfg.HideTree?'':'active'" @click="doIt('pref',0,'tree')"><!--@tree--></div>
    <div class="rule"/>
-   <div id="refreshDir" class="tool" v-show="v.Local" @click="doIt('refreshDir')"><!--@restore--></div>
+   <div id="newItem" class="tool newItem" :class="viewPanel&&newPanel?'active':''" v-show="v.Local" @click="doIt('newMenu')"><!--@newCircle--><label>新建</label><!--@down--></div>
    <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
    <div id="add" class="tool" v-show="v.Options" @click="doIt('browseSources')"><!--@plus--></div>
    <div id="pasteSource" class="tool" v-show="v.Options" @click="doIt('paste')"><!--@paste--></div>
@@ -673,7 +683,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="removeSources" class="tool" v-show="v.Options" @click="doIt(v.Draft?'removeSources':'delete')"><!--@trash--></div>
    <div class="rule"/>
    <div id="invert" v-show="windowWidth>=960" class="tool" @click="doIt('invert')"><!--@invert--></div>
-   <div id="viewMode" class="tool viewPicker" :class="viewPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
+   <div id="viewMode" class="tool viewPicker" :class="viewPanel&&!newPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
    <div class="flex"/>
    <div class="creationTools" v-show="v.Options">
    <div class="seg volumeButton" id="volume" :width="barSize.Volume" @click="doIt('volumeMenu')">
@@ -706,6 +716,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tool" id="forwardDir" :enabled="v.CanForward" @click="doIt('forwardDir')"><!--@right--></div>
    <div class="barContent">
    <div class="tool" id="up" :enabled="v.CanUp" @click="doIt('up')"><!--@up--></div>
+   <div id="refreshDir" class="tool" v-show="v.Local" @click="doIt('refreshDir')"><!--@restore--></div>
    <div class="pathField" v-show="!v.Options">
    <div id="location" class="location" v-show="!editingPath">
     <div class="itemIcon archive" v-show="!v.Local"><!--@zip--></div><div class="itemIcon dir" v-show="v.Local"><!--@folder--></div>
@@ -1008,7 +1019,18 @@ button.flat:hover{background:var(--btn-hover);}
   <div :height="viewTop"/>
   <div class="viewAnchor">
    <div :width="viewLeft"/>
-   <div class="viewBox" id="viewBox">
+   <div class="viewBox newBox" id="newBox" v-show="newPanel">
+    <div id="newFolder" class="newRow" :class="viewFocus==0?'keyFocus':''" @click="doIt('newFolder')">
+     <!--@folder--><label class="flex">文件夹</label><label class="newHint">Ctrl+Shift+N</label>
+    </div>
+    <div id="newArchive" class="newRow" :class="viewFocus==1?'keyFocus':''" @click="doIt('new')">
+     <div class="packageMark"><!--@box--></div><label class="flex">压缩包</label><label class="newHint">Ctrl+N</label>
+    </div>
+    <div id="newFile" class="newRow" :class="viewFocus==2?'keyFocus':''" @click="doIt('newFile')">
+     <!--@text--><label class="flex">文件</label><label class="newHint">自定义扩展名</label>
+    </div>
+   </div>
+   <div class="viewBox" id="viewBox" v-show="!newPanel">
     <div class="viewHead">
      <label class="viewTitle flex">视图</label>
      <div class="tool" id="viewSmaller" @click="doIt('pref',gridLayout.Zoom-10,'zoom')"><!--@minus--></div>

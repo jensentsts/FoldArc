@@ -796,6 +796,8 @@ func (a *app) act(c command) {
 		a.jump(c.Text)
 	case "browseSources":
 		a.browseSources()
+	case "newFolder", "newFile":
+		a.newLocalItem(c.Op == "newFolder")
 	case "explore", "packSelection", "joinDraft", "systemFolder", "refreshDir":
 		a.fileManager(c.Op)
 	case "shellOn", "shellOff":
@@ -849,7 +851,13 @@ func (a *app) act(c command) {
 			a.startDraft(nil)
 			a.loadSources()
 		} else {
+			here := a.v.listing() && b != nil && b.local && b.file != pcPath
 			a.stage(nil)
+			if here && a.sources != nil {
+				// A draft created in a folder keeps that destination even if
+				// its first source is added from another folder.
+				a.sources.draft.pinned = true
+			}
 		}
 	case "add", "adddir":
 		if p := a.pick(c.Op, ""); len(p) > 0 {

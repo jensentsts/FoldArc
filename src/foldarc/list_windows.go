@@ -469,7 +469,11 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		case 'I':
 			op = "invert"
 		case 'N':
-			op = "new"
+			if shift && m.a.v.Local {
+				op = "newFolder"
+			} else {
+				op = "new"
+			}
 		case 'E':
 			if m.a.v.HasArchive {
 				op = "extract"
@@ -657,6 +661,30 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			case 0x201, 0x203, 0x200, 0x202:
 				scale := scaleFor(hwnd)
 				x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+				if m.picker.creating {
+					// The panel overlaps the scrollable tree and the splitter.
+					// Own the entire row, including the label and shortcut.
+					focus := -1
+					for i, row := range newItemRows {
+						if within(m.rect(m.find(row.id)), x, y) {
+							focus = i
+							break
+						}
+					}
+					if msg == 0x200 && m.picker.focus != focus {
+						m.picker.focus = focus
+						m.setField("viewFocus", focus)
+						m.ui("window_invalidate", m.win)
+					}
+					if msg == 0x201 || msg == 0x203 {
+						if focus >= 0 {
+							m.enqueue(command{Op: newItemRows[focus].op})
+						} else if !within(m.rect(m.find("newBox")), x, y) {
+							m.closeViewPicker()
+						}
+					}
+					return 0
+				}
 				if msg == 0x201 || msg == 0x203 {
 					if !within(m.rect(m.find("viewBox")), x, y) {
 						m.closeViewPicker()
@@ -782,9 +810,6 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 		}
 		ret, _, _ := next.Call(hwnd, msg, wp, lp)
-		if msg == 0x0046 && lp != 0 { // WM_WINDOWPOSCHANGING
-			syncWindowFrame(hwnd)
-		}
 		return ret
 	})
 	ok, _, _ := comctl.NewProc("SetWindowSubclass").Call(owner, proc, 0x475a, 0)
