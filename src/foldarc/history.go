@@ -181,6 +181,9 @@ func (a *app) resumeVisit() {
 	switch {
 	case move.from.settings != 0 || p.settings != 0:
 		a.v.Settings = p.settings
+		if p.settings == 4 || p.settings == 6 {
+			a.pluginPanel()
+		}
 	case p.screen == "home":
 		a.stop()
 		a.home()

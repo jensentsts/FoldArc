@@ -554,6 +554,7 @@ func desktop(a *app) error {
 			fitNext = false
 		}
 		a.drain()
+		a.pluginTick()
 		if mouse.minimized && !a.closing && !a.edit.exit && len(commands) == 0 && len(drops) == 0 {
 			// Background jobs keep running. Commit any new view on restore.
 			return 0
@@ -753,6 +754,10 @@ func desktop(a *app) error {
 					set("q", a.query)
 				}
 			case "paste":
+				if mouse.enabled() && a.v.Shelf != 0 {
+					a.act(command{Op: "shelfPaste"})
+					continue
+				}
 				if a.denyWrite() {
 					continue
 				}
@@ -858,6 +863,10 @@ func desktop(a *app) error {
 					}
 				}
 			case "dragFiles", "copyFiles", "cutFiles":
+				if c.Op == "cutFiles" && a.v.Shelf != 0 {
+					a.status("插件项目可复制，移除请使用删除按钮", false)
+					continue
+				}
 				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
 					a.transfer(c.Op, func() {
 						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {

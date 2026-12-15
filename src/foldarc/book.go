@@ -39,6 +39,7 @@ type entry struct {
 type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
+	shelf                        *shelfListing
 	tab                          *archiveTab
 	projection                   *projection
 	drives                       []driveView

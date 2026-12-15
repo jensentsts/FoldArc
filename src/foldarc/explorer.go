@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -197,6 +198,7 @@ func (a *app) explore(dir, focus, op string) {
 	// subfolder, going up or restoring history must not create more roots.
 	pin := op == "pin" || old != nil && !old.local && (op == "address" || op == "dir")
 	shortcuts := a.disk.shortcuts
+	cfg := a.cfg
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
 		var err error
 		if dir != pcPath {
@@ -231,6 +233,14 @@ func (a *app) explore(dir, focus, op string) {
 		if err != nil {
 			return nil, err
 		}
+		if s, ok := cfg.shelfAt(dir); ok && fileKey(s.files) == fileKey(dir) {
+			if err = s.load(ctx, b); err != nil {
+				return nil, err
+			}
+			if old != nil && old.shelf != nil && op == "refresh" {
+				b.shelf.days, b.shelf.kind = old.shelf.days, old.shelf.kind
+			}
+		}
 		if err = b.buildTree(ctx); err != nil {
 			return nil, err
 		}
@@ -262,7 +272,12 @@ func (a *app) explore(dir, focus, op string) {
 			a.sortBy, a.descending = "", false
 			a.page, a.pos, a.current = 0, 0, nil
 			a.cache = frames{}
+			settings := a.v.Settings
 			a.list()
+			if op == "refresh" && settings == 6 {
+				a.v.Settings = 6
+				a.pluginPanel()
+			}
 			if a.history.moving != nil {
 				a.resumeVisit()
 				return
@@ -291,7 +306,7 @@ func (a *app) localSelectionSize() int64 {
 	var n int64
 	for id := range a.selection {
 		e := a.b.items[id]
-		if e.dir {
+		if e.dir && a.b.shelf == nil {
 			return -1
 		}
 		n += e.size
@@ -303,6 +318,21 @@ func (a *app) localRows() {
 	v, b, d := &a.v, a.b, &a.disk
 	v.CanUp = b.file != pcPath
 	v.Computer = b.file == pcPath
+	var top string
+	if v.FolderID > shelfBase {
+		v.Shelf = v.FolderID - shelfBase
+		top = a.folderRoot(v.FolderID).dir
+		if p := b.shelf; p != nil {
+			v.ShelfTop = true
+			v.CanUp = a.query != ""
+			v.Title = shelves[v.Shelf].Name
+			v.Kind = v.Title
+			v.ShelfUsage = p.usage
+			v.ShelfDays = p.days
+			v.ShelfKind = p.kind
+			v.Description = fmt.Sprintf("%d 项", len(b.items))
+		}
+	}
 	v.Drives = b.drives
 
 	v.MoreDirs = false
@@ -327,6 +357,10 @@ func (a *app) localRows() {
 	}
 	for p := b.file; ; p = filepath.Dir(p) {
 		v.Crumbs = append(v.Crumbs, nodeView{ID: place(p), Name: folderLabel(p), Active: p == b.file})
+		if top != "" && fileKey(top) == fileKey(p) {
+			v.Crumbs[len(v.Crumbs)-1].Name = shelves[v.Shelf].Name
+			break
+		}
 		if p == filepath.Dir(p) {
 			if len(p) == 3 && p[1] == ':' {
 				v.Crumbs[len(v.Crumbs)-1].Icon = "drive"
@@ -348,6 +382,8 @@ func (a *app) navigateDisk(c command) bool {
 	case "up":
 		if a.query != "" {
 			a.browse(rootID, false)
+		} else if a.v.ShelfTop {
+			return true
 		} else if up := filepath.Dir(b.file); up != b.file {
 			a.explore(up, "", c.Op)
 		} else if b.file != pcPath {

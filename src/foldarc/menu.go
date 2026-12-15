@@ -14,6 +14,8 @@ var menuActions = map[string]menuAction{
 	"openFolderRoot":   {"openFolderRoot", "打开文件夹…", "adddir", ""},
 	"pinFolder":        {"pinFolder", "将当前文件夹加入工作区", "adddir", ""},
 	"removeFolderRoot": {"removeFolderRoot", "从工作区移除", "close", ""},
+	"shelfHome":        {"shelfHome", "打开插件目录", "folder", ""},
+	"shelfSettings":    {"shelfSettings", "插件设置", "gear", ""},
 	"switchFolder":     {"folderHome", "打开文件夹根目录", "folder", ""},
 
 	"new":           {"new", "新建压缩包", "plus", "Ctrl+N"},
@@ -63,7 +65,7 @@ var menuActions = map[string]menuAction{
 	"list":          {"list", "返回文件列表", "back", "Esc"},
 	"up":            {"up", "上一级", "up", "Backspace"},
 }
-var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu", "folderRootMenu"}
+var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", "emptyMenu", "galleryMenu", "archivesMenu", "localMenu", "localManyMenu", "localEmptyMenu", "programMenu", "localFileMenu", "localPhotoMenu", "sourcesMenu", "sourceChildMenu", "sourceEmptyMenu", "rootMenu", "treeMenu", "localPackageMenu", "folderRootMenu", "shelfMenu"}
 
 type menuNode struct {
 	menuAction
@@ -110,11 +112,14 @@ func menuTree(kind string, portable bool) []menuNode {
 	case "rootMenu":
 		add("switchRoot", "renameRoot", "closeRoot", "", "new", "open", "openFolderRoot")
 		return items
+	case "shelfMenu":
+		add("shelfHome", "shelfSettings")
+		return items
 	case "folderRootMenu":
 		add("switchFolder", "removeFolderRoot", "", "new", "open", "openFolderRoot")
 		return items
 	case "treeMenu":
-		add("new", "open", "openFolderRoot")
+		add("new", "open", "openFolderRoot", "", "shelfSettings")
 		return items
 	case "localMenu", "localManyMenu", "localEmptyMenu", "localFileMenu", "localPhotoMenu", "localPackageMenu":
 		if kind == "localEmptyMenu" {

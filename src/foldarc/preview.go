@@ -206,6 +206,15 @@ func (a *app) refreshPreview() {
 		p.Info = "文件夹"
 		if id == rootID {
 			p.Info = a.v.Kind + "  ·  " + a.v.Description
+			if a.v.ShelfTop {
+				if a.v.Shelf == clipID {
+					p.Info = "按日期、类型或内容查找"
+					p.Note = "单选后按 Ctrl+C 还原"
+				} else {
+					p.Info = "已保存在临时目录"
+					p.Note = "拖入文件或按 Ctrl+V 放入副本"
+				}
+			}
 		}
 		p.pair("文件", fmt.Sprint(d.files))
 		p.pair("文件夹", fmt.Sprint(d.folders))
@@ -227,6 +236,9 @@ func (a *app) refreshPreview() {
 		}
 		if (b.local || b.sources) && id >= 0 {
 			p.Lines = nil
+			if b.shelf != nil {
+				p.pair("大小", size(d.bytes))
+			}
 		}
 		if id == rootID && b.kind != "folder" {
 			p.add("section", "智能解压")

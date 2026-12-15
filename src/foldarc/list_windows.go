@@ -337,6 +337,9 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	if !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("treeScroll")), x, y) {
 		m.a.menuTab = m.rootAt(x, y)
+		if m.a.menuTab > shelfBase {
+			return m.popup("shelfMenu", x, y)
+		}
 		if m.a.folderRoot(m.a.menuTab) != nil {
 			return m.popup("folderRootMenu", x, y)
 		}
@@ -460,6 +463,9 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			}
 		case 'C':
 			op = "copyFiles"
+			if m.a.v.ShelfTop && m.a.v.Shelf == clipID && m.a.v.Selected == 1 {
+				op = "shelfRestore"
+			}
 		case 'X':
 			if m.a.v.Local && !m.a.v.Computer {
 				op = "cutFiles"
@@ -518,6 +524,9 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			op = "rename"
 		case 0x2e:
 			op = "delete"
+			if m.a.v.ShelfTop {
+				op = "shelfDelete"
+			}
 		case 38, 40, 36, 35, 33, 34:
 			m.moveFocus(k, shift)
 			return true

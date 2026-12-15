@@ -25,6 +25,10 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
+	Plugins                              *shelfPanel `json:",omitempty"`
+	Shelf, ShelfKind, ShelfDays          int
+	ShelfTop, Restorable                 bool
+	ShelfUsage                           string
 	HasUnsaved                           bool
 	FolderID, TabID, Saves               int
 	ReadOnly, FixedLock, Dirty, Draft    bool
@@ -73,6 +77,8 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	device  clipboardDevice
+	plugins pluginRuntime
 	workspace
 	history                  navigationHistory
 	rowSpare                 []row
@@ -110,7 +116,7 @@ type app struct {
 }
 
 func newApp() *app {
-	a := &app{cfg: defaults(), update: make(chan func(), 128), revision: 1}
+	a := &app{device: systemClipboard{}, cfg: defaults(), update: make(chan func(), 128), revision: 1}
 	a.home()
 	return a
 }
@@ -168,6 +174,7 @@ func (a *app) stop() {
 	}
 }
 func (a *app) shutdown() {
+	a.resetPlugins()
 	a.stop()
 	if a.cancel != nil {
 		a.cancel()
@@ -331,7 +338,7 @@ func (a *app) orderEntries() {
 	a.page = 0
 	a.nav.offset = 0
 	a.nav.top = 0
-	cache := a.query == "" && !a.descending && (a.sortBy == "" || a.sortBy == "name")
+	cache := a.b.shelf == nil && a.query == "" && !a.descending && (a.sortBy == "" || a.sortBy == "name")
 	if cache && a.nav.cachedOrder != nil && a.nav.cachedDir == a.nav.dir {
 		a.order = a.nav.cachedOrder
 	} else {
@@ -348,6 +355,11 @@ func (a *app) orderEntries() {
 			slices.SortFunc(a.order, func(i, j int) int {
 				l, r := &items[i], &items[j]
 
+				if a.b.shelf != nil && a.sortBy == "" {
+					if d := r.mod.Compare(l.mod); d != 0 {
+						return d
+					}
+				}
 				if l.dir != r.dir {
 					if l.dir {
 						return -1
@@ -494,10 +506,15 @@ func (a *app) renderRows(scroll bool) {
 			}
 			r.CanOpen = !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))
 		}
-		if b := a.b; b.local && e.dir {
+		if b := a.b; b.local && b.shelf == nil && e.dir {
 			r.Size = "—"
 		}
 		r.Display = r.Name
+		if l := a.b.shelf; l != nil && l.store.id == clipID {
+			if text := l.labels[e.name]; text != "" {
+				r.Display = text
+			}
+		}
 		if a.query != "" && path.Dir(e.name) != "." {
 			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
 		}
@@ -717,6 +734,10 @@ func (a *app) dropWithKeys(paths []string, ctrl, shift bool) {
 	}
 	// A folder is a transfer target even if every source is ZIP-compatible.
 	if a.v.listing() && a.v.Local && a.b != nil && a.b.local {
+		if a.v.Shelf != 0 {
+			a.manualFiles(paths)
+			return
+		}
 		a.dropLocal(paths, ctrl, shift)
 		return
 	}
@@ -758,6 +779,10 @@ func (a *app) dropWithKeys(paths []string, ctrl, shift bool) {
 }
 
 func (a *app) addInputs(paths []string) {
+	if a.v.Shelf != 0 && a.v.listing() {
+		a.manualFiles(paths)
+		return
+	}
 	if len(paths) == 0 || a.v.Busy || a.v.Dialog != nil || a.denyWrite() {
 		return
 	}
@@ -822,7 +847,7 @@ func (a *app) act(c command) {
 		a.review(func() { a.act(c) })
 		return
 	}
-	if a.workspaceAction(c) || requiresWrite(c.Op) && a.denyWrite() {
+	if a.shelfAction(c) || a.workspaceAction(c) || requiresWrite(c.Op) && a.denyWrite() {
 		return
 	}
 	b := a.b
@@ -860,8 +885,11 @@ func (a *app) act(c command) {
 			a.historyFlags()
 		}
 	case "tab":
-		if a.v.Settings != 0 && c.Index >= 0 && c.Index < 5 {
+		if a.v.Settings != 0 && c.Index >= 0 && c.Index < 6 {
 			a.v.Settings = c.Index + 1
+			if c.Index == 5 || c.Index == 3 {
+				a.pluginPanel()
+			}
 		}
 	case "backDir", "forwardDir":
 		a.travel(c.Op == "forwardDir")
@@ -1033,14 +1061,17 @@ func (a *app) act(c command) {
 			a.status(err.Error(), true)
 		}
 	case "clean":
-		filename := ""
-		if b != nil && b.kind != "folder" {
-			filename = b.outputFile()
+		a.cleanCache(c.Text)
+	case "showEdits":
+		dir, err := a.cfg.TempRoot.cache("edits")
+		if err == nil {
+			err = os.MkdirAll(dir, 0700)
 		}
-		if err := a.cfg.TempRoot.clean(filename); err != nil {
+		if err == nil {
+			err = launch(dir)
+		}
+		if err != nil {
 			a.status(err.Error(), true)
-		} else {
-			a.status("已清理外部相册与拖出缓存", false)
 		}
 	default:
 		if b == nil {

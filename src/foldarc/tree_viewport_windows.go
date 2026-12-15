@@ -23,7 +23,7 @@ func (m *listMouse) rootAt(x, y float32) int {
 	return m.a.v.Tree[i].TabID
 }
 func (m *listMouse) hoverRoot(x, y float32) {
-	if len(m.a.tabs) == 0 && len(m.a.folders) == 0 && m.treeHint == "" {
+	if len(m.a.tabs) == 0 && len(m.a.folders) == 0 && !m.a.cfg.hasShelves() && m.treeHint == "" {
 		return
 	}
 	hint := ""

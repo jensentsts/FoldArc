@@ -15,6 +15,7 @@ import (
 )
 
 type decision struct {
+	settingsTab                                          int
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
 	Input, Secret, Transfer                              bool
@@ -45,6 +46,9 @@ func (a *app) answer(c command) {
 	}
 	if c.Index < 0 || c.Index > 3 || c.Index == 1 && d.Primary == "" || c.Index == 2 && d.Secondary == "" || c.Index == 3 && d.Other == "" {
 		return
+	}
+	if d.settingsTab != 0 {
+		a.v.Settings = d.settingsTab
 	}
 	fn := a.edit.respond
 	a.v.Dialog = nil

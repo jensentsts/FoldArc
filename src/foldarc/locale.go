@@ -50,6 +50,12 @@ func (a *app) present() view {
 		v.Tree = append(append([]nodeView(nil), v.Places...), v.Tree...)
 		v.Places = nil
 	}
+	if v.ShelfTop && a.b != nil && a.b.shelf != nil && len(a.selection) == 1 && historyAvailable {
+		for id := range a.selection {
+			r := a.b.shelf.records[a.b.items[id].name]
+			v.Restorable = r != nil && r.Key != ""
+		}
+	}
 	if a.b != nil && (v.listing() || v.Screen == "gallery") {
 		if sel := a.actionSelection(); len(sel) == 1 {
 			for id := range sel {
@@ -70,6 +76,22 @@ func (a *app) present() view {
 		return v
 	}
 	tr := a.translate
+	if a.cfg.hasShelves() {
+		v.Tree = append([]nodeView(nil), v.Tree...)
+		for i, n := range v.Tree {
+			if n.TabID > shelfBase {
+				v.Tree[i].Name = tr(n.Name)
+			}
+		}
+		if v.Shelf != 0 && len(v.Crumbs) > 0 {
+			v.Crumbs = append([]nodeView(nil), v.Crumbs...)
+			v.Crumbs[0].Name = tr(v.Crumbs[0].Name)
+		}
+		if v.ShelfTop {
+			v.Title = tr(v.Title)
+			v.ShelfUsage = tr(v.ShelfUsage)
+		}
+	}
 	if v.Draft || v.Screen == "home" {
 		v.Title = tr(v.Title)
 	}
@@ -140,6 +162,54 @@ func (a *app) present() view {
 }
 
 const catalog = `
+按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
+单选后按 Ctrl+C 还原|Select one item and press Ctrl+C|項目を選択して Ctrl+C で復元
+已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
+官方插件|Official plugins|公式プラグイン
+插件设置|Plugin settings|プラグイン設定
+管理插件数据|Manage plugins|データ管理
+插件|Plugins|プラグイン
+随叠卷提供 · 可离线重装 · 卸载保留数据|Bundled · Offline reinstall · Data kept on removal|内蔵・オフラインで再インストール可能・削除時にデータを保持
+剪切板|Clipboard|クリップボード
+文件中转站|File shelf|一時保管
+放入中转站|Send to shelf|一時保管へ
+中转站|Shelf|一時保管
+启用历史|Enable history|履歴を有効化
+卸载|Remove|削除
+重新安装|Reinstall|再インストール
+停用|Disable|無効化
+启用|Enable|有効化
+上限 MiB|MiB|上限 MiB
+保留|Keep|保持
+启用后，仅在叠卷运行时记录新复制的图文和文件路径。历史未加密，可能包含敏感信息。|While running, logs new text, images and paths. Sensitive data may be saved unencrypted.|起動中のコピーを暗号化せずに保存します。機密情報にご注意ください。
+保留应用原始格式|Keep app formats|元の形式を保持
+含可读取的二进制对象 · 单次最多 96 MiB|Includes readable binary objects · 96 MiB per item|バイナリを含む・1 回 96 MiB まで
+仅接收主动添加、拖入或粘贴的内容。副本存入临时目录，原文件不受影响。|Only files you add, drop or paste. Copies are temporary. Originals stay in place.|追加・ドロップ・貼り付けた項目だけを一時保存します。元のファイルは変更しません。
+每个插件最多保留 512 项，启用期间按时间和容量从最早的记录开始清理。重要内容请另存。|Up to 512 items per plugin. Oldest items expire first. Save important files elsewhere.|最大 512 件。容量と期限に従い、古い項目から削除します。重要なファイルは別途保存してください。
+还原到剪切板|Restore|復元
+清空|Clear|消去
+放入|Add|追加
+所有日期|Any date|全期間
+今天|Today|今日
+近 7 天|7 days|7 日間
+全部|All|すべて
+文本|Text|テキスト
+对象|Object|オブジェクト
+天|d|日
+临时文件与副本|Temporary files and copies|一時ファイルとコピー
+拖出与复制缓存|Drag and copy cache|転送キャッシュ
+编辑副本|Working copies|編集中のコピー
+其他工作文件|Other work files|他の作業ファイル
+刷新用量|Refresh usage|使用量を更新
+保留未写回的修改|Unsaved edits are kept|未保存の変更を保持
+清理缓存|Clear cache|キャッシュを消去
+清理仅移除已完成的外部相册与拖出副本。剪切板和中转站独立管理。|Clears finished albums and transfers only. Manage plugin data separately.|完了済みアルバムと転送のみ削除します。プラグインは別に管理します。
+新任务与中转站使用此位置。切换后旧文件保留在原位，切回原目录可再次查看。|New jobs and the shelf use this path. Switch back to access earlier copies.|新しい作業と一時保管の場所です。以前のコピーは元の場所に残ります。
+没有匹配的记录|No matching items|該当なし
+复制的内容将显示在这里|Your next copies appear here|次にコピーした内容がここに表示されます
+拖入文件或按 Ctrl+V 放入副本|Drop files or press Ctrl+V to add copies|ファイルをドロップするか Ctrl+V で貼り付け
+清理完成|Cleanup complete|削除完了
+已还原到系统剪切板|Restored to clipboard|クリップボードに復元しました
 原位置|Original location|元の場所
 设备和驱动器|Devices and drives|デバイスとドライブ
 资源管理器 ZIP 预览|Explorer ZIP preview|エクスプローラーの ZIP プレビュー

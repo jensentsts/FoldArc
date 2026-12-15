@@ -140,6 +140,13 @@ func (b *book) buildTree(ctx context.Context) error {
 	for i := len(order) - 1; i > 0; i-- {
 		id := order[i]
 		d, p := t.dirs[id], t.dirs[t.parents[id]]
+		// Disk trees are lazy. Only the shelf knows the size of a copied directory
+		// without walking the source again or expanding it in the user interface.
+		if b.shelf != nil && t.parents[id] == rootID {
+			if r := b.shelf.records[b.items[id].name]; r != nil {
+				d.bytes = r.Bytes
+			}
+		}
 		p.files += d.files
 		p.bytes += d.bytes
 		p.folders += 1 + d.folders
@@ -150,6 +157,9 @@ func (b *book) buildTree(ctx context.Context) error {
 		}
 		b.items[id].size = d.bytes
 		b.items[id].packed = d.packed
+	}
+	if b.shelf != nil {
+		b.total = t.dirs[rootID].bytes
 	}
 	b.tree = t
 	return nil
@@ -301,6 +311,8 @@ func (a *app) treeRows() {
 	v.Places = nil
 	v.MoreDirs = false
 	v.FolderID = 0
+	v.Shelf = 0
+	v.ShelfTop = false
 	if a.b.local {
 		if f := a.containingFolder(a.b.file); f != nil {
 			v.FolderID = f.id
@@ -354,6 +366,9 @@ func (a *app) treeRows() {
 }
 func (a *app) visibleItems() []int {
 	d := a.b.tree.dirs[a.nav.dir]
+	if shelf := a.b.shelf; shelf != nil {
+		return shelf.filter(a.b, d.children, a.query)
+	}
 	if a.query == "" {
 		return slices.Clone(d.children)
 	}

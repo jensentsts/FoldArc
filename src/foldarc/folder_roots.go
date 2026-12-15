@@ -14,6 +14,9 @@ type folderRoot struct {
 }
 
 func (a *app) folderRoot(id int) *folderRoot {
+	if id > shelfBase {
+		return a.shelfRoot(id - shelfBase)
+	}
 	for _, f := range a.folders {
 		if f.id == id {
 			return f
@@ -24,6 +27,9 @@ func (a *app) folderRoot(id int) *folderRoot {
 
 // Prefer the most specific pinned folder when working inside nested roots.
 func (a *app) containingFolder(dir string) *folderRoot {
+	if s, ok := a.cfg.shelfAt(dir); ok {
+		return &folderRoot{id: shelfBase + s.id, dir: s.files}
+	}
 	var best *folderRoot
 	for _, f := range a.folders {
 		rel, err := filepath.Rel(f.dir, dir)
@@ -35,6 +41,9 @@ func (a *app) containingFolder(dir string) *folderRoot {
 }
 
 func (a *app) pinFolder(dir string) {
+	if _, ok := a.cfg.shelfAt(dir); ok {
+		return
+	}
 	if dir == "" || dir == pcPath {
 		return
 	}

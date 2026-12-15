@@ -171,7 +171,7 @@ func (a *app) workspaceView() {
 func (a *app) tabTree() {
 	t := a.activeTab()
 	v := &a.v
-	if a.cfg.HideTree || len(v.Tree) == 0 || (t == nil && (!v.Local || len(a.folders) == 0 && len(a.tabs) == 0)) {
+	if a.cfg.HideTree || len(v.Tree) == 0 || (t == nil && (!v.Local || len(a.folders) == 0 && len(a.tabs) == 0 && !a.cfg.hasShelves())) {
 		return
 	}
 	// Inactive roots use a different ID range from disk.nodes and crumbs.
@@ -185,6 +185,10 @@ func (a *app) tabTree() {
 		n.TabID, n.Hint, n.Dirty, n.Focused = r.TabID, r.Hint, r.Dirty, true
 		if len(a.parents) == 0 {
 			n.Name = r.Name
+			if r.TabID > shelfBase {
+				n.Icon = r.Icon
+				n.Thumb = ""
+			}
 		}
 		rows = append(rows, n)
 		rows = append(rows, v.Tree[1:]...)
@@ -194,6 +198,12 @@ func (a *app) tabTree() {
 	}
 	for _, f := range a.folders {
 		appendRoot(nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: "folder", Name: folderLabel(f.dir), Hint: f.dir, Indent: "indent0"}, f.id == v.FolderID)
+	}
+	for id := 1; id < len(shelves); id++ {
+		if f := a.shelfRoot(id); f != nil {
+			m := shelves[id]
+			appendRoot(nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: m.Icon, Name: m.Name, Hint: f.dir, Indent: "indent0"}, v.FolderID == f.id)
+		}
 	}
 	if v.Local && v.FolderID == 0 {
 		rows = append(rows, v.Tree...)
@@ -232,6 +242,12 @@ func (a *app) rootAction(c command) {
 	}
 	if len(a.edit.copies) > 0 {
 		a.review(func() { a.rootAction(c) })
+		return
+	}
+	if c.Index > shelfBase {
+		if c.Op == "switchRoot" || c.Op == "folderHome" {
+			a.openShelf(c.Index - shelfBase)
+		}
 		return
 	}
 	if f := a.folderRoot(c.Index); f != nil {

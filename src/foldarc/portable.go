@@ -255,6 +255,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.last = time.Now()
 	a := s.app
 	a.drain()
+	a.pluginTick()
 	if r.URL.Path == "/opener" {
 		var c struct{ Index int }
 		ext := ""
@@ -392,7 +393,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/paste" {
-		if a.v.Busy || a.v.Dialog != nil || a.v.Options == nil || a.v.ReadOnly {
+		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || (a.v.Options == nil && a.v.Shelf != stationID) || a.v.ReadOnly {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -439,8 +440,33 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			parts = append(parts, part)
 		}
-		a.applyDraftOptions(options)
-		a.stagePaste(parts)
+		if a.v.Shelf == stationID {
+			var items []capture
+			for _, p := range parts {
+				data := p.data
+				if p.convert != nil {
+					var e error
+					data, e = p.convert(data)
+					if e != nil {
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+				}
+				name := p.name
+				if name == ".txt" || name == ".png" {
+					name = "粘贴 " + time.Now().Format("2006-01-02 150405") + name
+				}
+				if !validLeaf(name) {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				items = append(items, capture{Name: name, Kind: fileKind(name), Data: data})
+			}
+			a.deposit(nil, items)
+		} else {
+			a.applyDraftOptions(options)
+			a.stagePaste(parts)
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

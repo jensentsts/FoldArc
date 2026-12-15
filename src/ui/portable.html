@@ -481,7 +481,7 @@ function paintHead(){
 }
 system.addEventListener('change',()=>{if(cfg.Theme===0)changeTheme(cfg,paintHead)});
 function paintSettings(){
- const entries=[['display','外观'],['box','压缩与解压'],['picture','看图'],['lock','密码与缓存'],['display','文件预览']];
+ const entries=[['display','外观'],['box','压缩与解压'],['picture','看图'],['lock','密码与缓存'],['display','文件预览'],['plugins','插件']];
  const side=entries.map(([ic,label],i)=>btn('tab',ic,label,i,i===tab?'active':'')).join('');
  const tags=['display','sun','moon'],colors=['#839c96','#e4efec','#1b3030'];
  const samples=["<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H72v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H72v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H66v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H66v18H12Z\"/><path fill=\"#253635\" d=\"M72 6H138v76H72Z\"/><path fill=\"#34534f\" d=\"M72 6H138v13H72Z\"/><path fill=\"#17664f\" d=\"M78 25H132v26H78Z\"/><path fill=\"#3c5551\" d=\"M78 56H132v18H78Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H138v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H138v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H132v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H132v18H12Z\"/><path fill=\"#ffffff\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#253635\" d=\"M6 6H138v76H6Z\"/><path fill=\"#34534f\" d=\"M6 6H138v13H6Z\"/><path fill=\"#17664f\" d=\"M12 25H132v26H12Z\"/><path fill=\"#3c5551\" d=\"M12 56H132v18H12Z\"/><path fill=\"#243a39\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>"];
@@ -495,8 +495,26 @@ function paintSettings(){
  if(tab===1)html='<h2>新建压缩包</h2>'+panel(item('zip','默认格式',choices('defaultFormat',formats.map(x=>x.toUpperCase()),cfg.Format))+([3,22,23].includes(cfg.Format)?'':item('tune','压缩级别',seg('level',cfg.Level,[0,4].includes(cfg.Format)?levels:levels.slice(0,3)))))+'<div class="caption">文件关联</div>'+panel(item('app','用叠卷打开压缩包',btn('defaults','external','设为默认程序',-1,'')))+'<div class="caption">解压</div>'+panel(sw('folder','完成后打开目录','reveal-pref','Reveal'));
  if(tab===2)html='<h2>看图</h2>'+panel(sw('picture','双击使用内置看图','internalViewer','InternalViewer'))+'<div class="caption">内置看图</div>'+panel(sw('loop','循环翻页','loop','Loop')+sw('quick','预读相邻图片','prefetch','Prefetch'))+'<div class="caption">外部看图</div>'+panel(item('external','系统默认',''));
  if(tab===3)html='<h2>压缩包密码</h2>'+panel('<div class="row">'+svg('lock')+passwordField('password','仅本次打开')+btn('open','folder','打开',-1,'primary')+'</div>')+
- '<div class="caption">临时解压根目录</div>'+panel('<div class="row">'+svg('drive')+'<span class="tempPath" title="'+esc(cfg.TempRoot||'系统默认')+'">'+esc(cfg.TempRoot||'系统默认')+'</span>'+(cfg.TempRoot?btn('showTemp','external','打开临时目录'):'')+btn('pickTemp','folder','选择临时解压根目录')+(cfg.TempRoot?btn('resetTemp','restore','恢复系统默认目录'):'')+'</div>')+
- '<small>自定义位置下将创建 FoldArc-Temp，可能包含解密后的文件。</small><div class="caption">缓存</div>'+panel(item('picture','外部相册与拖出文件 · 未加密副本',btn('clean','trash','清理外部相册和拖出缓存')));
+ '<div class="caption">临时解压根目录</div>'+panel('<div class="row">'+svg('drive')+'<span class="tempPath" title="'+esc(view.Plugins?.Temp||cfg.TempRoot||'系统默认')+'">'+esc(view.Plugins?.Temp||cfg.TempRoot||'系统默认')+'</span>'+btn('showTemp','explorer','打开临时目录')+btn('pickTemp','folder','选择临时解压根目录')+(cfg.TempRoot?btn('resetTemp','restore','恢复系统默认目录'):'')+'</div>')+
+ '<small>中转站随临时目录切换，旧文件保留在原位。清理仅移除已完成的相册和拖出副本。</small><div class="caption">缓存</div>'+panel(item('picture',esc(view.Plugins?.Cache||'缓存'),btn('clean','trash','清理外部相册和拖出缓存'))+item('lock','编辑副本 '+esc(view.Plugins?.Report?.Edits||''),btn('showEdits','explorer','打开编辑副本'))+item('station',esc(view.Plugins?.StationUsage||'中转站'),btn('shelfScan','restore','刷新用量')+btn('tab','plugins','管理插件',5,'flat')));
+ if(tab===5&&view.Plugins){
+  const p=view.Plugins;
+  const buttons=(id,op,values,current,suffix='')=>'<div class="seg">'+values.map(val=>'<button data-do="'+op+'" data-id="'+id+'" data-sort="'+val+'" class="'+(val===current?'active':'')+'">'+val+suffix+'</button>').join('')+'</div>';
+  const block=(id,name,details)=>{
+   const a=p[name],state=a.State,available=id===2||p.History,installed=state!==2;
+   const action=(key,title)=>'<button data-do="plugin" data-sort="'+key+'" data-id="'+id+'">'+title+'</button>';
+   return panel(item(id===1?'paste':'station',id===1?'剪切板':'文件中转站',esc(p[name+'Usage'])+
+    (available&&state===1?btn('shelfOpen','folder','打开',id,'flat'):'')+
+    (!installed?action('install','重新安装'):(available?action(state===1?'off':'on',state===1?'停用':'启用'):'')+action('remove','卸载')))+
+    '<p>'+details+'</p>'+
+    (installed&&available?item('drive','上限 MiB',buttons(id,'pluginQuota',[32,128,512,2048],a.MiB))+item('tune','保留时间',buttons(id,'pluginDays',[1,7,30],a.Days,' 天')):'')+
+    '<div class="row"><span class="tempPath" title="'+esc(p[name+'Path'])+'">'+esc(p[name+'Path'])+'</span>'+space+btn('shelfFolder','explorer','打开存储目录',id)+btn('shelfClear','trash','清空',id,'flat')+'</div>')
+  };
+  html='<h2>官方插件</h2><small>随叠卷提供 · 离线重装 · 卸载保留数据</small>'+
+  block(1,'Clip','自动记录仅限 Windows 桌面版。此版本仅响应主动粘贴。')+
+  block(2,'Station','主动放入文件、图片或文字。中转副本随容量和期限清理，重要内容请另存。')+
+  '<small>每个插件最多 512 项。'+esc(p.Diagnostic)+'</small>'+btn('shelfScan','restore','刷新用量')
+ }
  if(tab===4)html='<h2>文件预览</h2>'+panel(sw('sheet','关闭工程图预览','drawings','DisableDrawings'))+'<div class="caption">可选组件 · 需在本机安装</div>'+panel(sw('slide','LibreOffice · Office / Visio','officeGraphics','OfficeGraphics')+sw('app','KiCad · PCB','engineeringTools','EngineeringTools'))+'<small>滚轮滚动 · Ctrl + 滚轮缩放</small>';
  main.innerHTML='<section class="settings"><aside class="rail">'+side+'<small>叠卷　/*VERSION*/</small></aside><div>'+html+'</div></section>';
 }
@@ -610,7 +628,7 @@ document.addEventListener('contextmenu',e=>{
  if(e.target.closest('.tree')){
   const id=Number(e.target.closest('[data-root]')?.dataset.root);
   const folder=id&&view.Tree?.some(n=>n.TabID===id&&n.Icon==='folder');
-  fileMenu(e,null,folder?'folderRootMenu':id?'rootMenu':'treeMenu',id||-1)
+  fileMenu(e,null,id>100000000?'shelfMenu':folder?'folderRootMenu':id?'rootMenu':'treeMenu',id||-1)
  }else if(e.target.closest('#stage'))fileMenu(e,null);
  else if(e.target.closest('.files')&&!e.target.closest('thead,.parentRow'))fileMenu(e,e.target.closest('tr[data-id]'));
  else if(e.target.closest('.mediaBar,.mediaStage'))return;
@@ -1272,11 +1290,12 @@ async function renderView(data){
  const divider='<span class="sep"></span>';
  let txt=bar+btn('tree','tree','目录树')+divider;
  if(create)txt+=btn('pickSources','plus','添加文件或文件夹')+btn('pasteSources','paste','粘贴文件、图片或文字  Ctrl+V')+divider;
- if(v.Local||v.TabID)txt+='<button class="newItem" data-do="newMenu" aria-haspopup="dialog">'+svg('newCircle')+'新建'+svg('down')+'</button>';
+ if(v.Shelf===2)txt+=btn('shelfAdd','plus','放入',-1,'flat')+btn('pasteSources','paste','粘贴  Ctrl+V');
+ if(!v.Shelf&&(v.Local||v.TabID))txt+='<button class="newItem" data-do="newMenu" aria-haspopup="dialog">'+svg('newCircle')+'新建'+svg('down')+'</button>';
  if(v.Local)txt+=btn('systemFolder','explorer','在系统文件管理器中打开')+divider;
- if(!create)txt+='<button class="tool" disabled title="剪切">'+svg('cut')+'</button>';
+ if(!create&&!v.Shelf)txt+='<button class="tool" disabled title="剪切">'+svg('cut')+'</button>';
  txt+=btn('copyFiles','copy','复制文件')+
-  (create&&!v.Draft?btn('delete','trash','删除所选项目'):create?btn('removeSources','trash','从清单移除所选来源，保留原文件  Del'):'<button class="tool" disabled title="删除">'+svg('trash')+'</button>')+divider+
+  (v.ShelfTop?btn('shelfDelete','trash','移除所选记录'):create&&!v.Draft?btn('delete','trash','删除所选项目'):create?btn('removeSources','trash','从清单移除所选来源，保留原文件  Del'):'<button class="tool" disabled title="删除">'+svg('trash')+'</button>')+divider+
   btn('invert','invert','反选')+btn('viewMode','grid','视图与列设置')+space;
  if(create){
   txt+='<details class="splitOptions"><summary title="分卷大小"><span id="splitValue"></span>'+svg('down')+'</summary><div><label for="volume">分卷大小</label>'+
@@ -1284,6 +1303,7 @@ async function renderView(data){
    '<span id="customVolume">自定义</span><label id="splitSize"><input id="volumeSize" type="number" min="1" max="1048576" value="'+esc(volumeSize)+'"> MiB</label><label id="parts" for="zipStyle">分卷命名</label><select id="zipStyle"><option>.001 · .002</option><option>.z01 · .zip</option></select>'+btn('applyVolume','check','确定',-1,'primary')+'</div></details>'+
    '<div id="pwbar">'+svg('lock')+passwordField('secret','可选密码')+'</div>'+choices('fmt',formats.map(x=>x.toUpperCase()),fmt)+choices('level',levels,mode)+'<select id="rarMode"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select><small id="containerKind"></small>'+btn('save','box','保存压缩包',-1,'primary');
  }else{
+  if((v.Local||v.HasArchive)&&!v.Computer&&!v.Shelf&&cfg.Station?.State===1)txt+=btn('sendStation','station','放入中转站');
   if(v.Local&&v.HasDraft)txt+=btn('joinDraft',v.Selected?'plus':'list',v.Selected?'加入清单':'返回清单',-1,'');
   if(v.Local&&!v.Computer)txt+=btn('packSelection','box','压缩所选',-1,'primary');
 
@@ -1302,10 +1322,15 @@ async function renderView(data){
  const titles=
   '<th>'+checkAll+'</th>'+columns().map(c=>'<th data-key="'+c.id+'" data-id="'+c.pos+'">'+sortBy(c.key,c.label)+(gridMode()?'':'<i class="resizeCol"></i>')+'</th>').join('');
  const group='<colgroup><col style="width:40px">'+columns().map(c=>'<col data-key="'+c.id+'">').join('')+'</colgroup>';
- txt+='</div>'+trail(v)+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth'))+'<div class="box files '+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';
+ let shelf='';
+ if(v.ShelfTop&&!peekExpanded){
+  const choices=(key,options)=>'<div class="seg">'+options.map(([i,label])=>'<button data-do="shelf'+key+'" data-id="'+i+'" class="'+(v['Shelf'+key]===i?'active':'')+'">'+label+'</button>').join('')+'</div>';
+  shelf='<div class="bar">'+choices('Days',[[0,'所有日期'],[1,'今天'],[7,'近 7 天']])+divider+choices('Kind',[[0,'全部'],[1,'文本'],[2,'图片'],[3,'文件'],[4,'对象']])+space+'<small>'+esc(v.ShelfUsage)+'</small>'+btn('shelfSettings','gear','插件设置')+'</div>'
+ }
+ txt+='</div>'+trail(v)+shelf+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth'))+'<div class="box files '+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';
  txt+=v.Computer?(v.Drives||[]).map(d=>'<tr><td colspan="7">'+btn('dir','drive',esc(d.Name+' '+d.Info),d.ID,'flat')+'</td></tr>').join(''):tableRows(v,v.Draft);
  const canPaste=v.EmptyArchive&&v.Draft&&!v.ReadOnly;
- const emptyText=v.MountOnly?'此镜像请挂载后浏览':v.Query?'没有匹配的条目':v.EmptyArchive?'空压缩包':'空文件夹';
+ const emptyText=v.MountOnly?'此镜像请挂载后浏览':v.Query?'没有匹配的条目':v.ShelfTop?(v.ShelfDays||v.ShelfKind?'没有匹配的记录':'拖入文件或按 Ctrl+V 放入副本'):v.EmptyArchive?'空压缩包':'空文件夹';
  const emptyHint=canPaste?'<small>拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字</small>':'';
  const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(v.EmptyArchive?'box':'search')+emptyText+emptyHint+'</div>';
  const selectTools=(v.Selected?btn('none','close','取消选择'):'');
@@ -1347,7 +1372,7 @@ async function renderView(data){
 }
 // Read only an explicit paste event. Browser input fields keep their own paste behavior.
 document.addEventListener('paste',async e=>{
- if(!view.Options||view.ReadOnly||tab>=0||view.Busy||view.Dialog||e.target.closest('input,textarea,[contenteditable]')||!e.clipboardData)return;
+ if((!view.Options&&view.Shelf!==2)||view.ReadOnly||tab>=0||view.Busy||view.Dialog||e.target.closest('input,textarea,[contenteditable]')||!e.clipboardData)return;
  const files=[...e.clipboardData.files],text=e.clipboardData.getData('text/plain');
  if(!files.length&&!text)return;
  e.preventDefault();
@@ -1364,9 +1389,18 @@ async function readPaste(){
   await pasteSources(files,text)
  }catch{$('#notice').textContent='请使用 Ctrl+V 粘贴'}
 }
+document.addEventListener('dragover',e=>{if(view.Shelf===2&&tab<0){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+document.addEventListener('drop',e=>{
+ if(view.Shelf!==2||tab>=0)return;
+ e.preventDefault();
+ if(view.Busy||view.Dialog)return;
+ if([...e.dataTransfer.items].some(x=>x.webkitGetAsEntry?.()?.isDirectory)){$('#notice').textContent='请用放入按钮选择文件夹';return}
+ const files=[...e.dataTransfer.files];
+ if(files.length)pasteSources(files,'')
+});
 async function pasteSources(files,text){
  const form=new FormData();
- form.append('options',JSON.stringify(draftOptions()));
+ if(view.Options)form.append('options',JSON.stringify(draftOptions()));
  for(const file of files)form.append(file.type==='image/png'&&file.name==='image.png'?'png':'file',file);
  if(text&&(!files.length||files.every(f=>f.type.startsWith('image/'))))form.append('text',text);
  try{
@@ -1453,7 +1487,7 @@ function send(op,index=-1,sort=''){
   if(tab<0)lastScroll=$('.box')?.scrollTop||0;
   else {send('backDir');return}
  }
- let cmd={Op:op,Index:index,Text:op==='sort'?sort:q,Format:formats[fmt],Mode:modes[mode]};
+ let cmd={Op:op,Index:index,Text:op==='sort'||op.startsWith('plugin')?sort:q,Format:formats[fmt],Mode:modes[mode]};
  if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','officeGraphics','engineeringTools','drawings','language','tree','preview','treeWidth','previewWidth','theme','format','level','internalViewer','loop','prefetch','compact','packed','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
  if(op==='toggleLock'&&view.Options){maskPasswords();cmd.Password=secret}
  if(op==='save'){maskPasswords();if(fmt===22&&$('#rarMode').selectedIndex===1)cmd.Mode='rar-compress';cmd.Spanned=fmt===0&&volume>0&&$('#zipStyle').selectedIndex===1;cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;updateFormat()}
@@ -1627,6 +1661,7 @@ document.onkeydown=e=>{
  const mod=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
  if(key==='escape'&&boxDrag){stopBox(true);return}
  if(mod&&key===','){e.preventDefault();send('settings');return}
+ if(tab<0&&view.ShelfTop&&key==='delete'){e.preventDefault();send('shelfDelete');return}
  if(tab>=0){if(key==='escape')send('settings');if(key==='enter'&&e.target.id==='password')send('open');return}
  if(['list'].includes(view.Screen)&&!view.Busy){
   if(mod&&key==='s'&&view.TabID){e.preventDefault();if(view.Options&&(view.CanAdd||view.Draft&&fmt===0))send('save');else if(view.ReadOnly)$('#notice').textContent='此压缩包为只读，请先解锁';return}

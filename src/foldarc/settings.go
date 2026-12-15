@@ -10,21 +10,22 @@ import (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
-	InternalViewer                                                          bool       `json:",omitempty"`
-	Table                                                                   tablePrefs `json:",omitzero"`
-	OfficeGraphics, EngineeringTools, DisableDrawings, DisableSystemPreview bool       `json:",omitzero"`
-	TempRoot                                                                tempRoot   `json:",omitempty"`
-	Language                                                                int        `json:",omitempty"`
-	TreeWidth, PreviewWidth                                                 int        `json:",omitempty"`
-	HideTree                                                                bool       `json:",omitempty"`
-	HidePreview                                                             bool       `json:",omitempty"`
+	Clip, Station                                                           pluginPrefs `json:",omitzero"`
+	InternalViewer                                                          bool        `json:",omitempty"`
+	Table                                                                   tablePrefs  `json:",omitzero"`
+	OfficeGraphics, EngineeringTools, DisableDrawings, DisableSystemPreview bool        `json:",omitzero"`
+	TempRoot                                                                tempRoot    `json:",omitempty"`
+	Language                                                                int         `json:",omitempty"`
+	TreeWidth, PreviewWidth                                                 int         `json:",omitempty"`
+	HideTree                                                                bool        `json:",omitempty"`
+	HidePreview                                                             bool        `json:",omitempty"`
 	Theme, Format, Level                                                    int
 	Compact, HidePacked, Loop, Prefetch, Reveal                             bool
 }
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
 func (p preferences) valid() bool {
-	return p.Table.valid() && (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
+	return p.Clip.valid() && p.Station.valid() && p.Table.valid() && (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
 		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
 		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
 }
@@ -142,11 +143,17 @@ func (a *app) configure(key string, index int) {
 		a.preferenceError("不支持的设置组合")
 		return
 	}
+	if key != "reset" {
+		p.preservePlugins(0)
+	}
 	if err := savePreferences(p); err != nil {
 		a.preferenceError("设置未保存 · " + err.Error())
 		return
 	}
 	a.cfg = p
+	if key == "reset" {
+		a.resetTempView()
+	}
 	if a.v.listing() {
 		switch key {
 		case "tree", "reset":
@@ -160,5 +167,32 @@ func (a *app) configure(key string, index int) {
 	a.galleryArrows()
 	if !a.v.Busy && (a.settingsError || !a.v.Failed && a.v.Result == "") {
 		a.status("已保存", false)
+	}
+}
+
+// Multiple shell invocations can keep separate windows alive. A stale window
+// must not restore clipboard consent when it saves an unrelated preference.
+func storedPlugins() (pluginPrefs, pluginPrefs, bool) {
+	file, e := configPath()
+	if e != nil {
+		return pluginPrefs{}, pluginPrefs{}, false
+	}
+	b, e := os.ReadFile(file)
+	var p preferences
+	if e != nil || json.Unmarshal(b, &p) != nil || !p.valid() {
+		return pluginPrefs{}, pluginPrefs{}, false
+	}
+	return p.Clip, p.Station, true
+}
+func (p *preferences) preservePlugins(changed int) {
+	clip, station, ok := storedPlugins()
+	if !ok {
+		return
+	}
+	if changed != clipID {
+		p.Clip = clip
+	}
+	if changed != stationID {
+		p.Station = station
 	}
 }

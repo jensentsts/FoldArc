@@ -143,6 +143,9 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 	if v.Local && len(v.Tree) > 0 {
 		v.Tree = append([]nodeView(nil), v.Tree...)
 		for i, n := range v.Tree {
+			if n.TabID > shelfBase {
+				continue
+			}
 			key := a.disk.nodes[n.ID]
 			if iconPath(key) && (wanted[key] || len(wanted) < 320) {
 				v.Tree[i].Thumb = lookup(key)

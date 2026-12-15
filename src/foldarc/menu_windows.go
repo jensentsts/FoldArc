@@ -163,7 +163,9 @@ func clipboardBlock(payload []uint16) (uintptr, error) {
 	if len(payload) == 0 {
 		return 0, errors.New("无法写入剪贴板")
 	}
-	size := uintptr(len(payload) * 2)
+	return clipboardMemory(unsafe.Pointer(&payload[0]), uintptr(len(payload)*2))
+}
+func clipboardMemory(data unsafe.Pointer, size uintptr) (uintptr, error) {
 	h, _, _ := dragAlloc.Call(0x42, size)
 	if h == 0 {
 		return 0, errors.New("无法分配剪贴板内存")
@@ -173,8 +175,8 @@ func clipboardBlock(payload []uint16) (uintptr, error) {
 		dragFree.Call(h)
 		return 0, errors.New("无法写入剪贴板")
 	}
-	dragCopyMemory.Call(addr, uintptr(unsafe.Pointer(&payload[0])), size)
-	runtime.KeepAlive(payload)
+	dragCopyMemory.Call(addr, uintptr(data), size)
+	runtime.KeepAlive(data)
 	dragUnlock.Call(h)
 	return h, nil
 }
