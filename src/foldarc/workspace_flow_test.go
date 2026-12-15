@@ -131,6 +131,8 @@ func TestLockWithoutLosingPendingChanges(t *testing.T) {
 
 func TestStationSelectionToDraftAndRename(t *testing.T) {
 	a := newShelfTest(t)
+	// Verify a renamed physical copy as well as the unchanged original.
+	a.cfg.Station.Storage = stationCopy
 	a.cfg.Station.State = activated
 	a.openShelf(stationID)
 	awaitOpen(t, a)

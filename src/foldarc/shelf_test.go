@@ -27,6 +27,9 @@ func TestStationFromFolderToDraft(t *testing.T) {
 	}
 	a.act(command{Op: "shelfSettings"})
 	a.act(command{Op: "plugin", Text: "on", Index: stationID})
+	// This test deletes its inputs and searches the retained snapshots.
+	// Go's test scratch root can differ from the OS temp directory.
+	a.act(command{Op: "storage", Index: stationCopy})
 	a.act(command{Op: "pluginDays", Index: stationID, Text: "1"})
 	a.act(command{Op: "pluginQuota", Index: stationID, Text: "32"})
 	a.act(command{Op: "shelfOpen", Index: stationID})

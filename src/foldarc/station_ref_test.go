@@ -216,3 +216,28 @@ func TestPluginPanicBoundary(t *testing.T) {
 		t.Fatal("plugin isolation", a.v.Status)
 	}
 }
+
+func TestStationSmartCopiesTemporaryContents(t *testing.T) {
+	a := newShelfTest(t)
+	a.cfg.Station.State = activated
+	s, err := a.cfg.store(stationID)
+	must(t, err)
+	must(t, s.ensure())
+	if s.policy.Storage != stationAuto {
+		t.Fatal("unexpected default storage")
+	}
+	tmp := t.TempDir()
+	for _, k := range []string{"TEMP", "TMP", "TMPDIR"} {
+		t.Setenv(k, tmp)
+	}
+	file := filepath.Join(tmp, "temporary.txt")
+	must(t, os.WriteFile(file, []byte("retain me"), 0600))
+	_, err = s.insert(context.Background(), []capture{{File: file, Kind: "文本", Name: filepath.Base(file)}}, nil)
+	must(t, err)
+	must(t, os.Remove(file))
+	got, err := os.ReadFile(filepath.Join(s.files, filepath.Base(file)))
+	must(t, err)
+	if string(got) != "retain me" {
+		t.Fatal("temporary payload lost")
+	}
+}
