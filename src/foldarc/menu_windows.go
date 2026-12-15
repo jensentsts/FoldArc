@@ -16,11 +16,14 @@ import (
 
 func (m *listMouse) popup(kind string, x, y float32) bool {
 	kind = m.desktopMenu(kind)
+	a := m.a
+	m.menuLeft, m.menuTop = int(x), int(y)
+	m.setField("canUndoRemoval", len(m.undoBin) > 0)
 	h := m.menus[kind]
 	if h == 0 {
 		return false
 	}
-	if kind == "filesMenu" || kind == "photosMenu" || kind == "galleryMenu" || kind == "localFileMenu" || kind == "localPhotoMenu" || kind == "localPackageMenu" {
+	if kind == "filesMenu" || kind == "photosMenu" || kind == "galleryMenu" || kind == "localGalleryMenu" || kind == "localFileMenu" || kind == "localPhotoMenu" || kind == "localPackageMenu" {
 		app := application{}
 		for id := range m.a.actionSelection() {
 			entry := m.a.b.items[id]
@@ -48,40 +51,19 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 		m.setField("openerLabel", m.a.openerLabel(app.Name))
 	}
 	m.menuAnchor(x, y)
-	for g, name := range desktopMenuTypes {
-		if name != kind {
-			continue
-		}
-		for j, it := range contextActions(kind, false) {
-			if it.Op == "" {
-				continue
+	// Core UI rebuilds bound menu items (including submenus) on every show.
+	// Publish one snapshot for the clicked selection, not stale native IDs.
+	enabled := make(map[string]bool)
+	for _, it := range contextActions(kind, false) {
+		if it.Op != "" {
+			enabled[it.Op] = m.contextAvailable(it.Op)
+			if it.Op == "deleteLocal" {
+				label := [...]string{deleteSystem: "删除", deleteRecycle: "移入回收站", deletePermanent: "永久删除…"}[a.cfg.DeleteMode]
+				m.setField("deleteLabel", a.translate(label))
 			}
-			enabled := uintptr(1)
-			if it.Op == "rename" && (m.a.v.Computer || len(m.a.selection) != 1) {
-				enabled = 0
-			}
-			if (it.Op == "cutFiles" || it.Op == "pinFolder") && m.a.v.Computer || m.a.v.ReadOnly && requiresWrite(it.Op) || it.Op == "renameRoot" && m.a.tab(m.a.menuTab) != nil && m.a.tab(m.a.menuTab).locked {
-				enabled = 0
-			}
-			if it.Op == "properties" && m.a.v.Vacant {
-				enabled = 0
-			}
-			editor := it.Op == "editFile" || it.Op == "chooseEditor"
-			needsArchive := it.Op == "smart" || it.Op == "test" || it.Op == "extract" || it.Op == "delete" || (it.Op == "paste" && !m.a.v.Local) || it.Op == "insert" || it.Op == "insertDir" || it.Op == "replace" || editor
-			if editor {
-				for id := range m.a.selection {
-					if !canChooseEditor(m.a.b.items[id].name) {
-						enabled = 0
-					}
-				}
-			}
-			needsRows := it.Op == "all" || it.Op == "invert"
-			if (it.Op == "up" && !m.a.v.CanUp) || (needsRows && len(m.a.order) == 0) || (needsArchive && !m.a.v.HasArchive) {
-				enabled = 0
-			}
-			m.ui("menu_set_enabled", h, uintptr(menuID(g, j)), enabled)
 		}
 	}
+	m.setField("menuEnabled", enabled)
 	m.ui("menu_show", m.win, h, uintptr(math.Float32bits(x)), uintptr(math.Float32bits(y)))
 	return true
 }

@@ -26,6 +26,38 @@ func shellName(files []string, ext string) string {
 	return unused(filepath.Join(dir, name+"."+ext))
 }
 
+// Both Shell shortcuts and list menus write beside their sources.
+// Only the standalone Shell command owns the lifetime of the process.
+func packBeside(ctx context.Context, op string, files []string, fn progress) (string, error) {
+	if len(files) == 0 {
+		return "", errors.New("请选择文件或文件夹")
+	}
+	var out string
+	if op == "separate" {
+		// Resolve all targets before creating files so no output can become
+		// part of a subsequent source directory.
+		for _, file := range files {
+			if filepath.Dir(file) != filepath.Dir(files[0]) {
+				return "", errors.New("请选择同一目录中的文件")
+			}
+		}
+		for i, file := range files {
+			out = shellName([]string{file}, "zip")
+			if err := pack(ctx, []string{file}, out, "normal", func(n, total int64, name string) {
+				fn(int64(i)*1000+1000*n/max(1, total), int64(len(files))*1000, name)
+			}); err != nil {
+				return "", err
+			}
+		}
+	} else {
+		out = shellName(files, op)
+		if err := pack(ctx, files, out, "normal", fn); err != nil {
+			return "", err
+		}
+	}
+	return out, nil
+}
+
 // Keep the requested operation with this input across password retries.
 // Cancelling the password dialog must not act on the next archive opened.
 func (a *app) shellAction(op string, files []string) {
@@ -48,28 +80,9 @@ func (a *app) shellAction(op string, files []string) {
 	case "zip", "7z", "separate":
 		a.stage(files)
 		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
-			var out string
-			if op == "separate" {
-				// Resolve all targets before creating files so no output can become
-				// part of a subsequent source directory.
-				for _, file := range files {
-					if filepath.Dir(file) != filepath.Dir(files[0]) {
-						return nil, errors.New("请选择同一目录中的文件")
-					}
-				}
-				for i, file := range files {
-					out = shellName([]string{file}, "zip")
-					if err := pack(ctx, []string{file}, out, "normal", func(n, total int64, name string) {
-						fn(int64(i)*1000+1000*n/max(1, total), int64(len(files))*1000, name)
-					}); err != nil {
-						return nil, err
-					}
-				}
-			} else {
-				out = shellName(files, op)
-				if err := pack(ctx, files, out, "normal", fn); err != nil {
-					return nil, err
-				}
+			out, err := packBeside(ctx, op, files, fn)
+			if err != nil {
+				return nil, err
 			}
 			// A shell invocation owns a separate process. Only close it after
 			// every requested output has been finalized successfully.

@@ -23,14 +23,15 @@ import (
 // Host them in a short-lived STA process, so modal loops or a fault cannot
 // block the archive worker, the UI thread or an in-progress save.
 type shellDialog struct {
-	Files        []string
-	Menu, Reveal bool
-	X, Y         int32
+	Files                    []string
+	Menu, Reveal, Background bool
+	X, Y                     int32
 }
 
 func (m *listMouse) startShellDialog(files []string, op string) {
 	a := m.a
 	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
+	req.Background = op == "moreShell" && a.v.Local && !a.v.Computer && a.v.Shelf == 0 && len(a.actionSelection()) == 0
 	msg := "无法打开属性"
 	if req.Menu {
 		msg = "无法显示系统菜单"
@@ -85,7 +86,7 @@ func runShellDialog() error {
 		return errors.New("empty Shell selection")
 	}
 	for _, p := range d.Files {
-		if !filepath.IsAbs(p) || wide(p) == nil {
+		if p != recyclePath && !filepath.IsAbs(p) || wide(p) == nil {
 			return errors.New("invalid Shell path")
 		}
 	}
@@ -96,6 +97,23 @@ func runShellDialog() error {
 	}
 	defer ole.NewProc("OleUninitialize").Call()
 	defer retainShellProcess()()
+	if len(d.Files) == 1 && d.Files[0] == recyclePath {
+		var id uintptr
+		hr, _, _ := shell.NewProc("SHParseDisplayName").Call(uintptr(unsafe.Pointer(wide(recyclePath))), 0, uintptr(unsafe.Pointer(&id)), 0, 0)
+		if int32(hr) < 0 || id == 0 {
+			return errBinGone
+		}
+		defer binFree.Call(id)
+		menu, err := shellSelection([]uintptr{id}, true)
+		if err != nil {
+			return err
+		}
+		defer menu.call(2)
+		return invokeBinVerb(menu, 0, "properties")
+	}
+	if d.Menu && d.Background && len(d.Files) == 1 {
+		return d.backgroundMenu()
+	}
 	if !d.Menu && !d.Reveal && len(d.Files) == 1 {
 		ok, _, err := shell.NewProc("SHObjectProperties").Call(0, 2, uintptr(unsafe.Pointer(wide(d.Files[0]))), 0) // SHOP_FILEPATH
 		if ok == 0 {
@@ -149,6 +167,50 @@ func retainShellProcess() func() {
 	}
 }
 
+func shellFolder(path string) (*com, error) {
+	item, err := filesystemItem(path)
+	if err != nil {
+		return nil, err
+	}
+	defer item.call(2)
+	var f *com
+	handler := guid{0x3981e224, 0xf559, 0x11d3, [8]byte{0x8e, 0x3a, 0, 0xc0, 0x4f, 0x68, 0x37, 0xd5}} // BHID_SFObject
+	iid := guid{0x214e6, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	if hr := item.call(3, 0, uintptr(unsafe.Pointer(&handler)), uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&f))); int32(hr) < 0 || f == nil {
+		return nil, transferError(hr)
+	}
+	return f, nil
+}
+
+// Ask the folder for the menu of its view. Passing the folder itself as
+// a selection would offer to rename or delete the directory we are in.
+func (d shellDialog) backgroundMenu() error {
+	folder, err := shellFolder(d.Files[0])
+	if err != nil {
+		return err
+	}
+	defer folder.call(2)
+	iid := guid{0x214e4, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	var menu *com
+	hr := folder.call(8, 0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&menu))) // CreateViewObject(IContextMenu)
+	if int32(hr) < 0 || menu == nil {
+		viewID := iid
+		viewID.A = 0x214e3 // IShellView
+		var view *com
+		hr = folder.call(8, 0, uintptr(unsafe.Pointer(&viewID)), uintptr(unsafe.Pointer(&view)))
+		if int32(hr) < 0 || view == nil {
+			return fmt.Errorf("Shell view: %08X", uint32(hr))
+		}
+		defer view.call(2)
+		hr = view.call(15, 0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&menu))) // GetItemObject(SVGIO_BACKGROUND)
+		if int32(hr) < 0 || menu == nil {
+			return fmt.Errorf("Shell background: %08X", uint32(hr))
+		}
+	}
+	defer menu.call(2)
+	return d.popup(menu)
+}
+
 // A CF_HDROP alone is not sufficient for SHMultiFileProperties. Let the
 // Shell bind the original PIDLs to IDataObject (CFSTR_SHELLIDLIST) or
 // IContextMenu, preserving names, icons and installed property pages.
@@ -172,34 +234,41 @@ func (d shellDialog) withSelection() error {
 	if d.Reveal {
 		return revealShellItems(d.Files, ids)
 	}
-	var array *com
-	hr, _, _ := shell.NewProc("SHCreateShellItemArrayFromIDLists").Call(uintptr(len(ids)), uintptr(unsafe.Pointer(&ids[0])), uintptr(unsafe.Pointer(&array)))
-	if int32(hr) < 0 || array == nil {
-		return fmt.Errorf("Shell item array: %08X", uint32(hr))
-	}
-	defer array.call(2)
-	handler := guid{0xb8c0bd9f, 0xed24, 0x455c, [8]byte{0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4}} // BHID_DataObject
-	iid := guid{0x10e, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
-	if d.Menu {
-		handler = guid{0x3981e225, 0xf559, 0x11d3, [8]byte{0x8e, 0x3a, 0, 0xc0, 0x4f, 0x68, 0x37, 0xd5}} // BHID_SFUIObject
-		iid.A = 0x214e4                                                                                  // IContextMenu
-	}
-	var object *com
-	hr = array.call(3, 0, uintptr(unsafe.Pointer(&handler)), uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&object)))
-	if int32(hr) < 0 || object == nil {
-		return fmt.Errorf("BindToHandler: %08X", uint32(hr))
+	object, err := shellSelection(ids, d.Menu)
+	if err != nil {
+		return err
 	}
 	defer object.call(2)
 	if d.Menu {
 		return d.popup(object)
 	}
-	hr, _, _ = shell.NewProc("SHMultiFileProperties").Call(uintptr(unsafe.Pointer(object)), 0)
+	hr, _, _ := shell.NewProc("SHMultiFileProperties").Call(uintptr(unsafe.Pointer(object)), 0)
 	if int32(hr) < 0 {
 		return fmt.Errorf("SHMultiFileProperties: %08X", uint32(hr))
 	}
 	return nil
 }
 
+func shellSelection(ids []uintptr, menu bool) (*com, error) {
+	var array *com
+	hr, _, _ := shell.NewProc("SHCreateShellItemArrayFromIDLists").Call(uintptr(len(ids)), uintptr(unsafe.Pointer(&ids[0])), uintptr(unsafe.Pointer(&array)))
+	if int32(hr) < 0 || array == nil {
+		return nil, fmt.Errorf("Shell item array: %08X", uint32(hr))
+	}
+	defer array.call(2)
+	handler := guid{0xb8c0bd9f, 0xed24, 0x455c, [8]byte{0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4}} // BHID_DataObject
+	iid := guid{0x10e, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	if menu {
+		handler = guid{0x3981e225, 0xf559, 0x11d3, [8]byte{0x8e, 0x3a, 0, 0xc0, 0x4f, 0x68, 0x37, 0xd5}} // BHID_SFUIObject
+		iid.A = 0x214e4                                                                                  // IContextMenu
+	}
+	var object *com
+	hr = array.call(3, 0, uintptr(unsafe.Pointer(&handler)), uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&object)))
+	if int32(hr) < 0 || object == nil {
+		return nil, fmt.Errorf("BindToHandler: %08X", uint32(hr))
+	}
+	return object, nil
+}
 func revealShellItems(files []string, ids []uintptr) error {
 	open := shell.NewProc("SHOpenFolderAndSelectItems")
 	if len(ids) == 1 {

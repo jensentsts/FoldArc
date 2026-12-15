@@ -80,7 +80,7 @@ var hints = map[string]string{
 	"shellOn":      "经典右键菜单 · Shift+F10",
 	"addressBlank": "编辑路径  Ctrl+L / F4", "copyAddress": "复制当前路径  Ctrl+Shift+C", "goAddress": "转到路径  Enter", "pathParents": "上级目录列表",
 	"newItem": "新建", "refreshDir": "刷新  F5", "systemFolder": "在系统文件管理器中打开", "packSelection": "压缩所选…",
-	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除（暂不可用）", "review": "检查修改",
+	"insert": "添加文件", "insertDir": "添加文件夹", "paste": "粘贴文件  Ctrl+V", "delete": "删除所选项目", "review": "检查修改",
 	"treeGrip": "拖动调整目录宽度 · 双击恢复默认", "previewGrip": "拖动调整预览宽度 · 双击恢复默认",
 	"smart":      "智能解压到压缩包旁 · 单文件直接解出，单目录不套娃，重名自动编号",
 	"treeSwitch": "显示 / 隐藏目录树", "previewSwitch": "显示 / 隐藏预览  Alt+P", "hidePreview": "收起预览", "collapse": "折叠全部",

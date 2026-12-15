@@ -209,6 +209,78 @@ func (a *app) present() view {
 }
 
 const catalog = `
+文件删除|File deletion|ファイルの削除
+已移入回收站|Moved to Trash|ごみ箱に移動しました
+未能全部移入回收站，请检查列表|Some items could not be moved to Trash. Check the list.|一部の項目をごみ箱に移動できませんでした。一覧を確認してください
+快捷删除跳过叠卷的确认。无法回收时停止。|Quick delete skips confirmation. If Trash is unavailable, deletion stops.|クイック削除では確認を省略します。ごみ箱が使えない場合は停止します。
+删除方式|Delete mode|削除方法
+移入回收站|Recycle|ごみ箱に移動
+永久删除|Delete permanently|完全に削除
+删除设置|Deletion settings|削除設定
+删除快捷键|Delete shortcuts|削除キー
+快捷删除|Quick delete|クイック削除
+Del 删除 · Shift+Del 永久删除|Del to delete · Shift+Del to skip the bin|Del で削除 · Shift+Del で完全に削除
+Ctrl+Z 撤销上一次回收|Ctrl+Z to undo the last recycle|Ctrl+Z で直前の削除を元に戻す
+仅适用于本地文件和文件夹。压缩包、剪切板和中转站单独管理。|Applies to local files and folders only. Archives, clipboard history and the file shelf have separate controls.|ローカルのファイルとフォルダーのみが対象です。書庫内の項目、クリップボード履歴、一時保管は個別に管理します。
+优先回收，无法回收时不会静默删除。|Stop if the item cannot be recycled.|ごみ箱に移動できない場合は停止します。
+跳过叠卷的回收确认，保留系统提示|Skip the FoldArc prompt. Keep Windows warnings.|叠卷の確認を省略し、Windows の警告は表示します
+跳过回收站。每次都需确认，无法撤销。|Skip the bin and always confirm. This cannot be undone.|毎回確認して、ごみ箱を経由せずに削除します。元に戻せません。
+遵循 Windows 对各驱动器的回收设置。|Use the Windows setting for each drive.|ドライブごとの Windows の設定に従います。
+从压缩包移除…|Remove from archive…|書庫から削除…
+分别压缩为 ZIP|Create separate ZIPs|個別に ZIP に圧縮
+删除所选项目？|Delete the selection?|選択項目を削除しますか？
+升序|Ascending|昇順
+降序|Descending|降順
+压缩|Compress|圧縮
+原位置已有同名项目，请在回收站中还原|Name conflict. Restore from the Recycle Bin instead.|同名の項目があります。ごみ箱で復元してください
+可从 Windows 回收站还原。|You can restore these items from the Windows Recycle Bin.|Windows のごみ箱から復元できます。
+回收站|Recycle Bin|ごみ箱
+回收站属性|Recycle Bin properties|ごみ箱のプロパティ
+在新窗口中打开|Open in new window|新しいウィンドウで開く
+复制到文件夹…|Copy to folder…|フォルダーへコピー…
+复制文件夹|Copy folder|フォルダーをコピー
+将跳过回收站，无法撤销。|Skip the Recycle Bin. This cannot be undone.|ごみ箱を経由しません。元に戻せません。
+已创建  |Created  |作成しました
+已删除|Deleted|削除しました
+已移入回收站  ·  Ctrl+Z 撤销删除|Recycled  ·  Ctrl+Z to undo|ごみ箱に移動しました  ·  Ctrl+Z で元に戻す
+已还原到原位置|Restored to original location|元の場所に復元しました
+已选 %d 项|%d selected|%d 項目を選択中
+快捷方式没有可用的本地目标|Shortcut target unavailable|ショートカットのリンク先が見つかりません
+快速压缩为 ZIP|Quick ZIP|ZIP に圧縮
+打开回收站|Open Recycle Bin|ごみ箱を開く
+打开快捷方式|Open shortcut|ショートカットを開く
+打开文件或文件夹…|Open file or folder…|ファイルかフォルダーを開く…
+打开目标位置|Open target location|リンク先を表示
+按 Windows 设置处理。永久删除前由系统确认。|Windows controls recycling and confirms permanent deletion.|Windows の設定に従います。完全に削除する前にはシステムが確認します。
+排序|Sort by|並べ替え
+撤销删除|Undo delete|削除を元に戻す
+操作完成  ·  |Completed  ·  |完了  ·
+放入文件或文件夹…|Add files or folders…|ファイルかフォルダーを追加…
+整理|Organize|整理
+文件已变动，请刷新后重试|The selection changed. Refresh and try again.|項目が変更されました。更新して再試行してください
+新建…|New…|新規作成…
+无法移入回收站，已停止删除|Cannot recycle. Deletion stopped.|ごみ箱に移動できないため削除を停止しました
+无法还原，请在回收站中查看|Cannot undo. Check the Recycle Bin.|復元できません。ごみ箱を確認してください
+更多|More|その他
+查看|View|表示
+正在删除…|Deleting…|削除中…
+正在压缩…|Compressing…|圧縮中…
+正在打开回收站…|Opening Recycle Bin…|ごみ箱を開いています…
+正在读取目录…|Reading folder…|フォルダーを読み込み中…
+正在还原…|Restoring…|復元中…
+永久删除…|Delete permanently…|完全に削除…
+永久删除所选项目？|Permanently delete the selection?|選択項目を完全に削除しますか？
+添加文件或文件夹…|Add files or folders…|ファイルかフォルダーを追加…
+清空回收站…|Empty Recycle Bin…|ごみ箱を空にする…
+移入回收站？|Move to Recycle Bin?|ごみ箱に移動しますか？
+移动到文件夹…|Move to folder…|フォルダーへ移動…
+移除记录…|Remove entry…|履歴から削除…
+粘贴到此文件夹|Paste into folder|ここに貼り付け
+系统菜单|System menu|システムメニュー
+视图…|View…|表示…
+解压到…|Extract to…|展開先を指定…
+解锁编辑|Unlock to edit|ロックを解除して編集
+请选择文件或文件夹|Select a file or folder|ファイルかフォルダーを選択してください
 中转站随临时目录切换，旧文件保留在原位。清理仅移除已完成的相册和拖出副本。|The file shelf follows the temporary folder. Existing files stay in place. Cleanup removes only finished album and drag copies.|一時保管の場所は一時フォルダーに従います。元のファイルは残り、完了したアルバムとドラッグ用のコピーのみ削除されます。
 管理插件|Manage plugins|プラグインの管理
 保留时间|Keep for|保存期間

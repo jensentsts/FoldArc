@@ -808,6 +808,17 @@ func desktop(a *app) error {
 				}
 			case "viewMenu", "newMenu":
 				mouse.toggleViewPicker(area, c, dark)
+			case "contextView", "contextNew":
+				op := "viewMenu"
+				if c.Op == "contextNew" {
+					op = "newMenu"
+					mouse.treeFocused = false
+				}
+				mouse.toggleViewPicker(area, command{Op: op, Text: "header", Index: mouse.menuLeft, End: mouse.menuTop}, dark)
+			case "deleteLocal", "deleteForever", "undoBin", "binOpen", "binProperties", "binEmpty", "deletePrefs", "toFolder", "moveFolder", "pasteInto", "copyBranch", "windowTarget", "linkLocation", "packNow", "packEach", "archiveSmart", "archiveQuick", "archiveTest", "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
+				if mouse.enabled() || inSettings && (c.Op == "binOpen" || c.Op == "binProperties") {
+					mouse.fileCommand(c.Op)
+				}
 			case "parentsMenu":
 				if mouse.enabled() {
 					mouse.parentsMenu()

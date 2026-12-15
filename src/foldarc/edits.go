@@ -19,7 +19,7 @@ type decision struct {
 	settingsTab                                          int
 	ID                                                   int
 	Title, Detail, Note, Primary, Secondary, Other, Name string
-	Lock, CanHold                                        bool
+	Deletion, Permanent, Lock, CanHold                   bool
 	Input, Secret, Transfer                              bool
 }
 type editSession struct {

@@ -52,6 +52,8 @@ func init() {
 	html = strings.Replace(html, "/*FORMATORDER*/[]", string(order), 1)
 	formats, _ := json.Marshal(createFormats)
 	html = strings.Replace(html, "/*FORMATS*/[]", string(formats), 1)
+	html = strings.Replace(html, "/*RECYCLE*/false", strconv.FormatBool(portableTrashEnabled()), 1)
+	html = strings.Replace(html, "/*MAC_TRASH*/false", strconv.FormatBool(runtime.GOOS == "darwin"), 1)
 	html = aboutMarkup(html)
 	initLanguages.Do(buildLanguages)
 	messages, _ := json.Marshal(labels)
@@ -506,6 +508,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		HasSecret bool
 		Options   *creationOptions
 		Revision  uint64
+		Visit     uint64
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&c) != nil {
 		w.WriteHeader(400)
@@ -522,7 +525,20 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.activeTab().hasSecret = c.HasSecret
 	}
 	a.applyDraftOptions(c.Options)
-	if c.Op == "copyFiles" {
+	if c.Op == "trashLocal" {
+		// A queued event from the previous folder cannot delete the new selection.
+		if portableTrashEnabled() && !a.v.Busy && a.v.Dialog == nil {
+			if c.Visit == a.v.Visit && c.Revision == a.revision {
+				a.requestTrash()
+			} else {
+				a.status("文件已变动，请刷新后重试", true)
+			}
+		}
+	} else if c.Op == "binOpen" && portableTrashEnabled() && !a.v.Busy && a.v.Dialog == nil {
+		if err := openRecycleBin(); err != nil {
+			a.status(err.Error(), true)
+		}
+	} else if c.Op == "copyFiles" {
 		a.copyPortable()
 	} else if c.Op != "" {
 		a.act(c.command)

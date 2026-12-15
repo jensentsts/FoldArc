@@ -46,7 +46,7 @@ func (a *app) nodeKey(n nodeView) string {
 	case a.v.Local && n.ID == computerNode:
 		return pcPath
 	case a.v.Local:
-		if key := a.disk.nodes[n.ID]; iconPath(key) {
+		if key := a.disk.nodes[n.ID]; key == recyclePath || iconPath(key) {
 			return key
 		}
 	}
@@ -115,6 +115,12 @@ func stockArtwork(id uintptr) []byte {
 }
 
 func deviceArtwork(key string) []byte {
+	if key == recyclePath {
+		if png := objectArtwork("::{645FF040-5081-101B-9F08-00AA002F954E}", nil); len(png) > 0 {
+			return png
+		}
+		return stockArtwork(31)
+	}
 	if key == pcPath {
 		// Parsing name of FOLDERID_ComputerFolder.
 		if png := objectArtwork("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", nil); len(png) > 0 {
@@ -155,7 +161,7 @@ func deviceArtwork(key string) []byte {
 func loadShellIcon(k string) shellTile {
 	var icon shellTile
 	switch {
-	case k == pcPath || isDriveRoot(k):
+	case k == recyclePath || k == pcPath || isDriveRoot(k):
 		icon.data = deviceArtwork(k)
 	case iconPath(k):
 		if strings.EqualFold(filepath.Ext(k), ".lnk") {
@@ -212,7 +218,7 @@ func (r *desktopAssets) resetDevices() {
 	}
 	r.iconRequest = ""
 	for k := range r.icons {
-		if iconPath(k) || k == pcPath {
+		if iconPath(k) || k == pcPath || k == recyclePath {
 			delete(r.icons, k)
 		}
 	}

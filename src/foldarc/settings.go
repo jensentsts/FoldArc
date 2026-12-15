@@ -8,9 +8,17 @@ import (
 	"path/filepath"
 )
 
+const (
+	deleteSystem = iota
+	deleteRecycle
+	deletePermanent
+)
+
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	DeleteMode                                                              int         `json:",omitempty"`
+	QuickDelete, DisableDeleteKeys                                          bool        `json:",omitempty"`
 	stationFallback                                                         tempRoot    // session only when an older store is on another volume
 	StationFirst                                                            bool        `json:",omitempty"`
 	Clip, Station                                                           pluginPrefs `json:",omitzero"`
@@ -28,7 +36,7 @@ type preferences struct {
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
 func (p preferences) valid() bool {
-	return p.Clip.valid() && p.Station.valid() && p.Table.valid() && (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
+	return p.DeleteMode >= deleteSystem && p.DeleteMode <= deletePermanent && p.Clip.valid() && p.Station.valid() && p.Table.valid() && (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
 		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
 		!(p.Level == 3 && p.Format != 0 && p.Format != 4)
 }
@@ -118,6 +126,12 @@ func savePreferences(p preferences) error {
 func (a *app) configure(key string, index int) {
 	p := a.cfg
 	switch key {
+	case "deleteMode":
+		p.DeleteMode = index
+	case "quickDelete":
+		p.QuickDelete = !p.QuickDelete
+	case "deleteKeys":
+		p.DisableDeleteKeys = !p.DisableDeleteKeys
 	case "theme":
 		p.Theme = index
 	case "format":

@@ -190,6 +190,15 @@ func (a *app) navigateFolderTree(c command) bool {
 	if !ok {
 		return false
 	}
+	if p == recyclePath {
+		if c.Op != "dir" {
+			return true
+		}
+		if err := openRecycleBin(); err != nil {
+			a.status(err.Error(), true)
+		}
+		return true
+	}
 	if c.Op == "dir" {
 		if a.b.local && a.b.file == p {
 			a.browse(rootID, false)

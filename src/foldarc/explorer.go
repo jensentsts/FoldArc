@@ -11,6 +11,7 @@ import (
 	"slices"
 )
 
+const recyclePath = "shell:RecycleBinFolder"
 const pcPath = "shell:MyComputerFolder"
 
 type shortcut struct {
@@ -187,6 +188,10 @@ func (a *app) fileManager(op string) {
 }
 
 func (a *app) explore(dir, focus, op string) {
+	a.exploreThen(dir, focus, op, nil)
+}
+
+func (a *app) exploreThen(dir, focus, op string, done func()) {
 	if len(a.edit.copies) > 0 {
 		a.review(func() { a.explore(dir, focus, op) })
 		return
@@ -270,6 +275,7 @@ func (a *app) explore(dir, focus, op string) {
 				d.pcClosed = false
 			}
 			query, sortBy, descending := a.query, a.sortBy, a.descending
+			top := a.nav.top
 			a.closeBooks()
 			a.initNav()
 			a.b = b
@@ -277,7 +283,7 @@ func (a *app) explore(dir, focus, op string) {
 			a.sortBy, a.descending = "", false
 			if op == "refresh" && old != nil && old.local && fileKey(old.file) == fileKey(dir) {
 				a.sortBy, a.descending = sortBy, descending
-				if focus != "" || dir == pcPath {
+				if focus != "" || dir == pcPath || done != nil {
 					a.query = query
 				}
 			}
@@ -287,6 +293,14 @@ func (a *app) explore(dir, focus, op string) {
 			a.list()
 			if op == "refresh" && dir == pcPath {
 				a.restoreDrive(picked)
+			} else if done != nil && op == "refresh" && focus == "" && top > 0 && len(a.order) > 0 && old != nil && fileKey(old.file) == fileKey(dir) {
+				// Keep the visible neighborhood after file operations, including
+				// in icon mode where a row spans several entries.
+				a.nav.top = min(top, len(a.order)-1)
+				a.nav.offset = a.windowStart(a.nav.top - a.rowCapacity()/4)
+				a.page = a.nav.offset / pageSize
+				a.renderRows(true)
+				a.v.ScrollRow = a.nav.top
 			}
 			if op == "refresh" && settings == 6 {
 				a.v.Settings = 6
@@ -309,6 +323,9 @@ func (a *app) explore(dir, focus, op string) {
 					a.treeRows()
 					break
 				}
+			}
+			if done != nil {
+				done()
 			}
 		}, nil
 	})

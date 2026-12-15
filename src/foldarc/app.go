@@ -936,7 +936,7 @@ func (a *app) act(c command) {
 			}
 		}
 	case "tab":
-		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab {
+		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab+1 {
 			a.noticeID = 0
 			a.v.Settings = c.Index + 1
 			if c.Index == 5 || c.Index == 3 {

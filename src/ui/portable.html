@@ -550,7 +550,7 @@ function aboutContent(p){
 function paintSettings(){
  const levels=levelNames(),themes=[tx('跟随系统'),tx('浅色'),tx('深色')];
  const entries=[['display',tx('外观')],['box',tx('压缩与解压')],['picture',tx('看图')],['lock',tx('密码与缓存')],['display',tx('文件预览')],['plugins',tx('插件')]];
- const side=entries.map(([ic,label],i)=>btn('tab',ic,label,i,i===tab?'active':'')).join('');
+ const side=entries.map(([ic,label],i)=>btn('tab',ic,label,i,i===tab?'active':'')).join('')+(canRecycle?btn('tab','trash',tx('文件删除'),7,tab===7?'active':''):'');
  const tags=['display','sun','moon'],colors=['#839c96','#e4efec','#1b3030'];
  const samples=["<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H72v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H72v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H66v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H66v18H12Z\"/><path fill=\"#253635\" d=\"M72 6H138v76H72Z\"/><path fill=\"#34534f\" d=\"M72 6H138v13H72Z\"/><path fill=\"#17664f\" d=\"M78 25H132v26H78Z\"/><path fill=\"#3c5551\" d=\"M78 56H132v18H78Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#ffffff\" d=\"M6 6H138v76H6Z\"/><path fill=\"#c6dad5\" d=\"M6 6H138v13H6Z\"/><path fill=\"#c4ddff\" d=\"M12 25H132v26H12Z\"/><path fill=\"#e8efec\" d=\"M12 56H132v18H12Z\"/><path fill=\"#ffffff\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>","<svg class=\"preview\" width=\"144\" height=\"88\" viewBox=\"0 0 144 88\"><path fill=\"#253635\" d=\"M6 6H138v76H6Z\"/><path fill=\"#34534f\" d=\"M6 6H138v13H6Z\"/><path fill=\"#17664f\" d=\"M12 25H132v26H12Z\"/><path fill=\"#3c5551\" d=\"M12 56H132v18H12Z\"/><path fill=\"#243a39\" d=\"M70 55H74v20H70Z\"/><path fill=\"#2864d1\" d=\"M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z\"/><path fill=\"#6593e3\" d=\"M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z\"/></svg>"];
  const tiles=themes.map((title,n)=>'<button data-do="theme" data-id="'+n+'" aria-pressed="'+(cfg.Theme===n)+'" class="tile '+(cfg.Theme===n?'picked':'')+'"><div class="mini" style="background:'+colors[n]+'">'+samples[n]+'</div><div class="choice">'+svg(tags[n])+title+space+(cfg.Theme===n?'<div class="circle">'+svg('check')+'</div>':'')+'</div></button>').join('');
@@ -584,6 +584,11 @@ function paintSettings(){
   '<small>'+tx('每个插件最多 512 项。')+esc(p.Diagnostic)+'</small>'+btn('shelfScan','restore',tx('刷新用量'))
  }
  if(tab===4)html='<h2>'+tx('文件预览')+'</h2>'+panel(sw('sheet',tx('关闭工程图预览'),'drawings','DisableDrawings'))+'<div class="caption">'+tx('可选组件 · 需在本机安装')+'</div>'+panel(sw('slide','LibreOffice · Office / Visio','officeGraphics','OfficeGraphics')+sw('app','KiCad · PCB','engineeringTools','EngineeringTools'))+'<small>'+tx('滚轮滚动 · Ctrl + 滚轮缩放')+'</small>';
+ if(tab===7&&canRecycle)html='<h2>'+tx('文件删除')+'</h2>'+panel(
+   item('trash',tx('移入回收站'),btn('binOpen','external',tx('打开回收站'),-1,''))+
+   sw('quick',tx('快捷删除'),'quickDelete','QuickDelete')+
+   item('app',tx('删除快捷键')+' · '+(macTrash?'⌘⌫':'Del'),'<button role="switch" aria-label="'+tx('删除快捷键')+'" aria-checked="'+!cfg.DisableDeleteKeys+'" class="switch '+(!cfg.DisableDeleteKeys?'on':'')+'" data-do="deleteKeys"></button>'))+
+   '<small>'+tx('快捷删除跳过叠卷的确认。无法回收时停止。')+'</small>';
  if(tab===6)html=aboutContent(view.About);
  const aboutTab='<button data-do="tab" data-id="6" class="aboutNav '+(tab===6?'active':'')+'">'+svg('info')+tx('关于叠卷')+'<span><!--@version--></span></button>';
  main.innerHTML='<section class="settings"><aside class="rail">'+side+aboutTab+'</aside><div class="'+(tab===6?'about':'')+'">'+html+'</div></section>';
@@ -597,6 +602,8 @@ function home(){
 
 let previewURL='',pendingStart=-1,peekExpanded=false,soundLevel=.75,muted=false;
 const contextMenus=/*MENUS*/{};
+const canRecycle=/*RECYCLE*/false,macTrash=/*MAC_TRASH*/false;
+const trashKey=()=>cfg.DisableDeleteKeys?'':macTrash?'⌘⌫':'Del';
 let popup=null,subMenu=null,parentButton=null,resizeDrag=null,sideDelay=0;
 function hideSub(){
  subMenu?.remove();subMenu=null;
@@ -646,13 +653,18 @@ function fileMenu(e,row,treeKey,rootID){
   const menu=document.createElement('div');
   menu.className='fileMenu';menu.setAttribute('role','menu');
   for(const item of items){
+   if(item.Op==='trashLocal'&&(!canRecycle||view.Computer||view.Shelf||view.ReadOnly))continue;
+   if(item.Op==='binOpen'&&(!canRecycle||view.Shelf))continue;
+   if(item.Op==='rename'&&many)continue;
+   if(view.ReadOnly&&['rename','replace','delete','insert','insertDir','removeSources'].includes(item.Op))continue;
+   if(item.Op==='openSelected'&&!(view.Rows||[]).some(r=>r.Mark&&r.Archive))continue;
    const hasSub=!!item.Children?.length;
    if(!item.Op&&!hasSub){menu.appendChild(document.createElement('hr'));continue}
    const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');
    b.hidden=['chooseEditor','chooseViewer'].includes(item.Op);
    b.disabled=(item.Op==='rename'&&(many||view.Computer))||(view.Computer&&item.Op==='pinFolder')||(view.ReadOnly&&['rename','replace','delete','insert','insertDir','removeSources'].includes(item.Op))||(['editFile','chooseEditor'].includes(item.Op)&&!entry?.CanOpen)||(item.Op==='up'&&!view.CanUp)||(['all','invert'].includes(item.Op)&&!view.MatchCount)||
      (!view.HasArchive&&['extract','smart','insert','insertDir','test','replace','delete','editFile','chooseEditor'].includes(item.Op));
-   b.innerHTML=(item.Icon?svg(item.Icon):'<i></i>')+'<span>'+esc(tx(item.Label))+'</span><small>'+(hasSub?'›':esc(item.Key))+'</small>';
+   b.innerHTML=(item.Icon?svg(item.Icon):'<i></i>')+'<span>'+esc(tx(item.Label))+'</span><small>'+(hasSub?'›':esc(item.Op==='trashLocal'?trashKey():item.Key))+'</small>';
    if(hasSub){
     b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
     const open=focus=>{
@@ -1379,7 +1391,7 @@ async function renderView(data){
  if(!create&&!v.Shelf)txt+='<button class="tool" disabled title="'+tx('剪切')+'">'+svg('cut')+'</button>';
  if(!v.Vacant)txt+=btn('copyFiles','copy',tx('复制文件'))+
   (v.Selected===1&&!v.ReadOnly&&!v.Computer?btn('rename','rename',tx('重命名')+'  F2'):'<button class="tool" disabled title="'+tx('重命名')+'  F2">'+svg('rename')+'</button>')+
-  (v.ShelfTop?btn('shelfDelete','trash',tx('移除所选记录')):create&&!v.Draft?btn('delete','trash',tx('删除所选项目')):create?btn('removeSources','trash',tx('从清单移除所选来源，保留原文件')+'  Del'):'<button class="tool" disabled title="'+tx('删除')+'">'+svg('trash')+'</button>')+divider+
+  (v.ShelfTop?btn('shelfDelete','trash',tx('移除所选记录')):create&&!v.Draft?btn('delete','trash',tx('删除所选项目')):create?btn('removeSources','trash',tx('从清单移除所选来源，保留原文件')+'  Del'):canRecycle&&v.Local&&v.Selected&&!v.Shelf&&!v.Computer?btn('trashLocal','trash',tx('移入回收站')+'  '+trashKey()):'<button class="tool" disabled title="'+tx('删除')+'">'+svg('trash')+'</button>')+divider+
   btn('invert','invert',tx('反选'));
  txt+=btn('viewMode','grid',tx('视图与列设置'))+space;
  if(create){
@@ -1597,6 +1609,9 @@ function send(op,index=-1,sort=''){
  if(op==='pasteSources'){readPaste();return}
  if(op==='enter'&&index===-1&&view.Current)index=view.Current.ID;
  if(op==='browseOutline'){queue.push({Op:op,Index:index,Text:String(view.Preview.Serial)});refresh();return}
+ if(op==='trashLocal'){queue.push({Op:op,Visit:view.Visit});refresh();return}
+ if(op==='contextNew')op='newMenu';
+ if(op==='contextView')op='viewMode';
  if(op==='newMenu'){newMenu();return}
  if(op==='viewMode'){const r=$('[data-do=viewMode]').getBoundingClientRect();viewMenu(r.left-12,r.bottom);return}
  if(op==='typeSort'){send('sort',-1,'type');return}
@@ -1629,7 +1644,7 @@ function send(op,index=-1,sort=''){
   else {send('backDir');return}
  }
  let cmd={Op:op,Index:index,Text:op==='sort'||op.startsWith('plugin')?sort:q,Format:formats[fmt],Mode:modes[mode]};
- if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','officeGraphics','engineeringTools','drawings','language','tree','preview','treeWidth','previewWidth','theme','format','level','internalViewer','loop','prefetch','compact','packed','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
+ if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','officeGraphics','engineeringTools','drawings','language','tree','preview','treeWidth','previewWidth','theme','format','level','internalViewer','loop','prefetch','compact','packed','quickDelete','deleteKeys','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
  if(op==='toggleLock'&&view.Options){maskPasswords();cmd.Password=secret}
  if(op==='save'){maskPasswords();if(fmt===22&&$('#rarMode').selectedIndex===1)cmd.Mode='rar-compress';cmd.Spanned=fmt===0&&volume>0&&$('#zipStyle').selectedIndex===1;cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;updateFormat()}
  if(op==='open'){cmd.Password=$('#password')?.value||'';if(tab>=0)queue.push({Op:'settings'})}
@@ -1820,7 +1835,6 @@ document.onkeydown=e=>{
  const mod=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
  if(key==='escape'&&boxDrag){stopBox(true);return}
  if(mod&&key===','){e.preventDefault();send('settings');return}
- if(tab<0&&view.ShelfTop&&key==='delete'){e.preventDefault();send('shelfDelete');return}
  if(tab>=0){if(key==='escape')view.About?.Name?send('notice',0):send('settings');if(key==='enter'&&e.target.id==='password')send('open');return}
  if(['list'].includes(view.Screen)&&!view.Busy){
   if(mod&&key==='s'&&view.TabID){e.preventDefault();if(view.Options&&(view.CanAdd||view.Draft&&fmt===0))send('save');else if(view.ReadOnly)$('#notice').textContent=tx('此压缩包为只读，请先解锁');return}
@@ -1841,6 +1855,11 @@ document.onkeydown=e=>{
  if(['list'].includes(view.Screen)){
   if(key==='f5'&&view.Local){e.preventDefault();send('refreshDir');return}
   if(mod&&key==='c'&&view.Selected&&!String(window.getSelection())){e.preventDefault();send('copyFiles');return}
+  if(view.ShelfTop&&key==='delete'){e.preventDefault();send('shelfDelete');return}
+  if(canRecycle&&view.Local&&!view.Shelf&&!view.Computer&&!peekExpanded&&view.Selected&&!view.Busy&&!cfg.DisableDeleteKeys&&!e.shiftKey&&!e.altKey&&
+     ((key==='delete'&&!mod)||(macTrash&&e.metaKey&&key==='backspace'))){
+   e.preventDefault();if(!e.repeat)send('trashLocal');return
+  }
   if(view.Draft&&key==='delete'){e.preventDefault();send('removeSources');return}
   if(key==='f2'&&!mod&&!e.altKey){e.preventDefault();send('rename');return}
   if(view.HasArchive&&key==='delete'){e.preventDefault();send('delete');return}

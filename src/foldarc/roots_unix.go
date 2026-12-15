@@ -4,8 +4,22 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 )
+
+func openRecycleBin() error {
+	if runtime.GOOS == "darwin" {
+		cmd := exec.Command("/usr/bin/osascript", "-e", `tell application "Finder" to open trash`)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		go cmd.Wait()
+		return nil
+	}
+	return launch("trash:///")
+}
 
 func folderShortcuts() []shortcut {
 	home, err := os.UserHomeDir()
@@ -18,6 +32,9 @@ func folderShortcuts() []shortcut {
 		if info, err := os.Stat(s.dir); err == nil && info.IsDir() {
 			items = append(items, s)
 		}
+	}
+	if portableTrashEnabled() {
+		items = append(items, shortcut{recyclePath, "回收站", "trash"})
 	}
 	return items
 }

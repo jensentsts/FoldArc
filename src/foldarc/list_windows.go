@@ -27,7 +27,9 @@ type gesture struct {
 	lastLo, lastHi                  int
 }
 type listMouse struct {
+	undoBin                        []binReceipt
 	menuMember                     int
+	menuLeft, menuTop              int
 	menuVisit                      uint64
 	menuPath                       string
 	menuX, menuY                   int32
@@ -402,7 +404,7 @@ func (m *listMouse) context(x, y float32) bool {
 		if first.b > first.t {
 			i := m.rowAt(x, y, first)
 			if i == parentSlot {
-				return false
+				return m.popup("parentMenu", x, y)
 			}
 			if i >= 0 && i < len(m.a.v.Rows) {
 				id = m.a.v.Rows[i].ID
@@ -480,7 +482,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 	if m.creating != nil && m.creating() && (m.typing || m.sourceInput != 0) {
 		return false
 	}
-	if k == 46 && m.creating != nil && m.creating() && m.a.sources != nil {
+	if k == 46 && !ctrl && !alt && m.creating != nil && m.creating() && m.a.sources != nil {
 		m.enqueue(command{Op: "removeSources"})
 		return true
 	}
@@ -531,6 +533,9 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			}
 		}
 	}
+	if (m.pathBar.focused || m.sourceInput != 0) && (k == 0x2e || ctrl && k == 'Z') {
+		return false
+	}
 	op := ""
 	if ctrl {
 		if k == 'F' {
@@ -541,6 +546,10 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			return false
 		}
 		switch k {
+		case 'Z':
+			if !shift && !alt && m.a.v.Local && m.a.v.Shelf == 0 && len(m.undoBin) > 0 {
+				op = "undoBin"
+			}
 		case 'A':
 			if shift {
 				op = "none"
@@ -607,9 +616,24 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		case 0x71:
 			op = "rename"
 		case 0x2e:
-			op = "delete"
-			if m.a.v.ShelfTop {
+			if alt || m.a.v.Computer || m.a.v.Vacant || len(m.a.selection) == 0 {
+				return false
+			}
+			switch {
+			case m.a.v.ShelfTop:
 				op = "shelfDelete"
+			case m.a.v.Shelf != 0:
+				return false
+			case m.a.v.Local:
+				if m.a.cfg.DisableDeleteKeys {
+					return false
+				}
+				op = "deleteLocal"
+				if shift {
+					op = "deleteForever"
+				}
+			default:
+				op = "delete"
 			}
 		case 38, 40, 36, 35, 33, 34:
 			m.moveFocus(k, shift)

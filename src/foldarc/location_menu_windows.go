@@ -66,12 +66,18 @@ func (m *listMouse) treeMenuFor(n *nodeView) string {
 		return "computerMenu"
 	case a.v.Local && a.disk.nodes[n.ID] != "":
 		m.menuPath = a.disk.nodes[n.ID]
+		if m.menuPath == recyclePath {
+			return "binMenu"
+		}
+		if !isDriveRoot(m.menuPath) {
+			return "treeFolderMenu"
+		}
 		return "driveMenu"
 	case !a.v.Local && a.b != nil && n.ID >= 0 && n.ID < len(a.b.items) && a.b.items[n.ID].dir:
 		if a.sources != nil {
 			if n.ID < len(a.sources.paths) && filepath.IsAbs(a.sources.paths[n.ID]) {
 				m.menuPath = a.sources.paths[n.ID]
-				return "driveMenu"
+				return "treeSourceMenu"
 			}
 			return "treeMenu"
 		}
@@ -83,6 +89,33 @@ func (m *listMouse) treeMenuFor(n *nodeView) string {
 
 func (m *listMouse) desktopMenu(kind string) string {
 	a := m.a
+	if a.v.Vacant && kind == "emptyMenu" {
+		return "workspaceEmptyMenu"
+	}
+	if kind == "galleryMenu" && a.b != nil && a.b.local {
+		return "localGalleryMenu"
+	}
+	if a.v.Shelf != 0 && strings.HasPrefix(kind, "local") {
+		if kind == "localEmptyMenu" {
+			if a.v.Shelf == stationID {
+				return "stationEmptyMenu"
+			}
+			return "clipEmptyMenu"
+		}
+		if !a.v.ShelfTop {
+			if len(a.selection) > 1 {
+				return "shelfChildManyMenu"
+			}
+			return "shelfChildMenu"
+		}
+		if len(a.selection) > 1 {
+			return "shelfManyMenu"
+		}
+		if a.v.Shelf == clipID {
+			return "clipItemMenu"
+		}
+		return "stationItemMenu"
+	}
 	if kind == "localManyMenu" {
 		for id := range a.selection {
 			e := a.b.items[id]
@@ -94,10 +127,24 @@ func (m *listMouse) desktopMenu(kind string) string {
 	}
 	if kind == "localMenu" && len(a.selection) == 1 && a.b.shelf == nil {
 		for id := range a.selection {
-			if a.b.items[id].dir {
-				if p := a.shellPaths(); len(p) == 1 {
-					m.menuPath = p[0]
+			if id < 0 || id >= len(a.b.items) {
+				return "localEmptyMenu"
+			}
+			if p := a.shellPaths(); len(p) == 1 {
+				m.menuPath = p[0]
+				e := a.b.items[id]
+				switch {
+				case e.dir:
 					return "diskFolderMenu"
+				case nestedArchive(e.name):
+					return "diskArchiveMenu"
+				case localProgram(e.name):
+					if strings.EqualFold(filepath.Ext(e.name), ".lnk") {
+						return "diskLinkMenu"
+					}
+					return "diskProgramMenu"
+				default:
+					return "diskOtherMenu"
 				}
 			}
 		}
@@ -163,7 +210,25 @@ func (a *app) shellPaths() []string {
 		return nil
 	}
 	out := make([]string, 0, len(selected))
-	for id := range selected {
+	// Follow the visible order for batch operations. Do not traverse a
+	// large folder just to fetch one selected item's path.
+	var ids []int
+	if len(selected) > 1 {
+		ids = make([]int, 0, len(selected))
+		for _, id := range a.order {
+			if selected[id] {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) != len(selected) {
+			return nil
+		}
+	} else {
+		for id := range selected {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
 		if id < 0 || id >= len(a.b.items) {
 			return nil
 		}
@@ -222,7 +287,7 @@ func (m *listMouse) locationAction(op string) {
 			m.startShellDialog([]string{p}, "reveal")
 		}
 	case "systemFolder":
-		if a.b != nil && a.b.local && !a.v.Computer && len(a.selection) > 0 {
+		if a.b != nil && a.b.local && !a.v.Computer && len(a.actionSelection()) > 0 {
 			if items := a.shellPaths(); len(items) > 0 {
 				m.startShellDialog(items, "reveal")
 				return

@@ -38,7 +38,8 @@ func clipboardCut(effect []byte) bool {
 	return len(effect) >= 4 && binary.LittleEndian.Uint32(effect) == dropMove
 }
 
-func (a *app) pasteLocalFiles() {
+func (a *app) pasteLocalFiles() { a.pasteToFolder("") }
+func (a *app) pasteToFolder(dest string) {
 	if ok, _, _ := user.NewProc("OpenClipboard").Call(owner); ok == 0 {
 		a.status("剪贴板暂时不可用", true)
 		return
@@ -51,7 +52,7 @@ func (a *app) pasteLocalFiles() {
 		a.status(err.Error(), true)
 		return
 	}
-	a.putLocalFiles(paths, clipboardCut(effect), seq)
+	a.transferToFolder(paths, clipboardCut(effect), seq, dest)
 }
 
 // Never clear a clipboard replaced while the Shell was working.
@@ -69,10 +70,17 @@ func finishCut(seq uintptr) {
 }
 
 func (a *app) putLocalFiles(paths []string, move bool, seq uintptr) {
+	a.transferToFolder(paths, move, seq, "")
+}
+func (a *app) transferToFolder(paths []string, move bool, seq uintptr, destination string) {
 	if !a.v.listing() || a.b == nil || !a.b.local || !a.v.Local || a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
 		return
 	}
-	dest, op := a.b.file, "refresh"
+	source := a.b.file
+	dest, op := source, "refresh"
+	if destination != "" {
+		dest = destination
+	}
 	if dest == pcPath {
 		pick := a.pick("folder", "")
 		if len(pick) == 0 {
@@ -107,7 +115,12 @@ func (a *app) putLocalFiles(paths []string, move bool, seq uintptr) {
 			if move {
 				finishCut(seq)
 			}
-			a.explore(dest, focus, op)
+			if destination != "" && fileKey(source) != fileKey(dest) {
+				a.disk.folders = nil
+				a.exploreThen(source, "", "refresh", func() { a.status("操作完成  ·  "+dest, false) })
+			} else {
+				a.explore(dest, focus, op)
+			}
 		}, nil
 	})
 }
@@ -132,6 +145,62 @@ func shellTransfer(ctx context.Context, hwnd uintptr, dest string, paths []strin
 	if len(paths) > maxTransferItems || !filepath.IsAbs(dest) {
 		return errors.New("请选择有效的文件或文件夹")
 	}
+	// FOF_RENAMEONCOLLISION | FOFX_PRESERVEFILEEXTENSIONS
+	flags := uintptr(8 | 0x00200000)
+	if hwnd != 0 {
+		flags |= 0x20000000
+	} // FOFX_ADDUNDORECORD
+	return fileOperation(ctx, hwnd, flags, func(op *com) error {
+		var hr uintptr
+		target, err := filesystemItem(dest)
+		if err != nil {
+			return err
+		}
+		defer target.call(2)
+		method := 16 // CopyItem
+		if move {
+			method = 14
+		} // MoveItem
+		seen := make(map[string]bool, len(paths))
+		count := 0
+		for _, src := range paths {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if !filepath.IsAbs(src) || filepath.Dir(src) == src {
+				return errors.New("请选择有效的文件或文件夹")
+			}
+			key := fileKey(src)
+			if seen[key] || move && fileKey(filepath.Dir(src)) == fileKey(dest) {
+				continue
+			}
+			seen[key] = true
+			if rel, err := filepath.Rel(src, dest); err == nil && filepath.IsLocal(rel) {
+				return errors.New("目标位于源目录内")
+			}
+			item, err := filesystemItem(src)
+			if err != nil {
+				return err
+			}
+			hr = op.call(method, uintptr(unsafe.Pointer(item)), uintptr(unsafe.Pointer(target)), 0, 0)
+			item.call(2)
+			if int32(hr) < 0 {
+				return transferError(hr)
+			}
+			count++
+		}
+		if count == 0 {
+			return errNoQueuedItems
+		}
+		return nil
+	})
+}
+
+var errNoQueuedItems = errors.New("empty Shell operation")
+
+// All items are validated and queued before PerformOperations. Keep the
+// apartment, owner, cancellation and abort handling identical for all verbs.
+func fileOperation(ctx context.Context, hwnd, flags uintptr, queue func(*com) error) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hr, _, _ := ole.NewProc("CoInitializeEx").Call(0, 2)
@@ -147,57 +216,23 @@ func shellTransfer(ctx context.Context, hwnd uintptr, dest string, paths []strin
 		return transferError(hr)
 	}
 	defer op.call(2)
-	// FOF_RENAMEONCOLLISION | FOFX_PRESERVEFILEEXTENSIONS
-	flags := uintptr(8 | 0x00200000)
 	if hwnd != 0 {
-		flags |= 0x20000000 // FOFX_ADDUNDORECORD
 		if hr = op.call(9, hwnd); int32(hr) < 0 {
 			return transferError(hr)
 		}
 	} else {
-		flags |= 0x4 | 0x400 // Silent, non-interactive tests.
+		flags |= 0x4 | 0x400
 	}
 	if hr = op.call(5, flags); int32(hr) < 0 {
 		return transferError(hr)
 	}
-	target, err := filesystemItem(dest)
-	if err != nil {
-		return err
-	}
-	defer target.call(2)
-	method := 16 // CopyItem
-	if move {
-		method = 14
-	} // MoveItem
-	seen := make(map[string]bool, len(paths))
-	count := 0
-	for _, src := range paths {
-		if ctx.Err() != nil {
+	if err := queue(op); err != nil {
+		if err == errNoQueuedItems {
 			return ctx.Err()
 		}
-		if !filepath.IsAbs(src) || filepath.Dir(src) == src {
-			return errors.New("请选择有效的文件或文件夹")
-		}
-		key := fileKey(src)
-		if seen[key] || move && fileKey(filepath.Dir(src)) == fileKey(dest) {
-			continue
-		}
-		seen[key] = true
-		if rel, err := filepath.Rel(src, dest); err == nil && filepath.IsLocal(rel) {
-			return errors.New("目标位于源目录内")
-		}
-		item, err := filesystemItem(src)
-		if err != nil {
-			return err
-		}
-		hr = op.call(method, uintptr(unsafe.Pointer(item)), uintptr(unsafe.Pointer(target)), 0, 0)
-		item.call(2)
-		if int32(hr) < 0 {
-			return transferError(hr)
-		}
-		count++
+		return err
 	}
-	if count == 0 || ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if hr = op.call(21); int32(hr) < 0 {

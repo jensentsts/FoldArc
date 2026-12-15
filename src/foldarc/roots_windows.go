@@ -9,6 +9,8 @@ import (
 )
 
 // Ask the shell for redirected folders, including profiles using OneDrive.
+func openRecycleBin() error { return launch(recyclePath) }
+
 func folderShortcuts() []shortcut {
 	var items []shortcut
 	for _, s := range []struct {
@@ -27,7 +29,7 @@ func folderShortcuts() []shortcut {
 			items = append(items, shortcut{p, s.label, s.icon})
 		}
 	}
-	return items
+	return append(items, shortcut{recyclePath, "回收站", "trash"})
 }
 
 func diskRoots() []string {
