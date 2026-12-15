@@ -4,57 +4,69 @@
 
 **简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
-像浏览文件夹一样打开压缩包。单击预览，双击打开，还可以进入嵌套压缩包、拖出文件、连续看图。
+**像打开文件夹一样打开压缩包。** 在 ZIP 里再打开一层 7Z，翻几页 PDF，找到需要的那张图纸，直接拖到桌面。无需先把两个包全部解压。
 
-**副本清理**　打开包内文档后，叠卷会在退出前检查文件是否仍被占用、内容有没有改动。保存并关闭文档后，可以写回、另存或清理工作副本。外部看图、复制和拖出留下的临时文件，可在「设置 → 密码与缓存」中集中清理。[查看清理范围](docs/guide.zh-CN.md#副本清理)
+**[下载 1.5.3](#下载与安装)**　·　[使用手册](docs/guide.zh-CN.md)　·　[支持的格式](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[1.6 开发预览](#16-开发预览)
 
-**1.6 本地测试版**　按 `Ctrl+O` 批量打开压缩包，按 `Ctrl+N` 在同一个窗口新建草稿。已有包默认只读，解锁后可修改，按 `Ctrl+S` 保存。[使用压缩包工作区](docs/guide.zh-CN.md#压缩包工作区)
+**[副本清理](docs/guide.zh-CN.md#副本清理)**　在 Word 里保存并关闭包内文档，回到叠卷点「检查修改」。叠卷会检查工作副本是否仍被占用、哪些文件有改动。根据压缩格式，你可以写回原包、另存新包或保留副本。即使内容没变，清理前也会先询问。
 
-**[下载 1.5.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.3)**　·　[使用手册](docs/guide.zh-CN.md)　·　[格式支持](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[参与开发](CONTRIBUTING.md)
+外部看图、复制和拖出产生的临时文件，可以在「设置 → 密码与缓存」集中清理。等传输完成后再清理，原压缩包和已经粘贴到目标目录的文件都会保留。
 
-![叠卷详细信息视图，右侧直接阅读压缩包内的多页 PDF](docs/foldarc-light.png)
+![在示例项目.zip 中选中图纸与说明.zip，右侧按解压后的大小显示各目录占比](docs/archive-usage.png)
+
+图中，内层压缩包里的「施工图」占解压后总大小的 **48.3%**。在右侧点进「施工图」，就能继续看里面哪些文件最占空间。切换目录后，占比会按当前目录重新计算。
 
 ## 下载与安装
 
+[正式版 1.5.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.3) · 文件在本机处理。表中为下载大小。
+
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE · 7.99 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP · 8.04 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG · 5.80 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP · 5.79 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
+| macOS | Intel | [PKG · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
 
-Windows 10 1709 及以上版本和 Windows 11 支持原生界面。安装向导提供简体中文、英语和日语。便携版需解压完整目录，Windows 11 右键菜单可在设置中单独启用。
+Windows 10 1709 及以上和 Windows 11 使用原生界面。便携版请完整解压后启动 `FoldArc.exe`。Windows 安装程序未签名。
 
-macOS 和 Linux 版在默认浏览器中打开本地界面。文件在本机处理。Windows 安装程序未签名，macOS 版未使用 Developer ID 签名且未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
+macOS 和 Linux 在默认浏览器中打开本地界面。macOS 版未使用 Developer ID 签名，也未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
 
-## 直接在压缩包里操作
+## 在包里找文件
 
-| 想做什么 | 操作 |
+| 要做的事 | 在叠卷里怎么做 |
 | --- | --- |
-| 找到文件 | 展开目录树，点击路径段，或按 `Ctrl+F` 搜索。鼠标侧键可前进、后退 |
-| 调整文件列表 | 拖动列边界调宽，拖动标题换序。右击表头选择列，点击「类型」排序 |
-| 看图和读文档 | 图标视图直接显示缩略图。双击默认使用外部看图，可在「设置 → 看图」切换。文档支持分页和缩放 |
-| 离线网页 | 双击 HTML 在默认浏览器中打开，加载包内样式、脚本、字体和图片。浏览时保持压缩包打开 |
-| 解压或编辑 | 智能解压自动判断是否创建外层目录。外部修改可选择写回、另存或保留副本 |
-| [制作压缩包](docs/guide.zh-CN.md#新建压缩包的文件列表) | 点「＋」混选文件与文件夹，点「加入清单」返回。按 Ctrl+L 编辑保存路径和文件名，可随时前进、后退 |
-| 从剪贴板新建 | Windows 新建压缩包页面按 Ctrl+V，直接添加文件、文件夹、截图或文字 |
-| 创建与分卷 | 支持 ZIP、7Z、RAR、ISO、TAR 系列和单文件压缩流。[算法与分卷限制](docs/guide.zh-CN.md#格式) |
+| 找回深藏在内层包里的文件 | 双击逐层进入，最多支持 16 层嵌套。复制 `D:\项目.zip!/资料.7z!/图纸` 这样的路径，下次粘贴到叠卷地址栏就能回到原处。[嵌套浏览](docs/guide.zh-CN.md#文件管理器与嵌套压缩包) |
+| 解压前看空间占用 | 单击 ZIP、7Z、RAR、ISO 或 TAR 等压缩包，在右侧点「占用」，按解压后的大小查看文件和目录。只读取了部分目录时，占比也只统计已读项 |
+| 从一批图片或文档中挑选 | 用缩略图浏览图片，拖动 GIF 进度条，输入页码跳转到 PDF 指定页。按住 `Ctrl` 滚动鼠标可缩放列表或预览。[视图与列](docs/guide.zh-CN.md#文件视图与列) |
+| 打开带图片和样式的离线网页 | 双击 HTML，默认浏览器会加载包内的 CSS、脚本、字体和图片。只打开来源可信的网页，浏览期间保持压缩包打开。[网页资源](docs/guide.zh-CN.md#浏览包内网页) |
 
 <details>
-<summary>深色模式与图标视图</summary>
+<summary>查看多页 PDF、图片缩略图和工程文件的预览范围</summary>
 
-![深色界面下的图标视图](docs/foldarc-dark.png)
+![在浅色界面中预览包内的多页 PDF](docs/foldarc-light.png)
+
+![在深色界面中用图标视图浏览图片](docs/foldarc-dark.png)
+
+Windows 优先使用系统 PDF 渲染器，其他平台可安装 Poppler。SVG、SVGZ 支持文字、渐变和复用图形。PPTX、XLSX、VSDX、ASCII DXF、KiCad 和 Gerber 提供部分预览，图层、标注和版式请用原应用核对。可选用本机的 LibreOffice 或 KiCad。[预览说明](docs/guide.zh-CN.md#预览) · [视图面板](docs/view-panel.png)
 
 </details>
 
-### 预览能力
+## 解压和打包
 
-单击 ZIP、7Z、RAR、ISO 或 TAR 等压缩包，可以在右栏逐层浏览目录、翻页和查看文件大小。Windows 资源管理器的 ZIP 目录树预览可在设置中单独启用。[ZIP 预览示例](docs/zip-preview.png) · [视图面板](docs/view-panel.png)
+- **[智能解压](docs/guide.zh-CN.md#智能解压)**　`相册.zip` 里已经有一个顶层 `相册/` 时，直接保留这个目录。若顶层散落着多张照片，叠卷会建一个 `相册/` 收好它们。遇到重名自动编号。
+- **[从剪贴板打包](docs/guide.zh-CN.md#粘贴到压缩包)**　在 Windows 新建压缩包时按 `Ctrl+V`，把截图、文字、文件和文件夹加入同一份清单。按 `Ctrl+L` 编辑保存路径和文件名。
+- **[资源管理器集成](docs/guide.zh-CN.md#windows-资源管理器)**　在 Windows 版叠卷的「设置 → 压缩与解压」中按需启用[ZIP 目录预览](docs/zip-preview.png)和右键压缩。若 Windows 拒绝注册未签名的新版菜单包，可启用经典右键菜单。
 
-**占用视图**　点「占用」按解压后大小排序，查看文件夹和文件占当前目录的比例。[占用视图示例](docs/archive-usage.png)
+可创建 ZIP、7Z、RAR、ISO、TAR 系列等格式。7Z 使用 LZMA2。内置 RAR5 仅支持存储，要压缩 RAR 需另装 RAR 命令行工具。ZIP / CBZ 加密使用 AES-256，文件名仍可见，单个源文件上限为 120 MiB。[格式与算法](docs/guide.zh-CN.md#格式) · [分卷与镜像](docs/guide.zh-CN.md#分卷镜像与文件关联)
 
-右侧预览显示修改时间。SVG 和 SVGZ 支持文字、渐变、复用图形和缩放。Windows 版优先使用系统 PDF 渲染器。其他平台可安装 Poppler。内置简化预览支持 PPTX、XLSX、VSDX、ASCII DXF、KiCad 和 Gerber 的部分内容。**简图可能省略图层、标注或版式，核对工程细节请用原应用打开。** LibreOffice 与 KiCad 可按需启用，安装包不捆绑这两个程序。[预览范围](docs/guide.zh-CN.md#预览)
+## 1.6 开发预览
+
+**[压缩包工作区](docs/guide.zh-CN.md#压缩包工作区)** 目前在本地测试，以上 1.5.3 下载包尚未包含此功能。
+
+按 `Ctrl+O` 一次打开多个压缩包，再按 `Ctrl+N` 建一份草稿。每个包都在左侧目录树里有自己的入口，目录结构相似的包会排在一起。切到另一个包查资料，再切回来，刚才浏览的目录和待保存的修改都还在。
+
+已有包默认只读。解锁后可以增删、重命名和替换文件，按 `Ctrl+S` 保存。首次覆盖原包时会询问，也可以另存为。内层包保持只读，草稿请在退出前保存。
 
 ## 构建与贡献
 

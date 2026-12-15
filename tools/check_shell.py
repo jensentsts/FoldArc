@@ -42,6 +42,25 @@ with tempfile.TemporaryDirectory() as temp:
         assert "grid" in widgets and "open" not in widgets, "Home screen flashed before the archive"
         tree.unlink()
     print("Direct and Explorer open both start on the requested archive")
+    empty = docs / "empty.zip"
+    with zipfile.ZipFile(empty, "w"):
+        pass
+    run(empty)
+    widgets = dict(visible_widgets(json.loads(tree.read_text(encoding="utf-8"))))
+    # The parent row shares the viewport with the hint, even without files.
+    left, top, right, bottom = widgets["listBody"]["rect"]
+    assert widgets["parentRow"]["rect"][1] == top
+    def hint_parts(node):
+        if node.get("visible", True):
+            if node["type"] in ("Widget", "Label"):
+                yield node["rect"]
+            for child in node.get("children", []):
+                yield from hint_parts(child)
+    icon, label = hint_parts(widgets["emptyHint"])
+    assert abs(icon[1] + label[3] - top - bottom) <= 2, (icon, label)
+    for part in (icon, label):
+        assert abs(part[0] + part[2] - left - right) <= 2, part
+    print("Empty archive hint centered with parent entry visible")
     run("--shell", "7z", first, second)
     run("test", docs / "PSPC_26.7z")
     run("--shell", "separate", first, second)

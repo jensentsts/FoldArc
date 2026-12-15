@@ -4,21 +4,25 @@
 
 [简体中文](../README.md)　·　**English**　·　[日本語](README.ja.md)
 
-**Browse an archive like a folder.** Preview a file with one click, open a photo or document with two, then copy or extract just what you need.
+**Browse an archive like a folder.** Open a 7Z inside a ZIP, flip through a PDF and drag out just the drawing you need. FoldArc processes your files locally.
 
-**Clean up temporary copies.** FoldArc checks for open files and saved edits before you leave an archive. Close the document, then choose whether to update the archive, save a new one or remove the working copy. Use **Settings → Privacy** to clear completed albums and files staged for copying or dragging.
+**Clean up temporary copies.** Save and close your document in its editor. FoldArc checks for saved changes and files still in use. Depending on the format, you can update the archive, save a new one or keep the working copy. Once transfers finish, use **Settings → Privacy** to clear temporary albums and staged files. Your original archive and the files you pasted stay in place.
+
+**Find the largest folder.** Select an archive and choose [Usage](archive-usage.png) in the preview pane. The percentages reflect unpacked sizes and update as you open each folder.
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
+
+**[1.6 preview](guide.zh-CN.md#压缩包工作区)** · Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Switch between them in the directory tree. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. The workspace is under development and is not included in 1.5.3.
 
 ## Download 1.5.3
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE · 7.99 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP · 8.04 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG · 5.80 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP · 5.79 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
+| macOS | Intel | [PKG · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` and all three versioned `FoldArcShell-*` files next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
@@ -77,7 +81,7 @@ Windows renders PDF pages with the system reader. Other platforms can use Popple
 - In **New archive**, choose **Volume size** or enter a whole number of MiB. Keep all parts together and open `.001`. Use up to 999,999 consecutive parts. For traditional split ZIP, choose **.z01 · .zip** and open any part, including the final ZIP. Creation uses temporary disk space for a full ZIP. Save edits to split archives as a new ZIP.
 - Browse ISO 9660 and Joliet, AR (including DEB) and newc / crc CPIO. Choose **Mount ISO** for a single image or `.iso.001`. FoldArc joins the parts temporarily and deletes the copy when you eject it in the app. You can also mount UDF, then **Eject ISO** when finished. Linux requires UDisks 2.
 - Open **Settings → Archives → Set as default**. On Windows, select FoldArc and confirm the formats in Default Apps. Document and photo associations stay unchanged.
-- Click `..` above the file list to go up. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
+- To go up, click the first entry in 1.5.3 or double-click it in 1.6. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
 
 ## Create and open
 

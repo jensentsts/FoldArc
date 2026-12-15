@@ -4,21 +4,25 @@
 
 [简体中文](../README.md)　·　[English](README.en.md)　·　**日本語**
 
-**アーカイブをフォルダーのように開けます。** クリックで中身を確認し、ダブルクリックで写真や文書を開けます。必要なファイルだけをコピーしたり展開したりできます。
+**アーカイブをフォルダーのように開けます。** ZIP の中の 7Z を開き、PDF のページをめくって、必要な図面だけをデスクトップにドラッグできます。ファイルはすべて端末内で処理します。
 
-**一時コピーの整理**　アーカイブを閉じる前に、文書が使用中か、保存された変更があるかを確認します。文書を閉じたら、書き戻し、別名保存、作業コピーの削除を選べます。外部ビューアー用のアルバムやコピー・ドラッグ用の一時ファイルは「設定 → パスワードとキャッシュ」でまとめて削除できます。
+**一時コピーの整理**　編集した文書を保存して閉じると、FoldArc で使用状況と変更の有無を確認できます。形式に応じて、書き戻し、別名保存、作業コピーの保持を選べます。転送が終わったら「設定 → パスワードとキャッシュ」で外部ビューアー用のアルバムや転送用の一時ファイルをまとめて削除できます。元のアーカイブと貼り付け先のファイルは残ります。
+
+**容量の大きいフォルダーを探す**　アーカイブを選び、プレビューで[使用量](archive-usage.png)を表示すると、展開後のサイズと割合がわかります。フォルダーを開くたびに、その中の項目の割合を再計算します。
 
 Windows 版のネイティブ UI には、果核（Guohe）が公開している [Core UI](https://github.com/ghboke/core-ui) を採用しています。macOS 版と Linux 版では、端末内のローカルサーバーを通じてブラウザーに画面を表示します。
+
+**[1.6 開発版](guide.zh-CN.md#压缩包工作区)**　`Ctrl+O` で複数のアーカイブを開き、`Ctrl+N` で下書きを作成できます。左側のツリーで表示を切り替えられます。既存のアーカイブは読み取り専用で開きます。対応形式ではロックを解除して編集し、`Ctrl+S` で保存できます。以下の 1.5.3 には含まれていません。
 
 ## 1.5.3 をダウンロード
 
 | OS | CPU | インストーラ | ポータブル版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE · 7.99 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP · 8.04 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG · 5.80 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP · 5.79 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
+| macOS | Intel | [PKG · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
 
 - **Windows 10（1709 以降）・11**　インストーラは簡体字中国語、英語、日本語に対応します。既定の言語は Windows の表示言語に従います。更新時にも選び直すことができ、アンインストール時には選んだ言語が使われます。現在のユーザー用にインストールされます。ポータブル版は ZIP 全体を展開し、`FoldArc.exe`、`core-ui.dll` とバージョン番号付きの `FoldArcShell-*` 3 ファイルを同じ場所に置いてください。複数の項目をエクスプローラーにドラッグできます。
 - **macOS**　お使いの Mac に合わせて Apple Silicon 版か Intel 版を選びます。PKG 版は「アプリケーション」に入ります。ZIP 版は展開後に `FoldArc.app` を開きます。コマンドライン版は `FoldArc.app/Contents/MacOS/foldarc` にあります。
@@ -77,7 +81,7 @@ PDF の複数ページ表示には Windows 標準の機能、または Poppler �
 - 新規作成で分割サイズを選ぶか、MiB 単位で整数を指定します。全巻を同じフォルダーに置き、`.001` を開きます。連続データを最大 999,999 個に分割できます。従来の分割 ZIP を作成する場合は、ZIP で「.z01 · .zip」を選択します。最終巻の ZIP と各分割ファイルのどちらからでも開けます。作成中は ZIP 一つ分の一時領域が必要です。編集内容は新しい ZIP に保存できます。
 - ISO 9660、Joliet、AR（DEB を含む）、CPIO（newc / crc）を閲覧できます。ISO や `.iso.001` を読み取り専用でマウントできます。分割イメージは自動で結合し、アプリ内で取り出すと一時ファイルを削除します。UDF はマウントして開きます。Linux では UDisks 2 が必要です。
 - 「設定 → 圧縮と展開 → 既定に設定」を選びます。Windows ではシステム設定で FoldArc と対象の形式を選択してください。
-- 一覧上部の `..` で親フォルダーに戻ります。プレビュー画像や拡大画像の右クリックでコピーと展開ができます。関連付けられたアプリの名前とアイコンも取得できる場合に表示します。確認画面の背後には一覧とプレビューが残ります。
+- 親フォルダーに戻るには、一覧の先頭の項目を 1.5.3 ではクリック、1.6 ではダブルクリックします。プレビュー画像や拡大画像の右クリックでコピーと展開ができます。関連付けられたアプリの名前とアイコンも取得できる場合に表示します。確認画面の背後には一覧とプレビューが残ります。
 
 ## 作成と起動
 

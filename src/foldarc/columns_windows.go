@@ -10,6 +10,7 @@ type tableGeometry struct {
 	First                                            int
 	Slots                                            [6]columnSlot
 	Width, Height, Count, Tile, Mode, Zoom, IconSize int
+	HintInset                                        int
 }
 type columnDrag struct {
 	slot          columnSlot
@@ -61,6 +62,16 @@ func (m *listMouse) sizeTable() {
 		g.Count = min(12, max(1, (w-listGutter)/max(86, tile*g.Zoom/100)))
 		g.Tile = (w - listGutter) / g.Count
 		g.Height = max(76, (tile-12)*g.Zoom/100)
+		// With only one or two tiles across, a large parent tile can cover
+		// the centered empty hint. Reserve just enough room below the tile.
+		if g.Count <= 2 && m.a.v.CanUp && len(m.a.v.Rows) == 0 {
+			body := m.rect(m.find("listBody"))
+			if height := int(body.b - body.t); height > 0 {
+				const hintSpace = 96
+				g.Height = min(g.Height, max(76, height-hintSpace))
+				g.HintInset = min(g.Height, max(0, 2*g.Height+hintSpace-height))
+			}
+		}
 		size := 42
 		if g.Mode == 3 {
 			size = 64

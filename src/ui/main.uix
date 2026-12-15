@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   pageDraft:"",usingHandler:false,viewPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
+   pageDraft:"",usingHandler:false,viewPanel:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,dropColumn:-1,railInset:8,windowWidth:1180,gridLayout:{First:0,HintInset:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:'',Lines:[]},Tree:[],Crumbs:[],Screen:'home',Rows:[],Title:'',Status:'就绪',Result:''},
    player:'系统默认',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,settings:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  methods:{
@@ -101,6 +101,8 @@ button.flat:hover{background:var(--btn-hover);}
 .controls .tool.off .glyph{color:#526967;}
 .controls .tool.off{cursor:default;background:#1c3032;}
 .empty{flex:1;align-items:center;justify-content:center;gap:14px;}
+.listBody{flex:1;min-height:0;gap:0;}
+.emptyHint{gap:0;position:absolute;left:0;top:0;width:100%;height:100%;}
 .empty .iconSlot,.empty .glyph{width:42px;height:42px;color:var(--fg-3);}
 .light{color:#f3faf7;white-space:nowrap;font-size:14px;}
 .dim{color:#b2cac5;white-space:nowrap;font-size:13px;}
@@ -769,13 +771,19 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </div>
    </div>
+   <div class="listBody" id="listBody">
+    <!-- Center the hint behind the scroll view so the parent row stays clickable. -->
+    <div id="emptyHint" class="emptyHint" v-show="!v.Rows.length&&!v.Opening&&!v.Computer">
+     <div v-show="gridLayout.HintInset>0" :height="gridLayout.HintInset"/>
+     <div class="empty"><div class="iconSlot" v-show="v.Draft&&!v.ReadOnly&&!v.Query&&!v.CanAdd"><!--@adddir--></div><div class="iconSlot" v-show="!v.Draft||v.ReadOnly||v.Query||v.CanAdd"><!--@search--></div><label class="sub">{{v.Draft&&!v.ReadOnly&&!v.Query&&!v.CanAdd?'添加文件、文件夹或按 Ctrl+V 粘贴':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
+    </div>
    <ScrollView class="scroll" id="scroll" v-show="!v.Computer&&(v.Rows.length>0||v.CanUp)">
     <div style="gap:0;">
     <custom id="glide" style="height:0;"/>
     <div class="rowStack" id="steadyRows" :class="gridLayout.Zoom>155?'zoomXL':gridLayout.Zoom>120?'zoomL':gridLayout.Zoom<90?'zoomS':cfg.Compact?'dense':'flatrow'">
      <div id="topGap" style="height:0;"/>
      <div class="detailRows" v-show="gridLayout.Mode<2">
-     <div id="parentRow" class="entry" :height="gridLayout.Height" v-show="v.CanUp&&v.Offset==0" @click="doIt('up')">
+     <div id="parentRow" class="entry" :height="gridLayout.Height" v-show="v.CanUp&&v.Offset==0" @dblclick="doIt('up')">
       <div class="tick returnHint"><!--@parentTurn--></div>
       <div class="itemIcon dir"><!--@parentFolder--></div>
       <div v-for="c in gridLayout.Slots" :key="c.Order" class="cellBox" :width="c.Width" v-show="c.Width>0"><label v-show="c.Key=='name'" class="fileCell" :class="c.Key=='name'?'filename':'sub'">{{v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录'}}</label></div>
@@ -798,7 +806,7 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
      </div>
      <div class="tiles" id="tileGrid" v-show="gridLayout.Mode>=2" :height="tileRows*gridLayout.Height">
-      <div id="parentTile" class="fileTile" :width="gridLayout.Tile" :height="gridLayout.Height" :class="gridLayout.Mode==3?'bigTile':'mediumTile'" v-show="v.CanUp&&v.Offset==0" @click="doIt('up')">
+      <div id="parentTile" class="fileTile" :width="gridLayout.Tile" :height="gridLayout.Height" :class="gridLayout.Mode==3?'bigTile':'mediumTile'" v-show="v.CanUp&&v.Offset==0" @dblclick="doIt('up')">
        <!--@parentTileIcon-->
        <label class="tileText" :width="gridLayout.Tile-12">{{v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录'}}</label>
       </div>
@@ -839,7 +847,7 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </div>
    </ScrollView>
-   <div class="empty" v-show="!v.Rows.length&&!v.Opening&&!v.Computer"><div class="iconSlot" v-show="v.Draft"><!--@adddir--></div><div class="iconSlot" v-show="!v.Draft"><!--@search--></div><label class="sub">{{v.Draft&&!v.CanAdd?'添加文件、文件夹或按 Ctrl+V 粘贴':(v.MountOnly?'此镜像请挂载后浏览':(v.Query?'没有匹配的条目':'空文件夹'))}}</label></div>
+   </div>
   </div>
    <div id="previewGrip" class="grip" v-show="!cfg.HidePreview && !peekExpanded"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="peekWidth" v-show="!cfg.HidePreview">

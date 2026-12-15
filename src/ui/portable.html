@@ -105,7 +105,7 @@ tbody tr.chosen{background:var(--selected)}
 .box .type-image .glyph{color:#5785cf}
 .box .type-play .glyph{color:#ad72d9}
 .box .type-text .glyph,.box .type-file .glyph{color:var(--muted)}
-.empty{min-height:150px;display:grid;justify-items:center;align-content:center;gap:10px;color:var(--muted)}
+.files .empty{position:absolute;inset:var(--head-height,34px) 0 0;pointer-events:none;display:grid;justify-items:center;align-content:center;gap:10px;color:var(--muted)}
 .box .empty .glyph{width:40px;height:40px}
 .nav{font-size:12px;gap:6px;padding-block:4px}
 .nav button{font-size:12px;padding:4px 7px}
@@ -1011,6 +1011,16 @@ function layoutFiles(){
   const stretch=name.width&&cols.length>1?cols.findLast(c=>c.i):name;
   for(const c of cols)table.querySelector('col[data-key="'+c.id+'"]').style.width=((c.width||c.initial)+(c===stretch?extra:0))+'px';
  }
+ if(box.querySelector('.empty')){
+  const head=table.tHead.offsetHeight, height=box.clientHeight-head;
+  let inset=0;
+  if(gridMode()>=2&&n<=2&&box.querySelector('.parentRow')){
+   const tile=Math.min(h,Math.max(76,height-96));
+   box.style.setProperty('--rh',tile+'px');
+   inset=Math.min(tile,Math.max(0,2*tile+96-height));
+  }
+  box.style.setProperty('--head-height',(head+inset)+'px');
+ }
 }
 let watchFiles;
 function bindColumns(){
@@ -1081,7 +1091,7 @@ function tableRows(v,create){
  if(v.Offset)txt+=spacer(v.Offset+lead);
  else if(lead){
   const title=v.ArchiveRoot?(v.Depth?'返回外层压缩包':'返回所在文件夹'):'返回上一级目录';
-  txt+='<tr class="parentRow" id="parentRow" data-do="up" role="button" tabindex="0" aria-label="'+title+'"><td>'+svg('parentTurn')+'</td>'+
+  txt+='<tr class="parentRow" id="parentRow" role="button" tabindex="0" aria-label="'+title+'"><td>'+svg('parentTurn')+'</td>'+
    cols.map(c=>c.i?'<td></td>':'<td class="name type-dir">'+svg('parentFolder')+'<span>'+title+'</span></td>').join('')+'</tr>';
  }
  for(const r of v.Rows){
@@ -1252,7 +1262,9 @@ async function renderView(data){
  const group='<colgroup><col style="width:40px">'+columns().map(c=>'<col data-key="'+c.id+'">').join('')+'</colgroup>';
  txt+='</div>'+trail(v)+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth'))+'<div class="box files '+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';
  txt+=v.Computer?(v.Drives||[]).map(d=>'<tr><td colspan="7">'+btn('dir','drive',esc(d.Name+' '+d.Info),d.ID,'flat')+'</td></tr>').join(''):tableRows(v,v.Draft);
- const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(create?'adddir':'search')+(create?'拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字':v.MountOnly?'此镜像请挂载后浏览':'没有匹配的条目')+'</div>';
+ const canPaste=v.Draft&&!v.ReadOnly&&!v.Query&&!v.CanAdd;
+ const emptyText=canPaste?'拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字':v.MountOnly?'此镜像请挂载后浏览':v.Query?'没有匹配的条目':'空文件夹';
+ const empty=v.Opening?'<div class="empty">'+svg('zip')+esc(v.Title)+'</div>':v.Rows.length||v.Computer?'':'<div class="empty">'+svg(canPaste?'adddir':'search')+emptyText+'</div>';
  const selectTools=(v.Selected?btn('none','close','取消选择'):'');
  const pager='';
  main.innerHTML=txt+'</tbody></table>'+empty+'</div>'+((cfg.HidePreview?'':splitter('previewWidth'))+inspector(v.Preview)+'</div>')+'<div class="nav">' +selectTools+'<span class="stats">'+esc(v.Summary)+'</span>'+space+'<span class="metadata">'+esc(v.Description)+'</span>'+space+'<strong>'+esc(v.Estimate)+'</strong>'+pager+'</div>';
@@ -1498,6 +1510,11 @@ document.onclick=e=>{
  const eye=e.target.closest('[data-eye]');
  if(eye){reveal(eye,eye.getAttribute('aria-pressed')!=='true',true);return}
  if(clickAfterDrag&&e.detail){clickAfterDrag=false;return}
+ if(e.target.closest('#parentRow')){
+  lastRowClick=null;
+  if(e.detail===2)send('up');
+  return
+ }
  const b=e.target.closest('[data-do]');
  if(!b){
   if(['list'].includes(view.Screen)&&e.target.closest('.box')&&!e.target.closest('thead'))send('none');

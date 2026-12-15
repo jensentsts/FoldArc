@@ -106,7 +106,8 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	id := -1
 	n := m.rowAt(x, y, first)
 	if n == parentSlot && double {
-		return true // A single click already requested the parent.
+		m.enqueue(command{Op: "up"})
+		return true
 	}
 	if n >= 0 && n < len(a.v.Rows) {
 		id = a.v.Rows[n].ID
@@ -301,8 +302,7 @@ func (m *listMouse) release() {
 		return
 	}
 	if g.parent {
-		m.enqueue(command{Op: "up"})
-		return
+		return // A single click neither navigates nor selects a file.
 	}
 	if g.id < 0 {
 		if !g.ctrl && !g.shift {
