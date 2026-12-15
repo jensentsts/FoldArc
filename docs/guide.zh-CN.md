@@ -2,7 +2,7 @@
 
 [项目首页](../README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
 
-本手册跟随 1.6 开发版更新。使用正式版的读者可参阅 [1.5.3 使用手册](https://github.com/jensentsts/FoldArc/blob/v1.5.3/docs/guide.zh-CN.md)。
+本手册适用于叠卷 1.6.0。
 
 ## 副本清理
 
@@ -18,15 +18,15 @@
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和三个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
 - **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.5.3-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.6.0-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
@@ -51,7 +51,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 看图 | 循环翻页、预读相邻图片、外部程序（Windows 当前会话） |
 | 密码与缓存 | 查看临时空间、选择根目录、打开编辑副本、分类清理缓存 |
 | 文件预览 | 管理系统预览和可选的文档、工程图支持 |
-| 插件 | 1.6 开发预览提供剪切板、文件中转站、容量和保留期限 |
+| 插件 | 管理工作台和预览插件，添加本地 JSON 清单，调整存放方式和保留期限 |
 | 关于叠卷 | 当前版本、项目仓库、更新记录、软件和第三方组件的许可原文 |
 
 按钮、输入框和面板采用系统普通窗口的圆角或直角风格。最大化和还原时，内部控件保持原来的形状。Linux 浏览器界面按桌面环境推断，无法识别时采用直角。
@@ -74,11 +74,11 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 
 ## 官方插件
 
-以下功能属于 1.6 本地预览。打开「设置 → 插件」，启用需要的插件，点「打开」。也可以右击工作区左树空白处进入插件设置。启用的插件与压缩包并列显示，支持预览、不同视图、框选、复选、筛选和打包。
+打开「设置 → 插件」，启用需要的插件，点「打开」。也可以右击工作区左树空白处进入插件设置。启用的插件与压缩包并列显示，支持预览、不同视图、框选、复选、筛选和打包。
 
 ### 剪切板
 
-Windows 桌面版的「启用历史」默认关闭。开启后，叠卷在运行期间记录新复制的内容，不导入以前的系统历史。快速连续复制、延迟提供的数据和被其他程序占用的剪切板可能漏记。叠卷识别部分隐私排除标记，无法保证识别全部密码和敏感信息。历史以未加密文件保存在本机。处理机密资料前请停用，并按需清空已有记录。
+Windows 桌面版的剪切板开关默认关闭。开启后，叠卷在运行期间记录新复制的内容，不导入以前的系统历史。快速连续复制、延迟提供的数据和被其他程序占用的剪切板可能漏记。叠卷识别部分隐私排除标记，无法保证识别全部密码和敏感信息。历史以未加密文件保存在本机。处理机密资料前请停用，并按需清空已有记录。
 
 - 选择「今天」或「近 7 天」，再按文本、图片、文件、对象筛选。搜索框支持文件名、日期、格式名以及文本前 8 KiB 的内容。连续重复的相同快照合并。
 - 文本记录优先显示正文摘要。选中记录按 `Ctrl+C` 或点「复制全文」取用整段文字。只需要几句时，在右侧预览里拖选后按 `Ctrl+C`。拖动预览区边界或展开预览，正文会随宽度自动换行。按住 `Ctrl` 滚动滚轮可调节字号。预览栏的复制按钮有选区时复制选区，没有选区时复制预览内容。长文本的预览最多显示开头 256 KiB，「复制全文」仍可取回整条记录。
@@ -92,8 +92,18 @@ Windows 桌面版的「启用历史」默认关闭。开启后，叠卷在运行
 中转站只在主动操作时接收内容。把不同来源的文件夹、压缩包内的文件和粘贴的文字汇总后，可以直接压缩所选内容或加入已有清单。
 
 1. 在本地目录或只读压缩包中选择项目，点「放入中转站」。也可在中转站点「放入」选择文件或目录，直接拖入，或按 `Ctrl+V`。浏览器版拖放仅支持普通文件，目录请使用「放入」。
-2. 默认位置在用户数据目录下的 `FoldArc-Temp/station-v1`，Windows 上是 `%LOCALAPPDATA%\FoldArc\FoldArc-Temp\station-v1`。指定临时目录后，中转站使用该目录下的 `FoldArc-Temp/station-v1`。同名项目各自保留，后续使用副本不依赖原文件。
-3. 选中项目点垃圾桶可移除中转副本。重要文件请另存，系统也可能清理临时目录。停用或卸载会保留数据，但会停止该插件的自动清理。
+2. 默认位置在用户数据目录下的 `FoldArc-Temp/station-v1`，Windows 上是 `%LOCALAPPDATA%\FoldArc\FoldArc-Temp\station-v1`。指定临时目录后，中转站使用该目录下的 `FoldArc-Temp/station-v1`。同名项目自动编号。
+3. 选中项目点垃圾桶只移除中转站记录和它保存的副本。重要文件请另存，系统也可能清理临时目录。停用或卸载会保留数据，但会停止该插件的自动清理。
+
+在「设置 → 插件」点文件中转站右侧的调节图标。存放方式只影响新放入的项目。
+
+| 方式 | 放入时保存什么 | 适用场景 |
+| --- | --- | --- |
+| 智能（默认） | 普通本地文件和目录用引用。系统临时目录、包内项目、剪切板对象等保存副本 | 从不同目录汇总大型资料 |
+| 始终保存副本 | 递归复制文件夹、子目录和文件，保存放入时的版本 | 原件可能被移动、覆盖或删除 |
+| 仅引用 | 只接收带原始路径的本地项目，拒绝需要副本的内容 | 磁盘紧张，原件会一直保留 |
+
+引用在列表中带有 ↗，不占内容配额。打开、打包或拖出前会核对文件身份。路径变动时会尝试在原目录内查找同一对象，最多检查 1,024 项。带 ! 的项目需要核实，找不到原件时请重新放入。仅凭引用无法恢复已丢失的文件。在中转站改名只改显示和导出名，不改原件。拖出改过名的引用时会临时生成对应名称的副本。
 
 ### 容量、卸载与临时目录
 
@@ -108,7 +118,7 @@ Windows 桌面版的「启用历史」默认关闭。开启后，叠卷在运行
 
 容量按入库时的数据字节统计，含额外格式。文件系统占用还包括索引、块对齐、后续外部编辑和写入中的临时副本。启用后在写入、启动和定期维护时按期限与容量优先回收旧项。仍被本窗口草稿或打开的压缩包占用的来源会跳过。降低上限可能立即移除旧记录。新批次本身放不下时，会拒绝整批放入。
 
-在「设置 → 插件」中可查看占用、打开存储目录或单独清空。卸载只移除当前用户的插件注册，清空需要另行确认。插件源随程序提供，点「重新安装」后再启用，无需下载。
+在「设置 → 插件」中可查看占用、打开存储目录或单独清空。卸载只移除当前用户的插件注册，清空需要另行确认。两个内置工作台插件可离线重新安装。外部插件需保留原 JSON 清单，在插件页拖入或点「添加插件」重新选择。相同 ID 会沿用同一数据目录。[插件开发与示例](plugins.zh-CN.md)
 
 「设置 → 密码与缓存」显示当前路径。可打开目录、选择新位置、恢复系统默认或刷新统计。更换位置只影响新任务和中转站，旧文件留在原处，切回即可查看。清理只会处理已完成的外部相册与拖出副本，请等粘贴和外部查看结束再清理。编辑副本需通过「检查修改」处理，两个插件的内容分别管理。
 
@@ -183,7 +193,7 @@ Windows 上的本地文件夹、程序和快捷方式优先显示系统提供的
 
 ### 文件工作台
 
-从 1.6 起，点标题栏的「文件工作台」就能进入工作区。可以只使用剪切板、文件中转站和固定的文件夹，关闭最后一个包仍留在工作区。左侧每个根节点都是一个入口，点击切换，拖动根节点调整顺序，子目录随根节点一起移动。工作区和草稿保留到窗口关闭，两个插件的相对顺序会记住。
+点标题栏的「文件工作台」进入工作区。点同一位置的「返回资源管理器」切回上次的本地目录。可以只使用剪切板、文件中转站和固定的文件夹，关闭最后一个包仍留在工作区。左侧每个根节点都是一个入口，点击切换，拖动根节点调整顺序，子目录随根节点一起移动。工作区和草稿保留到窗口关闭，两个插件的相对顺序会记住。
 
 | 拖到左侧「目录」的内容 | 结果 |
 | --- | --- |
@@ -342,7 +352,7 @@ macOS 和 Linux 使用各自的系统废纸篓，Linux 需要 `gio`。支持移�
 
 「设置 → 文件预览」可禁用工程图预览。Windows 还可关闭「系统预览、缩略图与 PDF」。滚到页面边缘后继续滚动可翻页，也可点击页码两侧的箭头。拖动预览分隔线会按宽度适配，并尽量保持阅读位置。单击只请求预览，双击或点右上角箭头用默认应用打开。
 
-如需更完整的文档版式，可自行安装 [LibreOffice](https://www.libreoffice.org/download/) 或 [KiCad](https://www.kicad.org/download/)，并在文件预览设置中启用相应选项。转换器默认关闭。启用后会把文件副本交给本机程序尝试生成 PDF，失败时回退至简化预览。仅对可信文件启用外部转换。未安装对应程序时可直接使用内置能力。
+如需更完整的文档版式，可自行安装 [LibreOffice](https://www.libreoffice.org/download/) 或 [KiCad](https://www.kicad.org/download/)，并在「设置 → 插件 → 预览插件」中启用相应选项。转换器默认关闭。启用后会把文件副本交给本机程序尝试生成 PDF，失败时回退至简化预览。仅对可信文件启用外部转换。未安装对应程序时可直接使用内置能力。
 
 预览按需读取，正文最多展示 96 行。普通文本读取开头 256 KiB，Office、EPUB 和 PDF 文件上限 32 MiB，SVG 和 SVGZ 展开后上限 8 MiB，单个音视频文件上限 96 MiB。Windows 播放会生成临时明文媒体文件，切换预览或正常退出时尝试删除。无法解码的项目仍可查看文件信息和解压。
 
@@ -466,7 +476,7 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 
 叠卷是采用 [MIT 许可](../LICENSE) 的独立开源项目，与果核团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](../THIRD_PARTY.txt)。
 
-## 1.5.3 浏览与预览
+## 更多浏览与预览功能
 
 Windows 在「此电脑」中双击盘符进入驱动器。固定磁盘显示容量条。打开压缩包后，左侧显示当前压缩包的目录树。点击视图按钮或右击列表表头可展开视图面板。
 

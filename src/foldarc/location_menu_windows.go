@@ -97,7 +97,7 @@ func (m *listMouse) desktopMenu(kind string) string {
 	}
 	if a.v.Shelf != 0 && strings.HasPrefix(kind, "local") {
 		if kind == "localEmptyMenu" {
-			if a.v.Shelf == stationID {
+			if a.v.Shelf >= stationID {
 				return "stationEmptyMenu"
 			}
 			return "clipEmptyMenu"
@@ -243,7 +243,11 @@ func (a *app) shellPaths() []string {
 			if !filepath.IsLocal(name) || filepath.Base(name) != name {
 				return nil
 			}
-			p = filepath.Join(a.b.file, name)
+			var err error
+			p, err = a.b.localPath(name)
+			if err != nil {
+				return nil
+			}
 		}
 		if !filepath.IsAbs(p) {
 			return nil

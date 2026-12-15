@@ -16,6 +16,7 @@ import (
 type shelfListing struct {
 	store          shelfStore
 	records        map[string]*shelfRecord
+	unresolved     map[string]bool
 	search, labels map[string]string
 	usage          string
 	days, kind     int
@@ -39,14 +40,23 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 	if e != nil {
 		return e
 	}
-	l := &shelfListing{store: s, records: map[string]*shelfRecord{}, search: map[string]string{}, labels: map[string]string{}}
+	l := &shelfListing{store: s, unresolved: map[string]bool{}, records: map[string]*shelfRecord{}, search: map[string]string{}, labels: map[string]string{}}
 	var used int64
 	for _, r := range list {
 		l.records[r.Name] = r
 		used += r.Bytes
 	}
 	l.usage = fmt.Sprintf("%s / %d MiB  ·  保留 %d 天", size(used), s.policy.MiB, s.policy.Days)
-	entries := b.items
+	entries := b.items[:0]
+	for _, e := range b.items {
+		if r := l.records[e.name]; r != nil && r.Ref == nil {
+			entries = append(entries, e)
+		}
+	}
+	entries, e = l.project(ctx, list, entries)
+	if e != nil {
+		return e
+	}
 	b.items = nil
 	b.photos = nil
 	b.total = 0
@@ -65,7 +75,7 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 		if s.id == clipID && len(r.Formats) > 0 && r.Kind == "对象" {
 			label = r.Formats[0]
 		}
-		if !item.dir && (r.Kind == "文本" || filepath.Ext(item.name) == ".txt") {
+		if r.Ref == nil && !item.dir && (r.Kind == "文本" || filepath.Ext(item.name) == ".txt") {
 			if f, err := os.Open(filepath.Join(s.files, item.name)); err == nil {
 				chunk, _ := io.ReadAll(io.LimitReader(f, 8192))
 				f.Close()
@@ -126,6 +136,23 @@ func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 
 func (a *app) shelfAction(c command) bool {
 	switch c.Op {
+	case "pluginDetail":
+		if a.v.Settings == 6 && (c.Index == 1 || c.Index == 2) && a.v.Plugins != nil {
+			if a.pluginDetail == c.Index {
+				a.pluginDetail = 0
+			} else {
+				a.pluginDetail = c.Index
+			}
+			a.v.Plugins.Expanded = a.pluginDetail
+		}
+	case "addPlugin":
+		if a.v.Settings == 6 {
+			if c.Text != "" {
+				a.installPlugin([]byte(c.Text))
+			} else if files := a.pick("plugin", ""); len(files) > 0 {
+				a.installPluginFile(files)
+			}
+		}
 	case "shelfSettings":
 		if a.v.Settings == 0 {
 			a.remember()
@@ -133,6 +160,10 @@ func (a *app) shelfAction(c command) bool {
 		a.v.Settings = 6
 		a.historyFlags()
 		a.pluginPanel()
+	case "storage":
+		if a.v.Settings == 6 && c.Index >= stationAuto && c.Index <= stationLink {
+			a.pluginSettings(stationID, "storage", c.Index)
+		}
 	case "plugin", "pluginDays", "pluginQuota":
 		if a.v.Settings != 6 {
 			return true
@@ -164,7 +195,7 @@ func (a *app) shelfAction(c command) bool {
 		if a.v.Settings == 0 {
 			return true
 		}
-		if c.Index < 1 || c.Index >= len(shelves) {
+		if c.Index < 1 || c.Index >= a.cfg.providerCount() {
 			return true
 		}
 		s, e := a.cfg.store(c.Index)
@@ -178,7 +209,7 @@ func (a *app) shelfAction(c command) bool {
 			a.status(e.Error(), true)
 		}
 	case "shelfClear":
-		if a.v.Settings == 6 && c.Index > 0 && c.Index < len(shelves) {
+		if a.v.Settings == 6 && c.Index > 0 && c.Index < a.cfg.providerCount() {
 			a.confirmPrune(c.Index, nil)
 		}
 	case "shelfDelete":
@@ -204,11 +235,11 @@ func (a *app) shelfAction(c command) bool {
 		a.anchor = -1
 		a.reorder()
 	case "shelfAdd":
-		if a.v.Shelf == stationID {
+		if a.v.Shelf >= stationID {
 			a.requestAdd()
 		}
 	case "sendStation":
-		if a.b == nil || !a.v.listing() || !a.cfg.enabled(stationID) || a.v.Shelf == stationID || len(a.selection) == 0 {
+		if a.b == nil || !a.v.listing() || !a.cfg.enabled(stationID) || a.v.Shelf >= stationID || len(a.selection) == 0 {
 			return true
 		}
 		if !a.v.Local {
@@ -247,7 +278,7 @@ func (a *app) shelfAction(c command) bool {
 		}
 		a.deposit(paths, nil)
 	case "shelfPaste":
-		if a.v.Shelf == stationID {
+		if a.v.Shelf >= stationID {
 			device := a.device
 			a.run("正在读取剪切板…", func(ctx context.Context, _ progress) (func(), error) {
 				paths, items, e := device.Capture(false, true)
@@ -272,7 +303,7 @@ func (a *app) shelfAction(c command) bool {
 	return true
 }
 func (a *app) manualFiles(paths []string) {
-	if a.v.Shelf != stationID {
+	if a.v.Shelf < stationID {
 		a.status("剪切板仅显示历史记录，请将文件放入中转站", false)
 		return
 	}
@@ -288,10 +319,14 @@ func (a *app) deposit(paths []string, items []capture) {
 	a.importShelf(paths, items, nil)
 }
 func (a *app) importShelf(paths []string, items []capture, selection *app) {
-	if !a.cfg.enabled(stationID) {
+	target := stationID
+	if a.v.Shelf >= stationID {
+		target = a.v.Shelf
+	}
+	if !a.cfg.enabled(target) {
 		return
 	}
-	s, e := a.cfg.store(stationID)
+	s, e := a.cfg.store(target)
 	if e != nil {
 		a.status(e.Error(), true)
 		return
@@ -352,12 +387,12 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 			}
 			items = append(items, capture{Name: filepath.Base(src), Kind: kind, File: src})
 		}
-		name, err := s.insert(ctx, items, keep)
+		name, err := s.insertBatch(ctx, items, keep, selection != nil || clips != nil)
 		if err != nil {
 			return nil, err
 		}
 		return func() {
-			if a.v.Shelf == stationID {
+			if a.v.Shelf >= stationID {
 				op := "refresh"
 				if !a.v.ShelfTop {
 					op = "shelf"
@@ -367,7 +402,7 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 				}
 				a.explore(s.files, name, op)
 			} else {
-				a.status(fmt.Sprintf("已将 %d 项复制到文件中转站", len(items)), false)
+				a.status(fmt.Sprintf("已放入 %d 项", len(items)), false)
 			}
 		}, nil
 	})
@@ -378,7 +413,7 @@ func (a *app) confirmPrune(id int, selected map[string]bool) {
 		a.status(e.Error(), true)
 		return
 	}
-	title := "清空" + shelves[id].Name + "？"
+	title := "清空" + a.cfg.provider(id).Name + "？"
 	if selected != nil {
 		title = fmt.Sprintf("移除选中的 %d 项？", len(selected))
 	}
@@ -418,6 +453,11 @@ func (a *app) restoreClip() {
 			return nil, err
 		}
 		return func() {
+			defer func() {
+				if recover() != nil {
+					a.pausePlugin(clipID)
+				}
+			}()
 			if e := a.device.Restore(in); e != nil {
 				a.status(e.Error(), true)
 			} else {

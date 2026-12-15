@@ -38,6 +38,12 @@ func (s shelfStore) rename(expected *shelfRecord, name string) error {
 	if name == current.Name {
 		return nil
 	}
+	if current.Ref != nil && !current.Ref.Directory && !strings.EqualFold(filepath.Ext(name), filepath.Ext(current.Name)) {
+		return errors.New("引用需保留原扩展名")
+	}
+	if !strings.EqualFold(current.Name, name) && s.hasName(list, name) {
+		return errNameTaken
+	}
 	if current.Key != "" && !strings.EqualFold(filepath.Ext(name), filepath.Ext(current.Name)) {
 		return errors.New("剪切板快照需保留原扩展名")
 	}
@@ -48,7 +54,7 @@ func (s shelfStore) rename(expected *shelfRecord, name string) error {
 	}
 	from, to := filepath.Join(s.files, current.Name), filepath.Join(s.files, name)
 	info, err := os.Lstat(from)
-	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+	if current.Ref == nil && (err != nil || (!info.IsDir() && !info.Mode().IsRegular())) {
 		return errRenameStale
 	}
 	next := *current
@@ -72,11 +78,17 @@ func (s shelfStore) rename(expected *shelfRecord, name string) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	if err = moveLeaf(from, to); err != nil {
+	movePayload := func(from, to string) error {
+		if current.Ref != nil {
+			return nil
+		}
+		return moveLeaf(from, to)
+	}
+	if err = movePayload(from, to); err != nil {
 		return err
 	}
 	if err = moveLeaf(oldDir, newDir); err != nil {
-		return errors.Join(err, moveLeaf(to, from))
+		return errors.Join(err, movePayload(to, from))
 	}
 	meta = filepath.Join(newDir, filepath.Base(meta))
 	if err = os.Rename(meta, filepath.Join(newDir, "entry.json")); err != nil {
@@ -84,7 +96,7 @@ func (s shelfStore) rename(expected *shelfRecord, name string) error {
 		if back == nil {
 			meta = filepath.Join(oldDir, filepath.Base(meta))
 		}
-		return fmt.Errorf("无法更新记录 · %w", errors.Join(err, back, moveLeaf(to, from)))
+		return fmt.Errorf("无法更新记录 · %w", errors.Join(err, back, movePayload(to, from)))
 	}
 	return nil
 }

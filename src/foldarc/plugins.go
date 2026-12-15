@@ -22,30 +22,52 @@ const (
 )
 
 type pluginPrefs struct {
+	Storage          int
 	State, MiB, Days int
 	Objects          bool `json:",omitempty"`
 }
 
 func (p pluginPrefs) valid() bool {
-	return p.State >= 0 && p.State <= removed && slices.Contains([]int{0, 32, 128, 512, 2048}, p.MiB) && slices.Contains([]int{0, 1, 7, 30}, p.Days)
+	return p.Storage >= stationAuto && p.Storage <= stationLink && p.State >= 0 && p.State <= removed && slices.Contains([]int{0, 32, 128, 512, 2048}, p.MiB) && slices.Contains([]int{0, 1, 7, 30}, p.Days)
 }
 func (p preferences) plugin(id int) pluginPrefs {
+	m := p.provider(id)
+	if m.ID == "" {
+		return pluginPrefs{State: removed}
+	}
+	if id >= len(shelves) {
+		v := pluginPrefs{MiB: m.QuotaMiB, Days: m.Days, Storage: stationCopy}
+		if p.extra.slots[id-len(shelves)].Enabled && p.faulted&(1<<id) == 0 {
+			v.State = activated
+		}
+		return v
+	}
 	v := p.Clip
 	if id == stationID {
 		v = p.Station
 	}
 	if v.MiB == 0 {
-		v.MiB = shelves[id].QuotaMiB
+		v.MiB = m.QuotaMiB
 	}
 	if v.Days == 0 {
-		v.Days = shelves[id].Days
+		v.Days = m.Days
+	}
+	if p.faulted&(1<<id) != 0 {
+		v.State = installedOff
 	}
 	return v
 }
 func (p preferences) enabled(id int) bool {
-	return id > 0 && id < len(shelves) && p.plugin(id).State == activated && (id != clipID || historyAvailable)
+	return id > 0 && id < p.providerCount() && p.plugin(id).State == activated && (id != clipID || historyAvailable)
 }
-func (p preferences) hasShelves() bool { return p.enabled(clipID) || p.enabled(stationID) }
+func (p preferences) hasShelves() bool {
+	for id := 1; id < p.providerCount(); id++ {
+		if p.enabled(id) {
+			return true
+		}
+	}
+	return false
+}
 
 type shelfStore struct {
 	id          int
@@ -57,7 +79,8 @@ func (p preferences) store(id int) (shelfStore, error) {
 	s := shelfStore{id: id, policy: p.plugin(id)}
 	var base string
 	var err error
-	switch shelves[id].Source {
+	manifest := p.provider(id)
+	switch manifest.Source {
 	case "clipboard":
 		base, err = shelfHome()
 		if err != nil {
@@ -81,7 +104,11 @@ func (p preferences) store(id int) (shelfStore, error) {
 	default:
 		return s, errors.New("未知的存储提供程序")
 	}
-	s.base = filepath.Join(base, shelves[id].ID+"-v1")
+	storeName := manifest.ID + "-v1"
+	if id >= len(shelves) {
+		storeName = "module-" + storeName
+	}
+	s.base = filepath.Join(base, storeName)
 	if !filepath.IsAbs(s.base) {
 		return s, errors.New("插件目录不可用")
 	}
@@ -91,7 +118,7 @@ func (p preferences) store(id int) (shelfStore, error) {
 
 func (s shelfStore) ensure() error {
 	parent := filepath.Dir(s.base)
-	if s.id == stationID {
+	if s.id >= stationID {
 		if home, e := shelfHome(); e == nil && fileKey(home) == fileKey(filepath.Dir(parent)) {
 			if err := os.MkdirAll(home, 0700); err != nil {
 				return err
@@ -114,7 +141,7 @@ func (p preferences) shelfAt(path string) (shelfStore, bool) {
 	if path == "" || path == pcPath || !p.hasShelves() {
 		return shelfStore{}, false
 	}
-	for id := 1; id < len(shelves); id++ {
+	for id := 1; id < p.providerCount(); id++ {
 		if !p.enabled(id) {
 			continue
 		}
@@ -130,6 +157,8 @@ func (p preferences) shelfAt(path string) (shelfStore, bool) {
 }
 
 type shelfPanel struct {
+	Expanded                                                                int
+	Extra                                                                   []userPluginRow
 	Report                                                                  cacheReport
 	Clip, Station                                                           pluginPrefs
 	History                                                                 bool
@@ -145,7 +174,7 @@ func (a *app) pluginPanel() {
 	} else {
 		tmp = filepath.Join(tmp, workFolder)
 	}
-	panel := &shelfPanel{Clip: c.policy, Station: s.policy, History: historyAvailable, ClipPath: c.files, StationPath: s.files, Temp: tmp, Diagnostic: a.plugins.notice, ClipUsage: "正在统计…", StationUsage: "正在统计…", Cache: "正在统计…"}
+	panel := &shelfPanel{Expanded: a.pluginDetail, Extra: a.cfg.userRows(), Clip: c.policy, Station: s.policy, History: historyAvailable, ClipPath: c.files, StationPath: s.files, Temp: tmp, Diagnostic: a.plugins.notice, ClipUsage: "正在统计…", StationUsage: "正在统计…", Cache: "正在统计…"}
 	a.v.Plugins = panel
 	cfg := a.cfg
 	measureCache := a.v.Settings == 4
@@ -154,6 +183,18 @@ func (a *app) pluginPanel() {
 		file = a.b.outputFile()
 	}
 	go func() {
+		defer func() {
+			if recover() != nil {
+				select {
+				case a.update <- func() {
+					if a.v.Plugins == panel {
+						a.pluginMessage("插件用量读取失败", true)
+					}
+				}:
+				default:
+				}
+			}
+		}()
 		cu, su := c.usage(), s.usage()
 		ca := cacheReport{}
 		if measureCache {
@@ -171,9 +212,14 @@ func (a *app) pluginPanel() {
 	}()
 }
 func (a *app) pluginSettings(id int, action string, value int) {
-	if id < 1 || id >= len(shelves) {
+	if id >= len(shelves) {
+		a.changeUserPlugin(id, action)
 		return
 	}
+	if id < 1 || a.cfg.provider(id).ID == "" {
+		return
+	}
+
 	p := a.cfg
 	p.preservePlugins(0)
 	v := p.plugin(id)
@@ -193,11 +239,17 @@ func (a *app) pluginSettings(id int, action string, value int) {
 			return
 		}
 		v.State = activated
+		p.faulted &^= 1 << id
 	case "objects":
 		if id != clipID || v.State == removed {
 			return
 		}
 		v.Objects = !v.Objects
+	case "storage":
+		if id != stationID || v.State == removed {
+			return
+		}
+		v.Storage = value
 	case "quota":
 		v.MiB = value
 	case "days":
@@ -229,7 +281,11 @@ func (a *app) pluginSettings(id int, action string, value int) {
 	}
 	a.cfg = p
 	a.resetPlugins()
-	if a.v.listing() {
+	if a.v.Shelf == id && !a.cfg.enabled(id) {
+		settings := a.v.Settings
+		a.emptyWorkspace()
+		a.v.Settings = settings
+	} else if a.v.listing() {
 		a.treeRows()
 	}
 	a.pluginPanel()

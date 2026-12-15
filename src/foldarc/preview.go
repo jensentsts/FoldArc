@@ -211,6 +211,20 @@ func (a *app) refreshPreview() {
 			p.Modified = mod.Format("2006-01-02 15:04:05")
 		}
 	}
+	if id >= 0 && b.shelf != nil {
+		if r := b.reference(b.items[id].name); r != nil {
+			if r.Directory || b.shelf.unresolved[b.items[id].name] {
+				p.Info = "引用"
+				p.Note = "双击打开原文件夹"
+				if b.shelf.unresolved[b.items[id].name] {
+					p.Note = "原路径不可用，打开时尝试查找改名后的原件"
+				}
+				p.add("text", r.Path)
+				a.v.Preview = p
+				return
+			}
+		}
+	}
 	if d := b.tree.dirs[id]; d != nil {
 		p.Info = "文件夹"
 		if id == rootID {
@@ -223,8 +237,8 @@ func (a *app) refreshPreview() {
 					p.Info = "按日期、类型或内容查找"
 					p.Note = "单选后按 Ctrl+C 还原"
 				} else {
-					p.Info = "已保存在临时目录"
-					p.Note = "拖入文件或按 Ctrl+V 放入副本"
+					p.Info = a.v.ShelfUsage
+					p.Note = "拖入文件或按 Ctrl+V 放入"
 				}
 			}
 		}

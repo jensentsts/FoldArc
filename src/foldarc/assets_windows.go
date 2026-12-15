@@ -35,6 +35,9 @@ func (a *app) iconKey(r row) string {
 	if a.b != nil && a.b.local && a.v.Screen == "list" && iconPath(a.b.file) && r.ID >= 0 && r.ID < len(a.b.items) {
 		name := a.b.items[r.ID].name
 		if filepath.IsLocal(name) && filepath.Base(name) == name {
+			if ref := a.b.reference(name); ref != nil {
+				return ""
+			}
 			return filepath.Join(a.b.file, name)
 		}
 	}

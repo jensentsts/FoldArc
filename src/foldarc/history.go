@@ -10,6 +10,7 @@ import (
 // Keep identifiers only. In particular, history must not keep open archive
 // readers, passwords, preview buffers or clipboard snapshots alive.
 type location struct {
+	folderID, shelfDays, shelfKind                       int
 	tabID                                                int
 	screen, file, dir, query, sort, photo, anchor, drive string
 	local, descending                                    bool
@@ -27,11 +28,12 @@ type journey struct {
 }
 
 type navigationHistory struct {
-	past, future []location
-	draft        *sourceDraft
-	moving       *journey
-	position     int
-	launching    bool
+	manager, workspace location
+	past, future       []location
+	draft              *sourceDraft
+	moving             *journey
+	position           int
+	launching          bool
 }
 
 func (a *app) itemKey(id int) string {
@@ -56,6 +58,7 @@ func (a *app) location() location {
 		p.tabID = t.id
 	}
 	p.file, p.local = a.b.outputFile(), a.b.local
+	p.folderID, p.shelfDays, p.shelfKind = a.v.FolderID, a.v.ShelfDays, a.v.ShelfKind
 	if n := a.v.DrivePicked; a.v.Computer && n > 0 && n <= len(a.v.Drives) {
 		p.drive = a.v.Drives[n-1].Name
 	}
@@ -304,6 +307,10 @@ func (a *app) restoreRows(p location, resume func()) {
 		}
 	}
 	reorder := a.order == nil || a.nav.dir != dir || a.query != p.query || a.sortBy != p.sort || a.descending != p.descending
+	if s := a.b.shelf; s != nil && (s.days != p.shelfDays || s.kind != p.shelfKind) {
+		s.days, s.kind = p.shelfDays, p.shelfKind
+		reorder = true
+	}
 	a.nav.dir, a.nav.reenter = dir, 0
 	if a.v.Failed {
 		a.status("就绪", false)

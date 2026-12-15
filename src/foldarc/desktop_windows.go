@@ -667,6 +667,11 @@ func desktop(a *app) error {
 		if a.v.listing() && mouse.enabled() && !mouse.expanded && len(a.order) > 0 && (len(commands) > 0 || len(drops) > 0) {
 			a.nav.top = max(0, int(mouse.scrollPosition()/mouse.rowHeight())*mouse.across()-a.v.leadingSlots())
 		}
+		if len(drops) > 0 && inSettings && a.v.Settings == 6 {
+			a.installPluginFile(drops)
+			mouse.dropTree = false
+			drops = nil
+		}
 		if len(drops) > 0 {
 			if inSettings {
 				a.act(command{Op: "settings"})

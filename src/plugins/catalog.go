@@ -93,7 +93,7 @@ func Official(id string) Manifest {
 	b, e := bundle.ReadFile(id + ".json")
 	m, err := Parse(b)
 	if e != nil || err != nil || m.ID != id {
-		panic("invalid bundled plugin " + id)
+		return Manifest{}
 	}
 	return m
 }

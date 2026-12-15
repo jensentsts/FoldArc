@@ -4,35 +4,45 @@
 
 **简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
-**像打开文件夹一样打开压缩包。** 在 ZIP 里再打开一层 7Z，翻几页 PDF，找到需要的那张图纸，直接拖到桌面。无需先把两个包全部解压。
+**从旧包挑资料，把刚复制的截图加进去，再交付一个新包。** 叠卷把本地文件夹、压缩包、剪切板和中转站放进同一棵目录树。中途切到别处，回来还能接着整理。
 
-**[下载 1.5.3](#下载与安装)**　·　[使用手册](docs/guide.zh-CN.md)　·　[支持的格式](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)　·　[1.6 开发预览](#16-开发预览)
+**[下载 1.6.0](#下载与安装)**　·　[使用手册](docs/guide.zh-CN.md)　·　[文件工作台](#文件工作台)　·　[插件开发](docs/plugins.zh-CN.md)　·　[格式](docs/guide.zh-CN.md#格式)　·　[命令行](docs/guide.zh-CN.md#命令行)
 
-**[副本清理](docs/guide.zh-CN.md#副本清理)**　在 Word 里保存并关闭包内文档，回到叠卷点「检查修改」。叠卷会检查工作副本是否仍被占用、哪些文件有改动。根据压缩格式，你可以写回原包、另存新包或保留副本。即使内容没变，清理前也会先询问。
+![评审资料从三个来源汇入文件中转站，核对后另存为 ZIP。外部编辑的工作副本可以检查修改，再决定保留或清理。](docs/workflow.svg)
 
-外部看图、复制和拖出产生的临时文件，可以在「设置 → 密码与缓存」集中清理。等传输完成后再清理，原压缩包和已经粘贴到目标目录的文件都会保留。
+**[副本清理](docs/guide.zh-CN.md#副本清理)**　从包里打开一份文档，改完关掉 Word，文件究竟存在哪里？回到叠卷点「检查修改」，能看到哪些副本还被占用、哪些有改动。根据格式，你可以写回、另存新包或保留工作副本。即使内容没变，清理前也会先询问。
 
-![在示例项目.zip 中选中图纸与说明.zip，右侧按解压后的大小显示各目录占比](docs/archive-usage.png)
+### 三处资料，一次交付
 
-图中，内层压缩包里的「施工图」占解压后总大小的 **48.3%**。在右侧点进「施工图」，就能继续看里面哪些文件最占空间。切换目录后，占比会按当前目录重新计算。
+1. **从包里挑。** 打开项目 ZIP，点进内层压缩包，预览图纸，只把需要的目录放入中转站。
+2. **把漏掉的补上。** 从本地文件夹添入报告。Windows 上还可以从剪切板历史找回刚才的截图，或直接在中转站按 `Ctrl+V`。
+3. **核对后保存。** 选中所需项目点「压缩所选」，在草稿里调整名称和保存位置，按 `Ctrl+S`。原包默认只读。
+
+压缩工具如 [7-Zip](https://www.7-zip.org/) 擅长管理压缩包，[Dropover](https://dropoverapp.com/) 让你跨窗口暂存文件、整理成 ZIP，[CopyQ](https://hluk.github.io/CopyQ/) 方便检索和编辑剪切板历史。**叠卷把这几步接在同一个文件列表里**，从包内预览、跨来源收集到编辑后检查副本，都能沿用熟悉的选择、拖放和返回操作。
+
+工作台插件按需启用。Windows 的剪切板历史默认关闭，仅在叠卷运行时记录新复制的内容，历史未加密。[了解存储方式和保留期限](docs/guide.zh-CN.md#官方插件)
 
 ## 下载与安装
 
-[正式版 1.5.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.5.3) · 文件在本机处理。表中为下载大小。
+[正式版 1.6.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.0) · 文件在本机处理。完整包大小请看发布页。
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE · 7.99 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP · 8.04 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG · 5.80 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP · 5.79 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上和 Windows 11 使用原生界面。便携版请完整解压后启动 `FoldArc.exe`。Windows 安装程序未签名。
 
 macOS 和 Linux 在默认浏览器中打开本地界面。macOS 版未使用 Developer ID 签名，也未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
 
 ## 在包里找文件
+
+![在示例项目.zip 中查看图纸与说明.zip 的目录占比](docs/archive-usage.png)
+
+图中的「施工图」占内层包解压后大小的 **48.3%**。点进这个目录，占比会按当前目录重新计算。
 
 | 要做的事 | 在叠卷里怎么做 |
 | --- | --- |
@@ -60,9 +70,9 @@ Windows 优先使用系统 PDF 渲染器，其他平台可安装 Poppler。SVG�
 
 可创建 ZIP、7Z、RAR、ISO、TAR 系列等格式。7Z 使用 LZMA2。内置 RAR5 仅支持存储，要压缩 RAR 需另装 RAR 命令行工具。ZIP / CBZ 加密使用 AES-256，文件名仍可见，单个源文件上限为 120 MiB。[格式与算法](docs/guide.zh-CN.md#格式) · [分卷与镜像](docs/guide.zh-CN.md#分卷镜像与文件关联)
 
-## 1.6 开发预览
+## 文件工作台
 
-**[文件工作台](docs/guide.zh-CN.md#文件工作台)** 目前在本地测试，以上 1.5.3 下载包尚未包含此功能。
+在标题栏切换工作台和资源管理器。返回时，叠卷会尽量恢复上次浏览的位置和选择。[查看操作说明](docs/guide.zh-CN.md#文件工作台)
 
 在 Windows 上，选中文件按 `空格` 就能快速查看，方向键连续翻看，`Esc` 回到列表。右侧预览栏收起来也能用。`Alt+Enter` 查看属性，选中本地文件、文件夹或磁盘时会打开 Windows 属性页，选中包内文件时会显示包内位置和压缩前后的大小。需要系统扩展时按 `Shift+F10`。
 
@@ -83,7 +93,11 @@ Windows 优先使用系统 PDF 渲染器，其他平台可安装 Poppler。SVG�
 在 **设置 → 插件** 分别启用。两个官方插件都随程序提供，可以离线重装，默认关闭。
 
 - **剪切板**　在 Windows 桌面版中，按日期、类型、文字片段或应用格式查找最近复制的内容。选中一项按 `Ctrl+C` 可以还原。文字直接显示摘要，预览里能选几句复制，也能一键取用全文。可选保留原始二进制格式。历史保存在本机，未加密。
-- **文件中转站**　从本地文件夹或打开的压缩包选取文件放入，也可以拖入、按 `Ctrl+V` 粘贴。叠卷按设定的期限和容量保留独立副本，更新程序时沿用原记录。选好后直接「压缩所选」，也可加入已有草稿。
+- **文件中转站**　从本地文件夹或打开的压缩包选取文件放入，也可以拖入、按 `Ctrl+V` 粘贴。智能模式引用稳定的本地原件，包内文件和截图保存副本。原件可能被删除时，请先选「始终保存副本」。更新程序沿用原记录，保留期限和容量限制仍生效。选好后直接「压缩所选」，也可加入已有草稿。
+
+![叠卷设置中的工作台插件、已添加的评审资料与预览插件](docs/plugins.png)
+
+还需要独立存放的一组文件？下载[评审资料示例](docs/examples/review-shelf.json)，把 JSON 拖进「设置 → 插件」并启用，就会多一个独立入口。
 
 [查看保留期限与清理方式](docs/guide.zh-CN.md#官方插件) · [开发接口与清单校验](docs/plugins.zh-CN.md)
 

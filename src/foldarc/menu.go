@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"path"
-	"path/filepath"
 	"strings"
 )
 
@@ -498,7 +497,7 @@ func nativeMenus() string {
 		case "joinDraft":
 			conditional = ` v-if="v.HasDraft"`
 		case "sendStation":
-			conditional = ` v-if="cfg.Station.State==1&&v.Shelf!=2"`
+			conditional = ` v-if="cfg.Station.State==1&&!(v.Shelf>=2)"`
 		case "undoBin":
 			conditional = ` v-if="canUndoRemoval"`
 		case "deleteLocal":
@@ -607,7 +606,10 @@ func (a *app) copyText(base bool) string {
 			} else if a.sources != nil {
 				name = a.sources.paths[id]
 			} else if a.b.local {
-				name = filepath.Join(a.b.file, name)
+				name = a.checkedLocal(name)
+				if name == "" {
+					return ""
+				}
 			}
 			names = append(names, name)
 		}

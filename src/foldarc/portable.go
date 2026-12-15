@@ -402,7 +402,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/paste" {
 		tree := r.URL.Query().Get("tree") == "1"
-		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || !a.v.listing() || !tree && (a.v.Options == nil && a.v.Shelf != stationID || a.v.ReadOnly) {
+		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || !a.v.listing() || !tree && (a.v.Options == nil && a.v.Shelf < stationID || a.v.ReadOnly) {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -467,7 +467,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			a.applyDraftOptions(options)
 			a.uploadTree(parts)
-		} else if a.v.Shelf == stationID {
+		} else if a.v.Shelf >= stationID {
 			var items []capture
 			for _, p := range parts {
 				data := p.data

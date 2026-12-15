@@ -24,7 +24,7 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		h            uintptr
 	}
 	localView := false
-	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "archives", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}, {"historyNext", "right", "forwardDir", 0}, {"historyBack", "left", "backDir", 0}}
+	buttons := []btn{{"settings", "gear", "settings", 0}, {"toLight", "sun", "light", 0}, {"toDark", "moon", "dark", 0}, {"openTop", "folder", "open", 0}, {"newTop", "box", "archives", 0}, {"managerTop", "workbench", "manager", 0}, {"resume", "list", "list", 0}, {"home", "home", "home", 0}, {"historyNext", "right", "forwardDir", 0}, {"historyBack", "left", "backDir", 0}}
 	for i := range buttons {
 		b := &buttons[i]
 		b.h = ui("titlebar_add_caption_button", bar, 0)
@@ -71,6 +71,9 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		if localView {
 			key += "|local"
 		}
+		if v.inWorkspace() {
+			key += "|workspace"
+		}
 		if v.Dialog != nil {
 			key += "?"
 		}
@@ -110,11 +113,13 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 			case "home":
 				show = show && v.Screen != "home"
 			case "list":
-				show = show && v.HasBook && (v.Draft || v.Screen == "home")
+				show = show && v.HasBook && v.Screen == "home"
 			case "open":
 				show = show && v.Screen != "home"
 			case "archives":
-				show = show && (v.listing() && !v.Draft || v.Screen == "home")
+				show = show && (v.listing() && !v.inWorkspace() || v.Screen == "home")
+			case "manager":
+				show = show && v.inWorkspace()
 			}
 			if v.Dialog != nil {
 				show = false

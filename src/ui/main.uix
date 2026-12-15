@@ -132,14 +132,46 @@ button.flat:hover{background:var(--btn-hover);}
 .cachePane{gap:8px;padding-right:10px;}
 .cachePane .option{height:43px;}
 .cachePane .seg{height:29px;}
-.pluginPane{gap:10px;padding-right:10px;}
-.pluginPane .panel{padding:8px 15px;gap:4px;}
-.pluginPane .option{height:36px;gap:8px;}
+.pluginPane{gap:12px;padding-right:12px;padding-bottom:24px;}
+.moduleTitle{height:36px;flex-direction:row;align-items:center;gap:10px;}
+.moduleGroup{flex-direction:row;align-items:center;gap:14px;padding:10px 0 0 2px;}
+.moduleGroupTitle{font-size:15px;font-weight:600;color:var(--fg);}
+.moduleMark{width:42px;height:42px;align-items:center;justify-content:center;border-radius:11px;background:#e1ebff;}
+.moduleMark .glyph{color:#245dc2;}
+.night .moduleMark{background:#233656;}
+.night .moduleMark .glyph{color:#99c3ff;}
+.stationMark{background:#d7f4ed;}
+.stationMark .glyph{color:#007763;}
+.night .stationMark{background:#153f39;}
+.night .stationMark .glyph{color:#7be3cb;}
+.officeMark{background:#ffebd6;}
+.officeMark .glyph{color:#a3540a;}
+.night .officeMark{background:#493524;}
+.night .officeMark .glyph{color:#ffbe84;}
+.boardMark{background:#ede6ff;}
+.boardMark .glyph{color:#7247b8;}
+.night .boardMark{background:#352e50;}
+.night .boardMark .glyph{color:#c3aaff;}
+.moduleRow{height:66px;flex-direction:row;align-items:center;gap:15px;}
+.moduleText{gap:4px;flex:1;min-width:0;}
+.moduleNote{white-space:nowrap;color:var(--fg-3);font-size:13px;height:20px;}
+.moduleButton{height:32px;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:0 9px;border-radius:6px;}
+.moduleButton:hover{background:var(--border-subtle);}
+.moduleButton label{font-size:13px;color:var(--fg);}
+.pluginPane .minorLabel{width:105px;font-size:13px;color:var(--fg);}
+.pluginPane .part{gap:6px;padding:3px 0 6px 0;}
+.pluginPane .stateLine{font-size:13px;color:var(--fg);height:22px;}
+.pluginPane .panel{padding:8px 17px;gap:4px;}
+.pluginPane .option{height:40px;gap:8px;}
 .pluginPane .seg,.shelfBar .seg{height:28px;padding:0 9px;border-radius:6px;}
 .pluginPane .seg label,.shelfBar .seg label{font-size:13px;}
-.pluginPane .h2{font-size:17px;}
+.pluginPane .h2{font-size:20px;}
 .pluginPane .detail{height:20px;}
-.pluginPane .pluginName{font-size:15px;font-weight:600;}
+.pluginPane .pluginName{white-space:nowrap;height:21px;font-size:15px;font-weight:600;color:var(--fg);}
+.pluginPane .settingInfo{height:28px;align-items:center;flex-direction:row;gap:10px;}
+.pluginPane .settingHelp{font-size:12px;color:var(--fg-3);padding:0 0 6px 113px;}
+.pluginPane .moduleAction{padding:0 13px;height:32px;}
+
 .shelfBar{height:36px;flex-direction:row;align-items:center;gap:4px;padding:1px 10px 5px 10px;}
 .shelfBar .seg{height:26px;border-color:transparent;}
 .shelfBar .small{font-size:12px;}
@@ -668,7 +700,7 @@ button.flat:hover{background:var(--btn-hover);}
  <div class="head" v-show="settings">
   <div id="backSettings" class="tool" @click="doIt('settings')"><!--@back--></div><label class="name">设置</label><div class="flex"/>
   <div id="manageInstall" class="aboutLink" v-show="tab==6&&installed" @click="doIt('manageInstall')"><label>卸载应用</label><!--@external--></div>
-  <div id="restore" v-show="tab!=6" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
+  <div id="restore" v-show="tab!=6&&tab!=5&&tab!=3" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
  </div>
  <div class="settings" v-show="settings">
   <div class="rail">
@@ -772,32 +804,57 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="line"/>
     <div class="option"><!--@sheet--><label class="sub flex">工程图与电路板</label><toggle :checked="!cfg.DisableDrawings" @change="doIt('pref',0,'drawings')"/></div>
    </div>
-   <label class="caption">可选组件 · 需在本机安装</label>
-   <div class="panel">
-    <div class="option"><!--@slide--><label class="sub flex">LibreOffice · Office / Visio</label><toggle :checked="!!cfg.OfficeGraphics" @change="doIt('pref',0,'officeGraphics')"/></div>
-    <div class="line"/>
-    <div class="option"><!--@app--><label class="sub flex">KiCad · PCB</label><toggle :checked="!!cfg.EngineeringTools" @change="doIt('pref',0,'engineeringTools')"/></div>
-   </div>
    <label class="caption">滚轮滚动 · Ctrl + 滚轮缩放</label>
   </div>
   <ScrollView id="pluginsScroll" class="scroll" v-show="tab==5">
    <div class="pluginPane">
-    <div class="option"><label class="h2">官方插件</label><label class="detail flex">随叠卷提供 · 可离线重装 · 卸载保留数据</label><div class="tool" id="pluginScan" @click="doIt('shelfScan')"><!--@restore--></div></div>
+    <div class="moduleTitle"><label class="h2">插件</label><label class="detail flex">拖入 JSON 清单即可添加</label><div class="seg moduleAction" id="addPlugin" @click="doIt('addPlugin')"><!--@plus--><label class="sub">添加插件</label></div><div class="tool" id="pluginScan" @click="doIt('shelfScan')"><!--@restore--></div></div>
+    <label class="stateLine" v-show="!!v.Plugins.Diagnostic">{{v.Plugins.Diagnostic}}</label>
+    <div class="moduleGroup"><label class="moduleGroupTitle">工作台插件</label><label class="moduleNote flex">随叠卷提供 · 可离线重装 · 卸载保留数据</label></div>
     <div class="panel">
-     <div class="option"><!--@paste--><label class="pluginName">剪切板</label><label class="small flex">{{v.Plugins.ClipUsage}}</label><div id="p1Open" class="seg" v-show="v.Plugins.History&&v.Plugins.Clip.State==1" @click="doIt('shelfOpen',1,'go')"><label class="sub">打开</label></div><div id="p1on" class="seg" v-show="v.Plugins.History&&v.Plugins.Clip.State==0" @click="doIt('plugin',1,'on')"><label class="sub">启用历史</label></div><div id="p1off" class="seg" v-show="v.Plugins.Clip.State==1" @click="doIt('plugin',1,'off')"><label class="sub">停用</label></div><div id="p1remove" class="seg" v-show="v.Plugins.Clip.State!=2" @click="doIt('plugin',1,'remove')"><label class="sub">卸载</label></div><div id="p1install" class="seg" v-show="v.Plugins.Clip.State==2" @click="doIt('plugin',1,'install')"><label class="sub">重新安装</label></div></div>
-     <label class="detail">启用后，仅在叠卷运行时记录新复制的图文和文件路径。历史未加密，可能包含敏感信息。</label>
-     <div class="option" v-show="v.Plugins.Clip.State!=2"><label class="small">上限 MiB</label><div id="p1Size32" class="seg" :class="v.Plugins.Clip.MiB==32?'active':''" @click="doIt('pluginQuota',1,'32')"><label class="sub">32</label></div><div id="p1Size128" class="seg" :class="v.Plugins.Clip.MiB==128?'active':''" @click="doIt('pluginQuota',1,'128')"><label class="sub">128</label></div><div id="p1Size512" class="seg" :class="v.Plugins.Clip.MiB==512?'active':''" @click="doIt('pluginQuota',1,'512')"><label class="sub">512</label></div><div id="p1Size2048" class="seg" :class="v.Plugins.Clip.MiB==2048?'active':''" @click="doIt('pluginQuota',1,'2048')"><label class="sub">2048</label></div><div class="rule"/><label class="small">保留</label><div id="p1Age1" class="seg" :class="v.Plugins.Clip.Days==1?'active':''" @click="doIt('pluginDays',1,'1')"><label class="sub">1 天</label></div><div id="p1Age7" class="seg" :class="v.Plugins.Clip.Days==7?'active':''" @click="doIt('pluginDays',1,'7')"><label class="sub">7 天</label></div><div id="p1Age30" class="seg" :class="v.Plugins.Clip.Days==30?'active':''" @click="doIt('pluginDays',1,'30')"><label class="sub">30 天</label></div></div>
-     <div class="option" v-show="v.Plugins.Clip.State!=2"><label class="sub">保留应用原始格式</label><label class="detail flex">含可读取的二进制对象 · 单次最多 96 MiB</label><toggle id="p1objects" :checked="v.Plugins.Clip.Objects" @change="doIt('plugin',1,'objects')"/></div>
-     <div class="option"><label class="detail flex">{{v.Plugins.ClipPath}}</label><div class="tool" id="p1Folder" @click="doIt('shelfFolder',1)"><!--@explorer--></div><div class="seg" id="p1Clear" @click="doIt('shelfClear',1)"><!--@trash--><label class="sub">清空</label></div></div>
+     <div class="moduleRow"><div class="moduleMark clipMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M8 5H5v16h14V5h-3 M8 3h8v4H8z M9 12h6 M9 16h5"/></svg></div><div class="moduleText"><label class="pluginName">剪切板</label><label class="moduleNote">运行时记录新复制的内容，历史未加密。</label></div><div id="p1Open" class="moduleButton" v-show="v.Plugins.History&&v.Plugins.Clip.State==1" @click="doIt('shelfOpen',1,'go')"><!--@external--><label>打开</label></div><div id="p1settings" class="tool" :class="v.Plugins.Expanded==1?'active':''" @click="doIt('pluginDetail',1)"><!--@tune--></div><toggle id="p1switch" v-show="v.Plugins.History&&v.Plugins.Clip.State!=2" :checked="v.Plugins.Clip.State==1" @change="doIt('plugin',1,v.Plugins.Clip.State==1?'off':'on')"/><div id="p1install" class="seg" v-show="v.Plugins.Clip.State==2" @click="doIt('plugin',1,'install')"><label class="sub">重新安装</label></div></div>
+     <div class="part" v-show="v.Plugins.Expanded==1">
+      <div class="line"/>
+      <div class="settingInfo"><label class="small flex">{{v.Plugins.ClipUsage}}</label><label class="moduleNote" v-show="windowWidth>=1040">每个插件最多 512 项。</label></div>
+      <div v-show="v.Plugins.Clip.State!=2">
+
+       <div class="option"><label class="minorLabel">上限 MiB</label><div id="p1Size32" class="seg" :class="v.Plugins.Clip.MiB==32?'active':''" @click="doIt('pluginQuota',1,'32')"><label class="sub">32</label></div><div id="p1Size128" class="seg" :class="v.Plugins.Clip.MiB==128?'active':''" @click="doIt('pluginQuota',1,'128')"><label class="sub">128</label></div><div id="p1Size512" class="seg" :class="v.Plugins.Clip.MiB==512?'active':''" @click="doIt('pluginQuota',1,'512')"><label class="sub">512</label></div><div id="p1Size2048" class="seg" :class="v.Plugins.Clip.MiB==2048?'active':''" @click="doIt('pluginQuota',1,'2048')"><label class="sub">2048</label></div></div>
+       <div class="option"><label class="minorLabel">保留时间</label><div id="p1Age1" class="seg" :class="v.Plugins.Clip.Days==1?'active':''" @click="doIt('pluginDays',1,'1')"><label class="sub">1 天</label></div><div id="p1Age7" class="seg" :class="v.Plugins.Clip.Days==7?'active':''" @click="doIt('pluginDays',1,'7')"><label class="sub">7 天</label></div><div id="p1Age30" class="seg" :class="v.Plugins.Clip.Days==30?'active':''" @click="doIt('pluginDays',1,'30')"><label class="sub">30 天</label></div></div>
+       <div class="option" v-show="v.Plugins.Clip.State!=2"><label class="sub">保留应用原始格式</label><label class="detail flex">含可读取的二进制对象 · 单次最多 96 MiB</label><toggle id="p1objects" :checked="v.Plugins.Clip.Objects" @change="doIt('plugin',1,'objects')"/></div>
+      </div>
+      <div class="line"/>
+      <div class="option"><label class="detail flex">{{v.Plugins.ClipPath}}</label><div class="tool" id="p1Folder" @click="doIt('shelfFolder',1)"><!--@explorer--></div><div class="seg" id="p1Clear" @click="doIt('shelfClear',1)"><!--@trash--><label class="sub">清空</label></div><div id="p1remove" class="seg" v-show="v.Plugins.Clip.State!=2" @click="doIt('plugin',1,'remove')"><label class="sub">卸载</label></div></div>
+     </div>
     </div>
     <div class="panel">
-     <div class="option"><!--@station--><label class="pluginName">文件中转站</label><label class="small flex">{{v.Plugins.StationUsage}}</label><div id="p2Open" class="seg" v-show="v.Plugins.Station.State==1" @click="doIt('shelfOpen',2,'go')"><label class="sub">打开</label></div><div id="p2on" class="seg" v-show="v.Plugins.Station.State==0" @click="doIt('plugin',2,'on')"><label class="sub">启用</label></div><div id="p2off" class="seg" v-show="v.Plugins.Station.State==1" @click="doIt('plugin',2,'off')"><label class="sub">停用</label></div><div id="p2remove" class="seg" v-show="v.Plugins.Station.State!=2" @click="doIt('plugin',2,'remove')"><label class="sub">卸载</label></div><div id="p2install" class="seg" v-show="v.Plugins.Station.State==2" @click="doIt('plugin',2,'install')"><label class="sub">重新安装</label></div></div>
-     <label class="detail">仅接收主动添加、拖入或粘贴的内容。副本存入临时目录，原文件不受影响。</label>
-     <div class="option" v-show="v.Plugins.Station.State!=2"><label class="small">上限 MiB</label><div id="p2Size32" class="seg" :class="v.Plugins.Station.MiB==32?'active':''" @click="doIt('pluginQuota',2,'32')"><label class="sub">32</label></div><div id="p2Size128" class="seg" :class="v.Plugins.Station.MiB==128?'active':''" @click="doIt('pluginQuota',2,'128')"><label class="sub">128</label></div><div id="p2Size512" class="seg" :class="v.Plugins.Station.MiB==512?'active':''" @click="doIt('pluginQuota',2,'512')"><label class="sub">512</label></div><div id="p2Size2048" class="seg" :class="v.Plugins.Station.MiB==2048?'active':''" @click="doIt('pluginQuota',2,'2048')"><label class="sub">2048</label></div><div class="rule"/><label class="small">保留</label><div id="p2Age1" class="seg" :class="v.Plugins.Station.Days==1?'active':''" @click="doIt('pluginDays',2,'1')"><label class="sub">1 天</label></div><div id="p2Age7" class="seg" :class="v.Plugins.Station.Days==7?'active':''" @click="doIt('pluginDays',2,'7')"><label class="sub">7 天</label></div><div id="p2Age30" class="seg" :class="v.Plugins.Station.Days==30?'active':''" @click="doIt('pluginDays',2,'30')"><label class="sub">30 天</label></div></div>
-     <div class="option"><label class="detail flex">{{v.Plugins.StationPath}}</label><div class="tool" id="p2Folder" @click="doIt('shelfFolder',2)"><!--@explorer--></div><div class="seg" id="p2Clear" @click="doIt('shelfClear',2)"><!--@trash--><label class="sub">清空</label></div></div>
+     <div class="moduleRow"><div class="moduleMark stationMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M3 13l3-9h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 13h5l2 3h4l2-3h5 M9 8h6"/></svg></div><div class="moduleText"><label class="pluginName">文件中转站</label><label class="moduleNote">跨文件夹收集文件，随时拖出或打包。</label></div><div id="p2Open" class="moduleButton" v-show="v.Plugins.Station.State==1" @click="doIt('shelfOpen',2,'go')"><!--@external--><label>打开</label></div><div id="p2settings" class="tool" :class="v.Plugins.Expanded==2?'active':''" @click="doIt('pluginDetail',2)"><!--@tune--></div><toggle id="p2switch" v-show="v.Plugins.Station.State!=2" :checked="v.Plugins.Station.State==1" @change="doIt('plugin',2,v.Plugins.Station.State==1?'off':'on')"/><div id="p2install" class="seg" v-show="v.Plugins.Station.State==2" @click="doIt('plugin',2,'install')"><label class="sub">重新安装</label></div></div>
+     <div class="part" v-show="v.Plugins.Expanded==2">
+      <div class="line"/>
+      <div class="settingInfo"><label class="small flex">{{v.Plugins.StationUsage}}</label><label class="moduleNote" v-show="windowWidth>=1040">每个插件最多 512 项。</label></div>
+      <div v-show="v.Plugins.Station.State!=2">
+       <div class="option"><label class="minorLabel">存放方式</label><div id="storage0" class="seg" :class="v.Plugins.Station.Storage==0?'active':''" @click="doIt('storage',0)"><label class="sub">智能</label></div><div id="storage1" class="seg" :class="v.Plugins.Station.Storage==1?'active':''" @click="doIt('storage',1)"><label class="sub">始终保存副本</label></div><div id="storage2" class="seg" :class="v.Plugins.Station.Storage==2?'active':''" @click="doIt('storage',2)"><label class="sub">仅引用</label></div><label class="small flex" v-show="windowWidth>=1060">仅影响新放入的项目</label></div>
+       <label class="settingHelp" v-show="!v.Plugins.Station.Storage">本地文件使用引用，临时文件、包内文件和图文保存副本。原件丢失会使引用失效。</label>
+       <label class="settingHelp" v-show="v.Plugins.Station.Storage==1">保留放入时的完整内容，原件改名或删除不影响副本。</label>
+       <label class="settingHelp" v-show="v.Plugins.Station.Storage==2">仅接收有原路径的文件和目录。使用前核对原件，失效时请重新放入。</label>
+       <div class="option"><label class="minorLabel">上限 MiB</label><div id="p2Size32" class="seg" :class="v.Plugins.Station.MiB==32?'active':''" @click="doIt('pluginQuota',2,'32')"><label class="sub">32</label></div><div id="p2Size128" class="seg" :class="v.Plugins.Station.MiB==128?'active':''" @click="doIt('pluginQuota',2,'128')"><label class="sub">128</label></div><div id="p2Size512" class="seg" :class="v.Plugins.Station.MiB==512?'active':''" @click="doIt('pluginQuota',2,'512')"><label class="sub">512</label></div><div id="p2Size2048" class="seg" :class="v.Plugins.Station.MiB==2048?'active':''" @click="doIt('pluginQuota',2,'2048')"><label class="sub">2048</label></div></div>
+       <div class="option"><label class="minorLabel">保留时间</label><div id="p2Age1" class="seg" :class="v.Plugins.Station.Days==1?'active':''" @click="doIt('pluginDays',2,'1')"><label class="sub">1 天</label></div><div id="p2Age7" class="seg" :class="v.Plugins.Station.Days==7?'active':''" @click="doIt('pluginDays',2,'7')"><label class="sub">7 天</label></div><div id="p2Age30" class="seg" :class="v.Plugins.Station.Days==30?'active':''" @click="doIt('pluginDays',2,'30')"><label class="sub">30 天</label></div></div>
+
+      </div>
+      <div class="line"/>
+      <div class="option"><label class="detail flex">{{v.Plugins.StationPath}}</label><div class="tool" id="p2Folder" @click="doIt('shelfFolder',2)"><!--@explorer--></div><div class="seg" id="p2Clear" @click="doIt('shelfClear',2)"><!--@trash--><label class="sub">清空</label></div><div id="p2remove" class="seg" v-show="v.Plugins.Station.State!=2" @click="doIt('plugin',2,'remove')"><label class="sub">卸载</label></div></div>
+     </div>
     </div>
-    <label class="detail">每个插件最多保留 512 项，启用期间按时间和容量从最早的记录开始清理。重要内容请另存。</label>
-    <label class="detail">{{v.Plugins.Diagnostic}}</label>
+
+    <div class="moduleGroup" v-show="!!v.Plugins.Extra&&v.Plugins.Extra.length>0"><label class="moduleGroupTitle">已添加</label></div>
+    <div class="panel" v-show="!!v.Plugins.Extra&&v.Plugins.Extra.length>0"><div v-for="p in v.Plugins.Extra" :key="p.ID">
+     <div class="moduleRow"><div class="moduleMark clipMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8"/></svg></div><div class="moduleText"><label class="pluginName">{{p.Name}}</label><label class="moduleNote">{{p.Detail}}</label></div><div class="moduleButton" v-show="p.Enabled" @click="doIt('shelfOpen',p.ID)"><label>打开</label></div><div class="tool" @click="doIt('plugin',p.ID,'remove')"><!--@trash--></div><toggle :checked="p.Enabled" @change="doIt('plugin',p.ID,p.Enabled?'off':'on')"/></div>
+    </div></div>
+    <div class="moduleGroup"><label class="moduleGroupTitle">预览插件</label><label class="moduleNote flex">需在本机安装对应软件</label></div>
+    <div class="panel">
+     <div class="moduleRow"><div class="moduleMark officeMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16M8 16H13"/></svg></div><div class="moduleText"><label class="pluginName">LibreOffice</label><label class="moduleNote">Office 文档与 Visio 图表</label></div><toggle :checked="!!cfg.OfficeGraphics" @change="doIt('pref',0,'officeGraphics')"/></div>
+     <div class="line"/>
+     <div class="moduleRow"><div class="moduleMark boardMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22 M2 9H5M2 15H5M19 9H22M19 15H22"/></svg></div><div class="moduleText"><label class="pluginName">KiCad</label><label class="moduleNote">PCB 电路板与原理图</label></div><toggle :checked="!!cfg.EngineeringTools" @change="doIt('pref',0,'engineeringTools')"/></div>
+    </div>
    </div>
   </ScrollView>
   <ScrollView id="aboutScroll" class="scroll" v-show="tab==6&&!about.Name">
@@ -861,7 +918,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="text">
     <label class="green">ZIP   /   7Z   /   RAR   /   TAR   /   ZST   /   XZ</label>
     <label class="title">把文件拖到这里</label>
-    
+
     <div style="height:6px;"/>
     <div class="row"><div class="primary large" id="open" @click="doIt('open')"><!--@folder--><label>打开文件</label></div></div>
    </div>
@@ -891,7 +948,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="newWorkspace" class="seg" v-show="v.Vacant" @click="doIt('new')"><!--@plus--><label>新建压缩包</label></div>
    <div id="openWorkspace" class="seg" v-show="v.Vacant" @click="doIt('open')"><!--@folder--><label>打开文件</label></div>
    <div id="newItem" class="tool newItem" :class="viewPanel&&newPanel?'active':''" v-show="(v.Local||v.TabID)&&!v.Shelf" :width="!v.Options||windowWidth>=1050?86:50" @click="doIt('newMenu')"><!--@newCircle--><label v-show="!v.Options||windowWidth>=1050">新建</label><!--@down--></div>
-   <div id="shelfAdd" class="seg" v-show="v.Shelf==2" @click="doIt('shelfAdd')"><!--@plus--><label>放入</label></div>
+   <div id="shelfAdd" class="seg" v-show="v.Shelf>=2" @click="doIt('shelfAdd')"><!--@plus--><label>放入</label></div>
    <div id="shelfRestore" class="seg" v-show="v.Shelf==1||v.Restorable" :enabled="v.Restorable" @click="doIt('shelfRestore')"><!--@paste--><label>{{v.TextClip?'复制全文':'还原到剪切板'}}</label></div>
    <div id="systemFolder" class="tool" v-show="v.Local" @click="doIt('systemFolder')"><!--@explorer--></div>
    <div class="rule" v-show="v.Local&&!v.Computer||v.Options"/>
@@ -926,7 +983,7 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <div id="test" class="tool" v-show="v.HasArchive && !v.Options" @click="doIt('test')"><!--@verify--></div>
    <div class="primary" id="mount" v-show="v.IsISO&&!v.Options" @click="doIt(v.Mounted?'eject':'mount')"><!--@disc--><label>{{v.Mounted?'弹出镜像':'挂载镜像'}}</label></div>
-   <div id="sendStation" class="seg" v-show="(v.Local||v.HasArchive)&&!v.Computer&&v.Shelf!=2&&cfg.Station.State==1&&(!v.Options||windowWidth>=1120)" :enabled="v.Selected>0" @click="doIt('sendStation')"><!--@station--><label class="sub" v-show="!v.Options&&windowWidth>=1090">放入中转站</label></div>
+   <div id="sendStation" class="seg" v-show="(v.Local||v.HasArchive)&&!v.Computer&&!(v.Shelf>=2)&&cfg.Station.State==1&&(!v.Options||windowWidth>=1120)" :enabled="v.Selected>0" @click="doIt('sendStation')"><!--@station--><label class="sub" v-show="!v.Options&&windowWidth>=1090">放入中转站</label></div>
    <div id="joinDraft" class="seg" v-show="v.Local&&v.HasDraft" @click="doIt('joinDraft')"><div class="iconSlot" v-show="v.Selected>0"><!--@plus--></div><div class="iconSlot" v-show="!v.Selected"><!--@list--></div><label class="sub">{{v.Selected?'加入清单':'返回清单'}}</label></div>
    <div id="packSelection" class="primary" v-show="v.Local&&!v.Computer" :enabled="v.Selected>0" @click="doIt('packSelection')"><!--@box--><label>压缩所选</label></div>
    <div class="primary" id="extract" v-show="v.HasArchive&&!v.Options" @click="doIt('extract')"><!--@extract--><label>{{v.Selected?'解压所选':'解压到…'}}</label></div>
@@ -947,7 +1004,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div v-show="!v.LocationIcon&&!v.Local"><!--@zip--></div>
      <div v-show="!v.LocationIcon&&v.Computer"><!--@computerArt--></div>
      <div v-show="!v.LocationIcon&&v.ShelfTop&&v.Shelf==1"><!--@paste--></div>
-     <div v-show="!v.LocationIcon&&v.ShelfTop&&v.Shelf==2"><!--@station--></div>
+     <div v-show="!v.LocationIcon&&v.ShelfTop&&v.Shelf>=2"><!--@station--></div>
      <div v-show="!v.LocationIcon&&v.Local&&!v.Computer&&!v.ShelfTop"><!--@folder--></div>
     </div>
     <div class="crumbSpace" id="crumbSpace">

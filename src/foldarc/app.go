@@ -81,9 +81,10 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
-	noticeID int
-	device   clipboardDevice
-	plugins  pluginRuntime
+	noticeID     int
+	pluginDetail int
+	device       clipboardDevice
+	plugins      pluginRuntime
 	workspace
 	history                  navigationHistory
 	rowSpare                 []row
@@ -534,6 +535,16 @@ func (a *app) renderRows(scroll bool) {
 			r.Size = "—"
 		}
 		r.Display = r.Name
+		if ref := a.b.reference(e.name); ref != nil {
+			r.Display = "↗  " + r.Name
+			if e.dir {
+				r.Size = "—"
+			}
+			if a.b.shelf.unresolved[e.name] {
+				r.Display = "!  " + r.Name
+				r.Size = "—"
+			}
+		}
 		if l := a.b.shelf; l != nil && l.store.id == clipID {
 			if text := l.labels[e.name]; text != "" {
 				r.Display = text
@@ -881,7 +892,7 @@ func (a *app) act(c command) {
 		}
 		return
 	}
-	if len(a.edit.copies) > 0 && (c.Op == "home" || c.Op == "archives" || c.Op == "new" || c.Op == "quit") {
+	if len(a.edit.copies) > 0 && (c.Op == "home" || c.Op == "archives" || c.Op == "manager" || c.Op == "new" || c.Op == "quit") {
 		a.review(func() { a.act(c) })
 		return
 	}
@@ -965,6 +976,8 @@ func (a *app) act(c command) {
 		}
 	case "archives":
 		a.showArchives()
+	case "manager":
+		a.showManager()
 	case "new":
 		if a.sources != nil {
 			a.remember()
@@ -1152,7 +1165,9 @@ func (a *app) act(c command) {
 				for id := range a.selection {
 					e := b.items[id]
 					if !e.dir && archivePath(e.name) {
-						a.open(filepath.Join(b.file, e.name), "")
+						if p := a.checkedLocal(e.name); p != "" {
+							a.open(p, "")
+						}
 					}
 				}
 			}
@@ -1170,7 +1185,11 @@ func (a *app) act(c command) {
 				for id := range a.selection {
 					e := b.items[id]
 					if !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name)) {
-						if err := openAssociated(filepath.Join(b.file, e.name), true, a.edit.launch, a.edit.choose); err != nil {
+						p := a.checkedLocal(e.name)
+						if p == "" {
+							return
+						}
+						if err := openAssociated(p, true, a.edit.launch, a.edit.choose); err != nil {
 							a.status(err.Error(), !errors.Is(err, errOpenCanceled))
 						}
 					}

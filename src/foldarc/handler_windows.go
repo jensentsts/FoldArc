@@ -70,7 +70,11 @@ func previewProvider(b *book, e entry, ext string) (string, string) {
 	}
 	p := b.file
 	if b.local {
-		p = filepath.Join(p, e.name)
+		var err error
+		p, err = b.localPath(e.name)
+		if err != nil {
+			return "", ""
+		}
 	}
 	if !filepath.IsAbs(p) || strings.HasPrefix(p, "\\") {
 		return "", ""

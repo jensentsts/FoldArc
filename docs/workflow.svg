@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="340" viewBox="0 0 1120 340" role="img" aria-labelledby="title desc">
+<title id="title">从三处资料到一份 ZIP</title>
+<desc id="desc">从本地目录、压缩包和剪切板收集文件，在中转站核对，再保存评审资料。外部编辑后检查副本。</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".65"><stop stop-color="#102c31"/><stop offset="1" stop-color="#102128"/></linearGradient>
+ <linearGradient id="page" x2="0" y2="1"><stop stop-color="#fff5d7"/><stop offset="1" stop-color="#f5d187"/></linearGradient>
+ <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1" fill="#9bf2d4" opacity=".12"/></pattern>
+ <style>text{font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;fill:#f4faf8;font-size:20px}.num{font-family:Consolas,monospace;font-size:16px;fill:#68dcbf;letter-spacing:1px}.note{fill:#a8c4c5;font-size:16px}.name{font-size:22px;font-weight:600}.symbol{stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke:#86e9d1}</style>
+</defs>
+<rect width="1120" height="340" rx="20" fill="url(#bg)"/>
+<rect x="738" width="382" height="340" rx="20" fill="url(#dots)"/>
+<g font-weight="600"><text class="num" x="38" y="46">01</text><text x="76" y="47">挑出需要的文件</text><text class="num" x="431" y="46">02</text><text x="470" y="47">集中整理</text><text class="num" x="821" y="46">03</text><text x="860" y="47">保存交付</text></g>
+<g stroke="#417274" fill="#193b40"><rect x="38" y="72" width="292" height="56" rx="11"/><rect x="38" y="143" width="292" height="56" rx="11"/><rect x="38" y="214" width="292" height="56" rx="11"/></g>
+<g class="symbol"><path transform="translate(54 88)" d="M2 6Q2 4 4 4H10L13 7H20Q22 7 22 9V19H2ZM2 10H22"/><path transform="translate(54 159)" d="M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M8 5L17 10V14"/><path transform="translate(54 230)" d="M8 5H5V21H19V5H16M8 3H16V7H8ZM9 12H15M9 16H13"/></g>
+<g><text x="93" y="107">报告.docx</text><text class="note" x="256" y="106">本地</text><text x="93" y="178">图纸 /</text><text class="note" x="240" y="177">压缩包</text><text x="93" y="249">截图.png</text><text class="note" x="240" y="248">剪切板</text></g>
+<g stroke="#61c7b1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M330 100H359Q374 100 374 115V227Q374 242 359 242H330M330 171H416M408 164L416 171L408 178M724 171H802M794 164L802 171L794 178"/></g>
+<rect x="432" y="72" width="292" height="198" rx="16" stroke="#469886" fill="#143f3d"/>
+<g class="symbol" transform="translate(550 92) scale(2.3)"><path d="M3 13L6 4H18L21 13V20H3ZM3 13H8L10 16H14L16 13H21M9 8H15"/></g>
+<g text-anchor="middle"><text class="name" x="578" y="178">文件中转站</text><text class="note" x="578" y="209">预览、改名、选择</text><text class="note" x="578" y="237">引用原件或保存副本</text></g>
+<g transform="translate(920 76)"><path d="M0 8Q0 0 8 0H54L78 24V90Q78 98 70 98H8Q0 98 0 90Z" fill="url(#page)"/><path d="M54 0V16Q54 24 62 24H78Z" fill="#dfa548"/><path d="M28 0V50H43V0Z" fill="#13796c"/><path d="M28 6H36M35 14H43M28 22H36M35 30H43" stroke="#fff3d1" stroke-width="4"/><rect x="28" y="39" width="15" height="21" rx="5" fill="#13796c" stroke="#fff4d5" stroke-width="2"/><text x="39" y="85" style="fill:#654115;font-size:20px;font-weight:bold;text-anchor:middle">ZIP</text></g>
+<g text-anchor="middle"><text class="name" x="959" y="214">评审资料.zip</text><text class="note" x="959" y="245">Ctrl + S</text></g>
+<path d="M38 291H1082" stroke="#315055"/><text class="note" x="38" y="319">外部编辑后　检查修改　→　写回或另存　→　确认清理工作副本</text><text class="num" x="1082" y="319" text-anchor="end">FoldArc / 1.6</text>
+</svg>

@@ -51,7 +51,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "undoBin":
 		return len(m.undoBin) > 0 && v.Local && v.Shelf == 0 && !m.expanded
 	case "pasteInto", "paste":
-		if !v.Local || (v.Shelf == stationID && op == "paste") {
+		if !v.Local || (v.Shelf >= stationID && op == "paste") {
 			return true
 		}
 		if op == "pasteInto" && !filepath.IsAbs(m.menuPath) {
@@ -64,7 +64,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "joinDraft":
 		return v.HasDraft
 	case "sendStation":
-		return a.cfg.enabled(stationID) && v.Shelf != stationID
+		return a.cfg.enabled(stationID) && v.Shelf < stationID
 	case "shelfRestore":
 		return v.Restorable
 	case "none":

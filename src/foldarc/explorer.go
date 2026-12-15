@@ -128,11 +128,38 @@ func (a *app) browseSources() {
 	a.explore(dir, "", "start")
 }
 
+func (a *app) managerStart() {
+	if runtime.GOOS == "windows" {
+		a.explore(pcPath, "", "start")
+		return
+	}
+	dir, err := os.UserHomeDir()
+	if err != nil {
+		a.status(err.Error(), true)
+		return
+	}
+	a.explore(dir, "", "start")
+}
+
+func (a *app) showManager() {
+	if !a.v.inWorkspace() || a.v.Settings != 0 {
+		return
+	}
+	p := a.history.manager
+	if !p.local || a.containingFolder(p.file) != nil {
+		a.managerStart()
+		return
+	}
+	// Re-read the directory before restoring selection by name. The draft
+	// may still hold an older listing, or the drive may have been removed.
+	a.exploreThen(p.file, "", "manager", func() { a.restoreRows(p, nil) })
+}
+
 func (a *app) fileManager(op string) {
 	b := a.b
 	if op == "explore" {
 		if runtime.GOOS == "windows" && a.v.Screen == "home" {
-			a.explore(pcPath, "", "start")
+			a.managerStart()
 			return
 		}
 		folder, err := os.UserHomeDir()
@@ -169,21 +196,29 @@ func (a *app) fileManager(op string) {
 	case "refreshDir":
 		a.explore(b.file, "", "refresh")
 	case "packSelection", "joinDraft":
+		if a.hasReferences() {
+			a.transferToWorkspace(op)
+			return
+		}
 		var inputs []string
 		for _, id := range a.order {
 			if a.selection[id] {
 				inputs = append(inputs, filepath.Join(b.file, b.items[id].name))
 			}
 		}
-		if op == "joinDraft" {
-			if a.adding != nil {
-				a.switchTo(a.adding.last, inputs)
-			} else if d := a.history.draft; d != nil && !d.tab.locked && d.result == "" {
-				a.joinSources(d, inputs)
-			}
-		} else if len(inputs) > 0 {
-			a.stage(inputs)
+		a.useInputs(op, inputs)
+	}
+}
+
+func (a *app) useInputs(op string, inputs []string) {
+	if op == "joinDraft" {
+		if a.adding != nil {
+			a.switchTo(a.adding.last, inputs)
+		} else if d := a.history.draft; d != nil && !d.tab.locked && d.result == "" {
+			a.joinSources(d, inputs)
 		}
+	} else if len(inputs) > 0 {
+		a.stage(inputs)
 	}
 }
 
@@ -234,6 +269,9 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 			op = "dir"
 		}
 		b, err := readDirectory(ctx, dir)
+		if err != nil && op == "manager" && ctx.Err() == nil {
+			return a.managerStart, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -356,7 +394,7 @@ func (a *app) localRows() {
 		if p := b.shelf; p != nil {
 			v.ShelfTop = true
 			v.CanUp = a.query != ""
-			v.Title = shelves[v.Shelf].Name
+			v.Title = a.cfg.provider(v.Shelf).Name
 			v.Kind = v.Title
 			v.ShelfUsage = p.usage
 			v.ShelfDays = p.days
@@ -397,7 +435,7 @@ func (a *app) localRows() {
 	for p := b.file; ; p = filepath.Dir(p) {
 		v.Crumbs = append(v.Crumbs, nodeView{ID: place(p), Name: folderLabel(p), Active: p == b.file})
 		if top != "" && fileKey(top) == fileKey(p) {
-			v.Crumbs[len(v.Crumbs)-1].Name = shelves[v.Shelf].Name
+			v.Crumbs[len(v.Crumbs)-1].Name = a.cfg.provider(v.Shelf).Name
 			break
 		}
 		if p == filepath.Dir(p) {
@@ -452,7 +490,10 @@ func (a *app) enterLocal(id int) {
 		return
 	}
 	e := b.items[id]
-	p := filepath.Join(b.file, e.name)
+	p := a.checkedLocal(e.name)
+	if p == "" {
+		return
+	}
 	switch {
 	case e.dir:
 		a.explore(p, "", "enter")

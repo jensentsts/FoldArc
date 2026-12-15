@@ -1,28 +1,56 @@
-# 官方插件开发与验证
+# 叠卷插件开发 · API 1
 
-叠卷 1.6 本地预览使用编译进程序的提供程序。两个官方清单和图标随主程序分发。在「设置 → 插件」里卸载时，宿主注销提供程序并停止采集。离线重装会恢复注册，需手动启用。用户可单独清空数据。升级主程序即可更新内置插件。
+**目标**　给「文件工作台」增加一个有独立名称、容量和保留期的收集区。你负责一份 JSON 清单，叠卷负责文件列表、预览、拖放、打包和过期清理。用户不需要编译工具。
 
-当前 API 面向源码贡献者。宿主没有加载任意 DLL、脚本、外部清单或联网插件市场的入口。查看[安装、使用与数据保留](guide.zh-CN.md#官方插件)。
+![在插件设置中启用评审资料](plugins.png)
 
-## 五分钟检查一份清单
+## 两分钟安装一个例子
 
-1. 将 [station.json](../src/plugins/station.json) 复制到自己的开发目录，修改 `id` 和 `name`。`id` 使用小写英文字母开头，长度不超过 32 个字符，其余字符允许数字和连字符。
-2. 在编辑器中关联 [manifest.schema.json](../src/plugins/manifest.schema.json)。全部字段必填，文件最大 8192 字节。`capabilities` 按示例中的顺序给出。
-3. 在仓库根目录运行以下命令，最后一个路径可改为你的清单。
+1. 将 [review-shelf.json](examples/review-shelf.json) 保存为 UTF-8 文件。打开「设置 → 插件」，点「添加插件」选择文件，也可以直接拖入。一次只装一份。
+2. 在「已添加」中启用「评审资料」，点「打开」。向这个入口放入一个测试目录，展开它并核对其中的文件。选中文件后可以直接打包。
+3. 重启叠卷，确认入口、开关和数据都还在。卸载会移除注册，保留数据。再次导入同一 ID 并启用可接续原目录，过期清理仍然生效。切勿将临时收集区用作唯一备份。
+
+```json
+{
+  "api": 1, "id": "review-desk", "name": "评审资料", "version": "1.0",
+  "source": "manual", "icon": "station", "quotaMiB": 128, "days": 7,
+  "capabilities": ["files.import", "paste.user", "store.temporary"]
+}
+```
+
+## 编写和校验
+
+复制示例，换一个独立的 `id` 和 `name`。编辑器可关联 [JSON Schema](../src/plugins/manifest.schema.json)，不要把 `$schema` 字段写入清单。字段名区分大小写，九项全部必填，不允许额外字段或重复键。
+
+| 字段 | 外部清单约束 |
+| --- | --- |
+| `api`、`source`、`icon` | 依次为 `1`、`manual`、`station` |
+| `id` | `^[a-z][a-z0-9-]{0,31}$`。更新时保持不变 |
+| `name`、`version` | 名称 1 至 32 个字符，首尾无空白。版本是 1 至 24 字节的字符串，两者使用可打印字符 |
+| `quotaMiB`、`days` | 32、128、512、2048 MiB 任选一个。期限可选 1、7、30 天 |
+| `capabilities` | 按示例顺序声明三项手动收集权限 |
+
+清单最多 8,192 字节，最多安装 16 个外部插件。插件名与 ID 都要避开现有插件。API 1 保存手动放入的独立副本，单个收集区最多保留 512 项。文件存放在当前工作数据目录的 `FoldArc-Temp/module-<id>-v1` 下。配置目录中的 `plugins-v1` 单独保存各个插件的注册状态。
+
+### 开发者在仓库根目录运行
 
 ```sh
-go run ./tools/plugincheck src/plugins/clipboard.json src/plugins/station.json
+go run ./tools/plugincheck docs/examples/review-shelf.json
 go test ./src/plugins
-go test -run 'Shelf|Station|HistoryOpt|ClipExclusions|NativeMixed' ./src/foldarc
+go test -run 'Plugin|Shelf|Station' ./src/foldarc
 go test -tags portable ./...
 ```
 
-`plugincheck` 每份清单输出一行 JSON。`ok` 为 `false` 时读取 `error`。成功退出码为 0，校验失败为 1，缺少参数为 2。重复字段、陌生字段、相同 ID、来源与能力不一致都会被拒绝。该命令只做校验。新增提供程序需要代码审查、宿主注册和重新构建。
+`plugincheck` 逐份输出 JSON，`ok` 为 `false` 时查看 `error`。它校验通用清单，也接受内置插件格式。宿主在安装时另行检查来源、保留名称、安装数量和重复项。
 
-| 来源 | 能力 | 触发条件 |
-| --- | --- | --- |
-| `manual` | `files.import`、`paste.user`、`store.temporary` | 选择文件、拖放、主动粘贴、从工作区放入 |
-| `clipboard` | `history.read`、`clipboard.restore`、`store.private` | 启用后监听新变化，用户手动还原 |
+### 权限与异常处理
+
+外部插件只允许手动收集。清单不能指定执行文件、脚本、DLL、网络地址或存储路径，也不能请求自动读取剪切板。自动历史仅由内置 Windows 适配器在用户启用后采集。LibreOffice 和 KiCad 是内置预览适配器，需要用户另行安装对应软件。
+
+启动时逐项校验注册文件，损坏项会被跳过，其他项继续加载。安装失败时先看插件页提示，核实编码、版本和 ID。运行时采集或维护发生异常时，宿主暂停出错的提供程序，保留磁盘数据。检查资料后再启用。不要在真实剪切板或唯一副本上做故障测试。
+
+- [安装与独立注册](../src/foldarc/user_plugins.go) · [故障和数据保留测试](../src/foldarc/station_ref_test.go)
+- [内置插件与保留期限](guide.zh-CN.md#官方插件) · [文件引用](../src/foldarc/station_ref.go)
 
 ## 接口和数据流
 

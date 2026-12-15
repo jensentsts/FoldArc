@@ -77,7 +77,7 @@ func (a *app) renameSelected() {
 	case clipID:
 		detail = a.translate("只更改历史记录的名称，保留原始内容。")
 	case stationID:
-		detail = a.translate("只更改中转副本的名称，保留原件。")
+		detail = a.translate("只更改中转名称，保留原件。")
 	}
 	a.askRename(e, detail, "确定", func(name string) {
 		dest := filepath.Join(b.file, name)
@@ -116,7 +116,7 @@ func renameOnDisk(cfg preferences, b *book, e entry, name string) error {
 	}
 	from, to := filepath.Join(b.file, e.name), filepath.Join(b.file, name)
 	st, err := os.Lstat(from)
-	if err != nil || st.IsDir() != e.dir || !e.dir && !st.Mode().IsRegular() {
+	if b.reference(e.name) == nil && (err != nil || st.IsDir() != e.dir || !e.dir && !st.Mode().IsRegular()) {
 		return errRenameStale
 	}
 	if l := b.shelf; l != nil {
@@ -126,7 +126,10 @@ func renameOnDisk(cfg preferences, b *book, e entry, name string) error {
 		return errRenameStale
 	}
 	// Protect the index even when its provider is currently disabled.
-	for id := 1; id < len(shelves); id++ {
+	for id := 1; id < cfg.providerCount(); id++ {
+		if cfg.provider(id).ID == "" {
+			continue
+		}
 		s, err := cfg.store(id)
 		if err != nil {
 			continue
@@ -192,6 +195,8 @@ func (a *app) relocateFolder(from, to string) {
 		}
 		p.file = rebase(p.file)
 	}
+	update(&a.history.manager)
+	update(&a.history.workspace)
 	for _, stack := range [][]location{a.history.past, a.history.future} {
 		for i := range stack {
 			update(&stack[i])

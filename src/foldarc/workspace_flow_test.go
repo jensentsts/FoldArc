@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -347,6 +348,109 @@ func TestLocalRenameNoReplace(t *testing.T) {
 		must(t, err)
 		if string(b) != data {
 			t.Fatal("replaced", name)
+		}
+	}
+}
+
+func TestManagerCaptionRoundTrip(t *testing.T) {
+	a := newShelfTest(t)
+	dir := t.TempDir()
+	f := filepath.Join(dir, "说明.txt")
+	must(t, os.WriteFile(f, []byte("doc"), 0600))
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "search", Text: "说明"})
+	workspaceStep(t, a, "select", a.order[0])
+	checkManager := func() {
+		t.Helper()
+		if !a.v.Local || a.v.inWorkspace() || a.b.file != dir || a.v.Query != "说明" || a.v.Selected != 1 || a.itemKey(a.anchor) != "说明.txt" {
+			t.Fatal("lost local list", a.v.Title, a.v.Query, a.v.Selected)
+		}
+	}
+	workspaceStep(t, a, "archives", 0)
+	if !a.v.inWorkspace() || !a.v.Vacant {
+		t.Fatal("not a vacant workspace")
+	}
+	workspaceStep(t, a, "manager", 0)
+	checkManager()
+	workspaceStep(t, a, "backDir", 0)
+	if !a.v.Vacant {
+		t.Fatal("back skipped workspace")
+	}
+	workspaceStep(t, a, "forwardDir", 0)
+	checkManager()
+	workspaceStep(t, a, "archives", 0)
+	a.dropOnTree([]string{f})
+	awaitOpen(t, a)
+	tab := a.v.TabID
+	a.v.Options.Destination = filepath.Join(dir, "打包.zip")
+	workspaceStep(t, a, "manager", 0)
+	checkManager()
+	workspaceStep(t, a, "archives", 0)
+	if !a.v.Draft || a.v.TabID != tab || len(a.files) != 1 || a.files[0] != f || filepath.Base(a.v.Options.Destination) != "打包.zip" {
+		t.Fatal("draft not resumed")
+	}
+}
+func TestManagerCaptionRoots(t *testing.T) {
+	a := newShelfTest(t)
+	a.cfg.Station.State = activated
+	dir := t.TempDir()
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	file := workspaceFixture(t, dir, "项目.zip", "src/item.txt")
+	a.open(file, "")
+	awaitOpen(t, a)
+	enterNamed(t, a, "src")
+	tab := a.v.TabID
+	workspaceStep(t, a, "manager", 0)
+	workspaceStep(t, a, "archives", 0)
+	if a.v.TabID != tab || a.v.Address != file+"!/src" {
+		t.Fatal("archive location lost", a.v.Address)
+	}
+	pin := t.TempDir()
+	a.dropOnTree([]string{pin})
+	awaitOpen(t, a)
+	for _, id := range []int{a.v.FolderID, shelfBase + stationID} {
+		if id > shelfBase {
+			workspaceStep(t, a, "switchRoot", id)
+			workspaceStep(t, a, "shelfDays", 7)
+			workspaceStep(t, a, "shelfKind", 2)
+		}
+		if !a.v.inWorkspace() || id == 0 {
+			t.Fatal("workspace root mistaken for manager")
+		}
+		workspaceStep(t, a, "manager", 0)
+		if a.b.file != dir || a.v.inWorkspace() {
+			t.Fatal("wrong manager location", a.b.file)
+		}
+		workspaceStep(t, a, "archives", 0)
+		if a.v.FolderID != id || !a.v.inWorkspace() {
+			t.Fatal("wrong root", a.v.FolderID, id)
+		}
+	}
+	if a.v.ShelfDays != 7 || a.v.ShelfKind != 2 {
+		t.Fatal("filters lost")
+	}
+}
+func TestManagerCaptionFallback(t *testing.T) {
+	a := newShelfTest(t)
+	a.home()
+	workspaceStep(t, a, "archives", 0)
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			dir := t.TempDir()
+			a.explore(dir, "", "start")
+			awaitOpen(t, a)
+			workspaceStep(t, a, "archives", 0)
+			must(t, os.Remove(dir))
+		}
+		workspaceStep(t, a, "manager", 0)
+		if !a.v.Local || a.v.inWorkspace() || runtime.GOOS == "windows" && !a.v.Computer {
+			t.Fatal("missing manager start", a.v.Title)
+		}
+		workspaceStep(t, a, "archives", 0)
+		if !a.v.Vacant || len(a.tabs) > 0 {
+			t.Fatal("unexpected tab")
 		}
 	}
 }

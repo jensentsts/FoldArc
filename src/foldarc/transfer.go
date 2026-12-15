@@ -170,6 +170,9 @@ func (selection *app) prepareTransfer(ctx context.Context, notify progress) (*tr
 		return nil, err
 	}
 	if b.kind == "folder" {
+		if b.shelf != nil {
+			return b.shelf.transfer(ctx, roots)
+		}
 		paths, err := transferPaths(ctx, b.file, roots, false)
 		if err != nil {
 			return nil, err

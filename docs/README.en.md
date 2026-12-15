@@ -12,21 +12,23 @@
 
 The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
 
-**[1.6 preview](guide.zh-CN.md#文件工作台)** · Choose **File workspace** in the title bar to use folders and plugins even when no archive is open. Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Use the folder button beside the directory tree to keep local folders alongside archives. Press `Ctrl+L` and enter an archive path to open it. The New panel creates text files and blank Word, Excel and PowerPoint documents. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. When you lock an edited archive, you can save your changes, discard them or cancel. A draft can stay locked in memory until you exit. The workspace is available in the 1.6 preview.
+**[File workspace](guide.zh-CN.md#文件工作台)** · Choose **File workspace** in the title bar to use folders and plugins even when no archive is open. Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Use the folder button beside the directory tree to keep local folders alongside archives. Press `Ctrl+L` and enter an archive path to open it. The New panel creates text files and blank Word, Excel and PowerPoint documents. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. When you lock an edited archive, you can save your changes, discard them or cancel. A draft can stay locked in memory until you exit.
 
-## Download 1.5.3
+**From old archives to a new delivery.** Send selected files from an archive to the file shelf, add local documents and a screenshot, then pack the selection. Smart mode links ordinary local files and copies temporary items. Choose Always copy before removing the originals. Clipboard history is opt-in on Windows and stored unencrypted. [Plugin development](plugins.zh-CN.md) · [Example manifest](examples/review-shelf.json)
+
+## Download 1.6.0
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE · 7.99 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64-setup.exe) | [ZIP · 8.04 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG · 5.80 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.pkg) | [ZIP · 5.79 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.pkg) | [ZIP · 6.33 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.deb) | [TAR.GZ · 5.64 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.deb) | [TAR.GZ · 5.12 MiB](https://github.com/jensentsts/FoldArc/releases/download/v1.5.3/FoldArc-1.5.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.0/FoldArc-1.6.0-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` and all three versioned `FoldArcShell-*` files next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.5.3-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.6.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
@@ -81,7 +83,7 @@ Windows renders PDF pages with the system reader. Other platforms can use Popple
 - In **New archive**, choose **Volume size** or enter a whole number of MiB. Keep all parts together and open `.001`. Use up to 999,999 consecutive parts. For traditional split ZIP, choose **.z01 · .zip** and open any part, including the final ZIP. Creation uses temporary disk space for a full ZIP. Save edits to split archives as a new ZIP.
 - Browse ISO 9660 and Joliet, AR (including DEB) and newc / crc CPIO. Choose **Mount ISO** for a single image or `.iso.001`. FoldArc joins the parts temporarily and deletes the copy when you eject it in the app. You can also mount UDF, then **Eject ISO** when finished. Linux requires UDisks 2.
 - Open **Settings → Archives → Set as default**. On Windows, select FoldArc and confirm the formats in Default Apps. Document and photo associations stay unchanged.
-- To go up, click the first entry in 1.5.3 or double-click it in 1.6. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
+- To go up, double-click the first entry. Right-click the preview or full-size image for copy and extract actions. File menus show the associated app name and icon when available. Confirmation dialogs keep the folder and preview visible.
 
 ## Create and open
 

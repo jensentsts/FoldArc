@@ -17,6 +17,8 @@ const (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	extra                                                                   *userCatalog
+	faulted                                                                 uint64
 	DeleteMode                                                              int         `json:",omitempty"`
 	QuickDelete, DisableDeleteKeys                                          bool        `json:",omitempty"`
 	stationFallback                                                         tempRoot    // session only when an older store is on another volume
@@ -76,6 +78,7 @@ func readPreferences(file string) ([]byte, error) {
 }
 
 func (a *app) loadPreferences() {
+	defer a.loadUserPlugins()
 	a.cfg = defaults()
 	file, err := configPath()
 	if err != nil {
@@ -176,6 +179,7 @@ func (a *app) configure(key string, index int) {
 		p.DisableDrawings = !p.DisableDrawings
 	case "reset":
 		p = defaults()
+		p.extra, p.faulted = a.cfg.extra, a.cfg.faulted
 	default:
 		if !p.tablePreference(key, index) {
 			return

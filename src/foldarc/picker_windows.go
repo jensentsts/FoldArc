@@ -143,6 +143,10 @@ func choose(kind, hint string) ([]string, error) {
 	buf := make([]uint16, 65536)
 	copy(buf, syscall.StringToUTF16(hint))
 	filters := "所有文件|*.*|"
+	if kind == "plugin" {
+		title = (&app{lang: pickerLanguage}).translate("添加插件")
+		filters = "FoldArc (*.json)|*.json|"
+	}
 	if kind == "viewer" {
 		filters = "应用程序|*.exe|"
 	}

@@ -321,6 +321,41 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
 单选后按 Ctrl+C 还原|Select one item and press Ctrl+C|項目を選択して Ctrl+C で復元
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
+拖入 JSON 清单即可添加|Drop a JSON manifest here|JSON マニフェストをドロップ
+添加插件|Add plugin|プラグインを追加
+工作台插件|Workspace plugins|ワークスペース
+运行时记录新复制的内容，历史未加密。|Records new copies while running. History is unencrypted.|起動中のコピーを暗号化せずに保存します。
+跨文件夹收集文件，随时拖出或打包。|Collect from folders, then drag out or archive.|各フォルダーから集めてドラッグや圧縮。
+存放方式|Storage|保存方法
+智能|Smart|自動
+始终保存副本|Always copy|常にコピー
+仅引用|Link only|参照のみ
+仅影响新放入的项目|New items only|新規項目のみ
+本地文件使用引用，临时文件、包内文件和图文保存副本。原件丢失会使引用失效。|Links local files, copies temporary items. Lost originals break links.|ローカルは参照、一時項目はコピー。元のファイルが消えると参照は無効になります。
+保留放入时的完整内容，原件改名或删除不影响副本。|Keep a snapshot even if the original is renamed or deleted.|元のファイルを改名・削除してもコピーを保持します。
+仅接收有原路径的文件和目录。使用前核对原件，失效时请重新放入。|Only files and folders with a source path. Re-add broken links.|パスのある項目のみ。参照が無効な場合は再度追加してください。
+预览插件|Preview plugins|プレビュープラグイン
+需在本机安装对应软件|Requires a local installation|対応ソフトのインストールが必要です
+Office 文档与 Visio 图表|Office documents and Visio diagrams|Office 文書と Visio 図面
+PCB 电路板与原理图|PCB layouts and schematics|基板と回路図
+已添加|Added|追加済み
+选择 JSON 插件清单|Choose a JSON manifest|JSON マニフェストを選択
+剪切板设置|Clipboard settings|クリップボードの設定
+中转站设置|Shelf settings|一時保管の設定
+无效的插件清单|Invalid plugin manifest|無効なマニフェストです
+插件异常，已暂停此插件|Plugin error. This plugin is paused.|エラーが発生したためプラグインを一時停止しました
+请一次添加一个 JSON 插件清单|Add one JSON manifest at a time|JSON ファイルを 1 つずつ追加してください
+已添加，启用后显示在文件工作台|Added. Enable to show in the workspace.|追加しました。有効にするとワークスペースに表示されます
+请先切换到其他目录|Switch to a different folder first|他のフォルダーに切り替えてください
+插件数量已达上限|No more plugin slots available|プラグイン数の上限です
+插件已安装或名称重复|Duplicate plugin ID or name|ID または名前が重複しています
+插件与内置插件重名|Name reserved for a built-in plugin|内蔵プラグインと同じ名前です
+外部插件仅支持手动放入，不允许读取剪切板历史|Third-party plugins only accept manual input and cannot read history.|外部プラグインは手動追加のみで、履歴を読み取れません
+插件已更改，请重新打开叠卷|Plugin changed. Reopen FoldArc.|プラグインが変更されました。再起動してください
+引用已失效，请重新放入原文件或文件夹|Broken link. Add the original file or folder again.|参照が無効です。元の項目を再度追加してください
+此内容没有持久路径，请切换为智能或副本模式|No source path. Choose Smart or Always copy.|元のパスがありません。自動またはコピーを選択してください
+不能引用中转站自身或其上级目录|Cannot link the shelf or its parent folders|一時保管とその親フォルダーを参照できません
+主动收集文件、文件夹和剪切板内容，整理好后直接打包。|Gather files and clipboard items into one archive.|ファイルやコピーした項目をまとめて圧縮できます。
 官方插件|Official plugins|公式プラグイン
 插件设置|Plugin settings|プラグイン設定
 管理插件数据|Manage plugins|データ管理
@@ -485,6 +520,7 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 文档|Documents|書類
 图片|Pictures|画像
 文件管理器|File manager|ファイルマネージャー
+返回资源管理器|Back to file manager|ファイルマネージャーに戻る
 浏览本地文件和压缩包|Browse local files and archives|ローカルファイルとアーカイブを表示
 选择文件夹|Choose folder|フォルダーを選択
 本地文件|Local files|ローカルファイル

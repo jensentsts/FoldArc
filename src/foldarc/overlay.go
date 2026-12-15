@@ -236,13 +236,29 @@ func (a *app) cleanReadCopies() {
 	a.readCopies = nil
 }
 func (a *app) bookmark(p location) {
-	if p.local && p.screen == "list" {
-		if f := a.containingFolder(p.file); f != nil {
+	// A caption switch resumes the last list on each side even after Back,
+	// Forward or Home. Archive tabs already own their mutable drafts.
+	switch {
+	case p.screen == "workspace":
+		a.history.workspace = p
+	case p.local && p.screen == "list":
+		if f := a.folderRoot(p.folderID); f != nil {
 			f.last = p
+			a.history.workspace = p
+		} else if p.folderID == 0 {
+			a.history.manager = p
 		}
 	}
-	if t := a.tab(p.tabID); t != nil && p.settings == 0 && len(p.members) == 0 {
-		t.last = p
+	if t := a.tab(p.tabID); t != nil && p.settings == 0 {
+		if len(p.members) == 0 {
+			t.last = p
+		}
+		if p.screen == "list" {
+			a.history.workspace = location{tabID: t.id}
+			if len(p.members) != 0 {
+				a.history.workspace = p
+			}
+		}
 	}
 }
 func (a *app) releaseReader(b *book) {

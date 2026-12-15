@@ -68,7 +68,7 @@ func (a *app) dropSelectionOnTree() {
 		a.review(a.dropSelectionOnTree)
 		return
 	}
-	if a.b.local {
+	if a.b.local && !a.hasReferences() {
 		var paths []string
 		for _, id := range a.order {
 			if a.selection[id] {
@@ -78,6 +78,21 @@ func (a *app) dropSelectionOnTree() {
 		a.dropOnTree(paths)
 		return
 	}
+	a.transferToWorkspace("treeDrop")
+}
+
+func (a *app) hasReferences() bool {
+	if a.b != nil && a.b.shelf != nil {
+		for id := range a.selection {
+			if id >= 0 && id < len(a.b.items) && a.b.reference(a.b.items[id].name) != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (a *app) transferToWorkspace(op string) {
 	sel := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.selection)}
 	owned := maps.Clone(a.pasted)
 	a.run("正在准备工作区…", func(ctx context.Context, notify progress) (func(), error) {
@@ -140,7 +155,11 @@ func (a *app) dropSelectionOnTree() {
 			if batch.dir != "" {
 				a.treeCopies = append(a.treeCopies, treeCopy{batch.dir, info})
 			}
-			a.dropOnTree(batch.paths)
+			if op == "treeDrop" {
+				a.dropOnTree(batch.paths)
+			} else {
+				a.useInputs(op, batch.paths)
+			}
 		}, nil
 	})
 }

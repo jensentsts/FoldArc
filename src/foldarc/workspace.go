@@ -208,9 +208,14 @@ func (a *app) tabTree() {
 	if a.cfg.StationFirst {
 		slices.Reverse(providers)
 	}
+	for id := len(shelves); id < a.cfg.providerCount(); id++ {
+		if a.cfg.enabled(id) {
+			providers = append(providers, id)
+		}
+	}
 	for _, id := range providers {
 		if f := a.shelfRoot(id); f != nil {
-			m := shelves[id]
+			m := a.cfg.provider(id)
 			roots = append(roots, nodeView{TabID: f.id, ID: -4000000 - f.id, Icon: m.Icon, Name: m.Name, Hint: f.dir, Indent: "indent0"})
 		}
 	}
@@ -233,6 +238,11 @@ func (a *app) emptyWorkspace() {
 	a.list()
 }
 
+// Pinned folders and plugin shelves are local files with a workspace tree.
+func (v *view) inWorkspace() bool {
+	return v.listing() && (!v.Local || v.FolderID != 0)
+}
+
 // The caption switches workspaces. Only explicit New actions add another root.
 func (a *app) showArchives() {
 	if a.v.Vacant || !a.v.listing() && a.v.Screen != "home" {
@@ -244,6 +254,26 @@ func (a *app) showArchives() {
 		}
 		a.rootAction(command{Op: "switchRoot", Index: t.id})
 		return
+	}
+	if !a.v.inWorkspace() {
+		p := a.history.workspace
+		switch {
+		case p.screen == "workspace":
+			a.switchTo(p, nil)
+			return
+		case p.folderID != 0:
+			if f := a.containingFolder(p.file); f != nil && f.id == p.folderID {
+				a.switchTo(p, nil)
+				return
+			}
+		case a.tab(p.tabID) != nil:
+			if len(p.members) != 0 {
+				a.switchTo(p, nil)
+			} else {
+				a.rootAction(command{Op: "switchRoot", Index: p.tabID})
+			}
+			return
+		}
 	}
 	for i := len(a.history.past) - 1; i >= 0; i-- {
 		if t := a.tab(a.history.past[i].tabID); t != nil {
@@ -514,7 +544,11 @@ func (a *app) workspaceAction(c command) bool {
 			var paths []string
 			for _, id := range a.order {
 				if a.selection[id] && !a.b.items[id].dir && nestedArchive(a.b.items[id].name) {
-					paths = append(paths, filepath.Join(a.b.file, a.b.items[id].name))
+					p := a.checkedLocal(a.b.items[id].name)
+					if p == "" {
+						return true
+					}
+					paths = append(paths, p)
 				}
 			}
 			if len(paths) == 0 {

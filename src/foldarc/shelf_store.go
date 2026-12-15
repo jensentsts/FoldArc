@@ -21,6 +21,7 @@ import (
 // the same directory are not indexed or collected. Extra clipboard formats
 // are stored as inert bytes outside the browsable file list.
 type shelfRecord struct {
+	Ref             *stationReference `json:",omitempty"`
 	Name, Kind, Key string
 	Created         time.Time
 	Bytes           int64
@@ -91,6 +92,9 @@ func (s shelfStore) index() ([]*shelfRecord, error) {
 		}
 		// v1 could classify an image with an extra native format as an
 		// object. Correct the projection, keeping the original bytes intact.
+		if r.Ref != nil && (s.id == clipID || !filepath.IsAbs(r.Ref.Path) || r.Ref.Identity == "" || r.Bytes != 0 || r.Key != "" || under(s.base, r.Ref.Path) || under(r.Ref.Path, s.base)) {
+			continue
+		}
 		if r.Kind == "对象" && r.Key != "" && picture(r.Name) {
 			r.Kind = "图片"
 		}
@@ -122,8 +126,10 @@ func (s shelfStore) remove(r *shelfRecord) error {
 	}
 	defer root.Close()
 	// RemoveAll on a scoped Root never follows child symlinks out of the root.
-	if err = root.RemoveAll(filepath.Join("files", r.Name)); err != nil {
-		return err
+	if r.Ref == nil {
+		if err = root.RemoveAll(filepath.Join("files", r.Name)); err != nil {
+			return err
+		}
 	}
 	return root.RemoveAll(filepath.Join("records", receipt(r.Name)))
 }
@@ -234,6 +240,9 @@ func (s shelfStore) freeName(name string, batch map[string]bool) (string, error)
 	return "", errors.New("重名文件过多")
 }
 func (s shelfStore) insert(ctx context.Context, items []capture, keep []string) (string, error) {
+	return s.insertBatch(ctx, items, keep, false)
+}
+func (s shelfStore) insertBatch(ctx context.Context, items []capture, keep []string, volatile bool) (string, error) {
 	if len(items) == 0 {
 		return "", errors.New("没有可保存的内容")
 	}
@@ -257,6 +266,9 @@ func (s shelfStore) insert(ctx context.Context, items []capture, keep []string) 
 	var entries []*shelfRecord
 	var total int64
 	names := map[string]bool{}
+	for _, r := range current {
+		names[strings.ToLower(r.Name)] = true
+	}
 	for _, in := range items {
 		if e = ctx.Err(); e != nil {
 			return "", e
@@ -271,8 +283,14 @@ func (s shelfStore) insert(ctx context.Context, items []capture, keep []string) 
 			return "", e
 		}
 		dest := filepath.Join(rec, "item")
-		if in.File != "" {
-			if s.id != stationID {
+		r.Ref, e = s.reference(in.File, volatile)
+		if e != nil {
+			return "", e
+		}
+		if r.Ref != nil {
+			// No file data is copied or charged to the station quota.
+		} else if in.File != "" {
+			if s.id == clipID {
 				return "", errors.New("不允许自动读取源文件")
 			}
 			r.Bytes, e = s.copyInput(ctx, in.File, dest, s.limit()-total)
@@ -333,7 +351,7 @@ func (s shelfStore) insert(ctx context.Context, items []capture, keep []string) 
 	for _, r := range entries {
 		key := receipt(r.Name)
 		path := filepath.Join(s.base, "records", key)
-		if e = os.Rename(filepath.Join(staging, key), path); e == nil {
+		if e = os.Rename(filepath.Join(staging, key), path); e == nil && r.Ref == nil {
 			e = os.Rename(filepath.Join(path, "item"), filepath.Join(s.files, r.Name))
 			if e != nil {
 				os.RemoveAll(path)

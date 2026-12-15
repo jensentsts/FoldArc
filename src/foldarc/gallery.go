@@ -226,7 +226,7 @@ func (b *book) album(ctx context.Context, pos int, notify progress) (string, err
 		return "", errors.New("没有可用图片")
 	}
 	if b.kind == "folder" {
-		return filepath.Join(b.file, b.items[b.photos[pos]].name), nil
+		return b.localPath(b.items[b.photos[pos]].name)
 	}
 	r := jobRoot(ctx)
 	if b.albumDir != "" && b.albumRoot == r {

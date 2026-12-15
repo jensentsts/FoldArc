@@ -28,7 +28,25 @@ var errClipBusy = errors.New("剪切板暂时不可用")
 
 // Only the UI thread owns runtime state. No clipboard calls at all before
 // consent. Establish a baseline on startup, never import a pre-existing item.
+// Panic boundaries must execute on the same goroutine as the provider.
+// A fault never overwrites persisted permissions and disables only its slot.
+func (a *app) pausePlugin(id int) {
+	a.resetPlugins()
+	a.cfg.faulted |= 1 << id
+	a.pluginMessage(a.cfg.provider(id).Name+" · "+errPluginFault.Error(), true)
+	if a.v.listing() && a.v.Shelf != id {
+		a.treeRows()
+	}
+	if a.v.Settings == 6 {
+		a.pluginPanel()
+	}
+}
 func (a *app) pluginTick() {
+	defer func() {
+		if recover() != nil {
+			a.pausePlugin(clipID)
+		}
+	}()
 	if !a.cfg.hasShelves() || a.closing || a.edit.exit {
 		return
 	}
@@ -71,6 +89,19 @@ func (a *app) pluginTick() {
 	p.cancel = cancel
 	go func() {
 		defer cancel()
+		provider := clipID
+		defer func() {
+			if recover() != nil {
+				select {
+				case a.update <- func() {
+					if a.plugins.generation == gen {
+						a.pausePlugin(provider)
+					}
+				}:
+				case <-ctx.Done():
+				}
+			}
+		}()
 		var err error
 		saved := false
 		// Recheck consent before every automatic read. Another FoldArc window
@@ -98,7 +129,8 @@ func (a *app) pluginTick() {
 			err = e
 		}
 		if clean {
-			for id := 1; id < len(shelves); id++ {
+			for id := 1; id < cfg.providerCount(); id++ {
+				provider = id
 				if !cfg.enabled(id) || ctx.Err() != nil {
 					continue
 				}
