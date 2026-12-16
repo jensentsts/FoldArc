@@ -22,7 +22,7 @@ fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
     cancel.check()?;
     if !preview.is_image() {
         let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
-            let utf16 = bytes[2..].chunks_exact(2).map(|p| {
+            let utf16 = bytes[2..].as_chunks::<2>().0.iter().map(|p| {
                 if bytes[0] == 0xff {
                     u16::from_le_bytes([p[0], p[1]])
                 } else {
@@ -54,7 +54,7 @@ fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
     }
     let mut buf = img.into_rgba8();
     let (w, h) = buf.dimensions();
-    for p in buf.chunks_exact_mut(4) {
+    for p in buf.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         let alpha = p[3] as u16;
         if alpha != 255 {

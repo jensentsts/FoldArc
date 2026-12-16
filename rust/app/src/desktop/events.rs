@@ -144,7 +144,7 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
     let mut logo =
         image::load_from_memory(include_bytes!("../../../../src/ui/assets/caption.png"))?
             .into_rgba8();
-    for pixel in logo.chunks_exact_mut(4) {
+    for pixel in logo.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let mut theme = 0;
