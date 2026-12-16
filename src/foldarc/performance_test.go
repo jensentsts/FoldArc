@@ -136,3 +136,34 @@ func BenchmarkZIPList(b *testing.B) {
 		a.shutdown()
 	}
 }
+
+func TestFileListSizeRounding(t *testing.T) {
+	// Check halfway values, carries and both unit transitions against
+	// the original decimal display. Include 0 and the largest signed size.
+	cases := []int64{0, 1, 1023, 1024, 1<<20 - 1, 1 << 20, 1<<30 - 1, 1 << 30, 1 << 60, 1<<63 - 1}
+	for _, unit := range []int64{1024, 1 << 20} {
+		for k := int64(1); k < 1024; k += 3 {
+			for _, f := range []int64{0, unit/4 - 1, unit / 4, unit/4 + 1, unit * 3 / 4, unit - 1} {
+				cases = append(cases, k*unit+f)
+			}
+		}
+	}
+	for _, n := range cases {
+		var want string
+		switch {
+		case n < 1024:
+			want = fmt.Sprintf("%d B", n)
+		case n < 1<<20:
+			want = fmt.Sprintf("%.1f KiB", float64(n)/1024)
+		case n < 1<<30:
+			want = fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+		case n < 1<<40:
+			want = fmt.Sprintf("%.2f GiB", float64(n)/(1<<30))
+		default:
+			want = fmt.Sprintf("%.2f EiB", float64(n)/(1<<60))
+		}
+		if got := size(n); got != want {
+			t.Fatalf("%d: got %q want %q", n, got, want)
+		}
+	}
+}

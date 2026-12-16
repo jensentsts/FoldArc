@@ -10,6 +10,7 @@ import (
 	"hash/crc32"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,10 +33,33 @@ type entry struct {
 	size, packed int64
 	mod          time.Time
 	dir, picture bool
+	disk         bool  // basename from a single directory scan
+	leafBytes    uint8 // compact hint for immutable archive paths, zero uses path.Base
 	crc          uint32
 	id           int
 	open         func() (io.ReadCloser, error)
 }
+
+// Leaf names are read repeatedly by search and sort. Use the byte already
+// available before crc; long names and directory markers need no special
+// encoding. This hint is only for display, never for resolving a disk path.
+func (e *entry) leaf() string {
+	if n := int(e.leafBytes); n != 0 && n <= len(e.name) {
+		return e.name[len(e.name)-n:]
+	}
+	if e.disk {
+		return e.name
+	}
+	return path.Base(e.name)
+}
+
+func (e *entry) indexLeaf() {
+	e.leafBytes = 0
+	if n := len(e.name) - 1 - strings.LastIndexByte(e.name, '/'); n <= 255 {
+		e.leafBytes = uint8(n)
+	}
+}
+
 type visitor func(int, entry, io.Reader) error
 type zipSource struct{ *os.File }
 type book struct {
@@ -44,6 +68,9 @@ type book struct {
 	projection                   *projection
 	drives                       []driveView
 	local, nested, sources       bool
+	scannedAt                    time.Time // start of local enumeration
+	flat                         bool      // directory scan with one level of unique leaves
+	managerDrop                  bool      // keep a drop onto a pinned local path in the file manager
 	outerFile, tempDir, password string
 	tempBytes                    int64
 	section                      *io.SectionReader
@@ -84,7 +111,22 @@ func (b *book) Close() {
 func natural(a, b string) bool { return naturalCompare(a, b) < 0 }
 
 func naturalCompare(a, b string) int {
-	for i, j := 0, 0; i < len(a) && j < len(b); {
+	// Camera and export names often share long literal prefixes. Skip
+	// equal blocks without splitting a run of digits at the boundary.
+	start := 0
+	n := min(len(a), len(b))
+	for start+8 <= n && a[start:start+8] == b[start:start+8] {
+		start += 8
+	}
+	if start == n {
+		return len(a) - len(b)
+	}
+	if start > 0 && (a[start] >= '0' && a[start] <= '9' || b[start] >= '0' && b[start] <= '9') {
+		for start > 0 && a[start-1] >= '0' && a[start-1] <= '9' {
+			start--
+		}
+	}
+	for i, j := start, start; i < len(a) && j < len(b); {
 		x, y := a[i], b[j]
 		if x >= '0' && x <= '9' && y >= '0' && y <= '9' {
 			l, r := i, j
@@ -129,9 +171,12 @@ func naturalCompare(a, b string) int {
 	}
 	return strings.Compare(a, b)
 }
+
+var errEntryLimit = errors.New("条目数或展开大小超出限制")
+
 func (b *book) add(e entry) error {
 	if len(b.items) >= maxEntries || e.size < 0 || e.size > 1<<62-b.total {
-		return errors.New("条目数或展开大小超出限制")
+		return errEntryLimit
 	}
 	if !b.local {
 		e.name = strings.ReplaceAll(e.name, "\\", "/")
@@ -253,7 +298,7 @@ func (b *book) sortPhotos() {
 			b.photos = append(b.photos, i)
 		}
 	}
-	slices.SortFunc(b.photos, func(i, j int) int {
+	sortIDs(b.photos, func(i, j int) int {
 		if d := naturalCompare(b.items[i].name, b.items[j].name); d != 0 {
 			return d
 		}
@@ -291,7 +336,7 @@ func (b *book) index(ctx context.Context, pw string) error {
 					name = v
 				}
 			}
-			open := f.Open
+			var open func() (io.ReadCloser, error)
 			if (f.Method == 98 || f.Method == 14) && f.Flags&1 == 0 {
 				open = func() (io.ReadCloser, error) {
 					raw, err := f.OpenRaw()
@@ -527,7 +572,14 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 		}
 		return err
 	}
+	// ZIP, plain directories and other random-access readers need only
+	// visit the selected members. Keep physical order (also for duplicate
+	// names) and never trade a dense selection for a second large index.
 	first, last := 0, len(b.items)
+	var selected []int
+	if ids != nil && len(ids) == 0 {
+		return ctx.Err()
+	}
 	if len(ids) == 1 {
 		for id := range ids {
 			if id < 0 || id >= len(b.items) {
@@ -535,15 +587,30 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 			}
 			first, last = id, id+1
 		}
-	}
-	for i := first; i < last; i++ {
-		e := b.items[i]
+	} else if ids != nil && len(ids) <= 4096 && len(ids) < last/8 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if ids != nil && !ids[i] {
+		selected = make([]int, 0, len(ids))
+		for id, wanted := range ids {
+			if wanted && id >= 0 && id < last {
+				selected = append(selected, id)
+			}
+		}
+		slices.Sort(selected)
+		last = len(selected)
+	}
+	for k := first; k < last; k++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		i := k
+		if selected != nil {
+			i = selected[k]
+		} else if ids != nil && !ids[i] {
 			continue
 		}
+		e := b.items[i]
 		if e.dir {
 			if err := v(i, e, nil); err != nil {
 				return err
@@ -561,20 +628,33 @@ func (b *book) each(ctx context.Context, ids map[int]bool, v visitor) error {
 				}
 			}
 		}
-		if err := visitMember(i, e, v); err != nil {
+		if err := b.visitMember(i, e, v); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// Open only members that are actually used. Do not keep one bound method
+// for every ZIP header or one absolute path and closure per directory item.
+// Custom streams (encryption, station references, drafts) always win.
+func (b *book) openMember(e entry) (io.ReadCloser, error) {
+	if e.open != nil {
+		return e.open()
+	}
+	if e.disk && b.local && !e.dir && filepath.IsLocal(e.name) && filepath.Base(e.name) == e.name {
+		return os.Open(filepath.Join(b.file, e.name))
+	}
+	if z := b.rawZIP; z != nil && !e.dir && e.id >= 0 && e.id < len(z.File) && z.File[e.id].Flags&1 == 0 {
+		return z.File[e.id].Open()
+	}
+	return nil, errors.New("压缩包已更改，请重新打开")
+}
+
 // Close the stream on cancellation and during decoder error unwinding.
 // A successful early stop still needs to surface close-time integrity errors.
-func visitMember(i int, e entry, v visitor) (err error) {
-	if e.open == nil {
-		return errors.New("压缩包已更改，请重新打开")
-	}
-	r, err := e.open()
+func (b *book) visitMember(i int, e entry, v visitor) (err error) {
+	r, err := b.openMember(e)
 	if err != nil {
 		return err
 	}

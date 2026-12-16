@@ -158,8 +158,14 @@ func deviceArtwork(key string) []byte {
 	return stockArtwork(stock)
 }
 
-func loadShellIcon(k string) shellTile {
-	var icon shellTile
+func loadShellIcon(k string) (icon shellTile) {
+	// A malformed bitmap or icon returned by the shell should affect one
+	// entry only. An empty result leaves its built-in file type glyph intact.
+	defer func() {
+		if recover() != nil {
+			icon = shellTile{}
+		}
+	}()
 	switch {
 	case k == recyclePath || k == pcPath || isDriveRoot(k):
 		icon.data = deviceArtwork(k)

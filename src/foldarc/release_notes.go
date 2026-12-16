@@ -17,6 +17,45 @@ type releaseRecord struct {
 
 var releaseHistory = []releaseRecord{
 	{
+		Version: "1.6.2",
+		Title:   releaseText{"大目录与压缩包提速", "Faster browsing in large folders and archives", "大きなフォルダーと書庫の高速化"},
+		Summary: releaseText{"加快选择、滚动和排序，改善跨栏响应。支持独立预览插件和跨栏拖放。", "Faster selection, scrolling and sorting, plus preview plugins and cross-pane dragging.", "選択・スクロール・並べ替えを高速化。プレビュー拡張とペイン間のドラッグにも対応。"},
+		Sections: []releaseSection{
+			{Topic: releaseText{"万项压缩包", "Large archives", "大きな書庫"}, Body: releaseText{
+				"Windows 实测，ZIP 根目录有 12,080 项时，单选从 242 毫秒降至 2.32 毫秒，滚动从 243 毫秒降至 6.53 毫秒。数据为本轮优化前后各 8 次窗口更新耗时的中位数。",
+				"In a Windows test with 12,080 ZIP root items, selection fell from 242 to 2.32 ms and scrolling from 243 to 6.53 ms. Each figure is the median of eight window updates before or after optimization.",
+				"Windows で ZIP 直下に 12,080 項目を置き、最適化の前後で各 8 回計測しました。画面更新時間の中央値は単一選択で 242 から 2.32 ミリ秒、スクロールで 243 から 6.53 ミリ秒に短縮しました。"}},
+			{Topic: releaseText{"界面与内存", "Interface and memory", "画面とメモリ"}, Body: releaseText{
+				"鼠标在目录树和列表之间移动时，减少重复的样式计算和布局。复用未变化的行，按需构建菜单。批量读取目录，内存紧张时缩减图片缓存。",
+				"Moving between the tree and list triggers fewer style and layout updates. FoldArc reuses unchanged rows, builds menus on demand, reads folders in batches and trims image caches under memory pressure.",
+				"ツリーと一覧の間でポインターを動かす際の再計算を削減。変更のない行を再利用し、必要な時にメニューを作成します。フォルダーは一括で読み込み、メモリ不足時は画像キャッシュを縮小します。"}},
+			{Topic: releaseText{"窗口与目录", "Windows and folders", "ウィンドウとフォルダー"}, Body: releaseText{
+				"拖动窗口边框时复用绘图缓冲区，减少列表重复排版。两个窗口打开同一个本地目录时，新建、改名和删除文件后，另一边也会自动更新。",
+				"Resizing reuses drawing buffers and avoids repeated layout. When two windows show the same local folder, creating, renaming or deleting a file updates both lists.",
+				"ウィンドウのサイズ変更時に描画バッファーを再利用し、再配置を削減。同じローカルフォルダーを開いている別のウィンドウにも、作成・名前変更・削除が反映されます。"}},
+			{Topic: releaseText{"插件", "Plugins", "プラグイン"}, Body: releaseText{
+				"把 .faplug 拖入插件页，启用后即可预览对应格式。插件代码在独立进程中运行，异常时暂停。Office 和 KiCad 默认使用内置预览，可选用外部转换。",
+				"Drop a .faplug file in Plugins and enable it for matching files. Preview code runs in a separate process and pauses on failure. Office and KiCad have built-in previews with optional external conversion.",
+				"プラグイン画面に .faplug をドラッグし、有効化すると対応形式を表示できます。別プロセスで実行し、異常時は停止します。Office と KiCad は内蔵プレビューと外部変換を選べます。"}},
+			{Topic: releaseText{"文件预览", "File preview", "ファイルプレビュー"}, Body: releaseText{
+				"工程图预览开关与插件页同步，独立于 KiCad。可在示例图上练习缩放、滚动和平移。可将滚轮设为缩放，按住 Ctrl 暂时换成滚动。",
+				"The drawing switch also appears in Plugins and works independently of KiCad. Try zooming, scrolling and panning on a sample image. Choose which wheel action to use by default and hold Ctrl for the other.",
+				"図面プレビューのスイッチはプラグイン画面と連動し、KiCad とは別に設定できます。サンプル画像でズームやスクロール、移動を試せます。ホイールの動作を選び、Ctrl で一時的に切り替えます。"}},
+			{Topic: releaseText{"文件工作台", "File workbench", "ファイル作業台"}, Body: releaseText{
+				"把压缩包拖到中转站可收下整包，拖到 Windows 剪切板历史只记文件位置。也可以右击左侧包名。切换压缩包或取消打开时，文件列表保持可见。",
+				"Drop an archive on the shelf to collect it or on Windows clipboard history to keep its path. You can also right-click its tab. The file list stays visible while switching or cancelling an open.",
+				"書庫を一時保管にドラッグすると書庫全体を追加し、Windows のクリップボード履歴にはパスだけを記録します。タブの右クリックからも選べます。書庫の切り替えやキャンセル時も一覧を維持します。"}},
+			{Topic: releaseText{"文件管理器", "File manager", "ファイル管理"}, Body: releaseText{
+				"选中后可从整行起拖，多选时整组跟随。Windows 上从叠卷内外拖文件，悬停在标题栏按钮上可切换工作台和资源管理器。停在左侧目录上可预览，松手后选择复制或移动。",
+				"Drag the selection from anywhere on a selected row. On Windows, hover over the title bar button during a drag from FoldArc or another app to switch between Workbench and File Manager. Hover over a folder to preview it, then drop to copy or move.",
+				"選択行のどこからでもまとめてドラッグできます。Windows では叠卷の内外からファイルをドラッグし、タイトルバーのボタンに重ねると作業台とファイル管理を切り替えられます。左側のフォルダーに重ねて内容を確認し、コピーまたは移動できます。"}},
+			{Topic: releaseText{"响应速度", "Responsiveness", "応答性"}, Body: releaseText{
+				"切换预览时取消过期任务，减少图片和文档解码对文件操作的影响。打开剪切板和中转站不再自动展开系统存储路径。",
+				"Changing previews cancels stale work. Decoding no longer holds up other file operations. Opening a shelf leaves its storage path collapsed.",
+				"プレビュー切り替え時に古い処理を中止します。デコード中の待ち時間を減らし、シェルフの保存先を自動展開しないようにしました。"}},
+		},
+	},
+	{
 		Version: "1.6.1",
 		Title: releaseText{
 			"文件列表与操作反馈",

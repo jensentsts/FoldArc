@@ -18,6 +18,7 @@ type archiveTab struct {
 	id                       int
 	file                     string
 	identity                 os.FileInfo
+	volumes                  []string
 	form                     *sourceDraft
 	locked, confirmed, dirty bool
 	hasSecret                bool
@@ -127,6 +128,7 @@ func (a *app) registerBook(b *book) *archiveTab {
 		}
 	}
 	t.identity = b.snapshot
+	t.volumes = b.volumePaths()
 	if t.form.options.Destination == "" {
 		t.resetForm(b, a.cfg.Level)
 	}
@@ -235,6 +237,7 @@ func (a *app) emptyWorkspace() {
 	// Give the shared list a real, empty tree, with no filesystem target
 	// and no draft. Only New or an explicit file drop creates a tab.
 	a.b = &book{kind: "workspace"}
+	a.visit++
 	a.list()
 }
 
@@ -403,7 +406,9 @@ func (a *app) closeTab(t *archiveTab) {
 		a.treeRows()
 		return
 	}
-	a.home()
+	// Retire the closed reader immediately. The next tab may still need
+	// disk I/O or a password. Never publish Home as an intermediate frame.
+	a.emptyWorkspace()
 	if len(a.tabs) > 0 {
 		next := a.tabs[min(pos, len(a.tabs)-1)]
 		p := next.last
@@ -412,10 +417,21 @@ func (a *app) closeTab(t *archiveTab) {
 		}
 		if next.file == "" {
 			p.draft = next.form
+		} else {
+			// Keep the root strip and the adjacent archive's own title even
+			// when a slow volume or password prompt delays the actual rows.
+			v := openingFrame(next.file)
+			v.Visit, v.Tree = a.v.Visit, a.v.Tree
+			for i := range v.Tree {
+				if v.Tree[i].TabID == next.id {
+					v.Tree[i].Active = true
+					break
+				}
+			}
+			a.v = v
 		}
-		a.switchTo(p, nil)
-	} else {
-		a.emptyWorkspace()
+		a.history.moving = &journey{to: p, replace: true}
+		a.resumeVisit()
 	}
 }
 func (a *app) toggleLock() { a.requestLock("") }
@@ -668,8 +684,9 @@ func (a *app) openMany(paths []string, pw string) {
 		return
 	}
 	type result struct {
-		file string
-		sig  []string
+		file    string
+		sig     []string
+		volumes []string
 	}
 	a.showOpening(paths[0])
 	a.run("正在读取压缩包目录…", func(ctx context.Context, notify progress) (func(), error) {
@@ -695,9 +712,9 @@ func (a *app) openMany(paths []string, pw string) {
 				if focus == "" {
 					focus = b.file
 				}
-				list = append(list, result{b.file, signature(b)})
+				list = append(list, result{b.file, signature(b), b.volumePaths()})
 			} else if needsPassword(err) {
-				list = append(list, result{p, nil})
+				list = append(list, result{file: p})
 			} else {
 				skipped = append(skipped, filepath.Base(p))
 			}
@@ -710,6 +727,7 @@ func (a *app) openMany(paths []string, pw string) {
 				}
 				t := a.newTab(r.file, &sourceDraft{pinned: true})
 				t.signature = r.sig
+				t.volumes = r.volumes
 				a.groupTab(t)
 			}
 			if len(list) > 0 {
@@ -721,9 +739,7 @@ func (a *app) openMany(paths []string, pw string) {
 			if len(skipped) > 0 {
 				a.batchNote = fmt.Sprintf("%d 个压缩包读取失败 · %s", len(skipped), skipped[0])
 				if len(list) == 0 {
-					if a.v.Opening {
-						a.home()
-					}
+					a.recoverOpening()
 					a.status(a.batchNote, true)
 					a.batchNote = ""
 				}

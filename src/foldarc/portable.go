@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"foldarc/src/plugins"
 	"foldarc/src/ui"
 	"io"
 	"mime"
@@ -33,6 +34,7 @@ var portableMark = ui.SmallIcon
 
 func init() {
 	html = windowLayout(html, systemRoundedCorners())
+	html = strings.Replace(html, "/*FOLDARC_ALPINE*/", base64.StdEncoding.EncodeToString(ui.Alpine), 1)
 	html = strings.Replace(html, "/*FOLDARC_MARK*/", base64.StdEncoding.EncodeToString(portableMark), 1)
 	menus := map[string][]menuNode{}
 	for _, name := range menuTypes {
@@ -265,6 +267,39 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a := s.app
 	a.drain()
 	a.pluginTick()
+	if r.URL.Path == "/folder-view" {
+		var q struct {
+			Index int
+			Visit uint64
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&q) != nil {
+			s.mu.Unlock()
+			w.WriteHeader(400)
+			return
+		}
+		dest, cfg, lang := a.managerTarget(q.Index), a.cfg, a.lang
+		visit := a.v.Visit
+		s.mu.Unlock()
+		if dest == "" || visit != q.Visit {
+			w.WriteHeader(409)
+			return
+		}
+		select {
+		case folderLookups <- struct{}{}:
+			defer func() { <-folderLookups }()
+		default:
+			w.WriteHeader(429)
+			return
+		}
+		v, err := folderSnapshot(r.Context(), dest, cfg, 1, lang)
+		if err != nil {
+			w.WriteHeader(404)
+			return
+		}
+		h.Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(v)
+		return
+	}
 	if r.URL.Path == "/opener" {
 		var c struct{ Index int }
 		ext := ""
@@ -403,6 +438,23 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/paste" {
 		tree := r.URL.Query().Get("tree") == "1"
+		var target string
+		shelf := 0
+		if tree && r.URL.Query().Has("shelf") {
+			root, err := strconv.Atoi(r.URL.Query().Get("shelf"))
+			shelf = a.visibleShelfTarget(root)
+			if err != nil || shelf < stationID || r.URL.Query().Get("visit") != strconv.FormatUint(a.v.Visit, 10) {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+		} else if tree && !a.v.inWorkspace() {
+			node, e := strconv.Atoi(r.URL.Query().Get("node"))
+			target = a.managerTarget(node)
+			if e != nil || target == "" || r.URL.Query().Get("visit") != strconv.FormatUint(a.v.Visit, 10) {
+				w.WriteHeader(409)
+				return
+			}
+		}
 		if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || !a.v.listing() || !tree && (a.v.Options == nil && a.v.Shelf < stationID || a.v.ReadOnly) {
 			w.WriteHeader(http.StatusConflict)
 			return
@@ -466,8 +518,14 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			a.applyDraftOptions(options)
-			a.uploadTree(parts)
+			if shelf != 0 {
+				a.stageUpload(parts, func(paths []string) { a.receiveShelf(shelf, paths) })
+			} else if target != "" {
+				a.stageUpload(parts, func(paths []string) { a.portableDrop(paths, target, false) })
+			} else {
+				a.applyDraftOptions(options)
+				a.uploadTree(parts)
+			}
 		} else if a.v.Shelf >= stationID {
 			var items []capture
 			for _, p := range parts {
@@ -496,6 +554,20 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.stagePaste(parts)
 		}
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.URL.Path == "/plugin" {
+		if a.v.Settings != 6 || a.v.Busy || a.v.Dialog != nil {
+			w.WriteHeader(409)
+			return
+		}
+		b, e := io.ReadAll(http.MaxBytesReader(w, r.Body, plugins.MaxPackage))
+		if e != nil || len(b) == 0 {
+			w.WriteHeader(400)
+			return
+		}
+		a.installPreviewModule("", b)
+		w.WriteHeader(204)
 		return
 	}
 	if r.URL.Path != "/api" {
@@ -538,6 +610,29 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else if c.Op == "binOpen" && portableTrashEnabled() && !a.v.Busy && a.v.Dialog == nil {
 		if err := openRecycleBin(); err != nil {
 			a.status(err.Error(), true)
+		}
+	} else if c.Op == "dropSelectionShelf" {
+		if c.Visit == a.v.Visit && a.selection[c.End] {
+			a.sendSelectionTo(a.visibleShelfTarget(c.Index))
+		}
+	} else if c.Op == "managerDrop" {
+		if target := a.managerTarget(c.Index); target != "" && c.Visit == a.v.Visit && a.b != nil && !a.v.Computer && c.End >= 0 && c.End < len(a.b.items) {
+			var paths []string
+			if a.selection[c.End] {
+				for _, id := range a.order {
+					if a.selection[id] {
+						paths = append(paths, filepath.Join(a.b.file, a.b.items[id].name))
+					}
+				}
+			} else {
+				for _, row := range a.v.Rows {
+					if row.ID == c.End {
+						paths = append(paths, filepath.Join(a.b.file, a.b.items[c.End].name))
+						break
+					}
+				}
+			}
+			a.portableDrop(paths, target, true)
 		}
 	} else if c.Op == "copyFiles" {
 		a.copyPortable()

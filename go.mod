@@ -14,6 +14,7 @@ require (
 	github.com/saranrapjs/deflate64 v0.0.0-20261008024814-12f363c34a7e
 	github.com/srwiley/oksvg v0.1.0
 	github.com/srwiley/rasterx v0.0.0-20261128041338-3ef3aeed05cd
+	github.com/tetratelabs/wazero v1.12.0
 	github.com/ulikunitz/xz v0.5.15
 	github.com/yeka/zip v0.0.0-20231116150916-03d6312748a9
 	golang.org/x/image v0.49.0

@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 )
 
-const version = "1.6.1"
+const version = "1.6.2"
 const pageSize = 48
 
 type row struct {
@@ -26,43 +26,45 @@ type row struct {
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
 type view struct {
-	FailureTitle, FailureMessage         string     `json:",omitempty"`
-	About                                *aboutView `json:",omitempty"`
-	Vacant                               bool
-	Plugins                              *shelfPanel `json:",omitempty"`
-	Shelf, ShelfKind, ShelfDays          int
-	ShelfTop, Restorable, TextClip       bool
-	ShelfUsage                           string
-	HasUnsaved                           bool
-	FolderID, TabID, Saves               int
-	ReadOnly, FixedLock, Dirty, Draft    bool
-	Settings, HistoryPos                 int
-	HasDraft                             bool
-	DraftID                              uint64           `json:",omitempty"`
-	Options                              *creationOptions `json:",omitempty"`
-	Computer                             bool
-	DrivePicked                          int
-	LocationIcon                         string      `json:",omitempty"`
-	Drives                               []driveView `json:",omitempty"`
-	ThumbRev                             uint64
-	ThumbBusy                            bool
-	Opening                              bool
-	Across                               int
-	Dialog                               *decision
-	Local, ArchiveRoot                   bool
-	Depth                                int
-	Visit                                uint64
-	Current                              *row
-	Editing                              int
-	IsISO, Mounted, MountOnly            bool
-	CanEdit, Exit                        bool
-	Tree, Crumbs, Places                 []nodeView
-	Dir, Offset, ScrollRow               int
-	CanUp, CanBack, CanForward, MoreDirs bool
-	ParentFocus, EmptyArchive            bool
-	Address                              string
-	Query, Estimate                      string
-	Preview                              preview
+	FailureTitle, FailureMessage               string     `json:",omitempty"`
+	About                                      *aboutView `json:",omitempty"`
+	Vacant                                     bool
+	Plugins                                    *shelfPanel      `json:",omitempty"`
+	PreviewToggles                             []previewSetting `json:",omitempty"`
+	Shelf, ShelfKind, ShelfDays                int
+	ShelfTop, Restorable, TextClip             bool
+	SendArchive, CanRecordPaths, CanStoreFiles bool
+	ShelfUsage                                 string
+	HasUnsaved                                 bool
+	FolderID, TabID, Saves                     int
+	ReadOnly, FixedLock, Dirty, Draft          bool
+	Settings, HistoryPos                       int
+	HasDraft                                   bool
+	DraftID                                    uint64           `json:",omitempty"`
+	Options                                    *creationOptions `json:",omitempty"`
+	Computer                                   bool
+	DrivePicked                                int
+	LocationIcon                               string      `json:",omitempty"`
+	Drives                                     []driveView `json:",omitempty"`
+	ThumbRev                                   uint64
+	ThumbBusy                                  bool
+	Opening                                    bool
+	Across                                     int
+	Dialog                                     *decision
+	Local, ArchiveRoot                         bool
+	Depth                                      int
+	Visit                                      uint64
+	Current                                    *row
+	Editing                                    int
+	IsISO, Mounted, MountOnly                  bool
+	CanEdit, Exit                              bool
+	Tree, Crumbs, Places                       []nodeView
+	Dir, Offset, ScrollRow                     int
+	CanUp, CanBack, CanForward, MoreDirs       bool
+	ParentFocus, EmptyArchive                  bool
+	Address                                    string
+	Query, Estimate                            string
+	Preview                                    preview
 
 	AllSelected                                                                                                    bool
 	MatchCount                                                                                                     int
@@ -74,7 +76,8 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
-	lockAfterSave                    bool // Only carried by the user's explicit save-and-lock request.
+	dragVisit                        uint64 // File drag commands refer to a row of this listing only.
+	lockAfterSave                    bool   // Only carried by the user's explicit save-and-lock request.
 	Spanned                          bool
 	Volume                           string
 	Request                          int
@@ -118,10 +121,11 @@ type app struct {
 	revision, frameID, epoch uint64
 	current                  *frame
 	cache                    frames
+	mediaCheck, galleryIdle  time.Time
 	update                   chan func()
 	wake                     func()
 	failureDetail            string
-	worker                   sync.Mutex
+	worker                   readerGate
 	cancel, stopImage        context.CancelFunc
 	closing, settingsError   bool
 }
@@ -145,14 +149,27 @@ func size(n int64) string {
 	if n < 1024 {
 		return string(append(strconv.AppendInt(buf[:0], n, 10), ' ', 'B'))
 	}
-	f := float64(n) / 1024
-	for i, u := range []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"} {
+	// KiB and MiB dominate file lists. Both are powers of two, so the
+	// one-decimal label can be rounded exactly, including ties to even.
+	if n < 1<<30 {
+		shift, unit := uint(10), " KiB"
+		if n >= 1<<20 {
+			shift, unit = 20, " MiB"
+		}
+		scaled := n * 10
+		q := scaled >> shift
+		half := int64(1) << (shift - 1)
+		if rem := scaled - q<<shift; rem > half || rem == half && q&1 != 0 {
+			q++
+		}
+		s := strconv.AppendInt(buf[:0], q/10, 10)
+		s = append(s, '.', byte(q%10)+'0')
+		return string(append(s, unit...))
+	}
+	f := float64(n) / (1 << 30)
+	for _, u := range []string{"GiB", "TiB", "PiB", "EiB"} {
 		if f < 1024 {
-			digits := 1
-			if i >= 2 {
-				digits = 2
-			}
-			s := strconv.AppendFloat(buf[:0], f, 'f', digits, 64)
+			s := strconv.AppendFloat(buf[:0], f, 'f', 2, 64)
 			return string(append(append(s, ' '), u...))
 		}
 		f /= 1024
@@ -189,7 +206,12 @@ func (a *app) failOperation(err error) {
 }
 
 func (a *app) drain() {
-	for {
+	a.maintainMedia()
+	// Leave updates produced during this tick for the next one. A continuous
+	// stream of background results must yield to input and painting.
+	// Even a completely full completion queue cannot monopolize a frame.
+	const maxCallbacks = 16
+	for range min(len(a.update), maxCallbacks) {
 		select {
 		case fn := <-a.update:
 			fn()
@@ -209,6 +231,7 @@ func (a *app) stop() {
 	}
 }
 func (a *app) shutdown() {
+	a.disk.resetFolders()
 	a.resetPlugins()
 	a.stop()
 	if a.cancel != nil {
@@ -266,19 +289,14 @@ func (a *app) run(title string, fn job) {
 	a.cancel = cancel
 	wake := a.wake
 	go func() {
-		a.worker.Lock()
-		defer a.worker.Unlock()
-		notify := func(done, total int64, name string) {
-			p := 0
-			if total > 0 {
-				p = int(100 * float64(min(total, max(0, done))) / float64(total))
-			}
-			select {
-			case a.update <- func() { a.v.Progress = p; a.v.ProgressName = path.Base(name) }:
-			default:
-			}
+		var after func()
+		var err error
+		if a.worker.acquire(ctx) {
+			after, err = runArchiveJob(ctx, fn, a.jobProgress())
+			a.worker.Unlock()
+		} else {
+			err = ctx.Err()
 		}
-		after, err := runArchiveJob(ctx, fn, notify)
 		a.update <- func() {
 			cancel()
 			a.cancel = nil
@@ -288,8 +306,8 @@ func (a *app) run(title string, fn job) {
 			if err != nil {
 				a.abortVisit(err)
 			}
-			if a.v.Opening && err != nil {
-				a.home()
+			if err != nil {
+				a.recoverOpening()
 			}
 			if errors.Is(err, context.Canceled) {
 				a.status("已取消", false)
@@ -320,7 +338,7 @@ func (a *app) open(file, pw string) {
 func (a *app) list() {
 	a.leaveSources()
 	if a.b == nil {
-		a.home()
+		a.emptyWorkspace()
 		return
 	}
 	a.stop()
@@ -336,8 +354,7 @@ func (a *app) list() {
 	if kind == "FOLDER" {
 		kind = "本地相册"
 	}
-	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, Vacant: b.kind == "workspace", HasArchive: b.kind != "folder" && b.kind != "workspace", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪",
-		Description: size(b.total)}
+	a.v = view{Screen: "list", Title: filepath.Base(b.file), Kind: kind, HasBook: true, Vacant: b.kind == "workspace", HasArchive: b.kind != "folder" && b.kind != "workspace", HasPics: len(b.photos) > 0, PhotoCount: len(b.photos), Status: "就绪"}
 	a.v.Description = fmt.Sprintf("全包 %d 项", b.tree.raw)
 	if b.parts != nil {
 		a.v.Kind += fmt.Sprintf(" · %d 卷", len(b.parts.names))
@@ -421,6 +438,19 @@ func (a *app) setSort(key string, explicit bool) {
 	if field == a.sortBy && desc == a.descending {
 		return
 	}
+	if field == a.sortBy && field != "origin" && a.order != nil && a.b.shelf == nil {
+		a.descending = desc
+		a.page, a.nav.offset, a.nav.top = 0, 0, 0
+		a.v.ParentFocus = false
+		if !a.restoreOrder() {
+			a.reverseOrder()
+			a.rememberOrder()
+		}
+		a.treeRows()
+		a.rows()
+		a.refreshPreview()
+		return
+	}
 	a.sortBy, a.descending = field, desc
 	a.reorder()
 }
@@ -429,25 +459,19 @@ func (a *app) orderEntries() {
 	a.page = 0
 	a.nav.offset = 0
 	a.nav.top = 0
-	cache := a.b.shelf == nil && a.query == "" && !a.descending && (a.sortBy == "" || a.sortBy == "name")
-	if cache && a.nav.cachedOrder != nil && a.nav.cachedDir == a.nav.dir {
-		a.order = a.nav.cachedOrder
-	} else {
+	if !a.restoreOrder() {
 		a.order = a.visibleItems()
 		items := a.b.items
-		var types []string
+		var types func(int) string
 		if a.sortBy == "type" {
-			types = make([]string, len(items))
-			for _, id := range a.order {
-				types[id] = typeName(items[id])
-			}
+			types = orderTypes(items, a.order)
 		}
 		if a.sortBy == "source" {
 			if a.descending {
 				slices.Reverse(a.order)
 			}
 		} else {
-			slices.SortFunc(a.order, func(i, j int) int {
+			sortIDs(a.order, func(i, j int) int {
 				l, r := &items[i], &items[j]
 
 				if a.b.shelf != nil && a.sortBy == "" {
@@ -466,7 +490,7 @@ func (a *app) orderEntries() {
 				}
 				switch a.sortBy {
 				case "type":
-					if d := strings.Compare(types[i], types[j]); d != 0 {
+					if d := strings.Compare(types(i), types(j)); d != 0 {
 						if a.descending {
 							return -d
 						}
@@ -495,15 +519,13 @@ func (a *app) orderEntries() {
 						return d
 					}
 				}
-				if d := naturalCompare(path.Base(l.name), path.Base(r.name)); d != 0 {
+				if d := naturalCompare(l.leaf(), r.leaf()); d != 0 {
 					return d
 				}
 				return cmp.Compare(i, j)
 			})
 		}
-		if cache && len(a.order) > pageSize {
-			a.nav.cachedOrder, a.nav.cachedDir = a.order, a.nav.dir
-		}
+		a.rememberOrder()
 	}
 }
 
@@ -552,11 +574,18 @@ func (a *app) renderRows(scroll bool) {
 	a.page = min(max(a.page, 0), pages-1)
 	v.Prev = a.page > 0
 	v.Next = a.page+1 < pages
-	v.Pages = pages
-	v.PageText = fmt.Sprintf("%d / %d", a.page+1, pages)
 	prev, oldStart := v.Rows, v.Offset
+	if !scroll || v.PageText == "" || v.Pages != pages || oldStart/pageSize != a.page {
+		v.PageText = strconv.Itoa(a.page+1) + " / " + strconv.Itoa(pages)
+	}
+	v.Pages = pages
+	// Two buffers suffice for scrolling and directory switches. Never
+	// overwrite the previous window while it can supply overlapping rows.
 	capacity := min(n, a.rowCapacity())
-	if scroll && cap(a.rowSpare) >= capacity {
+	if cap(a.rowSpare) >= capacity && a.rowSpare != nil {
+		if len(a.rowSpare) > capacity {
+			clear(a.rowSpare[capacity:])
+		}
 		v.Rows = a.rowSpare[:0]
 	} else {
 		v.Rows = make([]row, 0, capacity)
@@ -571,19 +600,27 @@ func (a *app) renderRows(scroll bool) {
 		v.Offset = start
 		v.ScrollRow = start
 	}
-	for j := start; j < min(n, start+a.rowCapacity()); j++ {
+	end := min(n, start+capacity)
+	for j := start; j < end; j++ {
 		id := a.order[j]
 		if k := j - oldStart; scroll && k >= 0 && k < len(prev) && prev[k].ID == id {
-			v.Rows = append(v.Rows, prev[k])
-			if len(a.selection) == 1 && prev[k].Mark != "" {
-				v.ScrollRow = max(start, j-5)
+			// Copy each continuous span at once, avoiding a write barrier
+			// and a large struct copy on every overlapping row.
+			i := j
+			for i < end && i-oldStart < len(prev) && prev[i-oldStart].ID == a.order[i] {
+				if len(a.selection) == 1 && prev[i-oldStart].Mark != "" {
+					v.ScrollRow = max(start, i-5)
+				}
+				i++
 			}
+			v.Rows = append(v.Rows, prev[k:i-oldStart]...)
+			j = i - 1
 			continue
 		}
 		e := a.b.items[id]
 		r := row{ID: id, Name: e.name, Type: typeName(e), Ratio: savingsLabel(e), Size: size(e.size), Packed: size(e.packed), Date: "—"}
 		if a.query == "" {
-			r.Name = path.Base(e.name)
+			r.Name = e.leaf()
 		}
 		if !e.mod.IsZero() {
 			r.Date = e.mod.Format("2006-01-02 15:04")
@@ -616,12 +653,15 @@ func (a *app) renderRows(scroll bool) {
 			}
 		}
 		if l := a.b.shelf; l != nil && l.store.id == clipID {
+			if rec := l.records[e.name]; rec != nil && rec.Kind == "文件" {
+				r.Type = "文件位置"
+			}
 			if text := l.labels[e.name]; text != "" {
 				r.Display = text
 			}
 		}
 		if a.query != "" && path.Dir(e.name) != "." {
-			r.Display = path.Base(e.name) + "    ·    " + path.Dir(e.name)
+			r.Display = e.leaf() + "    ·    " + path.Dir(e.name)
 		}
 		if v.Draft {
 			r.Name = a.sources.paths[id]
@@ -682,51 +722,48 @@ func (a *app) selectionSummary() {
 		}
 	}
 	v.SortKey, v.SortDescending = a.sortState()
-	v.Summary = fmt.Sprintf("当前 %d 项", n)
+	switch {
+	case v.Draft:
+		v.CanAdd = len(a.files) > 0
+		v.Summary = "共 " + strconv.Itoa(len(a.files)) + " 个来源"
+	case a.query != "":
+		if v.Computer {
+			n = len(v.Drives)
+		}
+		v.Summary = "匹配 " + strconv.Itoa(n) + " 项"
+	case v.Computer:
+		v.Summary = strconv.Itoa(len(v.Drives)) + " 个驱动器"
+	default:
+		v.Summary = "当前 " + strconv.Itoa(n) + " 项"
+	}
 	if v.Computer {
-		v.Summary = fmt.Sprintf("%d 个驱动器", len(v.Drives))
 		v.Description = "此电脑"
 	}
-	if a.query != "" {
-		matches := n
-		if v.Computer {
-			matches = len(v.Drives)
-		}
-		v.Summary = fmt.Sprintf("匹配 %d 项", matches)
-	}
-	v.Estimate = "预计解压后  " + size(a.b.total)
-	if v.HasArchive && v.Selected > 0 {
-		v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    " + v.Estimate
-	}
-	if !v.HasArchive {
-		v.Estimate = size(a.b.total)
-		if v.Local {
-			v.Estimate = "当前目录  " + size(a.b.total)
-			if a.b.shelf != nil && len(a.order) != len(a.b.items) {
-				v.Estimate = size(a.b.shelf.visible.bytes)
-			}
-			if v.Computer {
-				v.Estimate = ""
-			}
-			if v.Selected > 0 {
-				if n := a.localSelectionSize(); n >= 0 {
-					v.Estimate = "已选  " + size(n)
-				} else {
-					v.Estimate = ""
-				}
-			}
-		}
-	}
-	if v.Vacant {
-		v.Estimate = ""
-	}
-	if v.Draft {
-		v.CanAdd = len(a.files) > 0
-		v.Summary = fmt.Sprintf("共 %d 个来源", len(a.files))
-		v.Estimate = ""
-	}
 	if v.Selected > 0 {
-		v.Summary += fmt.Sprintf("   ·   已选 %d", v.Selected)
+		v.Summary += "   ·   已选 " + strconv.Itoa(v.Selected)
+	}
+
+	// Only format the label that will actually be displayed.
+	switch {
+	case v.Vacant || v.Draft:
+		v.Estimate = ""
+	case v.HasArchive && v.Selected > 0:
+		v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    预计解压后  " + size(a.b.total)
+	case v.HasArchive:
+		v.Estimate = "预计解压后  " + size(a.b.total)
+	case !v.Local:
+		v.Estimate = size(a.b.total)
+	case v.Selected > 0:
+		v.Estimate = ""
+		if bytes := a.localSelectionSize(); bytes >= 0 {
+			v.Estimate = "已选  " + size(bytes)
+		}
+	case v.Computer:
+		v.Estimate = ""
+	case a.b.shelf != nil && len(a.order) != len(a.b.items):
+		v.Estimate = size(a.b.shelf.visible.bytes)
+	default:
+		v.Estimate = "当前目录  " + size(a.b.total)
 	}
 }
 
@@ -758,6 +795,7 @@ func (a *app) show(pos int) {
 	}
 	a.pos = pos
 	a.v.Screen = "gallery"
+	a.galleryIdle = time.Time{}
 	a.historyFlags()
 	a.galleryArrows()
 	a.v.Rows = []row{}
@@ -770,10 +808,14 @@ func (a *app) show(pos int) {
 	a.stopImage = cancel
 	epoch := a.epoch
 	go func() {
-		a.worker.Lock()
+		if !a.worker.acquire(ctx) {
+			return
+		}
 		defer a.worker.Unlock()
+		pressure := mediaMemory.probe()
+		a.cache.trim(pressure.frameBytes())
 		for j, k := range []int{pos, pos + dir, pos - dir, pos + 2*dir} {
-			if j > 0 && (!prefetch || j >= n) {
+			if j > 0 && (!prefetch || j >= n || mediaMemory.current() != normalMemory) {
 				return
 			}
 			if k < 0 || k >= n {
@@ -793,7 +835,7 @@ func (a *app) show(pos int) {
 					return
 				}
 				if err == nil {
-					a.cache.put(f)
+					a.cache.put(f, mediaMemory.current().frameBytes())
 				}
 			}
 			if j == 0 {
@@ -828,7 +870,6 @@ func (a *app) stage(files []string) {
 	if a.sources != nil && a.denyWrite() {
 		return
 	}
-	a.revision++
 	a.stop()
 	if a.sources == nil {
 		a.remember()
@@ -854,6 +895,20 @@ func (a *app) drop(paths []string) { a.dropWithKeys(paths, false, false) }
 
 func (a *app) dropWithKeys(paths []string, ctrl, shift bool) {
 	if a.v.Busy || a.v.Dialog != nil || len(paths) == 0 {
+		return
+	}
+	if a.v.Settings != 0 {
+		// The page behind Settings is not a drop target. Leave Settings only
+		// when the requested document can actually replace it.
+		if allArchives(paths) || len(paths) == 1 && (archivePath(paths[0]) || picture(paths[0])) {
+			a.openMany(paths, "")
+		} else {
+			a.remember()
+			a.leaveSources()
+			a.startDraft(nil)
+			a.appendFiles(paths)
+			a.loadSources()
+		}
 		return
 	}
 	if a.v.Vacant {
@@ -1312,7 +1367,7 @@ func (a *app) act(c command) {
 				return
 			}
 			if a.query != strings.TrimSpace(c.Text) {
-				clear(a.selection)
+				a.resetSelection()
 				a.anchor = -1
 			}
 			a.query = strings.TrimSpace(c.Text)

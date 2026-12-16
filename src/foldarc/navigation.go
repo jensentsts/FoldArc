@@ -44,9 +44,13 @@ type navigator struct {
 	top         int
 	expanded    map[int]bool
 	treeLimit   int
-	// Keep one large default order per open level. Other sorts never mutate it.
-	cachedDir   int
-	cachedOrder []int
+	// Reuse one unfiltered order when returning from search or a small
+	// subdirectory. Only IDs are retained, scoped to this book/level.
+	cachedDir      int
+	cachedKey      string
+	cachedDesc     bool
+	cachedDistinct bool
+	cachedOrder    []int
 }
 
 // Reconstruct missing folder headers without renumbering physical entries.
@@ -54,6 +58,9 @@ type navigator struct {
 func (b *book) buildTree(ctx context.Context) error {
 	if b.tree != nil {
 		return nil
+	}
+	if b.flat {
+		return b.buildDiskTree(ctx)
 	}
 	t := &directoryIndex{raw: len(b.items), dirs: map[int]*branch{rootID: {}}, parents: make([]int, len(b.items))}
 	byPath := map[string]int{".": rootID, "/": rootID}
@@ -100,6 +107,7 @@ func (b *book) buildTree(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		b.items[i].indexLeaf()
 		e := b.items[i]
 		n := path.Clean(e.name)
 		parent, err := parentFor(path.Dir(n))
@@ -131,8 +139,8 @@ func (b *book) buildTree(ctx context.Context) error {
 				}
 			}
 		}
-		slices.SortFunc(d.dirs, func(i, j int) int {
-			if v := naturalCompare(path.Base(b.items[i].name), path.Base(b.items[j].name)); v != 0 {
+		sortIDs(d.dirs, func(i, j int) int {
+			if v := naturalCompare(b.items[i].leaf(), b.items[j].leaf()); v != 0 {
 				return v
 			}
 			return cmp.Compare(i, j)
@@ -192,7 +200,7 @@ func (a *app) browse(id int, history bool) {
 	}
 	n.expanded[rootID] = true
 	a.anchor = -1
-	clear(a.selection)
+	a.resetSelection()
 	a.query = ""
 	a.reorder()
 }
@@ -322,7 +330,7 @@ func (a *app) treeRows() {
 		return
 	}
 	if a.b.local {
-		if f := a.containingFolder(a.b.file); f != nil {
+		if f := a.containingFolder(a.b.file); f != nil && !a.b.managerDrop {
 			v.FolderID = f.id
 		}
 		a.localRows()
@@ -380,8 +388,8 @@ func (a *app) visibleItems() []int {
 	if a.query == "" {
 		return slices.Clone(d.children)
 	}
-	q := strings.ToLower(a.query)
-	full := strings.Contains(q, "/")
+	q := newNameQuery(a.query)
+	full := strings.Contains(q.lower, "/")
 	var ids []int
 	stack := []int{a.nav.dir}
 	// Only stack subdirectories. A flat list, however large, needs no copy.
@@ -393,9 +401,9 @@ func (a *app) visibleItems() []int {
 			e := &a.b.items[id]
 			name := e.name
 			if !full {
-				name = path.Base(name)
+				name = e.leaf()
 			}
-			if containsLower(name, q) {
+			if q.matches(name) {
 				ids = append(ids, id)
 			}
 			if e.dir {
@@ -404,6 +412,40 @@ func (a *app) visibleItems() []int {
 		}
 	}
 	return ids
+}
+
+// A literal run of digits, punctuation or CJK ideographs cannot change
+// during case folding. Search that run before folding the entire name. In
+// particular, Chinese-only searches can use the native substring search.
+type nameQuery struct{ lower, literal string }
+
+func newNameQuery(text string) nameQuery {
+	q := nameQuery{lower: strings.ToLower(text)}
+	start := 0
+	for i, r := range q.lower {
+		if r < utf8.RuneSelf && (r < 'a' || r > 'z') || r >= 0x4e00 && r <= 0x9fff {
+			continue
+		}
+		if i-start > len(q.literal) {
+			q.literal = q.lower[start:i]
+		}
+		start = i + utf8.RuneLen(r)
+	}
+	if len(q.lower)-start > len(q.literal) {
+		q.literal = q.lower[start:]
+	}
+	return q
+}
+func (q nameQuery) matches(name string) bool {
+	if q.literal != "" {
+		if !strings.Contains(name, q.literal) {
+			return false
+		}
+		if len(q.literal) == len(q.lower) {
+			return true
+		}
+	}
+	return containsLower(name, q.lower)
 }
 
 // Keep common ASCII and multilingual filenames on the stack. Use the

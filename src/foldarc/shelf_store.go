@@ -351,8 +351,8 @@ func (s shelfStore) insertBatch(ctx context.Context, items []capture, keep []str
 	for _, r := range entries {
 		key := receipt(r.Name)
 		path := filepath.Join(s.base, "records", key)
-		if e = os.Rename(filepath.Join(staging, key), path); e == nil && r.Ref == nil {
-			e = os.Rename(filepath.Join(path, "item"), filepath.Join(s.files, r.Name))
+		if e = publishShelfItem(ctx, filepath.Join(staging, key), path); e == nil && r.Ref == nil {
+			e = publishShelfItem(ctx, filepath.Join(path, "item"), filepath.Join(s.files, r.Name))
 			if e != nil {
 				os.RemoveAll(path)
 			}

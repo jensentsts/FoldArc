@@ -84,7 +84,13 @@ func TestTreeDropAndRootOrder(t *testing.T) {
 	}
 	groups := [][]string{{p, q}, {f}, {dir, t.TempDir()}, {f, q}}
 	for _, files := range groups {
+		before := a.revision
 		a.dropOnTree(files)
+		// Native drops run outside act/drain. Without invalidation the title
+		// changes but the bound file list still shows the previous tab.
+		if a.revision == before || len(a.v.Rows) != len(files) {
+			t.Fatalf("draft drop did not publish %d rows", len(files))
+		}
 		awaitOpen(t, a)
 		if !a.v.Draft || a.v.ReadOnly || len(a.files) != len(files) || a.v.TabID == first {
 			t.Fatal("bad draft", files, a.files, a.v.Status)

@@ -11,7 +11,7 @@ func (m *listMouse) treeAt(x, y float32) *nodeView {
 	if m.a.cfg.HideTree || m.expanded || !within(m.rect(m.find("treeScroll")), x, y) {
 		return nil
 	}
-	first := m.rect(m.find("treeNode"))
+	first := m.treeStart()
 	step := first.b - first.t + 2
 	if y < first.t || step < 10 {
 		return nil
@@ -88,7 +88,7 @@ func (t *treeViewport) sync(m *listMouse) {
 	}
 	// Flush v-for changes before asking Core UI to clamp against content height.
 	m.ui("window_relayout", m.win)
-	first := m.rect(m.find("treeNode"))
+	first := m.treeStart()
 	row := first.b - first.t
 	if row < 10 {
 		return

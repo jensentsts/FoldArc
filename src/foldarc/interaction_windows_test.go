@@ -35,6 +35,31 @@ func TestAppearanceCardGlow(t *testing.T) {
 	}
 }
 
+func TestSettingsRailGlow(t *testing.T) {
+	var w, h int
+	m := &listMouse{ui: func(op string, args ...uintptr) uintptr {
+		if op == "draw_bitmap" {
+			w, h = int(args[2]), int(args[3])
+		}
+		return 0
+	}}
+	g := &m.glow
+	for _, dark := range []bool{true, false} {
+		g.dark = dark
+		g.follow(settingsGlow, 109, 510)
+		g.start = time.Now().Add(-time.Second) // after the entry ripple
+		g.draw(m, 0, bounds{0, 82, 218, 800})
+		if w != 218 || h < 440 {
+			t.Fatalf("rail glow clipped: %d x %d", w, h)
+		}
+		center := g.pixels[(h/2*w+w/2)*4+3]
+		outer := g.pixels[((h/2-160)*w+w/2)*4+3]
+		if center > 15 || outer == 0 || center <= outer {
+			t.Fatalf("dark=%t: center=%d, outer=%d", dark, center, outer)
+		}
+	}
+}
+
 func TestHorizontalAboutGlow(t *testing.T) {
 	// The same curve stretches to the logo even when the window changes width.
 	for _, span := range []float32{300, 660, 1330} {
@@ -89,6 +114,66 @@ func TestAboutMotionRequiresThreeClicks(t *testing.T) {
 	}
 	if s.down || s.next != 3 {
 		t.Fatal("repeated clicks did not reuse burst slots")
+	}
+}
+
+func TestSelectedRowDrag(t *testing.T) {
+	a := demoBook(t, "a.txt", "b.txt", "c.txt")
+	a.cfg.HideTree = true
+	selected, other, plain := a.v.Rows[0].ID, a.v.Rows[1].ID, a.v.Rows[2].ID
+	a.selection = map[int]bool{selected: true, other: true}
+	m := listMouse{a: a}
+	clip := bounds{10, 20, 800, 500}
+	for _, mode := range []int{0, 1, 2, 3} {
+		m.geometry = tableGeometry{Mode: mode, Count: 1, Zoom: 100, Slots: a.columnLayout(780, a.cfg)}
+		for _, pt := range []struct {
+			x     float32
+			check bool
+		}{{29, true}, {58, false}, {111, false}, {400, false}, {780, false}} {
+			g := gesture{id: selected, x: pt.x, y: 71, check: pt.check}
+			if !m.canDragRow(&g, clip, pt.x, 115) {
+				t.Fatalf("selected item in mode %d at %v started a marquee", mode, pt.x)
+			}
+		}
+	}
+	m.geometry = tableGeometry{Mode: 0, Count: 1, Slots: a.columnLayout(780, a.cfg)}
+	for _, g := range []gesture{
+		{id: plain, x: 780}, {id: plain, x: 29, check: true}, {id: -1, x: 780},
+		{id: selected, x: 730, ctrl: true}, {id: other, x: 730, shift: true},
+	} {
+		if m.canDragRow(&g, clip, 600, 115) {
+			t.Fatalf("lost marquee for %+v", g)
+		}
+	}
+	if !m.canDragRow(&gesture{id: plain, x: 74}, clip, 300, 115) {
+		t.Fatal("unselected name no longer starts a drag")
+	}
+	if len(a.selection) != 2 || !a.selection[selected] || !a.selection[other] {
+		t.Fatal("drag hit test changed the selection")
+	}
+}
+
+func TestSelectedRowStartsOneShellDrag(t *testing.T) {
+	a := demoBook(t, "one.txt", "two.txt")
+	id := a.v.Rows[0].ID
+	a.act(command{Op: "all"})
+	var queue []command
+	m := &listMouse{
+		a: a, ui: func(string, ...uintptr) uintptr { return 0 },
+		enabled: func() bool { return true },
+		enqueue: func(c command) { queue = append(queue, c) },
+		gesture: &gesture{id: id, x: 610, y: 73, openOnRelease: true},
+	}
+	m.move(609, 74)
+	if len(queue) != 0 || m.gesture == nil {
+		t.Fatal("pointer jitter started a transfer")
+	}
+	m.move(584, 102)
+	m.move(575, 100)
+	m.release()
+	if m.gesture != nil || len(queue) != 1 || queue[0].Op != "dragFiles" ||
+		queue[0].Index != id || queue[0].dragVisit != a.v.Visit || len(a.selection) != 2 {
+		t.Fatalf("expected one shell transfer of both files: %+v", queue)
 	}
 }
 

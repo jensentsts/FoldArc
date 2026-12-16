@@ -441,3 +441,27 @@ func TestShelfTamperDetection(t *testing.T) {
 		t.Fatal("restored changed snapshot")
 	}
 }
+
+func TestShelfNeverExpandsDiskAncestors(t *testing.T) {
+	a := newShelfTest(t)
+	home := t.TempDir()
+	a.explore(home, "", "start")
+	awaitOpen(t, a)
+	a.disk.pcClosed = true
+	a.disk.folder(home).open = false
+	a.act(command{Op: "shelfSettings"})
+	a.act(command{Op: "plugin", Text: "on", Index: stationID})
+	a.openShelf(stationID)
+	awaitOpen(t, a)
+	s, _ := a.cfg.store(stationID)
+	if a.v.Shelf != stationID || a.disk.folders[s.base] != nil || !a.disk.pcClosed || a.disk.last != home || a.disk.folder(home).open {
+		t.Fatal("plugin navigation changed disk state", a.disk.last, a.v.Status)
+	}
+	sub := filepath.Join(s.files, "project", "docs")
+	must(t, os.MkdirAll(sub, 0700))
+	a.explore(sub, "", "dir")
+	awaitOpen(t, a)
+	if a.disk.folders[s.base] != nil || !a.disk.folder(s.files).open || !a.disk.folder(filepath.Dir(sub)).open || a.disk.last != home || !a.disk.pcClosed {
+		t.Fatal("nested plugin path escaped root")
+	}
+}

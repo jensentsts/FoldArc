@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+// clear retains the backing tables. After a bulk selection that would
+// make every later single click clear a directory-sized allocation.
+func (a *app) resetSelection() {
+	if len(a.selection) > 1024 {
+		a.selection = make(map[int]bool)
+	} else {
+		clear(a.selection)
+	}
+}
+
 // Selection keys are stable archive entry IDs. Ranges use the current sorted,
 // filtered order and may span more than one rendered page.
 func (a *app) selectEntries(c command) {
@@ -31,11 +41,15 @@ func (a *app) selectEntries(c command) {
 	switch c.Op {
 	case "none", "focusParent":
 		a.v.DrivePicked = 0
-		clear(a.selection)
+		a.resetSelection()
 		a.anchor = -1
 	case "all", "invert":
 		if len(a.selection) == 0 && len(a.order) > pageSize {
 			a.selection = make(map[int]bool, len(a.order))
+		}
+		if c.Op == "invert" && len(a.selection) == len(a.b.items) && len(a.order) == len(a.selection) {
+			a.resetSelection()
+			break
 		}
 		for _, id := range a.order {
 			if c.Op == "invert" {
@@ -61,7 +75,11 @@ func (a *app) selectEntries(c command) {
 				a.anchor = c.Index
 			}
 			if c.Mode == "range" {
-				clear(a.selection)
+				if n := max(lo, hi) - min(lo, hi) + 1; n > 1024 && len(a.selection) < n/2 {
+					a.selection = make(map[int]bool, n)
+				} else {
+					a.resetSelection()
+				}
 			}
 			for _, id := range a.order[min(lo, hi) : max(lo, hi)+1] {
 				a.selection[id] = true
@@ -69,7 +87,7 @@ func (a *app) selectEntries(c command) {
 			a.updateSelection()
 			return
 		default:
-			clear(a.selection)
+			a.resetSelection()
 			a.selection[c.Index] = true
 		}
 		a.anchor = c.Index
@@ -80,7 +98,7 @@ func (a *app) selectEntries(c command) {
 			return
 		}
 		if c.Mode != "toggle" && c.Mode != "add" {
-			clear(a.selection)
+			a.resetSelection()
 			a.anchor = -1
 		}
 		if c.End > c.Index {
@@ -105,7 +123,7 @@ func (a *app) selectEntries(c command) {
 		}
 	case "batch":
 		if c.Mode != "toggle" && c.Mode != "add" {
-			clear(a.selection)
+			a.resetSelection()
 		}
 		seen := make(map[int]bool)
 		for _, id := range c.IDs {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,9 +13,64 @@ import (
 const computerNode = -2000000
 
 type folderBranch struct {
-	children              []string
-	loaded, open, loading bool
-	limit                 int
+	children     []string
+	loaded, open bool
+	cancel       context.CancelFunc
+	limit        int
+}
+
+var treeScans = make(workerSlots, 2)
+
+func (n *folderBranch) cancelRead() {
+	if n.cancel != nil {
+		n.cancel()
+		n.cancel = nil
+	}
+}
+func (d *diskNavigation) resetFolders() {
+	for _, n := range d.folders {
+		n.cancelRead()
+	}
+	d.folders = nil
+}
+
+func readBranch(ctx context.Context, p string) ([]string, error) {
+	if !treeScans.acquire(ctx) {
+		return nil, ctx.Err()
+	}
+	defer treeScans.release()
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var names []string
+	const limit = 100000
+	for len(names) < limit {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		items, err := f.ReadDir(512)
+		for _, item := range items {
+			if item.IsDir() {
+				names = append(names, item.Name())
+				if len(names) >= limit {
+					break
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(names, naturalCompare)
+	return names, ctx.Err()
 }
 
 func (d *diskNavigation) folder(p string) *folderBranch {
@@ -29,17 +85,25 @@ func (d *diskNavigation) folder(p string) *folderBranch {
 
 // Keep siblings from visited folders. A direct jump only materializes the
 // path to the destination. Expanding a disclosure reads just that directory.
-func (d *diskNavigation) remember(b *book) {
+func (d *diskNavigation) remember(b *book) { d.rememberBelow(b, "") }
+
+// A workspace root has its own visible tree. Visiting a shelf must not
+// reveal its private backing store or reopen This PC in the manager.
+func (d *diskNavigation) rememberBelow(b *book, root string) {
 	if len(d.folders) > 1024 {
-		d.folders = nil
+		d.resetFolders()
 	}
 	n := d.folder(b.file)
-	n.children = nil
+	n.cancelRead()
+	n.children = make([]string, 0, len(b.tree.dirs[rootID].dirs))
 	for _, id := range b.tree.dirs[rootID].dirs {
 		n.children = append(n.children, b.items[id].name)
 	}
 	n.loaded, n.open = true, true
 	for p := b.file; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if root != "" && fileKey(p) == fileKey(root) {
+			return
+		}
 		up := d.folder(filepath.Dir(p))
 		up.open = true
 		child := filepath.Base(p)
@@ -47,7 +111,9 @@ func (d *diskNavigation) remember(b *book) {
 			up.children = append(up.children, child)
 		}
 	}
-	d.pcClosed = false
+	if root == "" {
+		d.pcClosed = false
+	}
 }
 
 // Use a bounded slice around the active path rather than always showing
@@ -168,6 +234,7 @@ func (a *app) navigateFolderTree(c command) bool {
 	}
 	if c.Op == "collapse" {
 		for _, n := range d.folders {
+			n.cancelRead()
 			n.open = false
 			n.limit = 120
 		}
@@ -209,35 +276,18 @@ func (a *app) navigateFolderTree(c command) bool {
 	}
 	n := d.folder(p)
 	n.open = !n.open
-	if n.open && !n.loaded && !n.loading {
-		n.loading = true
+	if !n.open {
+		n.cancelRead()
+	} else if !n.loaded && n.cancel == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		n.cancel = cancel
 		go func() {
-			var names []string
-			f, err := os.Open(p)
-			if err == nil {
-				for len(names) < 100000 {
-					var items []os.DirEntry
-					items, err = f.ReadDir(512)
-					for _, item := range items {
-						if item.IsDir() {
-							names = append(names, item.Name())
-						}
-					}
-					if err != nil {
-						if err == io.EOF {
-							err = nil
-						}
-						break
-					}
-				}
-				f.Close()
-				slices.SortFunc(names, naturalCompare)
-			}
-			a.update <- func() {
+			names, err := readBranch(ctx, p)
+			a.deliver(ctx, func() {
+				defer n.cancelRead()
 				if d.folders[p] != n {
 					return
 				}
-				n.loading = false
 				if !n.loaded && err == nil {
 					n.children = names
 					n.loaded = true
@@ -250,7 +300,7 @@ func (a *app) navigateFolderTree(c command) bool {
 					a.status(err.Error(), true)
 				}
 				a.treeRows()
-			}
+			})
 		}()
 	}
 	a.treeRows()

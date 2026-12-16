@@ -1,5 +1,39 @@
 # 浏览性能
 
+## 1.6.2 回归检查
+
+在仓库根目录运行。使用同一台机器、同一套 Go 工具链和相同的 `GOMAXPROCS`。在改动前、后分别保存一份结果。
+
+```sh
+python tools/performance.py --save before.json
+python tools/performance.py --save after.json --compare before.json
+```
+
+Windows 下可加上与本次构建配套的 Core UI 动态库。下面以本地构建目录为例。仅测界面时，两次都加 `--desktop-only`。
+
+```powershell
+python tools/performance.py --dll ../build-staticcrt/core-ui.dll --save desktop.json
+```
+
+[脚本](../tools/performance.py)默认启动三轮独立进程，Go 基准每项 500 毫秒。报告保留原始样本和各项中位数。比较时缺少项目或指标会失败。下表中，两个条件同时满足时会要求复核。先检查电源模式、后台负载、磁盘缓存和编译选项，再对可复现的差异做剖析。
+
+| 指标 | 增幅超过 | 绝对增量至少 |
+| --- | ---: | ---: |
+| 每次耗时 | 30% | 100 ns |
+| 每次分配字节数 | 20% | 128 B |
+| 每次分配次数 | 20% | 1 |
+
+[Windows 窗口测试](../src/foldarc/desktop_perf_windows_test.go)使用临时配置和独立桌面，生成根目录含 12,080 项的 ZIP。预热两轮，采集 24 轮，交替执行跨栏、选择、排序、滚动、搜索、进出目录并校验内容。计时止于 `UpdateWindow` 返回。第 95 百分位和最大值单独报告，便于查找偶发停顿。衡量屏幕实际呈现还需要单独采集帧时间。
+
+### 多标签和并排视图的约束
+
+- 目录快照只读共享。每个视图单独持有顺序、筛选、选中项和滚动位置。按快照内条目 ID 保存选择，重新扫描后重新匹配，不能把旧 ID 套到另一份快照。
+- [跨语言样例](../src/foldarc/testdata/directory_views.json)中，ID 是输入数组从零开始的下标。[一致性测试](../src/foldarc/view_contract_test.go)校验并发排序、搜索、反转后选择和共享索引。替换内核时，先让两种实现运行同一份输入、逐项比对输出。`ParallelViews` 计入十万项共享快照上两次首次排序和等待两者完成的总时间。
+- 后台任务共享并发额度。每个视图只接收仍属于它的结果，切换或关闭时取消过期读取，合并高频进度。新功能增加目录、预览或排序工作时，同时测单视图和并行请求，观察内存峰值、句柄和交互尾延迟。
+- Windows 的输入、原生菜单、渲染及文件替换逻辑留在平台层。共享内核基准独立于窗口。多端接入时可先跑文件行为测试，再为各端单独测绘制和输入。
+
+## 1.3.2 到 1.4.0
+
 Windows x64，Intel Core Ultra 9 285H，Go 1.27.5。两版使用相同的 [基准代码](../src/foldarc/performance_test.go) 和随机种子。每项运行三轮，表中为每次操作耗时的中位数。
 
 | 操作 | 1.3.2 | 1.4.0 |

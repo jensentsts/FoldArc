@@ -2,10 +2,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"foldarc/src/plugins"
 )
@@ -23,6 +26,17 @@ func check(path string) (plugins.Manifest, error) {
 		return plugins.Manifest{}, e
 	}
 	defer f.Close()
+	if strings.EqualFold(filepath.Ext(path), ".faplug") {
+		b, e := io.ReadAll(io.LimitReader(f, plugins.MaxPackage+1))
+		if e != nil {
+			return plugins.Manifest{}, e
+		}
+		m, e := plugins.ParsePreview(b)
+		if e == nil {
+			e = m.Check(context.Background())
+		}
+		return plugins.Manifest{ID: m.ID}, e
+	}
 	b, e := io.ReadAll(io.LimitReader(f, 8193))
 	if e != nil {
 		return plugins.Manifest{}, e
@@ -31,7 +45,7 @@ func check(path string) (plugins.Manifest, error) {
 }
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: plugincheck <manifest.json> ...")
+		fmt.Fprintln(os.Stderr, "usage: plugincheck <manifest.json | plugin.faplug> ...")
 		os.Exit(2)
 	}
 	seen := map[string]bool{}

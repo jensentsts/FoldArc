@@ -53,6 +53,32 @@ func (a *app) tileView(v *view) {
 		}
 	}
 }
+
+// A completed decode may be delivered while a preview is loading and
+// t.wanted is empty. Protect rows from the actual model in that case.
+func (a *app) trimTiles() {
+	t := &a.tiles
+	if len(t.items) == 0 {
+		return
+	}
+	keep := make(map[int]bool)
+	if t.book == a.b && a.v.listing() && a.cfg.Table.Mode >= 2 {
+		for _, r := range a.v.Rows {
+			keep[r.ID] = true
+		}
+	}
+	before := len(t.items)
+	for slot, id := range t.slots {
+		if id != 0 && !keep[id-1] {
+			delete(t.items, id-1)
+			t.slots[slot] = 0
+		}
+	}
+	if len(t.items) != before {
+		t.next++
+	}
+}
+
 func (a *app) syncTiles() {
 	t := &a.tiles
 	if t.book != a.b {
@@ -108,14 +134,15 @@ func (a *app) syncTiles() {
 			// Bound lock hold time for random-access books. Sequential containers
 			// decode the window in one traversal, stopping at the final requested item.
 			count := min(8, len(ids))
+			if mediaMemory.current() != normalMemory {
+				count = min(count, 2)
+			}
 			if b.stream != nil || b.kind == "tar" {
 				count = len(ids)
 			}
 			batch := ids[:count]
 			ids = ids[count:]
-			a.worker.Lock()
-			if ctx.Err() != nil {
-				a.worker.Unlock()
+			if !a.worker.acquire(ctx) {
 				return
 			}
 			result := b.readTiles(ctx, batch)

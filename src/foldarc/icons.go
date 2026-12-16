@@ -9,6 +9,9 @@ import (
 
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
+	"officeDoc":  "M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16M8 16H13",
+	"circuit":    "M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22 M2 9H5M2 15H5M19 9H22M19 15H22",
+	"drawing":    "M12 2v2m2.5 2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM10.7 8.6 5 21m8.3-12.4L19 21M4 13.5Q12 20 20 13.5",
 	"workbench":  "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 4v16M12 9h6m-6 5h4",
 	"more":       "M4 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M11 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M18 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0",
 	"info":       "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM11 11h1v5h1M12 7.5v.3",
@@ -123,7 +126,7 @@ func nativeMarkup(s string) string {
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var cells strings.Builder
 	for i := range fileColumns {
-		fmt.Fprintf(&cells, `<div class="cellBox" v-show="gridLayout.Slots[%[1]d].Width>0" :width="gridLayout.Slots[%[1]d].Width"><label class="fileCell" :class="gridLayout.Slots[%[1]d].Key=='name'?'filename':'sub'">{{r[gridLayout.Slots[%[1]d].Field]}}</label></div>`, i)
+		fmt.Fprintf(&cells, `<div class="cellBox" v-show="cellWidth%[1]d>0" :width="cellWidth%[1]d"><label class="fileCell" :class="cellLayout.Slots[%[1]d].Key=='name'?(r.Mark?'filename pickedTitle':'filename'):'sub'">{{r[cellLayout.Slots[%[1]d].Field]}}</label></div>`, i)
 	}
 	s = strings.Replace(s, "<!--@columnCells-->", cells.String(), 1)
 	var opts strings.Builder

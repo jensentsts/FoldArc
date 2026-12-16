@@ -29,6 +29,13 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return len(a.order) > 0
 	case "properties":
 		return !v.Vacant
+	case "rootStation", "rootHistory":
+		t := a.tab(a.menuTab)
+		id := stationID
+		if op == "rootHistory" {
+			id = clipID
+		}
+		return t != nil && filepath.IsAbs(t.file) && a.canReceive(id)
 	case "renameRoot":
 		t := a.tab(a.menuTab)
 		return t != nil && !t.locked
@@ -64,7 +71,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "joinDraft":
 		return v.HasDraft
 	case "sendStation":
-		return a.cfg.enabled(stationID) && v.Shelf < stationID
+		return a.cfg.acceptsFiles(stationID) && v.Shelf < stationID
 	case "shelfRestore":
 		return v.Restorable
 	case "none":

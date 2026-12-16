@@ -9,6 +9,30 @@
 #include <chrono>
 #include <cstring>
 #include <type_traits>
+#include <string>
+
+// Never acquire an API handle for a repeated control. A virtual row may
+// be rebound or destroyed on the next state update. This synchronous lookup
+// is scoped to the mounted rows, and changes paint only, never layout.
+extern "C" UI_API void ui_foldarc_row_hover(UiWidget rows, int64_t previous, int64_t current) {
+    auto* root = ui::GetContext().handles.LookupRaw(rows);
+    if (!root) return;
+    const auto show = [root](int64_t id, float alpha) {
+        if (id < 0) return;
+        if (auto* tick = root->FindById("hoverTick" + std::to_string(id))) tick->opacity = alpha;
+    };
+    show(previous, 0.f);
+    show(current, 1.f);
+}
+
+// The leading node of a virtual list is ephemeral too. Read its geometry
+// without owning it, and without a search from the top of the window.
+extern "C" UI_API UiRect ui_foldarc_child_rect(UiWidget parent, const char* id) {
+    auto* root = ui::GetContext().handles.LookupRaw(parent);
+    auto* w = root && id ? root->FindById(id) : nullptr;
+    if (!w) return {};
+    return {w->rect.left, w->rect.top, w->rect.right, w->rect.bottom};
+}
 
 namespace {
 using Clock = std::chrono::steady_clock;

@@ -558,7 +558,7 @@ func (c changes) commit(ctx context.Context, b *book, dest string, notify progre
 		err = ctx.Err()
 	}
 	if err == nil {
-		err = publishVerified(tmp, dest, b, replace)
+		err = publishVerified(ctx, ready, dest, b, replace)
 	}
 	if err != nil {
 		ready.Close()
@@ -569,8 +569,7 @@ func (c changes) commit(ctx context.Context, b *book, dest string, notify progre
 	return ready, nil
 }
 
-func publishVerified(tmp, dest string, b *book, replace bool) error {
-	var err error
+func publishVerified(ctx context.Context, ready *book, dest string, b *book, replace bool) error {
 
 	// Win32 rejects replacement of a destination open even for reading.
 	// Suspend only our reader during publication and restore it on failure.
@@ -578,10 +577,29 @@ func publishVerified(tmp, dest string, b *book, replace bool) error {
 	if suspend {
 		_ = b.source.Close()
 	}
-	err = publishFile(tmp, dest, replace)
+	err := publishStaged(ctx, func() error {
+		// The indexer may have released its handle at the same time that
+		// another writer replaced either file. Never adopt the new version.
+		if err := ready.unchanged(); err != nil {
+			return err
+		}
+		if replace {
+			if err := b.unchanged(); err != nil {
+				return err
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return publishFile(ready.file, dest, replace)
+	})
 	if err != nil && suspend {
 		if f, e := openArchiveFile(b.file); e == nil {
-			b.source.File = f
+			if current, check := f.Stat(); check == nil && sameVersion(current, b.snapshot) {
+				b.source.File = f
+			} else {
+				_ = f.Close()
+			}
 		} else {
 			err = errors.Join(err, e)
 		}

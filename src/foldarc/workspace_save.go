@@ -219,7 +219,7 @@ func repack(ctx context.Context, current, base *book, dest string, c command, li
 		err = ctx.Err()
 	}
 	if err == nil {
-		err = publishVerified(out, dest, base, replace)
+		err = publishVerified(ctx, b, dest, base, replace)
 	}
 	if err != nil {
 		b.Close()
@@ -256,6 +256,7 @@ func (a *app) savedTab(t *archiveTab, b *book, dir string, confirmed, lock bool)
 	t.file, t.base, t.pending, t.plan, t.dirty, t.confirmed = b.file, nil, nil, changes{}, false, confirmed
 	t.last = location{screen: "list", tabID: t.id, file: b.file, dir: dir}
 	t.identity = b.snapshot
+	t.volumes = b.volumePaths()
 	t.hasSecret = false
 	t.saves++
 	t.signature = signature(b)

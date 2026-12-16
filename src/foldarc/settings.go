@@ -17,6 +17,9 @@ const (
 // Only preferences go to disk. Passwords, open files and the viewer executable
 // stay in the current session.
 type preferences struct {
+	modules                                                                 *previewModules
+	PreviewPlugins                                                          previewPolicy `json:",omitzero"`
+	WheelZoom                                                               bool          `json:",omitempty"`
 	extra                                                                   *userCatalog
 	faulted                                                                 uint64
 	DeleteMode                                                              int         `json:",omitempty"`
@@ -79,6 +82,7 @@ func readPreferences(file string) ([]byte, error) {
 }
 
 func (a *app) loadPreferences() {
+	defer a.loadPreviewModules()
 	defer a.loadUserPlugins()
 	a.cfg = defaults()
 	file, err := configPath()
@@ -125,7 +129,7 @@ func savePreferences(p preferences) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(tmp.Name(), file)
+	return publishSettings(tmp.Name(), file)
 }
 func (a *app) configure(key string, index int) {
 	p := a.cfg
@@ -180,15 +184,15 @@ func (a *app) configure(key string, index int) {
 		p.Reveal = !p.Reveal
 	case "systemPreview":
 		p.DisableSystemPreview = !p.DisableSystemPreview
-	case "officeGraphics":
-		p.OfficeGraphics = !p.OfficeGraphics
-	case "engineeringTools":
-		p.EngineeringTools = !p.EngineeringTools
-	case "drawings":
-		p.DisableDrawings = !p.DisableDrawings
+	case "wheelZoom":
+		p.WheelZoom = index == 1
 	case "reset":
+		// Resetting appearance and navigation must not install a removed
+		// component or undo a user's decision to disable a preview.
 		p = defaults()
-		p.extra, p.faulted = a.cfg.extra, a.cfg.faulted
+		p.extra, p.faulted, p.modules = a.cfg.extra, a.cfg.faulted, a.cfg.modules
+		p.PreviewPlugins, p.DisableDrawings = a.cfg.PreviewPlugins, a.cfg.DisableDrawings
+		p.Clip.State, p.Station.State = a.cfg.Clip.State, a.cfg.Station.State
 	default:
 		if !p.tablePreference(key, index) {
 			return
@@ -198,8 +202,18 @@ func (a *app) configure(key string, index int) {
 		a.preferenceError("不支持的设置组合")
 		return
 	}
-	if key != "reset" {
-		p.preservePlugins(0)
+	p.preservePlugins()
+	if key == "reset" {
+		p.OfficeGraphics, p.EngineeringTools = false, false
+		p.PreviewPlugins.OfficePath, p.PreviewPlugins.KiCadPath = "", ""
+		for _, s := range []*pluginPrefs{&p.Clip, &p.Station} {
+			if s.State == removed {
+				*s = pluginPrefs{State: removed}
+			} else {
+				*s = pluginPrefs{}
+			}
+		}
+		p.StationFirst = false
 	}
 	if err := savePreferences(p); err != nil {
 		a.preferenceError("设置未保存 · " + err.Error())
@@ -208,6 +222,7 @@ func (a *app) configure(key string, index int) {
 	languageChanged := a.lang != p.Language
 	a.cfg, a.lang = p, p.Language
 	if key == "reset" {
+		a.detachInactiveShelf()
 		a.resetTempView()
 	}
 	if a.v.listing() {
@@ -226,7 +241,7 @@ func (a *app) configure(key string, index int) {
 			a.rows()
 		}
 		switch key {
-		case "preview", "systemPreview", "officeGraphics", "engineeringTools", "drawings", "reset":
+		case "preview", "systemPreview", "reset":
 			a.refreshPreview()
 		}
 	}
@@ -238,32 +253,38 @@ func (a *app) configure(key string, index int) {
 
 // Multiple shell invocations can keep separate windows alive. A stale window
 // must not restore clipboard consent when it saves an unrelated preference.
-func storedProviderSettings() (preferences, bool) {
-	file, e := configPath()
-	if e != nil {
-		return preferences{}, false
+func readProviderSettings() (preferences, error) {
+	file, err := configPath()
+	if err != nil {
+		return preferences{}, err
 	}
-	b, e := readPreferences(file)
+	b, err := readPreferences(file)
+	if err != nil {
+		return preferences{}, err
+	}
 	var p preferences
-	if e != nil || json.Unmarshal(b, &p) != nil || !p.valid() {
-		return preferences{}, false
+	if json.Unmarshal(b, &p) != nil || !p.valid() {
+		return preferences{}, errors.New("设置无效")
 	}
-	return p, true
+	return p, nil
+}
+func storedProviderSettings() (preferences, bool) {
+	p, err := readProviderSettings()
+	return p, err == nil
 }
 func storedPlugins() (pluginPrefs, pluginPrefs, bool) {
 	p, ok := storedProviderSettings()
 	return p.Clip, p.Station, ok
 }
-func (p *preferences) preservePlugins(changed int) {
+func (p *preferences) preservePlugins() {
 	stored, ok := storedProviderSettings()
 	if !ok {
 		return
 	}
+	// A stale window changing a language or a view cannot restore a
+	// disabled decoder or a previously revoked converter grant.
+	p.PreviewPlugins, p.DisableDrawings = stored.PreviewPlugins, stored.DisableDrawings
+	p.OfficeGraphics, p.EngineeringTools = stored.OfficeGraphics, stored.EngineeringTools
 	p.StationFirst = stored.StationFirst
-	if changed != clipID {
-		p.Clip = stored.Clip
-	}
-	if changed != stationID {
-		p.Station = stored.Station
-	}
+	p.Clip, p.Station = stored.Clip, stored.Station
 }

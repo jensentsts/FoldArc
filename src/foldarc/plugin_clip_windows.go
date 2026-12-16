@@ -163,7 +163,7 @@ func (s nativeSnapshot) materialize(auto bool) ([]string, []capture, error) {
 		if !auto {
 			return s.files, nil, nil
 		}
-		return nil, []capture{{Name: "文件位置 " + stamp + ".txt", Kind: "文件", Data: []byte(strings.Join(s.files, "\r\n"))}}, nil
+		return nil, []capture{capturePaths(s.files)}, nil
 	}
 	var items []capture
 	var base capture

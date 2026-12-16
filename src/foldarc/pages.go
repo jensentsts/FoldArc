@@ -135,13 +135,13 @@ func systemPage(ctx context.Context, raw []byte, ext string, page int) (*frame, 
 		return nil, 0
 	}
 	if w > 0 && w <= 4096 && h > 0 && h <= 4096 && len(b) == 12+4*w*h {
-		return previewImage(&image.RGBA{Pix: b[12:], Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}), 1
+		return takeDecodedPreview(&image.RGBA{Pix: b[12:], Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}), 1
 	}
 	im, err := decodePhoto(b[12:])
 	if err != nil {
 		return nil, 0
 	}
-	return previewImage(im), count
+	return takeDecodedPreview(im), count
 }
 
 func (d *previewData) pdfPages(ctx context.Context, raw []byte) bool {
@@ -190,7 +190,7 @@ func popplerPage(ctx context.Context, raw []byte, page int) (*frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	return previewImage(im), nil
+	return takeDecodedPreview(im), nil
 }
 func (d *previewData) systemThumbnail(ctx context.Context, raw []byte) bool {
 	if d.options.DisableSystemPreview || len(raw) == 0 || d.ext == "pdf" || !hasThumbnail(d.ext) {

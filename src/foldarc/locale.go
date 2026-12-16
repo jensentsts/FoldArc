@@ -70,6 +70,18 @@ func (a *app) displayTitle(title string) string {
 
 func (a *app) present() view {
 	v := a.v
+	v.CanStoreFiles = a.cfg.permitsShelf(stationID, "files.import")
+	v.CanRecordPaths = a.cfg.permitsShelf(clipID, "history.paths")
+	v.SendArchive = a.canSendArchive()
+	if v.Settings == 5 {
+		v.PreviewToggles = a.previewSettings()
+	}
+	if v.Settings == 6 && v.Plugins != nil {
+		panel := *v.Plugins
+		panel.Previews = a.previewRows(&panel)
+		panel.Diagnostic = a.translate(panel.Diagnostic)
+		v.Plugins = &panel
+	}
 	if v.Settings == aboutTab+1 {
 		v.About = a.aboutPage()
 	}
@@ -161,7 +173,7 @@ func (a *app) present() view {
 	}
 	for i := range v.Rows {
 		kind := v.Rows[i].Type
-		if kind == "目录" || kind == "文件" || v.Draft {
+		if kind == "目录" || kind == "文件" || kind == "文件位置" || v.Draft {
 			if translated := tr(kind); translated != kind {
 				v.Rows = writableSlice(v.Rows, a.v.Rows)
 				v.Rows[i].Type = translated
@@ -328,6 +340,42 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 单选后按 Ctrl+C 还原|Select one item and press Ctrl+C|項目を選択して Ctrl+C で復元
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
 拖入 JSON 清单即可添加|Drop a JSON manifest here|JSON マニフェストをドロップ
+拖入 .faplug 或 JSON 文件|Drop a .faplug or JSON file|.faplug または JSON ファイルをドロップ
+启用后在预览栏生效|Enable to use in the preview pane|有効にするとプレビューに反映されます
+选择程序|Choose program|プログラムを選択
+自动检测|Auto-detect|自動検出
+轻量预览|Basic preview|簡易プレビュー
+内置绘图引擎|Built-in renderer|内蔵描画エンジン
+工程图|Drawings|図面
+已卸载|Uninstalled|アンインストール済み
+正在检测…|Detecting…|検出中…
+未找到 LibreOffice|LibreOffice not found|LibreOffice が見つかりません
+未找到 KiCad CLI|KiCad CLI not found|KiCad CLI が見つかりません
+仅读取文件开头 256 KiB|Reads the first 256 KiB only|先頭 256 KiB のみ読み込み
+预览插件接口无效|Invalid preview plugin interface|プレビューのインターフェースが無効です
+请选择对应的预览程序|Select the matching program|対応するプログラムを選択してください
+已添加预览插件，启用后生效|Plugin installed. Enable to use.|追加しました。有効にすると利用できます
+请先停用相同扩展名的插件|Disable the conflicting plugin first|先に同じ拡張子のプラグインを無効にしてください
+此扩展名由系统或内置查看器处理|Reserved file type|予約済みの拡張子です
+滚轮操作|Mouse wheel|ホイール操作
+滚轮缩放 · Ctrl + 滚轮滚动|Wheel to zoom · Ctrl + wheel to scroll|ホイールで拡大縮小 · Ctrl + ホイールでスクロール
+滚动|Scroll|スクロール
+缩放|Zoom|ズーム
+重置|Reset|リセット
+操作示例|Try it out|操作例
+试试滚轮和拖动|Use the wheel or drag to pan|ホイールやドラッグで操作
+无法加载预览示例|Could not load the example|サンプルを表示できません
+工程图预览|Drawing previews|図面プレビュー
+Office 文档|Office documents|Office 文書
+Office 文档预览已关闭|Office document previews are off|Office 文書のプレビューは無効です
+指定路径|Set path|パスを指定
+内置预览|Built-in preview|内蔵プレビュー
+按 Windows 设置处理|Use Windows settings|Windows の設定に従う
+目标文件夹|Destination folder|保存先
+请从工作台打开此插件|Open this plugin in the workspace|ワークスペースからこのプラグインを開いてください
+正在接收文件…|Receiving files…|ファイルを受信中…
+请拖到具体的文件夹或驱动器|Drop onto a folder or drive|フォルダーまたはドライブにドロップしてください
+不能将文件夹放入自身或其子目录|A folder cannot contain itself|フォルダー自身やその中には移動できません
 添加插件|Add plugin|プラグインを追加
 工作台插件|Workspace plugins|ワークスペース
 运行时记录新复制的内容，历史未加密。|Records new copies while running. History is unencrypted.|起動中のコピーを暗号化せずに保存します。
@@ -370,6 +418,24 @@ PCB 电路板与原理图|PCB layouts and schematics|基板と回路図
 剪切板|Clipboard|クリップボード
 文件中转站|File shelf|一時保管
 放入中转站|Send to shelf|一時保管へ
+整包放入中转站|Store whole archive|書庫全体を一時保管
+加入剪切板历史|Add to clipboard history|クリップボード履歴に追加
+正在记录文件位置…|Recording file locations…|ファイルの場所を記録中…
+已加入剪切板历史 · 仅记录位置|Added to clipboard history · Paths only|履歴に追加しました · 場所のみ
+请先保存压缩包|Save the archive first|先に書庫を保存してください
+使用上次保存的版本？|Use the last saved version?|前回保存したバージョンを使いますか？
+未保存的更改不会包含在内。|Unsaved changes will be excluded.|未保存の変更は含まれません。
+使用已保存版本|Use saved version|保存済みのバージョンを使う
+临时文件请先保存到本地，再加入剪切板历史|Save temporary files locally before adding them to history|一時ファイルを保存してから履歴に追加してください
+文件位置|File paths|ファイルの場所
+放入原文件？|Send original files to the shelf?|元のファイルを一時保管しますか？
+按中转站设置保存原文件，也可以只保留路径清单。|Use the shelf storage setting or keep just the path list.|一時保管の設定に従うか、パスの一覧のみを保存します。
+放入原文件|Send files|元のファイル
+仅保存路径清单|Paths only|パスのみ
+正在读取文件位置…|Reading file paths…|ファイルの場所を読み込み中…
+已放入 %d 项|Added %d items|%d 項目を追加しました
+文件数量过多|Too many files|ファイル数が多すぎます
+无效的文件路径|Invalid file path|ファイルのパスが無効です
 中转站|Shelf|一時保管
 启用历史|Enable history|履歴を有効化
 卸载应用|Uninstall app|アプリのアンインストール

@@ -27,3 +27,6 @@ var GitHubMark string
 
 //go:embed assets/roll-lines.svg
 var RollLines string
+
+//go:embed assets/alpine.svg
+var Alpine []byte

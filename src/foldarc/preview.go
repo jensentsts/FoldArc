@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	graphics "foldarc/src/internal/preview"
+	"foldarc/src/plugins"
 	"image"
 	"io"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -39,6 +41,7 @@ type preview struct {
 	Serial                            uint64
 }
 type previewData struct {
+	failedModule        *previewModule
 	catalog             *outlineCatalog
 	provider, localFile string
 	input               []byte
@@ -163,7 +166,6 @@ func (a *app) cancelPreview() {
 	a.v.Preview = preview{Serial: a.peek.serial}
 }
 func (a *app) refreshPreview() {
-	a.stopTiles()
 	a.cancelPreview()
 	if !a.v.listing() || a.b == nil || a.previewHidden() || a.v.Busy {
 		return
@@ -306,6 +308,9 @@ func (a *app) refreshPreview() {
 		a.v.Preview = p
 		return
 	}
+	// Metadata-only selections do not compete for a reader. Keep the
+	// current thumbnail queue alive while clicking and extending a range.
+	a.stopTiles()
 	p.Kind = "loading"
 	a.v.Preview = p
 	opts := a.cfg
@@ -318,13 +323,16 @@ func (a *app) refreshPreview() {
 			return
 		case <-time.After(delay):
 		}
-		a.worker.Lock()
-		defer a.worker.Unlock()
+		if !a.worker.acquire(ctx) {
+			return
+		}
+		release := sync.OnceFunc(a.worker.Unlock)
+		defer release()
 		if ctx.Err() != nil {
 			return
 		}
 		data := &previewData{preview: p, ext: ext, options: opts}
-		err := data.load(ctx, b, id)
+		err := data.loadContent(ctx, b, id, release)
 		if ctx.Err() != nil {
 			return
 		}
@@ -355,6 +363,10 @@ func (a *app) refreshPreview() {
 			if ctx.Err() != nil || p.Serial != a.peek.serial {
 				return
 			}
+			if data.failedModule != nil {
+				a.pauseModule(data)
+				data.Note = "插件异常，已暂停此插件"
+			}
 			a.peek.data = data
 			a.v.Preview = data.preview
 		}:
@@ -372,7 +384,15 @@ var mediaTypes = map[string]string{
 }
 
 func oneOf(v, set string) bool { return v != "" && strings.Contains(" "+set+" ", " "+v+" ") }
-func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
+func (d *previewData) load(ctx context.Context, b *book, id int) error {
+	return d.loadContent(ctx, b, id, nil)
+}
+
+// Avoid holding the archive reader lock during conversion or plugin execution.
+// At most two detached renderers can be unwinding after rapid navigation.
+var renderSlots = make(chan struct{}, 2)
+
+func (d *previewData) loadContent(ctx context.Context, b *book, id int, release func()) (err error) {
 	defer func() {
 		if recover() != nil {
 			err = errors.New("无法读取该文件的预览")
@@ -385,6 +405,17 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		raw, x := b.pictureBytes(ctx, id)
 		if x != nil {
 			return x
+		}
+		if release != nil {
+			// Decoding now owns all input bytes. A slow decoder should not
+			// block a folder change, a save, or reading the next selection.
+			release()
+			select {
+			case renderSlots <- struct{}{}:
+				defer func() { <-renderSlots }()
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
 		if ext == "gif" && e.size <= 16<<20 {
 			if g := buildAnimation(ctx, raw); g != nil && len(g.frames) > 0 {
@@ -418,14 +449,14 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 				return err
 			}
 			d.Info = fmt.Sprintf("%d × %d   ·   %s", im.Bounds().Dx(), im.Bounds().Dy(), size(e.size))
-			d.frame = previewImage(im)
+			d.frame = takeDecodedPreview(im)
 		}
 		d.Kind = "image"
 		return nil
 	}
 	outline := outlineKind(e.name)
-	if (b.local || b.sources) && outline != "" && e.open != nil {
-		src, x := e.open()
+	if (b.local || b.sources) && outline != "" && (e.open != nil || e.disk) {
+		src, x := b.openMember(e)
 		if x != nil {
 			return x
 		}
@@ -434,14 +465,29 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 			return d.archiveDirectory(ctx, r, e.size, outline)
 		}
 	}
+	slot, module := d.options.moduleFor(ext)
+	if module != nil && e.size > plugins.MaxInput {
+		d.Partial = true
+	}
 	engineering := oneOf(ext, graphics.EngineeringExtensions)
+	cad := oneOf(ext, cadFormats)
+	blockedDrawing := cad && !d.options.mayPreview(kicadID) || engineering && !cad && !d.options.mayPreview(drawingID)
 	office := oneOf(ext, "vsdx vsdm docx docm dotx pptx pptm ppsx potx xlsx xlsm xltx odt ods odp epub")
 	legacy := oneOf(ext, "doc ppt pps xls vsd")
+	var disabled error
+	if blockedDrawing {
+		disabled = errors.New("工程图预览已关闭")
+	} else if (office && ext != "epub" || legacy) && !d.options.mayPreview(officeID) {
+		disabled = errors.New("Office 文档预览已关闭")
+	}
+	if disabled != nil && module == nil {
+		return disabled
+	}
 	limit := int64(256 << 10)
 	d.mime = mediaTypes[ext]
 	if outline == "" && !d.options.DisableSystemPreview && d.mime == "" && !webDocument(e.name) &&
 		!oneOf(ext, "zip cbz jar apk pdf txt md markdown xml json csv tsv") &&
-		!(d.options.DisableDrawings && (engineering || oneOf(ext, "vsd vsdx vsdm"))) {
+		module == nil {
 		d.provider, d.localFile = previewProvider(b, e, ext)
 	}
 	switch {
@@ -449,6 +495,8 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		limit = 256 << 10
 	case d.mime != "":
 		limit = 96 << 20
+	case module != nil && (disabled != nil || e.size > 32<<20 || !(office || legacy || engineering)):
+		limit = plugins.MaxInput
 	case office || legacy || engineering || ext == "pdf" || outline != "":
 		limit = 32 << 20
 	case d.provider != "" || (!d.options.DisableSystemPreview && e.size <= 32<<20 && hasThumbnail(ext)):
@@ -466,7 +514,7 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		if e.size <= limit {
 			raw, x = readSized(ctx, r, e.size)
 		} else {
-			raw, x = io.ReadAll(io.LimitReader(cancelReader{ctx, r}, limit))
+			raw, x = readSized(ctx, io.LimitReader(r, limit), limit)
 		}
 		if x != nil {
 			return x
@@ -496,6 +544,31 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 	if d.provider != "" && !b.local && err != cut {
 		d.input = raw
 	}
+	if release != nil {
+		release()
+		select {
+		case renderSlots <- struct{}{}:
+			defer func() { <-renderSlots }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if module != nil {
+		if ctx.Err() == nil && module.mayRender(slot) && d.renderModule(ctx, module, raw) {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	if disabled != nil {
+		return disabled
+	}
+	// A plug-in may decline a prefix. Do not pass an incomplete document
+	// to a converter, or copy just its first bytes to a local application.
+	if err == cut && (office || legacy || engineering) {
+		return fmt.Errorf("此类预览上限 %s", size(32<<20))
+	}
 	switch {
 	case webDocument(e.name):
 		d.webSummary(raw)
@@ -513,20 +586,33 @@ func (d *previewData) load(ctx context.Context, b *book, id int) (err error) {
 		d.plain(string(txt), false)
 		d.Note = "PDF  ·  前 4 页文字"
 	case engineering || office || legacy:
-		if (engineering || ext == "vsdx" || ext == "vsdm" || ext == "vsd") && d.options.DisableDrawings {
-			return errors.New("工程图预览已关闭")
-		}
-		if (engineering || legacy || ext == "vsdx" || ext == "vsdm") && d.systemThumbnail(ctx, raw) {
-			return nil
-		}
 		if d.convertDocument(ctx, raw) {
+			d.provider, d.input, d.localFile = "", nil, ""
+			name := "LibreOffice"
+			if cad {
+				name = "KiCad CLI"
+			}
+			d.Info += "  ·  " + name
 			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		if engineering {
 			if d.officePages(ctx, raw) {
+				d.provider, d.input, d.localFile = "", nil, ""
+				if cad {
+					d.Info += "  ·  KiCad"
+				}
+				return nil
+			}
+			if d.systemThumbnail(ctx, raw) {
 				return nil
 			}
 			return errors.New("请用默认应用打开")
+		}
+		if (legacy || ext == "vsdx" || ext == "vsdm") && d.systemThumbnail(ctx, raw) {
+			return nil
 		}
 		if office {
 			textErr := d.document(raw)
@@ -674,6 +760,47 @@ func (p *preview) plain(txt string, md bool) {
 }
 
 const previewEdge = 2048
+
+// Only use these consuming helpers when the decoder handed us exclusive
+// ownership. Shared GIF canvases and document pages still use previewImage.
+func takeDecodedPreview(src image.Image) *frame {
+	if max(src.Bounds().Dx(), src.Bounds().Dy()) > previewEdge {
+		return previewImage(src)
+	}
+	return takeDecodedFrame(src)
+}
+
+func takeDecodedFrame(src image.Image) *frame {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	switch im := src.(type) {
+	case *image.RGBA:
+		if im.Stride == 4*w && len(im.Pix) == 4*w*h {
+			return displayFrame(im)
+		}
+	case *image.NRGBA:
+		if im.Stride == 4*w && len(im.Pix) == 4*w*h {
+			// Use the same premultiplication and rounding as image/draw.Src.
+			// Convert the channel order in the same pass on Windows.
+			for i := 0; i < len(im.Pix); i += 4 {
+				p := im.Pix[i : i+4 : i+4]
+				if p[3] != 255 {
+					a := uint32(p[3]) * 0x101
+					p[0] = byte(uint32(p[0]) * a / 255 >> 8)
+					p[1] = byte(uint32(p[1]) * a / 255 >> 8)
+					p[2] = byte(uint32(p[2]) * a / 255 >> 8)
+				}
+				if useBGRA {
+					p[0], p[2] = p[2], p[0]
+				}
+			}
+			return &frame{w: w, h: h, pixels: im.Pix}
+		}
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+	return displayFrame(dst)
+}
 
 // Downsample directly from the decoder. GIF canvases can change again,
 // so a published preview always has its own, bounded backing store.

@@ -1,0 +1,253 @@
+diff --git a/src/ui/page/page_state.cpp b/src/ui/page/page_state.cpp
+--- a/src/ui/page/page_state.cpp
++++ b/src/ui/page/page_state.cpp
+@@ -1706,7 +1706,6 @@
+ 
+ void PageState::DispatchQuickJSResize(int width, int height) {
+     if (!jsRt_ || JS_IsUndefined(jsState_) || JS_IsUndefined(jsOptions_)) return;
+-    EnsurePageLayout(this);
+ 
+     JSContext* ctx = jsRt_->ctx();
+     JSValue fn = JS_GetPropertyStr(ctx, jsOptions_, "onResize");
+@@ -1719,6 +1718,9 @@
+         return;
+     }
+ 
++    // OnResize has already laid out the window. Only a JS handler can
++    // observe changes made since then (e.g. by the host resize callback).
++    EnsurePageLayout(this);
+     JSValue args[2] = { JS_NewInt32(ctx, width), JS_NewInt32(ctx, height) };
+     JSValue r = JS_Call(ctx, fn, jsState_, 2, args);
+     JS_FreeValue(ctx, args[0]);
+diff --git a/src/ui/ui_window.cpp b/src/ui/ui_window.cpp
+--- a/src/ui/ui_window.cpp
++++ b/src/ui/ui_window.cpp
+@@ -840,6 +840,9 @@
+     job.priority = static_cast<int>(frame.policy);
+     job.render_thread_present = renderThreadPresentActive_;
+     job.defer_present = deferNextFramePresent_ && FrameRequiresPresentBarrier(frame);
++    job.live_resize = isMoving_ && isResizing_ && !maximized_ &&
++                      frame.policy < PresentPolicy::Final &&
++                      !FrameRequiresPresentBarrier(frame);
+     job.display_list = std::move(displayList);
+     TraceEvent("core_window", "frame_job_submitted",
+                {TraceU64("frame_generation", frame.generation),
+@@ -1805,10 +1808,13 @@
+         const UINT sizeH = HIWORD(lParam);
+         UpdateClientSizeCache(sizeW, sizeH);
+         OnResize(sizeW, sizeH);
+-        maximized_ = (wParam == SIZE_MAXIMIZED);
+-        // 更新最大化按钮图标：最大化 → 还原图标，非最大化 → 最大化图标
+-        UpdateMaxButtonIcon(root_.get(), maximized_);
+-        {
++        const bool newMaximized = wParam == SIZE_MAXIMIZED;
++        // The caption glyph and DWM insets do not depend on the live size.
++        // Keep the normal refresh on programmatic resize and state changes.
++        const bool updateFrame = !isMoving_ || !isResizing_ || newMaximized != maximized_;
++        maximized_ = newMaximized;
++        if (updateFrame) {
++            UpdateMaxButtonIcon(root_.get(), maximized_);
+             TraceScope frameScope("core_window", "update_dwm_frame_margins_duration");
+             UpdateDwmFrameMargins();
+         }
+diff --git a/src/ui/render_thread.h b/src/ui/render_thread.h
+--- a/src/ui/render_thread.h
++++ b/src/ui/render_thread.h
+@@ -31,6 +31,7 @@
+     int priority = 0;
+     bool render_thread_present = false;
+     bool defer_present = false;
++    bool live_resize = false;
+     DisplayList display_list;
+ 
+     FrameJob() = default;
+diff --git a/src/ui/live_resize.h b/src/ui/live_resize.h
+new file mode 100644
+--- /dev/null
++++ b/src/ui/live_resize.h
+@@ -0,0 +1,31 @@
++#pragma once
++
++namespace ui {
++
++struct SurfaceExtent {
++    int width;
++    int height;
++};
++
++// For non-scaling HWND flip chains only. Reuse the larger buffer on
++// shrink, reserve a small margin on the growing axis. The exact logical
++// viewport is still laid out and painted for every submitted frame.
++inline SurfaceExtent LiveResizeExtent(SurfaceExtent current, SurfaceExtent client) {
++    constexpr int limit = 16384;
++    if (current.width <= 0 || current.height <= 0 ||
++        client.width <= 0 || client.height <= 0 ||
++        client.width > limit || client.height > limit) return client;
++    auto reserve = [](int have, int need) {
++        if (need <= have) return have;
++        return need <= 16384 - 96 ? need + 96 : need;
++    };
++    SurfaceExtent next{reserve(current.width, client.width),
++                       reserve(current.height, client.height)};
++    // At most one extra megapixel per buffer (8 MiB for two BGRA buffers).
++    // In particular, do not retain a maximized surface on a long shrink.
++    if (1LL * next.width * next.height - 1LL * client.width * client.height > 1048576)
++        return client;
++    return next;
++}
++
++} // namespace ui
+diff --git a/src/ui/render_window.h b/src/ui/render_window.h
+--- a/src/ui/render_window.h
++++ b/src/ui/render_window.h
+@@ -90,6 +90,10 @@
+     std::unique_ptr<Renderer> renderer_;
+     bool rendererReady_ = false;
+     bool targetReady_ = false;
++    // Allocated surface and visible content can differ during live resize.
++    int contentWidthPx_ = 0;
++    int contentHeightPx_ = 0;
++    float targetScale_ = 0;
+     int widthPx_ = 0;
+     int heightPx_ = 0;
+ };
+diff --git a/src/ui/renderer.h b/src/ui/renderer.h
+--- a/src/ui/renderer.h
++++ b/src/ui/renderer.h
+@@ -107,7 +107,7 @@
+     bool CreateRenderTargetUlw(HWND hwnd, std::shared_ptr<LayeredFrameBuffer> buffer);
+     bool IsUlwTarget() const { return ulwBuffer_ != nullptr; }
+     void ReleaseRenderTarget();
+-    void Resize(UINT width, UINT height);
++    bool Resize(UINT width, UINT height);
+     void BeginDraw();
+     HRESULT EndDraw();
+     HRESULT PresentPrepared(bool skipVSync);
+diff --git a/src/ui/renderer.cpp b/src/ui/renderer.cpp
+--- a/src/ui/renderer.cpp
++++ b/src/ui/renderer.cpp
+@@ -721,17 +721,18 @@
+     ReleaseSharedDeviceRef();
+ }
+ 
+-void Renderer::Resize(UINT width, UINT height) {
++bool Renderer::Resize(UINT width, UINT height) {
+     DebugAssertTargetThread("Resize");
+     if (ctx_ && ulwBuffer_) {
+         brushCache_.clear();
+         if (!CreateUlwBitmaps(width, height, GetDpiForWindow(hwnd_))) {
+             TraceEvent("core_renderer", "ulw_resize_failed",
+                        {TraceU64("w_px", width), TraceU64("h_px", height)});
+-        }
+-        return;
+-    }
+-    if (!ctx_ || !swapChain_) return;
++            return false;
++        }
++        return true;
++    }
++    if (!ctx_ || !swapChain_) return false;
+     TraceScope resizeScope("core_renderer", "renderer_resize_duration");
+     TraceEvent("core_renderer", "renderer_resize_begin",
+                {TraceU64("w_px", width), TraceU64("h_px", height)});
+@@ -751,7 +752,7 @@
+     if (FAILED(hr)) {
+         TraceEvent("core_renderer", "resize_buffers_failed",
+                    {TraceI64("hr", static_cast<int64_t>(hr))});
+-        return;
++        return false;
+     }
+ 
+     ComPtr<IDXGISurface> surface;
+@@ -763,7 +764,7 @@
+     if (FAILED(hr)) {
+         TraceEvent("core_renderer", "resize_get_buffer_failed",
+                    {TraceI64("hr", static_cast<int64_t>(hr))});
+-        return;
++        return false;
+     }
+ 
+     UINT dpi = GetDpiForWindow(hwnd_);
+@@ -781,7 +782,7 @@
+     if (FAILED(hr)) {
+         TraceEvent("core_renderer", "resize_create_target_bitmap_failed",
+                    {TraceI64("hr", static_cast<int64_t>(hr))});
+-        return;
++        return false;
+     }
+ 
+     {
+@@ -789,6 +790,7 @@
+         ctx_->SetTarget(targetBitmap_.Get());
+         ctx_->SetDpi((float)dpi, (float)dpi);
+     }
++    return true;
+ }
+ 
+ void Renderer::BeginDraw() {
+diff --git a/src/ui/render_window.cpp b/src/ui/render_window.cpp
+--- a/src/ui/render_window.cpp
++++ b/src/ui/render_window.cpp
+@@ -1,4 +1,5 @@
+ #include "render_window.h"
++#include "live_resize.h"
+ 
+ #include "render_thread.h"
+ #include "renderer.h"
+@@ -109,12 +110,30 @@
+     }
+     const bool visible = IsWindowVisible(hwnd_) && !IsIconic(hwnd_);
+     const bool presentNow = visible && !job.defer_present;
+-    const bool sizeChanged = widthPx_ != job.width_px || heightPx_ != job.height_px;
+-    if (sizeChanged) {
+-        renderer_->Resize(static_cast<UINT>(job.width_px), static_cast<UINT>(job.height_px));
+-        widthPx_ = job.width_px;
+-        heightPx_ = job.height_px;
+-    }
++    const SurfaceExtent client{job.width_px, job.height_px};
++    SurfaceExtent target = client;
++    // DXGI_SCALING_NONE anchors the frame at top left for LTR windows.
++    // Copy, layered, mirrored and final frames always use the exact size.
++    if (job.live_resize && visible && surfaceKind_ == RenderSurfaceKind::HwndSwapChain &&
++        targetScale_ == job.dpi_scale && !(GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) & WS_EX_LAYOUTRTL)) {
++        target = LiveResizeExtent({widthPx_, heightPx_}, client);
++    }
++    if (widthPx_ != target.width || heightPx_ != target.height || targetScale_ != job.dpi_scale) {
++        if (!renderer_->Resize(target.width, target.height)) {
++            // A driver may reject the reserve even though the client fits.
++            if ((target.width == client.width && target.height == client.height) ||
++                !renderer_->Resize(client.width, client.height)) {
++                ReleaseResources();
++                return RenderFrameResult::DeviceFailure;
++            }
++            target = client;
++        }
++        widthPx_ = target.width;
++        heightPx_ = target.height;
++        targetScale_ = job.dpi_scale;
++    }
++    contentWidthPx_ = job.width_px;
++    contentHeightPx_ = job.height_px;
+ 
+     renderer_->skipPresent = !presentNow;
+     renderer_->skipVSync = visible &&
+@@ -184,8 +203,8 @@
+ 
+     auto* ctx = renderer_->RT();
+     auto pixelSize = ctx->GetPixelSize();
+-    int fullW = static_cast<int>(pixelSize.width);
+-    int fullH = static_cast<int>(pixelSize.height);
++    int fullW = (std::min)(static_cast<int>(pixelSize.width), contentWidthPx_);
++    int fullH = (std::min)(static_cast<int>(pixelSize.height), contentHeightPx_);
+     if (fullW <= 0 || fullH <= 0) return -2;
+ 
+     int px0 = 0;
+@@ -268,6 +287,8 @@
+     }
+     rendererReady_ = false;
+     targetReady_ = false;
++    contentWidthPx_ = contentHeightPx_ = 0;
++    targetScale_ = 0;
+     widthPx_ = 0;
+     heightPx_ = 0;
+     renderer_.reset();

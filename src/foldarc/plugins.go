@@ -58,8 +58,22 @@ func (p preferences) plugin(id int) pluginPrefs {
 	return v
 }
 func (p preferences) enabled(id int) bool {
-	return id > 0 && id < p.providerCount() && p.plugin(id).State == activated && (id != clipID || historyAvailable)
+	if id < 1 || id >= p.providerCount() || p.plugin(id).State != activated {
+		return false
+	}
+	caps := p.provider(id).Capabilities
+	if id == clipID {
+		return historyAvailable && slices.Contains(caps, "store.private")
+	}
+	return slices.Contains(caps, "store.temporary")
 }
+
+// Installation never implies a grant. Check the live switch and the
+// validated source contract at each host operation, including built-ins.
+func (p preferences) permitsShelf(id int, capability string) bool {
+	return p.enabled(id) && slices.Contains(p.provider(id).Capabilities, capability)
+}
+
 func (p preferences) hasShelves() bool {
 	for id := 1; id < p.providerCount(); id++ {
 		if p.enabled(id) {
@@ -157,6 +171,9 @@ func (p preferences) shelfAt(path string) (shelfStore, bool) {
 }
 
 type shelfPanel struct {
+	Previews                                                                []previewRow
+	previewTool                                                             string
+	toolsReady                                                              bool
 	Expanded                                                                int
 	Extra                                                                   []userPluginRow
 	Report                                                                  cacheReport
@@ -166,18 +183,45 @@ type shelfPanel struct {
 }
 
 func (a *app) pluginPanel() {
-	c, _ := a.cfg.store(clipID)
-	s, _ := a.cfg.store(stationID)
+	if a.v.Settings != 4 && a.v.Settings != 6 {
+		return
+	}
+	cfg := a.cfg
+	id := a.pluginDetail
 	tmp := string(a.cfg.TempRoot)
 	if tmp == "" {
 		tmp = os.TempDir()
 	} else {
 		tmp = filepath.Join(tmp, workFolder)
 	}
-	panel := &shelfPanel{Expanded: a.pluginDetail, Extra: a.cfg.userRows(), Clip: c.policy, Station: s.policy, History: historyAvailable, ClipPath: c.files, StationPath: s.files, Temp: tmp, Diagnostic: a.plugins.notice, ClipUsage: "正在统计…", StationUsage: "正在统计…", Cache: "正在统计…"}
+	panel := &shelfPanel{Expanded: id, Extra: cfg.userRows(), Clip: cfg.plugin(clipID), Station: cfg.plugin(stationID), History: historyAvailable, Temp: tmp, Diagnostic: a.plugins.notice, Cache: "正在统计…"}
 	a.v.Plugins = panel
-	cfg := a.cfg
 	measureCache := a.v.Settings == 4
+	var store shelfStore
+	if !measureCache {
+		switch id {
+		case clipID, stationID:
+			if cfg.plugin(id).State == removed {
+				return
+			}
+			var err error
+			store, err = cfg.store(id)
+			if err != nil {
+				a.pluginMessage(err.Error(), true)
+				return
+			}
+			if id == clipID {
+				panel.ClipPath, panel.ClipUsage = store.files, "正在统计…"
+			} else {
+				panel.StationPath, panel.StationUsage = store.files, "正在统计…"
+			}
+		default:
+			spec, ok := bundledPreview(id)
+			if !ok || spec.ToolName == "" || !cfg.previewOn(id) {
+				return
+			}
+		}
+	}
 	file := ""
 	if a.b != nil && !a.b.local {
 		file = a.b.outputFile()
@@ -195,16 +239,29 @@ func (a *app) pluginPanel() {
 				}
 			}
 		}()
-		cu, su := c.usage(), s.usage()
-		ca := cacheReport{}
-		if measureCache {
+		var usage, tool string
+		var ca cacheReport
+		switch {
+		case measureCache:
 			ca = cfg.TempRoot.inspectCache(file)
+		case store.id != 0:
+			usage = store.usage()
+		default:
+			tool = cfg.detectPreviewTool(id)
 		}
 		select {
 		case a.update <- func() {
 			if a.v.Plugins == panel {
-				panel.ClipUsage, panel.StationUsage, panel.Cache = cu, su, ca.Summary
-				panel.Report = ca
+				switch {
+				case measureCache:
+					panel.Cache, panel.Report = ca.Summary, ca
+				case store.id == clipID:
+					panel.ClipUsage = usage
+				case store.id == stationID:
+					panel.StationUsage = usage
+				default:
+					panel.previewTool, panel.toolsReady = tool, true
+				}
 			}
 		}:
 		default:
@@ -221,32 +278,33 @@ func (a *app) pluginSettings(id int, action string, value int) {
 	}
 
 	p := a.cfg
-	p.preservePlugins(0)
+	p.preservePlugins()
 	v := p.plugin(id)
+	if (v.State == removed) != (action == "install") {
+		return
+	}
 	switch action {
 	case "install":
-		if v.State != removed {
-			return
-		}
 		v.State = installedOff
 	case "remove":
+		a.pluginDetail = 0
 		v.State = removed
 		v.Objects = false
 	case "off":
 		v.State = installedOff
 	case "on":
-		if v.State == removed || id == clipID && !historyAvailable {
+		if id == clipID && !historyAvailable {
 			return
 		}
 		v.State = activated
 		p.faulted &^= 1 << id
 	case "objects":
-		if id != clipID || v.State == removed {
+		if id != clipID {
 			return
 		}
 		v.Objects = !v.Objects
 	case "storage":
-		if id != stationID || v.State == removed {
+		if id != stationID {
 			return
 		}
 		v.Storage = value
@@ -266,6 +324,12 @@ func (a *app) pluginSettings(id int, action string, value int) {
 		p.Station = v
 	}
 	if p.enabled(id) {
+		if id == stationID && action == "on" {
+			if err := p.adoptLegacyStation(); err != nil {
+				a.preferenceError(err.Error())
+				return
+			}
+		}
 		s, err := p.store(id)
 		if err == nil {
 			err = s.ensure()
@@ -281,15 +345,20 @@ func (a *app) pluginSettings(id int, action string, value int) {
 	}
 	a.cfg = p
 	a.resetPlugins()
-	if a.v.Shelf == id && !a.cfg.enabled(id) {
-		settings := a.v.Settings
-		a.emptyWorkspace()
-		a.v.Settings = settings
-	} else if a.v.listing() {
+	if !a.detachInactiveShelf() && a.v.listing() {
 		a.treeRows()
 	}
 	a.pluginPanel()
 	a.status("已保存 · "+shelves[id].Name, false)
+}
+func (a *app) detachInactiveShelf() bool {
+	if a.v.Shelf == 0 || a.cfg.enabled(a.v.Shelf) {
+		return false
+	}
+	settings := a.v.Settings
+	a.emptyWorkspace()
+	a.v.Settings = settings
+	return true
 }
 func (a *app) openShelf(id int) {
 	if !a.cfg.enabled(id) {

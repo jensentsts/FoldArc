@@ -68,7 +68,8 @@ func (m *listMouse) layoutPage(w uintptr, d *previewData, old, r bounds, turn bo
 
 func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 	gallery := m.gallery()
-	if !gallery && !m.enabled() || delta == 0 {
+	demo := m.a.v.Settings == 5 && m.demo.frame != nil && within(m.demo.rect, x, y)
+	if !demo && !gallery && !m.enabled() || delta == 0 {
 		return false
 	}
 	a := m.a
@@ -78,7 +79,9 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 	}
 	var f *frame
 	var w uintptr
-	if gallery {
+	if demo {
+		w, f = m.find("demoCanvas"), m.demo.frame
+	} else if gallery {
 		w = m.find("canvas")
 		f = a.current
 	} else if !a.previewHidden() && within(m.rect(m.find("inspector")), x, y) {
@@ -108,11 +111,14 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 		return false
 	}
 	z := m.zoomOf(w)
-	if ctrl {
+	if ctrl != a.cfg.WheelZoom {
 		if !within(r, x, y) {
 			x, y = (r.l+r.r)/2, (r.b+r.t)/2
 		}
 		m.ui("gh_img_view_set_zoom_around", w, dip(z*float32(math.Pow(1.14, float64(delta)))), dip(x), dip(y))
+		if demo {
+			m.syncDemo()
+		}
 		m.ui("window_invalidate", m.win)
 		return true
 	}
@@ -125,7 +131,7 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 	if limit > 0.5 && (delta > 0 && py < limit-.5 || delta < 0 && py > -limit+.5) {
 		m.ui("gh_img_view_set_pan", w, dip(px), dip(min(limit, max(-limit, py+delta*64))))
 		m.ui("window_invalidate", m.win)
-	} else if time.Since(m.lastTurn) > 160*time.Millisecond {
+	} else if !demo && time.Since(m.lastTurn) > 160*time.Millisecond {
 		if gallery {
 			m.enqueue(command{Op: "step", Index: dir})
 		} else if a.v.Preview.Pages > 1 {

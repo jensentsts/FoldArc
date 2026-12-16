@@ -106,17 +106,17 @@ func newDragData(paths []string) (*com, error) {
 
 // Call on the UI thread during the mouse gesture, with extracted paths that
 // remain usable after a drop. Some shell targets finish copying asynchronously.
-func dragOut(hwnd uintptr, paths []string) (dropped bool, err error) {
+func dragOut(hwnd uintptr, paths []string, card *dragCard, local bool) (result uint32, err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hr, _, _ := ole.NewProc("OleInitialize").Call(0)
 	if int32(hr) < 0 {
-		return false, fmt.Errorf("无法初始化拖放 (%08X)", uint32(hr))
+		return 0, fmt.Errorf("无法初始化拖放 (%08X)", uint32(hr))
 	}
 	defer ole.NewProc("OleUninitialize").Call()
 	data, err := newDragData(paths)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	defer data.call(2)
 
@@ -126,15 +126,25 @@ func dragOut(hwnd uintptr, paths []string) (dropped bool, err error) {
 		button = 2
 	}
 	if state, _, _ := user.NewProc("GetAsyncKeyState").Call(button); state&0x8000 == 0 {
-		return false, nil
+		return 0, nil
 	}
 
-	// The shell supplies its own IDropSource and drag image. Only allow
-	// DROPEFFECT_COPY, even when source and destination are on the same volume.
-	var effect uint32
-	hr, _, _ = shell.NewProc("SHDoDragDrop").Call(hwnd, uintptr(unsafe.Pointer(data)), 0, dropCopy, uintptr(unsafe.Pointer(&effect)))
-	if int32(hr) < 0 {
-		return false, fmt.Errorf("拖放失败 (%08X)", uint32(hr))
+	attachDragImage(data, paths, card)
+	// Only regular files in a local directory may be moved. Never let a
+	// recipient move a reference, plugin record, draft input or extraction.
+	allowed := uintptr(dropCopy)
+	if local {
+		if id := dropEffectFormat(); id != 0 && setDragData(data, uint16(id), []uint16{dropCopy, 0}) == nil {
+			allowed |= dropMove
+		}
 	}
-	return uint32(hr) == dragDropOK && effect&dropCopy != 0, nil
+	var effect uint32
+	hr, _, _ = shell.NewProc("SHDoDragDrop").Call(hwnd, uintptr(unsafe.Pointer(data)), 0, allowed, uintptr(unsafe.Pointer(&effect)))
+	if int32(hr) < 0 {
+		return 0, fmt.Errorf("拖放失败 (%08X)", uint32(hr))
+	}
+	if uint32(hr) != dragDropOK {
+		return 0, nil
+	}
+	return effect & uint32(allowed), nil
 }

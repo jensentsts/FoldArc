@@ -94,6 +94,11 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "--plugin-preview", "--plugin-check":
+			if !previewWorker(args[0] == "--plugin-check") {
+				os.Exit(3)
+			}
+			return
 		case "--preview-render":
 			if !renderHelper(args[1:]) {
 				os.Exit(2)

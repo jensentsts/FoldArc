@@ -223,9 +223,7 @@ func (a *app) askPassword(s *archiveInput, retry bool) {
 		if choice == 0 {
 			a.history.moving = nil
 			a.history.launching = false
-			if a.v.Opening {
-				a.home()
-			}
+			a.recoverOpening()
 			s.discard()
 			a.status("已取消", false)
 			return
@@ -241,16 +239,38 @@ func (a *app) askPassword(s *archiveInput, retry bool) {
 	})
 }
 
+// A failed load never navigates. With no previous document to retain, keep
+// a usable list shell for retry, cancellation or an empty workbench.
+func (a *app) recoverOpening() {
+	if !a.v.Opening {
+		return
+	}
+	a.history.launching = false
+	if a.v.Local && a.b == nil {
+		// No directory was opened. A virtual computer root is safe to show
+		// and refresh, with no write target pointing at an unavailable path.
+		a.b = &book{kind: "folder", local: true, file: pcPath, drives: a.disk.volumes}
+		a.visit++
+		a.list()
+		return
+	}
+	a.emptyWorkspace()
+}
+
 func (a *app) showOpening(file string) {
 	// Set the target before the native window or HTTP session is created.
 	// While switching between open archives, keep the previous list on screen.
-	if a.history.moving == nil && a.b == nil && (a.v.Screen == "home" || a.v.Opening) {
-		name := filepath.Base(file)
-		a.v = view{Screen: "list", Opening: true, Title: name, Address: file,
-			Rows: []row{}, Crumbs: []nodeView{{ID: rootID, Name: name, Active: true}},
-			Kind:       strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), ".")),
-			HasArchive: !picture(name)}
+	if a.history.moving == nil && a.v.Settings == 0 && a.b == nil && (a.v.Screen == "home" || a.v.Opening) {
+		a.v = openingFrame(file)
 	}
+}
+
+func openingFrame(file string) view {
+	name := filepath.Base(file)
+	return view{Screen: "list", Opening: true, Title: name, Address: file,
+		Rows: []row{}, Crumbs: []nodeView{{ID: rootID, Name: name, Active: true}},
+		Kind:       strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), ".")),
+		HasArchive: !picture(name)}
 }
 
 func (a *app) openInput(s *archiveInput, pw string) {
@@ -309,6 +329,7 @@ func (a *app) openInput(s *archiveInput, pw string) {
 			a.remember()
 			if s.member < 0 {
 				if parent == nil || !parent.local || filepath.Dir(b.file) != parent.file {
+					a.disk.resetFolders()
 					a.disk = diskNavigation{}
 				}
 				a.closeBooks()

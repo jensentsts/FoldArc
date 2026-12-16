@@ -14,6 +14,9 @@ import (
 )
 
 func (a *app) dropLocal(paths []string, ctrl, shift bool) {
+	if len(paths) == 0 || a.b == nil || sameDropLocation(paths, a.b.file) {
+		return
+	}
 	if ctrl != shift {
 		a.putLocalFiles(paths, shift, 0)
 		return
@@ -116,7 +119,7 @@ func (a *app) transferToFolder(paths []string, move bool, seq uintptr, destinati
 				finishCut(seq)
 			}
 			if destination != "" && fileKey(source) != fileKey(dest) {
-				a.disk.folders = nil
+				a.disk.resetFolders()
 				a.exploreThen(source, "", "refresh", func() { a.status("操作完成  ·  "+dest, false) })
 			} else {
 				a.explore(dest, focus, op)

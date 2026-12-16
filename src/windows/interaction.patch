@@ -1,0 +1,1303 @@
+--- a/src/ui/controls.cpp
++++ b/src/ui/controls.cpp
+@@ -2638,6 +2638,7 @@
+ }
+
+ bool ScrollViewWidget::OnMouseMove(const MouseEvent& e) {
++    const bool wasInside = hovered, wasOverBar = hoveringBar_;
+     hovered = Contains(e.x, e.y);
+     if (draggingThumb_) {
+         float visH = VisibleHeight();
+@@ -2656,7 +2657,7 @@
+     }
+     // Detect hover over scrollbar area for visual width change (no layout impact)
+     hoveringBar_ = NeedsScrollbar() && hovered && e.x >= rect.right - kBarSpace - 2 && e.x < rect.right - 2;
+-    return hovered;
++    return wasInside != hovered || wasOverBar != hoveringBar_;
+ }
+
+ bool ScrollViewWidget::OnMouseUp(const MouseEvent& e) {
+--- a/src/ui/controls.h
++++ b/src/ui/controls.h
+@@ -172,6 +172,7 @@
+     EasingFunction GetEasingFunction() const { return checkAnim_.Easing(); }
+
+     void UpdateAnimation();
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_; }
+     AnimTick TickAnimation() override {
+         if (!animating_) return {false, false};
+@@ -217,6 +218,7 @@
+
+     void UpdateThumbAnimation();
+     bool ThumbAnimating() const { return thumbScale_.Active(); }
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return ThumbAnimating(); }
+     // 在清单里就每帧推进 (拇指刚播完的那帧也要采样到终值)。
+     AnimTick TickAnimation() override {
+@@ -544,6 +546,7 @@
+ // ---- ComboBox ----
+ class UI_API ComboBoxWidget : public Widget {
+ public:
++    unsigned OwnInput() const override { return Widget::InputCombo; }
+     explicit ComboBoxWidget(std::vector<std::wstring> items)
+         : items_(std::move(items)) { focusable = true; }
+
+@@ -659,6 +662,7 @@
+ // ---- ScrollView ----
+ class UI_API ScrollViewWidget : public Widget {
+ public:
++    unsigned OwnInput() const override { return Widget::InputScroll; }
+     void SetContent(WidgetPtr content);
+
+     float ScrollY() const { return scrollY_; }
+@@ -737,6 +741,7 @@
+     EasingFunction GetEasingFunction() const { return selectAnim_.Easing(); }
+
+     void UpdateAnimation();
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_; }
+     AnimTick TickAnimation() override {
+         if (!animating_) return {false, false};
+@@ -786,6 +791,7 @@
+
+     void UpdateAnimation();
+     void UpdateCachedColors();
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_; }
+     AnimTick TickAnimation() override {
+         if (!animating_) return {false, false};
+@@ -857,6 +863,7 @@
+
+     void UpdateAnimation();
+     // 不定进度一直要帧 (OnDraw 按时间画流动条)。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_ || indeterminate_; }
+     AnimTick TickAnimation() override {
+         bool ticked = false;
+@@ -926,6 +933,7 @@
+     }
+     bool ShowSpinner() const { return showSpinner_; }
+     // 转圈靠 OnDraw 按时间画, 只要帧不推状态。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return active_ && showSpinner_; }
+     AnimTick TickAnimation() override { return {false, active_ && showSpinner_}; }
+
+@@ -1018,6 +1026,7 @@
+     void SetLoading(bool on);
+     bool IsLoading() const { return loading_; }
+     // 加载转圈靠 OnDraw 按时间画, 只要帧不推状态。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return loading_; }
+     AnimTick TickAnimation() override { return {false, loading_}; }
+
+@@ -1343,6 +1352,7 @@
+ // ---- Splitter ----
+ class UI_API SplitterWidget : public Widget {
+ public:
++    unsigned OwnInput() const override { return Widget::InputSplit; }
+     explicit SplitterWidget(bool vertical = false) : vertical_(vertical) {}
+
+     float Ratio() const { return ratio_; }
+@@ -1378,6 +1388,7 @@
+
+     void UpdateAnimation();
+     // 展开高度每帧变: 要重排, 命中区域跟着变。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_; }
+     AnimationInvalidation AnimationInvalidationFlags() const override {
+         return AnimationInvalidation::Paint | AnimationInvalidation::Layout |
+@@ -1415,6 +1426,7 @@
+ // ---- NumberBox (numeric input with up/down buttons) ----
+ class UI_API NumberBoxWidget : public Widget {
+ public:
++    unsigned OwnInput() const override { return Widget::InputNumber; }
+     NumberBoxWidget(float min, float max, float value, float step = 1.0f);
+
+     float Value() const { return value_; }
+@@ -1485,6 +1497,7 @@
+
+ class UI_API FlyoutWidget : public Widget {
+ public:
++    unsigned OwnInput() const override { return Widget::InputFlyout; }
+     FlyoutWidget();
+
+     void SetContent(WidgetPtr content) { content_ = content; AddChild(content); }
+@@ -1545,6 +1558,7 @@
+
+     void UpdateAnimation();
+     // 侧栏宽度每帧变: 要重排, 命中区域跟着变。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return animating_; }
+     AnimationInvalidation AnimationInvalidationFlags() const override {
+         return AnimationInvalidation::Paint | AnimationInvalidation::Layout |
+--- a/src/ui/css/cascade.cpp
++++ b/src/ui/css/cascade.cpp
+@@ -1,4 +1,5 @@
+ #include "cascade.h"
++#include "style_index.h"
+ #include <algorithm>
+ #include <unordered_set>
+
+@@ -117,7 +118,11 @@
+     int order = 0;
+
+     // 1. Walk rules; for matching ones, collect declarations with specificity.
+-    for (const auto& rule : sheet.rules) {
++    std::vector<size_t> candidates;
++    if (sheet.index) sheet.index->candidates(node, candidates);
++    const size_t count = sheet.index ? candidates.size() : sheet.rules.size();
++    for (size_t i = 0; i < count; ++i) {
++        const auto& rule = sheet.rules[sheet.index ? candidates[i] : i];
+         // Find best matching selector in the list (they share declarations).
+         int bestSpec = -1;
+         for (const auto& sel : rule.selectors) {
+--- a/src/ui/css/css_ast.h
++++ b/src/ui/css/css_ast.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include <string>
+ #include <vector>
++#include <memory>
+
+ namespace ui::css {
+
+@@ -67,8 +68,10 @@
+     int col  = 0;
+ };
+
++class StyleIndex;
+ struct Stylesheet {
+     std::vector<Rule> rules;
++    std::shared_ptr<const StyleIndex> index;
+ };
+
+ // ---- Specificity ----
+--- a/src/ui/gh_img_view.h
++++ b/src/ui/gh_img_view.h
+@@ -209,6 +209,7 @@
+     bool  TickZoomAnimation();
+     /* 平滑缩放走窗口动画心跳: 漏登记会让在飞的缩放停在半路。在绘制前推进,
+      * 本帧 OnDraw 用的就是新倍率。 */
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return zoomAnim_.active; }
+     AnimTick TickAnimation() override {
+         if (!zoomAnim_.active) return {false, false};
+--- a/src/ui/image_view_plus.h
++++ b/src/ui/image_view_plus.h
+@@ -92,6 +92,7 @@
+     void SetLoading(bool on);
+     bool IsLoading() const { return loading_; }
+     // 加载转圈靠 OnDraw 按时间画, 只要帧不推状态。
++    unsigned OwnInput() const override { return Widget::InputAnimation; }
+     bool AnimationActive() const override { return loading_; }
+     AnimTick TickAnimation() override { return {false, loading_}; }
+
+--- a/src/ui/page/compiled_page.h
++++ b/src/ui/page/compiled_page.h
+@@ -119,6 +119,7 @@
+ };
+
+ struct CompiledMenu {
++    bool deferItems = false;
+     std::string  id;                    // <menu id="X"> ; 可空
+     std::string  triggerSelector;       // "#btnId" → 该元素 click/rclick 自动 show menu
+     std::string  triggerEvent;          // "click" (默认) | "rclick"
+--- a/src/ui/page/compiler.cpp
++++ b/src/ui/page/compiler.cpp
+@@ -129,6 +129,26 @@
+ }
+
+ // Build a MatchNode from the HTML element's static attrs, plus its parent.
++// A newly mounted loop must see the same ancestor classes, pseudo-states
++// and theme as an existing widget. Build parent links after storage is stable.
++std::vector<ui::css::MatchNode> LiveAncestors(Widget* parent) {
++    std::vector<ui::css::MatchNode> chain;
++    size_t count = 0;
++    for (auto* p = parent; p; p = p->Parent()) ++count;
++    chain.reserve(count);
++    for (auto* p = parent; p; p = p->Parent()) {
++        auto& node = chain.emplace_back();
++        node.tag = p->cssTag;
++        node.id = p->id;
++        node.classes.reserve(p->classList.size() + p->dynamicClasses.size());
++        node.classes.insert(node.classes.end(), p->classList.begin(), p->classList.end());
++        node.classes.insert(node.classes.end(), p->dynamicClasses.begin(), p->dynamicClasses.end());
++        node.stateBits = p->CurrentStateBits();
++    }
++    for (size_t i = 1; i < chain.size(); ++i) chain[i - 1].parent = &chain[i];
++    return chain;
++}
++
+ ui::css::MatchNode BuildMatchNode(const ui::uix::Node& n, const ui::css::MatchNode* parent) {
+     ui::css::MatchNode m;
+     m.tag = n.tag;
+@@ -465,6 +485,7 @@
+             for (const auto& a : mNode.attrs) {
+                 if (a.kind == ui::uix::AttrKind::Static) {
+                     if (a.name == "id") cm->id = a.rawValue;
++                    else if (a.name == "defer-items") cm->deferItems = a.rawValue == "true";
+                     else if (a.name == "trigger") cm->triggerSelector = a.rawValue;
+                     else if (a.name == "event")   cm->triggerEvent    = a.rawValue;
+                     else if (a.name == "row-class" || a.name == "rowClass") cm->rowClass = a.rawValue;
+@@ -824,6 +845,7 @@
+
+     // Save the widget's identity so the runtime recompute can rebuild a
+     // MatchNode chain (with parent links) when state or :class changes.
++    w->styleIndex = ctx.sheet.index;
+     w->cssTag = node.tag;
+     w->classList = m.classes;
+
+@@ -849,22 +871,7 @@
+                              basePosLeft, basePosTop, basePosRight, basePosBottom,
+                              basePosLeftRaw, basePosTopRaw,
+                              basePosRightRaw, basePosBottomRaw](uint32_t bits) {
+-            // Build an ancestor chain from the widget tree.
+-            std::vector<ui::css::MatchNode> chain;
+-            for (Widget* p = rawW->Parent(); p; p = p->Parent()) {
+-                ui::css::MatchNode pm;
+-                pm.tag = p->cssTag;
+-                pm.id  = p->id;
+-                pm.classes = p->classList;
+-                for (const auto& c : p->dynamicClasses) pm.classes.push_back(c);
+-                // 祖先伪类参与匹配 (`.zone:hover .btn`): 不带状态位的话这类
+-                // 选择器永远匹配失败。
+-                pm.stateBits = p->CurrentStateBits();
+-                chain.push_back(std::move(pm));
+-            }
+-            for (size_t i = 0; i < chain.size(); ++i) {
+-                chain[i].parent = (i + 1 < chain.size()) ? &chain[i + 1] : nullptr;
+-            }
++            auto chain = LiveAncestors(rawW->Parent());
+             ui::css::MatchNode self;
+             self.tag = rawW->cssTag;
+             self.id  = rawW->id;
+@@ -1715,25 +1722,29 @@
+
+ CompiledPage CompileIterationTemplate(const ui::uix::Node& root,
+                                       const ui::css::Stylesheet& sheet,
+-                                      std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars) {
++                                      std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars,
++                                      Widget* parent) {
+     CompiledPage page;
+     page.cssVars = parentVars ? parentVars
+                               : std::make_shared<std::vector<std::pair<std::string, std::string>>>(
+                                     CollectVarsWithTheme(sheet));
+     CompilerCtx ctx{ sheet, page.cssVars, &page, true, false };
+-    CompileElement(ctx, root, nullptr, nullptr);
++    auto chain = LiveAncestors(parent);
++    CompileElement(ctx, root, chain.empty() ? nullptr : chain.data(), nullptr);
+     return page;
+ }
+
+ CompiledPage CompileConditionalTemplate(const ui::uix::Node& root,
+                                         const ui::css::Stylesheet& sheet,
+-                                        std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars) {
++                                        std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars,
++                                        Widget* parent) {
+     CompiledPage page;
+     page.cssVars = parentVars ? parentVars
+                               : std::make_shared<std::vector<std::pair<std::string, std::string>>>(
+                                     CollectVarsWithTheme(sheet));
+     CompilerCtx ctx{ sheet, page.cssVars, &page, false, true };
+-    CompileElement(ctx, root, nullptr, nullptr);
++    auto chain = LiveAncestors(parent);
++    CompileElement(ctx, root, chain.empty() ? nullptr : chain.data(), nullptr);
+     return page;
+ }
+
+--- a/src/ui/page/compiler.h
++++ b/src/ui/page/compiler.h
+@@ -19,13 +19,15 @@
+ // affects iteration and conditional widgets together with the host.
+ CompiledPage CompileIterationTemplate(const ui::uix::Node& root,
+                                       const ui::css::Stylesheet& sheet,
+-                                      std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars);
++                                      std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars,
++                                      Widget* parent = nullptr);
+
+ // Compile a v-if conditional template — same as Compile but does NOT
+ // treat the root node's v-if as a trigger (the runtime decided to mount).
+ CompiledPage CompileConditionalTemplate(const ui::uix::Node& root,
+                                         const ui::css::Stylesheet& sheet,
+-                                        std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars);
++                                        std::shared_ptr<std::vector<std::pair<std::string, std::string>>> parentVars,
++                                        Widget* parent = nullptr);
+
+ // Rewrite library-provided theme tokens (--bg / --fg / --accent / ...) in
+ // place using the current `theme::Current()` palette. User-pinned :root
+--- a/src/ui/page/page_api.cpp
++++ b/src/ui/page/page_api.cpp
+@@ -6,6 +6,7 @@
+ #include "../uix/template_parser.h"
+ #include "../uix/sfc_parser.h"
+ #include "../css/css_parser.h"
++#include "style_index.h"
+
+ #ifdef small
+ #undef small
+@@ -359,6 +360,7 @@
+     // CompiledPage afterwards would change the object's address otherwise.
+     auto sheetOwned = std::make_unique<ui::css::Stylesheet>(std::move(sheet));
+
++    sheetOwned->index = std::make_shared<ui::css::StyleIndex>(*sheetOwned);
+     auto compiled = Compile(*tplResult.root, *sheetOwned);
+     if (!compiled.root) {
+         std::ostringstream os;
+@@ -680,6 +682,12 @@
+     e->state->SetString(name, utf8);
+ }
+
++UI_API int ui_foldarc_set_json(UiPage p, const char* name, const char* json, int sparse) {
++    auto* e = ui::page::Registry().Get(p);
++    if (!e || !e->state || !name || !json) return -1;
++    return e->state->SetJSON(name, json, sparse != 0) ? 0 : -1;
++}
++
+ UI_API int ui_page_set_json(UiPage p, const char* name, const char* utf8_json) {
+     auto* e = ui::page::Registry().Get(p);
+     if (!e || !e->state || !name || !utf8_json) return -1;
+--- a/src/ui/page/page_state.cpp
++++ b/src/ui/page/page_state.cpp
+@@ -1,4 +1,6 @@
+ #include "page_state.h"
++#include "style_index.h"
++#include <cstring>
+ #include "compiler.h"
+ #include "svg_widget.h"
+ #include "../event.h"
+@@ -427,6 +429,48 @@
+                       JS_NewStringLen(jsRt_->ctx(), v.data(), v.size()));
+ }
+
++// Host data is already JSON. Avoid materializing and re-encoding an
++// intermediate expression tree. In a sparse viewport, null means the
++// previous immutable object at that slot. Validate before publishing.
++bool PageState::SetJSON(const char* name, const char* json, bool sparse) {
++    if (!jsRt_ || JS_IsUndefined(jsState_)) return false;
++    auto* ctx = jsRt_->ctx();
++    auto fail = [ctx]() {
++        JS_FreeValue(ctx, JS_GetException(ctx));
++        return false;
++    };
++    JSValue data = JS_ParseJSON(ctx, json, std::strlen(json), "<host>");
++    if (JS_IsException(data)) return fail();
++    if (sparse) {
++        JSValue old = JS_GetPropertyStr(ctx, jsState_, name);
++        uint32_t size = 0;
++        bool ok = JS_IsArray(old) && JS_IsArray(data);
++        if (ok) {
++            JSValue count = JS_GetPropertyStr(ctx, data, "length");
++            ok = JS_ToUint32(ctx, &size, count) == 0;
++            JS_FreeValue(ctx, count);
++        }
++        for (uint32_t i = 0; ok && i < size; ++i) {
++            JSValue row = JS_GetPropertyUint32(ctx, data, i);
++            if (JS_IsNull(row)) {
++                JSValue before = JS_GetPropertyUint32(ctx, old, i);
++                if (JS_IsObject(before)) {
++                    ok = JS_SetPropertyUint32(ctx, data, i, before) >= 0;
++                } else {
++                    JS_FreeValue(ctx, before);
++                    ok = false;
++                }
++            } else if (!JS_IsObject(row)) ok = false;
++            JS_FreeValue(ctx, row);
++        }
++        JS_FreeValue(ctx, old);
++        if (!ok) { JS_FreeValue(ctx, data); return fail(); }
++    }
++    ui::Context::BatchScope batch(ui::GetContext());
++    if (JS_SetPropertyStr(ctx, jsState_, name, data) < 0) return fail();
++    return true;
++}
++
+ void PageState::SetValue(const std::string& name, ui::expr::Value v) {
+     // Primitive types route to the typed setters above. Object / Array are
+     // serialized to JSON then JS_ParseJSON — covers ui_page_set_json's
+@@ -792,7 +836,14 @@
+             } else tok += c;
+         }
+         if (!tok.empty()) tokens.push_back(std::move(tok));
++        if (w->dynamicClasses == tokens) return;
++        const bool recurse = !w->styleIndex ||
++            w->styleIndex->affectsChildren(w->dynamicClasses, tokens);
+         w->dynamicClasses = std::move(tokens);
++        if (!recurse) {
++            if (w->recomputeStyle) w->RecomputeStyleNow(w->lastStateBits);
++            return;
++        }
+         std::function<void(Widget*)> refresh = [&](Widget* x) {
+             if (x->recomputeStyle) x->RecomputeStyleNow(x->lastStateBits);
+             for (auto& c : x->Children()) refresh(c.get());
+@@ -1035,8 +1086,8 @@
+      * 注册 beforeShowHook -> PopulateMenu. 每次 Show 入口走 hook, Clear + 重
+      * eval bound exprs + 重 add items. submenus 也建 shell, 递归注册 hook.
+      * compiledToMenu_ 映射 PopulateMenuItem 找 submenu ContextMenu* 用. */
+-    std::function<std::shared_ptr<ContextMenu>(const CompiledMenu&)> buildOne;
+-    buildOne = [&](const CompiledMenu& cm) -> std::shared_ptr<ContextMenu> {
++    std::function<std::shared_ptr<ContextMenu>(const CompiledMenu&, bool)> buildOne;
++    buildOne = [&](const CompiledMenu& cm, bool deferItems) -> std::shared_ptr<ContextMenu> {
+         auto menu = std::make_shared<ContextMenu>();
+         ApplyStaticMenuLook(*menu, cm);
+         compiledToMenu_[&cm] = menu.get();
+@@ -1051,7 +1102,7 @@
+             for (const auto& mi : items) {
+                 if (!mi.vForArrayExpr.empty()) continue;
+                 if (mi.group) prebuild(mi.groupItems);
+-                else if (mi.submenu) outMenus.push_back(buildOne(*mi.submenu));
++                else if (mi.submenu) outMenus.push_back(buildOne(*mi.submenu, deferItems));
+             }
+         };
+         prebuild(cm.items);
+@@ -1070,12 +1121,14 @@
+         });
+         /* 初始 populate 一次, 让没经过 Show 路径的直接调用 (Bounds/MenuWidth)
+          * 也能拿到合理数据. 之后每次 Show 都会重 populate, 这里只是兜底. */
+-        PopulateMenu(rawMenu, cm, {});
++        // Show and ShowPopup run the owner-thread hook before measuring.
++        // Keep eager population for consumers that query geometry directly.
++        if (!deferItems) PopulateMenu(rawMenu, cm, {});
+         return menu;
+     };
+
+     for (const auto& cm : subMenus) {
+-        auto menu = buildOne(cm);
++        auto menu = buildOne(cm, cm.deferItems);
+         outMenus.push_back(menu);
+         if (!cm.id.empty()) menuById_[cm.id] = menu.get();
+
+@@ -2185,7 +2238,7 @@
+                 ui::RequestLayout();
+                 auto sub = CompileConditionalTemplate(*rtRaw->templateNode,
+                                                      *rtRaw->sheet,
+-                                                     page_.cssVars);
++                                                     page_.cssVars, rtRaw->parent);
+                 if (!sub.root) return;
+                 rtRaw->mounted = sub.root;
+                 if (rtRaw->parent) {
+@@ -2461,40 +2514,10 @@
+ // We dispose the old effects (clears them from depMap_) and re-WatchEffect
+ // using the SAME stored fn JSValues + (target, property) — no recompile,
+ // no widget rebuild.
+-void PageState::RewireIterationBindings(JsLoopRuntime& rt, JsLoopIteration& iter) {
+-    JSContext* ctx = jsRt_->ctx();
+-    bool hasIdx   = !rt.spec->indexVar.empty();
+-    JsLoopIteration* iterRaw = &iter;
+-    JsLoopRuntime*   rtPtr   = &rt;
+-
+-    for (auto& b : iter.bindings) {
+-        if (b.effectId) jsRt_->DisposeEffect(b.effectId);
+-        b.effectId = 0;
+-
+-        Widget*     target = b.target;
+-        std::string prop   = b.property;
+-        JSValue     fn     = b.fn;
+-
+-        b.effectId = jsRt_->WatchEffect(
+-            [this, ctx, fn, target, prop, iterRaw, hasIdx, rtPtr]() {
+-                JSValue args[4];
+-                int argc = 0;
+-                if (rtPtr->outerIter) {
+-                    args[argc++] = rtPtr->outerIter->itemValue;
+-                    if (rtPtr->outerHasIdx) args[argc++] = rtPtr->outerIter->idxValue;
+-                }
+-                args[argc++] = iterRaw->itemValue;
+-                if (hasIdx) args[argc++] = iterRaw->idxValue;
+-                JSValue r = JS_Call(ctx, fn, jsState_, argc, args);
+-                if (JS_IsException(r)) {
+-                    JSValue exc = JS_GetException(ctx); JS_FreeValue(ctx, exc);
+-                    JS_FreeValue(ctx, r); return;
+-                }
+-                ui::expr::Value ev = ui::uix::JSValueToExprValue(ctx, r);
+-                ApplyBindingToWidget(target, prop, ev);
+-                JS_FreeValue(ctx, r);
+-            });
+-    }
++void PageState::RewireIterationBindings(JsLoopRuntime&, JsLoopIteration& iter) {
++    // A keyed slot keeps its widget and iterator. The original closure
++    // reads the new item/idx from that same iterator; only its reads expire.
++    for (auto& b : iter.bindings) jsRt_->RefreshEffect(b.effectId);
+
+     // build 287: v-if 也得跟着重接。bindings 走的是 ApplyBindingToWidget, 属性
+     // 变了就能看出来; v-if 决定的是 widget 在不在, 依赖集失效的后果是整个分支
+@@ -2591,6 +2614,16 @@
+             // (item, idx) JSValues + re-collect dep set for bindings.
+             auto iter = std::move(found->second);
+             oldByKey.erase(found);
++            // Host rows have value semantics. The same object at the same
++            // slot keeps its scope, handlers and reactive dependencies.
++            if (!rt.outerIter && JS_IsObject(itemVal) &&
++                JS_IsStrictEqual(ctx, iter->itemValue, itemVal) &&
++                JS_IsStrictEqual(ctx, iter->idxValue, idxVal)) {
++                JS_FreeValue(ctx, itemVal);
++                JS_FreeValue(ctx, idxVal);
++                newIters.push_back(std::move(iter));
++                continue;
++            }
+             JS_FreeValue(ctx, iter->itemValue);
+             JS_FreeValue(ctx, iter->idxValue);
+             iter->itemValue = itemVal;     // takes ownership
+@@ -2730,7 +2763,7 @@
+                 ui::RequestLayout();
+                 auto sub = CompileConditionalTemplate(*crRaw->templateNode,
+                                                       *page_.ownedStylesheet,
+-                                                      page_.cssVars);
++                                                      page_.cssVars, crRaw->parent);
+                 if (!sub.root) return;
+                 crRaw->mounted = sub.root;
+                 if (crRaw->parent) {
+@@ -2861,7 +2894,7 @@
+
+     iter->subPage = CompileIterationTemplate(*rt.spec->templateNode,
+                                               *page_.ownedStylesheet,
+-                                              page_.cssVars);
++                                              page_.cssVars, rt.spec->parentWidget);
+     if (!iter->subPage.root) return iter;
+     iter->mountedRoot = iter->subPage.root;
+
+--- a/src/ui/page/page_state.h
++++ b/src/ui/page/page_state.h
+@@ -63,6 +63,7 @@
+     void SetNumber(const std::string& name, double v);
+     void SetString(const std::string& name, const std::string& v);
+     void SetValue(const std::string& name, ui::expr::Value v);
++    bool SetJSON(const char* name, const char* json, bool sparse);
+
+     bool GetValue(const std::string& name, ui::expr::Value& out) const;
+
+--- a/src/ui/renderer.cpp
++++ b/src/ui/renderer.cpp
+@@ -247,6 +247,7 @@
+     dwFactory_  = ownedDwFactory_.Get();
+     wicFactory_ = ownedWicFactory_.Get();
+     brushCache_.clear();
++    textCache_.reset();
+     textFormatCache_.clear();
+     return true;
+ }
+@@ -257,6 +258,7 @@
+     dwFactory_  = dwFactory;
+     wicFactory_ = wicFactory;
+     brushCache_.clear();
++    textCache_.reset();
+     textFormatCache_.clear();
+     /* build 314: UI 线程的 Renderer 只排版测量不建 RT, 以前回退字体链永远是空的
+      * (测量和渲染线程实际绘制用的字体不一致)。这里就按全局设置建好。 */
+@@ -711,6 +713,7 @@
+     frameSlotHeld_ = false;
+     swapChainFlags_ = 0;
+     swapChain_.Reset();
++    svgCache_.reset();
+     ctx5_.Reset();
+     ctx_.Reset();
+     dcompVisual_.Reset();
+@@ -792,6 +795,7 @@
+ }
+
+ void Renderer::BeginDraw() {
++    textCache_.begin();
+     DebugAssertTargetThread("BeginDraw");
+     EnsureTextSettingsCurrent();   // build 314: 渲染线程在自己线程上跟进全局字体变化
+     transformStack_.clear();
+@@ -801,6 +805,7 @@
+ }
+
+ HRESULT Renderer::EndDraw() {
++    textCache_.end();
+     DebugAssertTargetThread("EndDraw");
+     TraceScope scope("core_renderer", "renderer_end_draw_duration");
+     HRESULT hr = S_OK;
+@@ -1041,6 +1046,7 @@
+     wicFactory_   = ownedWicFactory_.Get();
+     /* 缓存里的 brush / 线型都属于别的工厂, 换工厂必须清空 */
+     brushCache_.clear();
++    textCache_.reset();
+     textFormatCache_.clear();
+     for (auto& row : strokeStyles_)
+         for (auto& s : row) s.Reset();
+@@ -1395,6 +1401,7 @@
+     if (gen == textSettingsGen_) return;
+     textSettings_    = theme::SnapshotTextSettings();
+     textSettingsGen_ = textSettings_.generation;
++    textCache_.reset();
+     textFormatCache_.clear();
+     if (dwFactory_) RebuildFontFallback();
+     ApplyTextRenderMode();
+@@ -1402,6 +1409,7 @@
+
+ void Renderer::SetDefaultFontFamily(const wchar_t* family) {
+     defaultFontOverride_ = family ? family : L"";
++    textCache_.reset();
+     textFormatCache_.clear();  /* 缓存失效 */
+     RebuildFontFallback();
+ }
+@@ -1409,6 +1417,7 @@
+ void Renderer::SetCjkFonts(const wchar_t* latin, const wchar_t* cjk) {
+     latinFontOverride_ = latin ? latin : L"";
+     cjkFontOverride_   = cjk   ? cjk   : L"";
++    textCache_.reset();
+     textFormatCache_.clear();
+     RebuildFontFallback();
+ }
+@@ -1724,6 +1733,7 @@
+         style.weight = static_cast<int>(weight);
+         style.word_wrap = wordWrap;
+         recorder->DrawText(text, rect, style);
++        if (!ctx_) return;
+     }
+     auto brush = GetBrush(color);
+     /* build 314: 没指定字体走 DefaultFontFamily (窗口 > ui_theme_set_default_font),
+@@ -1746,6 +1756,10 @@
+         drawLayoutH += kVerticalOverhangPad * 2.0f;
+     }
+
++    if (auto* run = textCache_.next(text, fmt.Get(), layoutW, drawLayoutH, align, vAlign, wordWrap)) {
++        ctx_->DrawTextLayout({rect.left, drawTop}, run, brush.Get());
++        return;
++    }
+     ComPtr<IDWriteTextLayout> layout;
+     HRESULT hr = dwFactory_->CreateTextLayout(
+         text.c_str(), (UINT32)text.length(), fmt.Get(), layoutW, drawLayoutH, &layout);
+@@ -1765,6 +1779,7 @@
+         if (ellipsis) layout->SetTrimming(&trimming, ellipsis.Get());
+     }
+
++    textCache_.store(layout.Get());
+     ctx_->DrawTextLayout({rect.left, drawTop}, layout.Get(), brush.Get());
+ }
+
+@@ -1792,20 +1807,22 @@
+     auto fmt = GetTextFormat(fontSize, family, weight);
+     if (!fmt) return 0.0f;
+
+-    ComPtr<IDWriteTextLayout> layout;
+-    HRESULT hr = dwFactory_->CreateTextLayout(
+-        text.c_str(),
+-        static_cast<UINT32>(text.length()),
+-        fmt.Get(),
+-        std::numeric_limits<float>::max(),
+-        fontSize * 2.0f + 8.0f,
+-        layout.GetAddressOf());
+-    if (FAILED(hr) || !layout) return 0.0f;
+-
+-    DWRITE_TEXT_METRICS metrics{};
+-    hr = layout->GetMetrics(&metrics);
+-    if (FAILED(hr)) return 0.0f;
+-    return metrics.widthIncludingTrailingWhitespace;
++    return textCache_.measure(text, fmt.Get(), 0, false, [&]() {
++        ComPtr<IDWriteTextLayout> layout;
++        HRESULT hr = dwFactory_->CreateTextLayout(
++            text.c_str(),
++            static_cast<UINT32>(text.length()),
++            fmt.Get(),
++            std::numeric_limits<float>::max(),
++            fontSize * 2.0f + 8.0f,
++            layout.GetAddressOf());
++        if (FAILED(hr) || !layout) return 0.0f;
++    
++        DWRITE_TEXT_METRICS metrics{};
++        hr = layout->GetMetrics(&metrics);
++        if (FAILED(hr)) return 0.0f;
++        return metrics.widthIncludingTrailingWhitespace;
++    });
+ }
+
+ float Renderer::MeasureTextHeight(const std::wstring& text, float maxWidth, float fontSize,
+@@ -1815,20 +1832,23 @@
+     auto fmt = GetTextFormat(fontSize, DefaultFontFamily(), weight);
+     if (!fmt) return fontSize + 4.0f;
+
+-    ComPtr<IDWriteTextLayout> layout;
+-    HRESULT hr = dwFactory_->CreateTextLayout(
+-        text.c_str(),
+-        static_cast<UINT32>(text.length()),
+-        fmt.Get(),
+-        maxWidth,
+-        10000.0f,
+-        layout.GetAddressOf());
+-    if (FAILED(hr) || !layout) return fontSize + 4.0f;
+-
+-    DWRITE_TEXT_METRICS metrics{};
+-    hr = layout->GetMetrics(&metrics);
+-    if (FAILED(hr)) return fontSize + 4.0f;
+-    return metrics.height;
++    const float value = textCache_.measure(text, fmt.Get(), maxWidth, true, [&]() {
++        ComPtr<IDWriteTextLayout> layout;
++        HRESULT hr = dwFactory_->CreateTextLayout(
++            text.c_str(),
++            static_cast<UINT32>(text.length()),
++            fmt.Get(),
++            maxWidth,
++            10000.0f,
++            layout.GetAddressOf());
++        if (FAILED(hr) || !layout) return 0.0f;
++    
++        DWRITE_TEXT_METRICS metrics{};
++        hr = layout->GetMetrics(&metrics);
++        if (FAILED(hr)) return 0.0f;
++        return metrics.height;
++    });
++    return value > 0.0f ? value : fontSize + 4.0f;
+ }
+
+ void Renderer::DrawIcon(const std::wstring& glyph, const D2D1_RECT_F& rect, const D2D1_COLOR_F& color, float fontSize) {
+@@ -3109,7 +3129,7 @@
+             ctx5_->GetTransform(&oldXform);
+             DrawSvgStepsOrdered(ctx5_.Get(), ref.steps, ref.viewport_w,
+                                 ref.viewport_h, cmd.transform * oldXform,
+-                                nullptr, nullptr);
++                                svgCache_.lookup(ref), nullptr);
+             ctx5_->SetTransform(oldXform);
+             break;
+         }
+@@ -3124,6 +3144,7 @@
+             break;
+         }
+     }
++    svgCache_.end();
+     PruneImageBitmapCacheTo(list.image_refs);
+ }
+
+--- a/src/ui/renderer.h
++++ b/src/ui/renderer.h
+@@ -19,6 +19,8 @@
+ #include "theme.h"
+ #include "display_list.h"
+ #include "render_handles.h"
++#include "text_cache.h"
++#include "svg_cache.h"
+
+ using Microsoft::WRL::ComPtr;
+
+@@ -382,6 +384,7 @@
+
+     // 临时设置渲染目标（用于缓存等场景）
+     void SetTarget(ID2D1DeviceContext* target) {
++        svgCache_.reset();
+         ctx_ = target;
+         ctx5_.Reset();
+         if (ctx_) {
+@@ -529,6 +532,8 @@
+     bool CreateUlwBitmaps(UINT width, UINT height, UINT dpi);
+     HRESULT PublishUlwFrame();
+     std::unordered_map<ColorKey, ComPtr<ID2D1SolidColorBrush>, ColorKeyHash> brushCache_;
++    TextCache textCache_;
++    SvgReplayCache svgCache_;
+     std::unordered_map<TextFormatKey, ComPtr<IDWriteTextFormat>, TextFormatKeyHash> textFormatCache_;
+     /* 线型缓存 [dash 0..3][0=默认平头斜接, 1=圆头圆角]。
+      * dash: 0=实线 1=虚线 2=点线 3=点划线 (D2D1_DASH_STYLE 的前四种)。
+--- a/src/ui/ui_window.cpp
++++ b/src/ui/ui_window.cpp
+@@ -187,6 +187,13 @@
+ }
+
+ // ---- Helper: tree traversal ----
++template<class F>
++static void ForInput(Widget* w, Widget::InputKind kind, const F& fn) {
++    if (!(w->BranchInputs() & kind)) return;
++    if (kind == Widget::InputAnimation || (w->OwnInput() & kind)) fn(w);
++    for (auto& child : w->Children()) ForInput(child.get(), kind, fn);
++}
++
+ static void ForEachWidget(Widget* w, const std::function<void(Widget*)>& fn) {
+     fn(w);
+     for (auto& c : w->Children()) ForEachWidget(c.get(), fn);
+@@ -796,7 +803,10 @@
+                 TraceF64("deadline_in_ms", plan.now ? 0.0
+                              : (double)(plan.deadline - now.QuadPart) * 1000.0 / (double)freq.QuadPart)});
+     if (plan.now) {
+-        InvalidateNow();
++        // Invalidate queues a render message independently of WM_PAINT.
++        // Allow hover changes and host row decorations to share this frame.
++        if (pressedWidget_) InvalidateNow();
++        else Invalidate();
+         return;
+     }
+     inputPaintPending_ = true;
+@@ -1450,7 +1460,7 @@
+
+     animationHost_.Clear();
+     if (root_) {
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputAnimation, [&](Widget* w) {
+             /* 每次重建都先 Clear: 控件自己报还在动, 漏报会让在飞的动画停在半路。 */
+             if (w->AnimationActive())
+                 animationHost_.RegisterWidget(w, w->AnimationInvalidationFlags());
+@@ -1469,6 +1479,9 @@
+ void UiWindowImpl::RegisterAnimatingWidget(Widget* w, AnimationInvalidation invalidation) {
+     if (!hwnd_ || !w) return;
+
++    // A host-defined widget can start animating after it was mounted.
++    // Include the branch in future rebuilds, even for non-control types.
++    w->IncludeInputs(Widget::InputAnimation);
+     animationHost_.RegisterWidget(w, invalidation);
+     EnsureAnimationTimer();
+     Invalidate();
+@@ -2116,7 +2129,7 @@
+             // plain arrow and stop here.
+             if (root_) {
+                 bool inDropdown = false;
+-                ForEachWidget(root_.get(), [&](Widget* w) {
++                ForInput(root_.get(), Widget::InputCombo, [&](Widget* w) {
+                     if (inDropdown) return;
+                     auto* cb = dynamic_cast<ComboBoxWidget*>(w);
+                     if (!cb || !cb->IsOpen()) return;
+@@ -2138,6 +2151,7 @@
+             if (root_) {
+                 bool splitterCursor = false;
+                 std::function<bool(Widget*)> checkSplitter = [&](Widget* w) -> bool {
++                    if (!(w->BranchInputs() & Widget::InputSplit)) return false;
+                     auto* sp = dynamic_cast<SplitterWidget*>(w);
+                     if (sp) {
+                         LPCTSTR cursor = sp->IsVertical() ? IDC_SIZENS : IDC_SIZEWE;
+@@ -2679,6 +2693,9 @@
+     DisplayListRecorder* previousRecorder = nullptr;
+     if (recordDisplayList) {
+         DisplayList base;
++        base.commands.reserve(nextCommands_);
++        base.text_pool.reserve(nextTexts_);
++        base.image_refs.reserve(nextImages_);
+         base.window_id = renderWindowId_.window_id;
+         base.generation = frameGeneration;
+         base.width_px = static_cast<int>(clientWidthPx_);
+@@ -2832,7 +2849,11 @@
+     }
+     TraceEvent("core_window", "on_paint_end");
+     if (recordDisplayList) {
+-        return recorder.Finish();
++        auto list = recorder.Finish();
++        nextCommands_ = std::min<size_t>(4096, list.commands.size());
++        nextTexts_ = std::min<size_t>(1024, list.text_pool.size());
++        nextImages_ = std::min<size_t>(512, list.image_refs.size());
++        return list;
+     }
+     return {};
+ }
+@@ -3006,29 +3027,41 @@
+
+     BeginInputMove();   // 到 RequestInputPaint 之前: 期间的 Invalidate 只记脏 (这一段没有提前 return)
+
++    const auto passive = [](const Widget* w) {
++        return w && !w->stateColors.hoverBg && !w->onMouseMoveHook &&
++            !w->onMouseEnterHook && !w->onMouseLeaveHook &&
++            (w->cssTag == "div" || w->cssTag == "span" || w->cssTag == "label" ||
++             w->cssTag == "svg" || w->cssTag == "img");
++    };
+     if (root_) {
+         auto* hit = root_->HitTest(dx, dy);
+         if (hoveredWidget_ != hit) {
+-            repaintNow = true;
++            repaintNow = tooltipVisible_ || !hoveredWidget_ || !hit;
+             hoverChanged = true;
+             // Hover propagation: every widget in the new hit's ancestor chain
+             // is "hovered", every widget in the old chain that's no longer in
+             // the new chain leaves hover. Mirrors CSS :hover semantics so a
+             // div with `@click` / `:hover` styles fires regardless of which
+             // descendant the mouse actually landed on.
+-            std::unordered_set<Widget*> oldChain, newChain;
+-            for (Widget* w = hoveredWidget_; w; w = w->Parent()) oldChain.insert(w);
+-            for (Widget* w = hit; w; w = w->Parent()) newChain.insert(w);
++            // Only the paths below the common ancestor change. Avoid two
++            // sets of heap nodes, keeping a local snapshot for nested events.
++            std::vector<Widget*> oldChain, newChain;
++            oldChain.reserve(16);
++            newChain.reserve(16);
++            for (auto* w = hoveredWidget_; w; w = w->Parent()) oldChain.push_back(w);
++            for (auto* w = hit; w; w = w->Parent()) newChain.push_back(w);
++            while (!oldChain.empty() && !newChain.empty() && oldChain.back() == newChain.back()) {
++                oldChain.pop_back();
++                newChain.pop_back();
++            }
+             for (Widget* w : oldChain) {
+-                if (newChain.count(w)) continue;
+                 w->hovered = false;
+-                w->RefreshCssState();
++                if (w->RefreshCssState() || !passive(w)) repaintNow = true;
+                 if (w->onMouseLeaveHook) w->onMouseLeaveHook();
+             }
+             for (Widget* w : newChain) {
+-                if (oldChain.count(w)) continue;
+                 w->hovered = true;
+-                w->RefreshCssState();
++                if (w->RefreshCssState() || !passive(w)) repaintNow = true;
+                 if (w->onMouseEnterHook) {
+                     MouseEvent enterE{dx, dy};
+                     StampDomMouseState(enterE);
+@@ -3070,7 +3103,7 @@
+             if (hit->OnMouseMove(e)) repaintNow = true;
+         }
+
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputCombo, [&](Widget* w) {
+             auto* cb = dynamic_cast<ComboBoxWidget*>(w);
+             if (cb && cb->IsOpen()) {
+                 MouseEvent e{dx, dy};
+@@ -3079,7 +3112,7 @@
+         });
+
+         // Update ScrollView scrollbar hover state (overlay scrollbar)
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputScroll, [&](Widget* w) {
+             auto* sv = dynamic_cast<ScrollViewWidget*>(w);
+             if (sv && sv->visible && sv->NeedsScrollbar()) {
+                 MouseEvent e{dx, dy};
+@@ -3091,8 +3124,10 @@
+      * 控件 (Slider 圆点、Toggle、图片缩放、加载转圈…) 都自己登记, 同一控件里移动不用扫。 */
+     if (hoverChanged) UpdateToggleAnimTimer();
+     --inputMoveDepth_;
+-    (void)repaintNow;   // 不论有无变化都请求一帧 (有的控件改了内部状态却返回 false), 但合并
+-    RequestInputPaint();
++    // A move over the same passive element, with no dirty paint, does
++    // not produce a new image. Never short-circuit input dispatch, timers,
++    // controls with internal tracking, pressed moves or the scrollbar.
++    if (repaintNow || inputPaintDirty_ || !passive(hoveredWidget_)) RequestInputPaint();
+
+     /* 模拟移动不登记离开跟踪: 真实光标不在窗口上时系统会立刻发 WM_MOUSELEAVE,
+      * 把刚模拟出来的悬停清掉, 悬停相关的自动化验证就看光标停在哪碰运气。 */
+@@ -3125,7 +3160,7 @@
+         SetFocus(target);
+
+         // Clear NumberBox focus when clicking elsewhere
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputNumber, [&](Widget* w) {
+             auto* nb = dynamic_cast<NumberBoxWidget*>(w);
+             if (nb && nb != target && nb != hit) {
+                 if (nb->focused) { nb->focused = false; }
+@@ -3136,7 +3171,7 @@
+     // Check open ComboBox dropdowns
+     {
+         bool handledByDropdown = false;
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputCombo, [&](Widget* w) {
+             if (handledByDropdown) return;
+             auto* cb = dynamic_cast<ComboBoxWidget*>(w);
+             if (!cb || !cb->IsOpen()) return;
+@@ -3168,7 +3203,7 @@
+     // Check open Flyouts — dismiss on outside click, forward on inside click
+     {
+         bool handledByFlyout = false;
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputFlyout, [&](Widget* w) {
+             if (handledByFlyout) return;
+             auto* fw = dynamic_cast<FlyoutWidget*>(w);
+             if (!fw || !fw->IsOpen()) return;
+@@ -3190,7 +3225,7 @@
+     // Check ScrollView scrollbar clicks (overlay scrollbar area)
+     {
+         bool handledByScrollbar = false;
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputScroll, [&](Widget* w) {
+             if (handledByScrollbar) return;
+             auto* sv = dynamic_cast<ScrollViewWidget*>(w);
+             if (!sv || !sv->visible || !sv->NeedsScrollbar()) return;
+@@ -3445,7 +3480,7 @@
+         // HitTest would otherwise deliver this wheel event to the ScrollView
+         // or other widget behind it.
+         bool handledByDropdown = false;
+-        ForEachWidget(root_.get(), [&](Widget* w) {
++        ForInput(root_.get(), Widget::InputCombo, [&](Widget* w) {
+             if (handledByDropdown) return;
+             auto* cb = dynamic_cast<ComboBoxWidget*>(w);
+             if (cb && cb->IsOpen() && cb->OnMouseWheel(e)) {
+--- a/src/ui/ui_window.h
++++ b/src/ui/ui_window.h
+@@ -284,6 +284,8 @@
+      * 上一帧提交的 QPC 时刻。 */
+     bool        inputPaintPending_ = false;
+     bool        inputPaintDirty_ = false;
++    // Only size hints survive a frame. Never retain images or text here.
++    size_t nextCommands_ = 0, nextTexts_ = 0, nextImages_ = 0;
+     int         inputMoveDepth_ = 0;     // >0: 正在处理鼠标移动, Invalidate 只记脏
+     int64_t     inputMoveStartQpc_ = 0;  // 最外层这次移动开始处理的时刻 (判嵌套消息循环)
+     int64_t     inputPaintDeadline_ = 0; // 已约好那一帧的时刻 (过点太久没到就重新约)
+--- a/src/ui/uix/script_runtime.cpp
++++ b/src/ui/uix/script_runtime.cpp
+@@ -93,6 +93,9 @@
+     // Order matters: drop effect closures (which may hold JSValues via
+     // user-side captures) before tearing down the runtime.
+     effects_.clear();
++    for (auto& item : loopFunctions_) JS_FreeValue(ctx_, item.second);
++    loopFunctions_.clear();
++    reads_.clear();
+     depMap_.clear();
+
+     // Free computeds' refs while ctx_ is still alive.
+@@ -245,6 +248,23 @@
+     return v;
+ }
+
++JSValue ScriptRuntime::LoopFunction(const std::string& src, const std::string& filename) {
++    auto found = loopFunctions_.find(src);
++    if (found != loopFunctions_.end()) {
++        lastError_.clear();
++        return JS_DupValue(ctx_, found->second);
++    }
++    JSValue fn = JS_Eval(ctx_, src.c_str(), src.size(), filename.c_str(), JS_EVAL_TYPE_GLOBAL);
++    if (JS_IsException(fn)) {
++        CaptureException(ctx_, lastError_);
++    } else {
++        lastError_.clear();
++        if (loopFunctions_.size() < 512 && src.size() <= 2048)
++            loopFunctions_.emplace(src, JS_DupValue(ctx_, fn));
++    }
++    return fn;
++}
++
+ JSValue ScriptRuntime::CompileLoopBindingClosure(const std::string& jsExpr,
+                                                   const std::string& loopVar,
+                                                   const std::string& indexVar,
+@@ -259,14 +279,7 @@
+     src += "){return (";
+     src += jsExpr;
+     src += ");})";
+-    JSValue v = JS_Eval(ctx_, src.c_str(), src.size(),
+-                        filename.c_str(), JS_EVAL_TYPE_GLOBAL);
+-    if (JS_IsException(v)) {
+-        CaptureException(ctx_, lastError_);
+-    } else {
+-        lastError_.clear();
+-    }
+-    return v;
++    return LoopFunction(src, filename);
+ }
+
+ JSValue ScriptRuntime::CompileLoopHandlerClosure(const std::string& jsExpr,
+@@ -284,14 +297,7 @@
+     src += "){var __r=(";
+     src += jsExpr;
+     src += ");if(typeof __r==='function')__r.call(this,$event);})";
+-    JSValue v = JS_Eval(ctx_, src.c_str(), src.size(),
+-                        filename.c_str(), JS_EVAL_TYPE_GLOBAL);
+-    if (JS_IsException(v)) {
+-        CaptureException(ctx_, lastError_);
+-    } else {
+-        lastError_.clear();
+-    }
+-    return v;
++    return LoopFunction(src, filename);
+ }
+
+ JSValue ScriptRuntime::CompileLoopBindingClosure(const std::string& jsExpr,
+@@ -310,11 +316,7 @@
+     src += "){return (";
+     src += jsExpr;
+     src += ");})";
+-    JSValue v = JS_Eval(ctx_, src.c_str(), src.size(),
+-                        filename.c_str(), JS_EVAL_TYPE_GLOBAL);
+-    if (JS_IsException(v)) CaptureException(ctx_, lastError_);
+-    else lastError_.clear();
+-    return v;
++    return LoopFunction(src, filename);
+ }
+
+ JSValue ScriptRuntime::CompileLoopHandlerClosure(const std::string& jsExpr,
+@@ -336,11 +338,7 @@
+     src += "){var __r=(";
+     src += jsExpr;
+     src += ");if(typeof __r==='function')__r.call(this,$event);})";
+-    JSValue v = JS_Eval(ctx_, src.c_str(), src.size(),
+-                        filename.c_str(), JS_EVAL_TYPE_GLOBAL);
+-    if (JS_IsException(v)) CaptureException(ctx_, lastError_);
+-    else lastError_.clear();
+-    return v;
++    return LoopFunction(src, filename);
+ }
+
+ JSValue ScriptRuntime::MakeReactive(JSValueConst target) {
+@@ -380,19 +378,38 @@
+     return id;
+ }
+
++void ScriptRuntime::ClearReads(uint64_t id) {
++    auto found = reads_.find(id);
++    if (found == reads_.end()) return;
++    for (auto key : found->second) {
++        auto it = depMap_.find(*key);
++        it->second.erase(id);
++        if (it->second.empty()) depMap_.erase(it);
++    }
++    found->second.clear();
++}
++
+ void ScriptRuntime::DisposeEffect(uint64_t id) {
++    ClearReads(id);
++    reads_.erase(id);
+     effects_.erase(id);
+-    // Strip from every dep set (linear in dep count; fine for v0).
+-    for (auto it = depMap_.begin(); it != depMap_.end(); ) {
+-        it->second.erase(id);
+-        if (it->second.empty()) it = depMap_.erase(it);
+-        else ++it;
+-    }
++}
++
++void ScriptRuntime::RefreshEffect(uint64_t id) {
++    auto it = effects_.find(id);
++    if (it == effects_.end()) return;
++    ClearReads(id);
++    const uint64_t prev = activeEffectId_;
++    activeEffectId_ = id;
++    it->second();
++    activeEffectId_ = prev;
+ }
+
+ void ScriptRuntime::TrackRead(void* target_ptr, const std::string& key) {
+-    if (activeEffectId_ == 0) return;
+-    depMap_[DepKey{target_ptr, key}].insert(activeEffectId_);
++    if (!activeEffectId_) return;
++    auto it = depMap_.try_emplace(DepKey{target_ptr, key}).first;
++    if (it->second.insert(activeEffectId_).second)
++        reads_[activeEffectId_].push_back(&it->first);
+ }
+
+ void ScriptRuntime::TriggerWrite(void* target_ptr, const std::string& key) {
+@@ -401,7 +418,7 @@
+
+     // Snapshot the effect set: re-running effects re-collects deps and may
+     // mutate depMap_ underneath us.
+-    std::set<uint64_t> snapshot = it->second;
++    const std::vector<uint64_t> snapshot(it->second.begin(), it->second.end());
+     for (uint64_t id : snapshot) {
+         auto fnIt = effects_.find(id);
+         if (fnIt == effects_.end()) continue;
+--- a/src/ui/uix/script_runtime.h
++++ b/src/ui/uix/script_runtime.h
+@@ -147,6 +147,7 @@
+     // Stop an effect from re-running. Pending re-runs already in flight
+     // for this id may still complete (no preemption).
+     void DisposeEffect(uint64_t id);
++    void RefreshEffect(uint64_t id);
+
+     // Run `fn` with dependency tracking suspended (build 304). For calling out
+     // to host code from inside an effect — reads the host makes through the
+@@ -196,6 +197,10 @@
+     JSRuntime*  rt_;
+     JSContext*  ctx_;
+     std::string lastError_;
++    // Loop values and indices are call arguments, never captured in the
++    // generated global functions. Store only compiled template source.
++    JSValue LoopFunction(const std::string& src, const std::string& filename);
++    std::unordered_map<std::string, JSValue> loopFunctions_;
+     void*       userData_ = nullptr;
+
+     // (target_ptr, key) → set<effect_id> that read this property.
+@@ -213,6 +218,11 @@
+     };
+     std::unordered_map<DepKey, std::set<uint64_t>, DepKeyHash> depMap_;
+
++    // Only effects with tracked reads need a reverse index. Unordered
++    // map node addresses survive rehash. A key is removed only after
++    // the last reader has released its reference in ClearReads.
++    std::unordered_map<uint64_t, std::vector<const DepKey*>> reads_;
++    void ClearReads(uint64_t id);
+     // Effect storage + the currently-tracking effect (0 = none).
+     std::unordered_map<uint64_t, Effect> effects_;
+     uint64_t                              activeEffectId_ = 0;
+--- a/src/ui/widget.cpp
++++ b/src/ui/widget.cpp
+@@ -1,4 +1,5 @@
+ #include "widget.h"
++#include "style_index.h"
+ #include "renderer.h"
+ #include "event.h"
+ #include "theme.h"
+@@ -113,12 +114,14 @@
+ // ---- Widget tree ----
+
+ void Widget::AddChild(WidgetPtr child) {
++    IncludeInputs(child->BranchInputs());
+     child->parent_ = this;
+     children_.push_back(std::move(child));
+ }
+
+ void Widget::InsertChild(size_t index, WidgetPtr child) {
+     if (!child) return;
++    IncludeInputs(child->BranchInputs());
+     child->parent_ = this;
+     if (index > children_.size()) index = children_.size();
+     children_.insert(children_.begin() + index, std::move(child));
+@@ -159,7 +162,10 @@
+         replacement.end());
+     if (replacement.empty()) return;
+
+-    for (auto& c : replacement) c->parent_ = this;
++    for (auto& c : replacement) {
++        IncludeInputs(c->BranchInputs());
++        c->parent_ = this;
++    }
+     children_.insert(children_.begin() + static_cast<ptrdiff_t>(at),
+                      std::make_move_iterator(replacement.begin()),
+                      std::make_move_iterator(replacement.end()));
+@@ -390,13 +396,21 @@
+     }
+ }
+
+-void Widget::RefreshCssState() {
+-    if (!recomputeStyle) return;
++bool Widget::RefreshCssState() {
++    if (!recomputeStyle) return false;
+     uint32_t bits = CurrentStateBits();
+-    if (bits == lastStateBits) return;
++    if (bits == lastStateBits) return false;
++    const auto changed = bits ^ lastStateBits;
+     lastStateBits = bits;
++    if (styleIndex) {
++        const auto deps = styleIndex->states(cssTag, id, classList, dynamicClasses);
++        if (deps.self & changed) RecomputeStyleNow(bits);
++        if (deps.children & changed) RecomputeSubtreeStyles(this);
++        return ((deps.self | deps.children) & changed) != 0;
++    }
+     RecomputeStyleNow(bits);
+     RecomputeSubtreeStyles(this);
++    return true;
+ }
+
+ // NOTE: hook firing (onMouseXxxHook → @mousedown / @mouseup / etc.) used to
+--- a/src/ui/widget.h
++++ b/src/ui/widget.h
+@@ -24,6 +24,7 @@
+
+ namespace ui {
+
++namespace css { class StyleIndex; }
+ class Renderer;
+ struct MouseEvent;
+
+@@ -76,6 +77,16 @@
+ class UI_API Widget : public std::enable_shared_from_this<Widget> {
+ public:
+     virtual ~Widget();
++
++    // Monotone summary. Removing a child can only add an unnecessary
++    // traversal, never an invalid pointer. No controls are retained here.
++    enum InputKind : unsigned { InputCombo = 1, InputScroll = 2, InputSplit = 4, InputFlyout = 8, InputNumber = 16, InputAnimation = 32 };
++    virtual unsigned OwnInput() const { return 0; }
++    unsigned BranchInputs() const { return inputChildren_ | OwnInput(); }
++    void IncludeInputs(unsigned bits) {
++        for (Widget* w = this; w && (bits & ~w->inputChildren_); w = w->parent_)
++            w->inputChildren_ |= bits;
++    }
+
+     // ---- Tree ----
+     void AddChild(WidgetPtr child);
+@@ -349,9 +360,10 @@
+     // any state bit changes (hovered/pressed/focused_/enabled) — it only runs
+     // the recompute when the bit set actually differs from the last snapshot.
+     std::function<void(uint32_t stateBits)> recomputeStyle;
++    std::shared_ptr<const css::StyleIndex> styleIndex;
+     uint32_t lastStateBits = 0;
+     uint32_t CurrentStateBits() const;
+-    void RefreshCssState();
++    bool RefreshCssState();
+
+     // ---- State-dependent styles (from :hover, :pressed, etc.) ----
+     struct StateColors {
+@@ -538,6 +550,7 @@
+     }
+
+ protected:
++    unsigned inputChildren_ = 0;
+     Widget* parent_ = nullptr;
+     std::vector<WidgetPtr> children_;
+     bool paintedOnce_ = false;   // see PaintedOnce() / MarkPainted() above

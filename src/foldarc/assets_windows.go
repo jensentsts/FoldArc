@@ -94,13 +94,19 @@ func (r *desktopAssets) update(t *tileState) {
 	r.book, r.revision = t.book, t.next
 }
 
+var iconProviders = make(workerSlots, 2)
+
 // Resolve object and type icons off the UI thread. A newer viewport
 // cancels the previous request before its result can affect any row.
 func (r *desktopAssets) decorate(a *app, v *view) {
 	if v.Screen != "list" {
 		if r.stopIcons != nil {
 			r.stopIcons()
+			r.stopIcons = nil
 			r.iconRequest = ""
+		}
+		if r.iconBook != a.b {
+			r.iconBook = nil
 		}
 		return
 	}
@@ -157,6 +163,10 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 			return
 		case <-time.After(100 * time.Millisecond):
 		}
+		if !iconProviders.acquire(ctx) {
+			return
+		}
+		defer iconProviders.release()
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil {
@@ -169,12 +179,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 			}
 			batch[k] = loadShellIcon(k)
 		}
-		select {
-		case <-ctx.Done():
-		case a.update <- func() {
-			if ctx.Err() != nil {
-				return
-			}
+		a.deliver(ctx, func() {
 			if r.icons == nil {
 				r.icons = map[string]shellTile{}
 			}
@@ -194,8 +199,7 @@ func (r *desktopAssets) decorate(a *app, v *view) {
 			}
 			r.iconRequest = ""
 			r.update(&a.tiles)
-		}:
-		}
+		})
 	}()
 }
 

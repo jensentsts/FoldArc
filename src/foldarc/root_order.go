@@ -72,7 +72,7 @@ func (a *app) moveRoot(id, target int, after bool) {
 	j, hasStation := rank[shelfBase+stationID]
 	if hasClip && hasStation && a.cfg.StationFirst != (j < i) {
 		p := a.cfg
-		p.preservePlugins(0)
+		p.preservePlugins()
 		p.StationFirst = j < i
 		if err := savePreferences(p); err != nil {
 			a.preferenceError(err.Error())

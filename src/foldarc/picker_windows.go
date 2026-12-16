@@ -145,7 +145,14 @@ func choose(kind, hint string) ([]string, error) {
 	filters := "所有文件|*.*|"
 	if kind == "plugin" {
 		title = (&app{lang: pickerLanguage}).translate("添加插件")
-		filters = "FoldArc (*.json)|*.json|"
+		filters = "FoldArc (*.faplug, *.json)|*.faplug;*.json|"
+	}
+	if kind == "officeTool" || kind == "boardTool" {
+		title = (&app{lang: pickerLanguage}).translate("请选择对应的预览程序")
+		filters = "LibreOffice|soffice.exe;soffice.com|"
+		if kind == "boardTool" {
+			filters = "KiCad|kicad-cli.exe|"
+		}
 	}
 	if kind == "viewer" {
 		filters = "应用程序|*.exe|"

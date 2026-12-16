@@ -4,6 +4,7 @@ package main
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -12,6 +13,7 @@ import (
 const overflowID = -1000001
 
 type pathBar struct {
+	trail                        []nodeView
 	visit                        uint64
 	input                        uintptr
 	editing, focused, pressingGo bool
@@ -113,15 +115,26 @@ func (m *listMouse) sizePath() {
 	r := m.rect(m.find("crumbSpace"))
 	width := int(r.r - r.l)
 	v := &m.a.v
+	if m.hoverDir.preview != nil {
+		v = m.hoverDir.preview
+	}
 	if width <= 0 || bar.width == width && bar.address == v.Address && bar.visit == v.Visit {
 		return
 	}
+	// Most width changes only move the right edge of the path bar.
+	// Keep breadcrumb bindings and hit targets intact until a label changes.
+	if bar.address != v.Address {
+		tip := wide(v.Address)
+		m.ui("widget_set_tooltip", m.find("addressBlank"), uintptr(unsafe.Pointer(tip)))
+		runtime.KeepAlive(tip)
+	}
 	bar.width, bar.address, bar.visit = width, v.Address, v.Visit
-	m.setField("trail", fitTrail(v.Crumbs, width))
-	tip := wide(v.Address)
-	m.ui("widget_set_tooltip", m.find("addressBlank"), uintptr(unsafe.Pointer(tip)))
-	runtime.KeepAlive(tip)
-	m.ui("window_relayout", m.win)
+	trail := fitTrail(v.Crumbs, width)
+	if !slices.Equal(bar.trail, trail) {
+		bar.trail = trail
+		m.setField("trail", trail)
+		m.ui("window_relayout", m.win)
+	}
 }
 
 func (m *listMouse) editAddress(on bool) {

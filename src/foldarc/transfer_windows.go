@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 	"unsafe"
 )
 
 const dropMove = 2
+const preparingDrag = "准备拖出，请按住鼠标…"
 
 func dropEffectFormat() uintptr {
 	id, _, _ := user.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wide("Preferred DropEffect"))))
@@ -84,64 +86,154 @@ func watchDrag(ctx context.Context, cancel context.CancelCauseFunc) {
 	}
 }
 
-func (a *app) transfer(op string, ready func()) {
-	copyOnly := op != "dragFiles"
+// Only physical folders in the user's file system can offer a move.
+// A draft can keep a staged directory open as a normal-looking folder.
+func (a *app) movableDrag() bool {
+	b := a.b
+	return b != nil && b.kind == "folder" && b.local && b.shelf == nil &&
+		a.sources == nil && !a.v.Computer && !a.temporaryInput(b.file)
+}
+
+// Keep hit testing independent of selection changes during Shell navigation.
+// Only local directory targets need an index. Never stat files on DragOver.
+type dragSource struct {
+	pane *book
+	dirs map[string]bool
+}
+
+func (a *app) dragSource() *dragSource {
+	b := a.b
+	s := &dragSource{pane: b}
+	if b != nil && b.local && b.shelf == nil && a.sources == nil {
+		s.dirs = map[string]bool{fileKey(b.file): true}
+		for i := range a.selection {
+			if i >= 0 && i < len(b.items) && b.items[i].dir {
+				s.dirs[fileKey(filepath.Join(b.file, b.items[i].name))] = true
+			}
+		}
+	}
+	return s
+}
+
+// Ordinary local paths are already usable by the Shell. Other sources use
+// the same bounded, cancellable preparation as clipboard transfers.
+func (m *listMouse) prepareFileDrag(id int) {
+	a, origin := m.a, m.a.b
+	if origin == nil || a.v.Computer || m.pendingDrag != nil || m.dragOrigin != nil {
+		return
+	}
+	card := m.makeDragCard(&gesture{id: id})
+	local := a.movableDrag()
+	source := a.dragSource()
+	status := a.v.Status
+	if a.v.Failed {
+		status = ""
+	}
+	a.transfer("dragFiles", func(batch *transferBatch, info os.FileInfo) {
+		m.pendingDrag = func() {
+			// Releasing over the same pane must not re-add a file to itself.
+			// The target reads only the system IDataObject, never the current
+			// selection, which can change as the title bar switches views.
+			m.dragOrigin, m.dragConsumed = source, false
+			defer func() { m.dragOrigin = nil; m.dragConsumed = false }()
+			dropped := false
+			defer func() {
+				if batch.dir == "" {
+					return
+				}
+				switch {
+				case !dropped:
+					go os.RemoveAll(batch.dir)
+				case m.dragConsumed && a.v.inWorkspace():
+					a.treeCopies = append(a.treeCopies, treeCopy{batch.dir, info})
+				default:
+					treeCopy{batch.dir, info}.release()
+				}
+			}()
+			if a.closing || a.b != origin || !m.enabled() {
+				return
+			}
+			effect, err := dragOut(owner, batch.paths, card, local)
+			dropped = effect != 0
+			if err != nil {
+				a.status(err.Error(), true)
+				return
+			}
+			if a.closing || m.dragConsumed || a.v.Busy || a.v.Dialog != nil {
+				return
+			}
+			if effect == dropMove && a.b == origin && a.v.listing() {
+				a.explore(origin.file, "", "refresh")
+			} else if dropped {
+				a.status(fmt.Sprintf("已拖出 %d 项", len(batch.paths)), false)
+			} else if a.b == origin && a.v.Status == preparingDrag {
+				a.status(status, false)
+			}
+		}
+	})
+}
+
+func (a *app) transfer(op string, send func(*transferBatch, os.FileInfo)) {
+	drag := op == "dragFiles"
 	cut := op == "cutFiles"
 	if cut && (!a.v.listing() || !a.v.Local || a.v.Computer || a.b == nil || !a.b.local) {
 		return
 	}
-	if a.v.Busy || a.b == nil || (!a.v.listing() && (!copyOnly || a.v.Screen != "gallery")) {
+	if a.v.Busy || a.b == nil || (!a.v.listing() && (drag || a.v.Screen != "gallery")) {
 		return
 	}
-	if ready == nil {
-		ready = func() {}
-	}
-	if len(a.actionSelection()) == 0 {
-		ready()
+	selected := a.actionSelection()
+	if len(selected) == 0 {
 		a.status("请先选择文件或目录", true)
 		return
 	}
-	if len(a.actionSelection()) > maxTransferItems {
-		ready()
+	if len(selected) > maxTransferItems {
 		a.status("一次最多传送 10 万项，请分批选择", true)
 		return
 	}
-	snapshot := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.actionSelection())}
-	title := "准备拖出，请按住鼠标…"
-	if copyOnly {
-		title = "正在复制…"
-		if cut {
-			title = "剪切"
+	snapshot := &app{b: a.b, sources: a.sources, selection: selected}
+	// No I/O, preview invalidation or progress panel for a normal local drag.
+	if drag && a.b.kind == "folder" && a.b.shelf == nil && a.sources == nil && len(selected) <= 256 {
+		batch, err := snapshot.prepareTransfer(context.Background(), nil)
+		if err != nil {
+			a.status(err.Error(), true)
+			return
 		}
+		send(batch, nil)
+		return
+	}
+	snapshot.selection = maps.Clone(selected)
+	var owned pasteFiles
+	title := "正在复制…"
+	if cut {
+		title = "剪切"
+	}
+	if drag {
+		title = preparingDrag
+		owned = maps.Clone(a.pasted)
 	}
 	a.run(title, func(ctx context.Context, notify progress) (func(), error) {
-		ctx, stop := context.WithCancelCause(ctx)
-		defer stop(nil)
-		if !copyOnly {
+		if drag {
+			ctx, stop := context.WithCancelCause(ctx)
+			defer stop(nil)
 			go watchDrag(ctx, stop)
+			batch, info, err := snapshot.prepareDelivery(ctx, notify, owned)
+			if cause := context.Cause(ctx); cause != nil {
+				if batch != nil && batch.dir != "" {
+					_ = os.RemoveAll(batch.dir)
+				}
+				return func() { a.status("已取消", false) }, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			return func() { send(batch, info) }, nil
 		}
 		batch, err := snapshot.prepareTransfer(ctx, notify)
-		if cause := context.Cause(ctx); cause != nil {
-			if batch != nil && batch.dir != "" {
-				_ = os.RemoveAll(batch.dir)
-			}
-			return func() {
-				ready()
-				if errors.Is(cause, errDragReleased) {
-					a.status(errDragReleased.Error(), false)
-				} else {
-					a.status("已取消", false)
-				}
-			}, nil
-		}
 		if err != nil {
-			return func() {
-				ready()
-				a.status("准备文件失败 · "+err.Error(), true)
-			}, nil
+			return nil, err
 		}
 		return func() {
-			ready()
 			keep := false
 			defer func() {
 				if !keep && batch.dir != "" {
@@ -151,30 +243,16 @@ func (a *app) transfer(op string, ready func()) {
 			if a.closing {
 				return
 			}
-			if copyOnly {
-				effect, label := uint16(dropCopy), "已复制"
-				if cut {
-					effect, label = dropMove, "已剪切"
-				}
-				if err := copyTransfer(batch.paths, effect); err != nil {
-					a.status(err.Error(), true)
-					return
-				}
-				keep = true
-				a.status(fmt.Sprintf("%s %d 项，按 Ctrl+V 粘贴", label, len(batch.paths)), false)
-				return
+			effect, label := uint16(dropCopy), "已复制"
+			if cut {
+				effect, label = dropMove, "已剪切"
 			}
-			dropped, err := dragOut(owner, batch.paths)
-			if err != nil {
+			if err := copyTransfer(batch.paths, effect); err != nil {
 				a.status(err.Error(), true)
 				return
 			}
-			if !dropped {
-				a.status("已取消拖出，可用 Ctrl+C 复制后粘贴", false)
-				return
-			}
 			keep = true
-			a.status(fmt.Sprintf("已拖出 %d 项", len(batch.paths)), false)
+			a.status(fmt.Sprintf("%s %d 项，按 Ctrl+V 粘贴", label, len(batch.paths)), false)
 		}, nil
 	})
 }

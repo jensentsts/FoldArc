@@ -38,31 +38,9 @@ func Parse(data []byte) (Manifest, error) {
 	if len(data) > 8192 {
 		return m, errors.New("manifest exceeds 8192 bytes")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	first, e := dec.Token()
-	if e != nil || first != json.Delim('{') {
-		return m, errors.New("expected one JSON object")
-	}
 	fields := map[string]any{"api": &m.API, "id": &m.ID, "name": &m.Name, "version": &m.Version, "source": &m.Source, "icon": &m.Icon, "quotaMiB": &m.QuotaMiB, "days": &m.Days, "capabilities": &m.Capabilities}
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return Manifest{}, err
-		}
-		name, ok := key.(string)
-		if !ok || fields[name] == nil {
-			return Manifest{}, fmt.Errorf("unknown or duplicate key %q", name)
-		}
-		if err = dec.Decode(fields[name]); err != nil {
-			return Manifest{}, fmt.Errorf("%s: %w", name, err)
-		}
-		delete(fields, name)
-	}
-	if _, e = dec.Token(); e != nil || dec.Decode(new(any)) != io.EOF {
-		return Manifest{}, errors.New("expected end of manifest")
-	}
-	if len(fields) != 0 {
-		return Manifest{}, errors.New("missing required field, see manifest.schema.json")
+	if err := decodeFields(data, fields); err != nil {
+		return Manifest{}, err
 	}
 	if m.API != 1 || !validID.MatchString(m.ID) {
 		return Manifest{}, errors.New("expected api 1 and lowercase plugin id")
@@ -80,6 +58,10 @@ func Parse(data []byte) (Manifest, error) {
 	case "clipboard":
 		icon = "paste"
 		want = []string{"history.read", "clipboard.restore", "store.private"}
+		// v1.0 manifests have no user-initiated path recording grant.
+		if slices.Contains(m.Capabilities, "history.paths") {
+			want = append(want, "history.paths")
+		}
 	default:
 		return Manifest{}, errors.New("unknown source")
 	}
@@ -96,4 +78,37 @@ func Official(id string) Manifest {
 		return Manifest{}
 	}
 	return m
+}
+
+func decodeFields(data []byte, fields map[string]any, optional ...string) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	first, e := dec.Token()
+	if e != nil || first != json.Delim('{') {
+		return errors.New("expected one JSON object")
+	}
+
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, ok := key.(string)
+		if !ok || fields[name] == nil {
+			return fmt.Errorf("unknown or duplicate key %q", name)
+		}
+		if err = dec.Decode(fields[name]); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		delete(fields, name)
+	}
+	if _, e = dec.Token(); e != nil || dec.Decode(new(any)) != io.EOF {
+		return errors.New("expected end of manifest")
+	}
+	for _, name := range optional {
+		delete(fields, name)
+	}
+	if len(fields) != 0 {
+		return errors.New("missing required field, see manifest.schema.json")
+	}
+	return nil
 }

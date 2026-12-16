@@ -61,11 +61,8 @@ func documentTool(kicad bool) string {
 	return ""
 }
 func (d *previewData) convertDocument(ctx context.Context, raw []byte) bool {
-	pcb := oneOf(d.ext, "kicad_pcb kicad_sch")
-	if pcb && !d.options.EngineeringTools || !pcb && (!d.options.OfficeGraphics || !oneOf(d.ext, "ppt pptx pps ppsx potx doc docx dotx xls xlsx xltx odp ods odt vsd vsdx dxf")) {
-		return false
-	}
-	tool := documentTool(pcb)
+	pcb := oneOf(d.ext, cadFormats)
+	tool := d.options.converterPath(d.ext)
 	if tool == "" {
 		return false
 	}
@@ -98,6 +95,7 @@ func (d *previewData) convertDocument(ctx context.Context, raw []byte) bool {
 	defer stop()
 	cmd := exec.CommandContext(timed, tool, args...)
 	cmd.Dir = root
+	cmd.WaitDelay = 250 * time.Millisecond
 	hideHelper(cmd)
 	if cmd.Run() != nil {
 		return false

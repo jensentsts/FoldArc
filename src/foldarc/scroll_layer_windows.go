@@ -33,7 +33,16 @@ func (m *listMouse) installScrollLayer() {
 
 func (m *listMouse) firstRect() bounds {
 	if !m.glide.active {
-		return m.rect(m.first())
+		if m.a.v.mountedLead() > 0 {
+			if m.geometry.Mode >= 2 {
+				return m.rect(m.find("parentTile"))
+			}
+			return m.rect(m.find("parentRow"))
+		}
+		if m.geometry.Mode >= 2 {
+			return m.childRect(m.glide.steady, "firstTile")
+		}
+		return m.childRect(m.glide.steady, "firstrow")
 	}
 	r := m.rect(m.glide.canvas)
 	r.t += float32(m.a.v.firstSlot()/m.across()) * m.rowHeight()
@@ -91,11 +100,7 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 		runtime.KeepAlive(&b)
 		runtime.KeepAlive(&c)
 	}
-	fill := func(b bounds, c scrollInk) {
-		m.ui("draw_fill_rect", ctx, uintptr(unsafe.Pointer(&b)), uintptr(unsafe.Pointer(&c)))
-		runtime.KeepAlive(&b)
-		runtime.KeepAlive(&c)
-	}
+	fill := func(b bounds, c scrollInk) { m.listFill(ctx, b, c) }
 	main, sub, selected := ink(0x202020), ink(0x515151), ink(0xdcecff)
 	if m.glide.dark {
 		main, sub, selected = ink(0xf5f5f5), ink(0xd0d0d0), ink(0x414141)
@@ -133,31 +138,7 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 			sz = float32(m.geometry.IconSize)
 			x, y = left+(width-sz)/2, top+(h-24-sz)/2
 		}
-		// No shell queries or image decoding on the draw path.
-		if f := m.assets.icons[m.a.iconKey(row)].bitmap; f != nil {
-			dest := bounds{x, y, x + sz, y + sz}
-			m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4), uintptr(unsafe.Pointer(&dest)))
-			runtime.KeepAlive(f)
-			runtime.KeepAlive(&dest)
-		} else if row.Icon == "dir" {
-			fill(bounds{x, y, x + sz*.45, y + sz*.4}, ink(0xe89b22))
-			fill(bounds{x, y + sz*.19, x + sz, y + sz*.92}, ink(0xffc14a))
-		} else {
-			color := ink(0x6095d9)
-			switch row.Icon {
-			case "image", "play":
-				color = ink(0x9374d5)
-			case "sheet":
-				color = ink(0x31a279)
-			case "slide":
-				color = ink(0xdd7540)
-			case "archive":
-				color = ink(0x3366be)
-			}
-			fill(bounds{x + sz*.1, y, x + sz*.9, y + sz}, color)
-			fill(bounds{x + sz*.24, y + sz*.35, x + sz*.76, y + sz*.45}, ink(0xffffff))
-			fill(bounds{x + sz*.24, y + sz*.56, x + sz*.61, y + sz*.66}, ink(0xffffff))
-		}
+		m.drawListIcon(ctx, m.assets.icons[m.a.iconKey(row)].bitmap, row.Icon, x, y, sz)
 		if tile {
 			text(row.Display, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, font, 2)
 			continue
@@ -182,5 +163,42 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 			text(fields[slot.ID], bounds{x, top, right - 8, top + h}, color, font, 0)
 			x = right
 		}
+	}
+}
+
+func (m *listMouse) listFill(ctx uintptr, b bounds, c scrollInk) {
+	m.ui("draw_fill_rect", ctx, uintptr(unsafe.Pointer(&b)), uintptr(unsafe.Pointer(&c)))
+	runtime.KeepAlive(&b)
+	runtime.KeepAlive(&c)
+}
+
+func (m *listMouse) drawListIcon(ctx uintptr, f *frame, icon string, x, y, sz float32) {
+	fill := func(b bounds, c scrollInk) { m.listFill(ctx, b, c) }
+	// No shell queries or image decoding on the draw path.
+	if f != nil {
+		scale := sz / float32(max(f.w, f.h))
+		dx, dy := (sz-float32(f.w)*scale)/2, (sz-float32(f.h)*scale)/2
+		dest := bounds{x + dx, y + dy, x + sz - dx, y + sz - dy}
+		m.ui("draw_bitmap", ctx, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h), uintptr(f.w*4), uintptr(unsafe.Pointer(&dest)))
+		runtime.KeepAlive(f)
+		runtime.KeepAlive(&dest)
+	} else if icon == "dir" {
+		fill(bounds{x, y, x + sz*.45, y + sz*.4}, ink(0xe89b22))
+		fill(bounds{x, y + sz*.19, x + sz, y + sz*.92}, ink(0xffc14a))
+	} else {
+		color := ink(0x6095d9)
+		switch icon {
+		case "image", "play":
+			color = ink(0x9374d5)
+		case "sheet":
+			color = ink(0x31a279)
+		case "slide":
+			color = ink(0xdd7540)
+		case "archive":
+			color = ink(0x3366be)
+		}
+		fill(bounds{x + sz*.1, y, x + sz*.9, y + sz}, color)
+		fill(bounds{x + sz*.24, y + sz*.35, x + sz*.76, y + sz*.45}, ink(0xffffff))
+		fill(bounds{x + sz*.24, y + sz*.56, x + sz*.61, y + sz*.66}, ink(0xffffff))
 	}
 }

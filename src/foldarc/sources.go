@@ -79,6 +79,9 @@ func (a *app) leaveSources() {
 }
 
 func (a *app) loadSources() {
+	// A native drop can create a draft directly, outside the command queue.
+	// Publish the new rows and tab together regardless of how we got here.
+	a.revision++
 	a.stop()
 	if a.sources == nil {
 		a.sources = &sourceBrowser{draft: a.history.draft, previous: archiveLevel{b: a.b, nav: a.nav, selection: a.selection, order: a.order, anchor: a.anchor, page: a.page, pos: a.pos, query: a.query, sortBy: a.sortBy, descending: a.descending}, parents: a.parents}
@@ -132,6 +135,7 @@ func (a *app) loadSources() {
 func (b *book) appendSource(parent int, e entry) {
 	id := len(b.items)
 	e.id = id
+	e.leafBytes = 0
 	e.picture = !e.dir && picture(e.name)
 	if e.picture {
 		b.photos = append(b.photos, id)
@@ -180,6 +184,12 @@ func (a *app) loadSourceChildren(id int, then func()) bool {
 			}
 			for _, e := range sub.items {
 				src := filepath.Join(dir, e.name)
+				// A draft can rename a child or combine several source directories.
+				// Capture its original path before applying the draft label.
+				e.disk = false
+				if !e.dir {
+					e.open = func() (io.ReadCloser, error) { return os.Open(src) }
+				}
 				s.paths = append(s.paths, src)
 				if len(s.draft.names) != 0 {
 					e.name = s.draft.names.leaf(s.rootPath(a.b, id), src)

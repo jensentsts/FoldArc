@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -42,10 +43,18 @@ func (p preferences) provider(id int) plugins.Manifest {
 	if id < 1 || id >= p.providerCount() {
 		return plugins.Manifest{}
 	}
+	var m plugins.Manifest
 	if id < len(shelves) {
-		return shelves[id]
+		m = shelves[id]
+	} else {
+		m = p.extra.slots[id-len(shelves)].Manifest
 	}
-	return p.extra.slots[id-len(shelves)].Manifest
+	// The host controls which slot may receive clipboard events. A
+	// syntactically valid declaration cannot change a slot's role.
+	if id == clipID && m.Source != "clipboard" || id != clipID && m.Source != "manual" {
+		return plugins.Manifest{}
+	}
+	return m
 }
 func (p preferences) userRows() (out []userPluginRow) {
 	for id := len(shelves); id < p.providerCount(); id++ {
@@ -100,10 +109,8 @@ func parseUserPlugin(b []byte) (m plugins.Manifest, err error) {
 	if m.Source != "manual" {
 		return m, errors.New("外部插件仅支持手动放入，不允许读取剪切板历史")
 	}
-	for _, builtin := range shelves[1:] {
-		if m.ID == builtin.ID || strings.EqualFold(strings.TrimSpace(m.Name), builtin.Name) {
-			return m, errors.New("插件与内置插件重名")
-		}
+	if reservedPluginIdentity(m.ID, m.Name) {
+		return m, errors.New("插件与内置插件重名")
 	}
 	if len(m.Version) > 24 || strings.TrimSpace(m.Version) == "" || strings.TrimSpace(m.Name) != m.Name || strings.IndexFunc(m.Name+m.Version, func(r rune) bool { return !unicode.IsPrint(r) }) != -1 {
 		return m, errBadPlugin
@@ -157,8 +164,12 @@ func (a *app) installPluginFile(files []string) {
 	if a.v.Settings != 6 || a.v.Busy || a.v.Dialog != nil {
 		return
 	}
+	if len(files) == 1 && strings.EqualFold(filepath.Ext(files[0]), ".faplug") {
+		a.installPreviewModule(files[0], nil)
+		return
+	}
 	if len(files) != 1 || !strings.EqualFold(filepath.Ext(files[0]), ".json") {
-		a.pluginMessage("请一次添加一个 JSON 插件清单", true)
+		a.pluginMessage("请一次选择一个 .faplug 或 JSON 文件", true)
 		return
 	}
 	b, e := readPluginFile(files[0], 8192)
@@ -199,6 +210,14 @@ func (a *app) installPlugin(b []byte) {
 		if e := cat.add(i, b, false); e != nil {
 			a.pluginMessage(e.Error(), true)
 			return
+		}
+		if a.cfg.modules != nil {
+			for _, v := range a.cfg.modules {
+				if v != nil && (v.manifest.ID == cat.slots[i].Manifest.ID || strings.EqualFold(v.manifest.Name, cat.slots[i].Manifest.Name)) {
+					a.pluginMessage("插件已安装或名称重复", true)
+					return
+				}
+			}
 		}
 		if err = writeUserPlugin(i, cat.slots[i], true); err != nil {
 			a.pluginMessage(err.Error(), true)
@@ -243,6 +262,16 @@ func writeUserPlugin(slot int, v userPlugin, create bool) error {
 	}
 	return os.Rename(f.Name(), name)
 }
+func (v userPlugin) current(i int) bool {
+	name, err := pluginFile(i)
+	if err != nil {
+		return false
+	}
+	data, err := readPluginFile(name, 16384)
+	var persisted userPlugin
+	return err == nil && json.Unmarshal(data, &persisted) == nil && reflect.DeepEqual(persisted, v)
+}
+
 func (a *app) changeUserPlugin(id int, op string) {
 	if id < len(shelves) || id >= a.cfg.providerCount() || a.cfg.provider(id).ID == "" {
 		return
@@ -255,9 +284,7 @@ func (a *app) changeUserPlugin(id int, op string) {
 	if err != nil {
 		return
 	}
-	data, err := readPluginFile(name, 16384)
-	var persisted userPlugin
-	if err != nil || json.Unmarshal(data, &persisted) != nil || persisted.Manifest.ID != v.Manifest.ID {
+	if !v.current(i) {
 		a.pluginMessage("插件已更改，请重新打开叠卷", true)
 		return
 	}
@@ -291,11 +318,7 @@ func (a *app) changeUserPlugin(id int, op string) {
 		a.status("", false)
 	}
 	a.resetPlugins()
-	if a.v.Shelf == id && !a.cfg.enabled(id) {
-		settings := a.v.Settings
-		a.emptyWorkspace()
-		a.v.Settings = settings
-	} else if a.v.listing() {
+	if !a.detachInactiveShelf() && a.v.listing() {
 		a.treeRows()
 	}
 	a.pluginPanel()

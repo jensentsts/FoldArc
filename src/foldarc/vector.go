@@ -230,5 +230,5 @@ func vectorFrame(ctx context.Context, raw []byte, small bool) (f *frame, err err
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	icon.SetTarget(0, 0, float64(w), float64(h))
 	icon.Draw(rasterx.NewDasher(w, h, rasterx.NewScannerGV(w, h, img, img.Bounds())), 1)
-	return previewImage(img), nil
+	return takeDecodedPreview(img), nil
 }

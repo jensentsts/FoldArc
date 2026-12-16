@@ -10,6 +10,7 @@ import (
 // Keep identifiers only. In particular, history must not keep open archive
 // readers, passwords, preview buffers or clipboard snapshots alive.
 type location struct {
+	visit                                                uint64 // identify the page covered by a settings overlay
 	folderID, shelfDays, shelfKind                       int
 	tabID                                                int
 	screen, file, dir, query, sort, photo, anchor, drive string
@@ -22,6 +23,7 @@ type location struct {
 
 type journey struct {
 	branch   bool
+	replace  bool // closing a tab must not push its placeholder into history
 	inputs   []string
 	from, to location
 	forward  bool
@@ -44,9 +46,9 @@ func (a *app) itemKey(id int) string {
 }
 
 func (a *app) location() location {
-	p := location{screen: a.v.Screen, settings: a.v.Settings}
+	p := location{screen: a.v.Screen, settings: a.v.Settings, visit: a.v.Visit}
 	if a.v.Vacant && p.settings == 0 {
-		return location{screen: "workspace"}
+		return location{screen: "workspace", visit: a.v.Visit}
 	}
 	if a.v.Opening {
 		return location{screen: "home"}
@@ -166,7 +168,7 @@ func (a *app) travel(forward bool) {
 // failures (in particular password prompts and cancellation) are retryable.
 func (a *app) abortVisit(err error) {
 	h := &a.history
-	if h.moving != nil && !h.moving.branch && errors.Is(err, os.ErrNotExist) {
+	if h.moving != nil && !h.moving.branch && !h.moving.replace && errors.Is(err, os.ErrNotExist) {
 		src := &h.past
 		if h.moving.forward {
 			src = &h.future
@@ -184,9 +186,14 @@ func (a *app) resumeVisit() {
 	h := &a.history
 	move := h.moving
 	p := move.to
-	switch {
-	case move.from.settings != 0 || p.settings != 0:
+	// Dismiss an overlay in place only when it still covers the requested
+	// page. Opening a file from Settings can change the underlying document.
+	covered := p.visit == a.v.Visit && (p.screen == a.v.Screen || p.screen == "workspace" && a.v.Vacant)
+	if move.from.settings != 0 || p.settings != 0 {
 		a.noticeID, a.changeID = 0, 0
+	}
+	switch {
+	case p.settings != 0 || move.from.settings != 0 && covered:
 		a.v.Settings = p.settings
 		if p.settings == 4 || p.settings == 6 {
 			a.pluginPanel()
@@ -207,6 +214,13 @@ func (a *app) resumeVisit() {
 		if a.v.Busy {
 			return
 		}
+	}
+	a.v.Settings = p.settings
+	if move.replace {
+		h.moving = nil
+		a.historyFlags()
+		a.revision++
+		return
 	}
 	src, dst := &h.past, &h.future
 	if move.forward {
@@ -320,7 +334,7 @@ func (a *app) restoreRows(p location, resume func()) {
 	}
 	a.query, a.sortBy, a.descending = p.query, p.sort, p.descending
 	a.anchor = -1
-	clear(a.selection)
+	a.resetSelection()
 	a.visit++
 	a.v.Visit = a.visit
 	if reorder {

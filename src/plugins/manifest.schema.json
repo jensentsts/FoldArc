@@ -17,6 +17,6 @@
   },
   "oneOf":[
     {"properties":{"source":{"const":"manual"},"icon":{"const":"station"},"capabilities":{"const":["files.import","paste.user","store.temporary"]}}},
-    {"properties":{"source":{"const":"clipboard"},"icon":{"const":"paste"},"capabilities":{"const":["history.read","clipboard.restore","store.private"]}}}
+    {"properties":{"source":{"const":"clipboard"},"icon":{"const":"paste"},"capabilities":{"enum":[["history.read","clipboard.restore","store.private"],["history.read","clipboard.restore","store.private","history.paths"]]}}}
   ]
 }

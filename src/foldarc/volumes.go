@@ -157,7 +157,7 @@ func (w *volumeWriter) finish(cause error) (err error) {
 		if !os.SameFile(fi, fi) {
 			return errors.New("无法检查分卷")
 		}
-		if err = publishFile(tmp, dest, false); err != nil {
+		if err = publishStaged(w.ctx, func() error { return publishFile(tmp, dest, false) }); err != nil {
 			return err
 		}
 		written[dest] = fi

@@ -149,7 +149,7 @@ func (a *app) changeTempRoot(path string) {
 	}
 	p := a.cfg
 	p.TempRoot = tempRoot(path)
-	p.preservePlugins(0)
+	p.preservePlugins()
 	if err := savePreferences(p); err != nil {
 		a.preferenceError("设置未保存 · " + err.Error())
 		return

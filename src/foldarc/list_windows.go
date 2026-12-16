@@ -16,20 +16,30 @@ import (
 
 type bounds struct{ l, t, r, b float32 }
 type gesture struct {
-	root, target                    int
-	focused, files, dragging, after bool
-	parent                          bool
-	pointerX, pointerY              float32
-	x, y, top, h                    float32
-	id                              int
-	ctrl, shift, check, boxing      bool
-	original                        map[int]bool
-	lastLo, lastHi                  int
+	root, target, shelf        int
+	focused, dragging, after   bool
+	parent, openOnRelease      bool
+	pointerX, pointerY         float32
+	x, y, top, h               float32
+	id                         int
+	ctrl, shift, check, boxing bool
+	original                   map[int]bool
+	lastLo, lastHi             int
 }
 
 const wakeInput = 0x8000 + 0x5af // WM_APP
 
 type listMouse struct {
+	input                          inputHint
+	captionDrag                    captionDrag
+	pendingDrag                    func()
+	dragOrigin                     *dragSource
+	dragConsumed                   bool
+	demo                           demoState
+	hoverDir                       folderHover
+	dropFolder                     string
+	ghost                          uintptr
+	dragCard                       *dragCard
 	flushInput                     func()
 	undoBin                        []binReceipt
 	menuMember                     int
@@ -41,6 +51,7 @@ type listMouse struct {
 	look                           quickLook
 	devicesChanged                 time.Time
 	dropTree                       bool
+	dropShelf                      int
 	treeHint                       string
 	treeFocused                    bool
 	glow                           homeGlow
@@ -48,10 +59,14 @@ type listMouse struct {
 	picker                         viewPicker
 	assets                         *desktopAssets
 	hoverFile                      int
+	fastRows                       bool
 	toolbar                        toolbarMetrics
 	lastTurn                       time.Time
 	textStep                       int
 	geometry                       tableGeometry
+	resizeTrace                    *resizeTrace
+	sizingWindow                   bool
+	resizeWake                     time.Time
 	column                         *columnDrag
 	pathBar                        pathBar
 	treeGrip, peekGrip             uintptr
@@ -80,6 +95,25 @@ func (m *listMouse) rect(w uintptr) bounds {
 	runtime.KeepAlive(&b)
 	return b
 }
+
+// Dynamic children are short lived. Looking them up as API handles would
+// retain detached rows after changing folders, filtering or toggling views.
+func (m *listMouse) childRect(parent uintptr, name string) bounds {
+	if !m.fastRows {
+		return m.rect(m.find(name))
+	}
+	var b bounds
+	id := cstr(name)
+	m.ui("foldarc_child_rect", uintptr(unsafe.Pointer(&b)), parent, uintptr(unsafe.Pointer(id)))
+	runtime.KeepAlive(id)
+	runtime.KeepAlive(&b)
+	return b
+}
+
+func (m *listMouse) treeStart() bounds {
+	return m.childRect(m.find("treeScroll"), "treeNode")
+}
+
 func (m *listMouse) finish(cancel bool) {
 	m.endHeader(cancel)
 	m.endSplitter(cancel)
@@ -88,7 +122,9 @@ func (m *listMouse) finish(cancel bool) {
 		return
 	}
 	m.gesture = nil
-	if g.files || g.root > 0 {
+	if g.root > 0 {
+		m.clearGhost()
+		m.watchFolder("")
 		m.hideDrop()
 	}
 	if g.boxing {
@@ -145,12 +181,10 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 		dy := y - first.t - float32(slot/m.across())*h
 		check = dx >= 0 && dx <= 27 && dy >= 0 && dy <= 27
 	}
-	if double && id >= 0 && !check {
-		m.enqueue(command{Op: "enter", Index: id})
-		return true
-	}
 	m.gesture = &gesture{x: x, y: y, id: id, top: first.t - float32(a.v.firstSlot()/m.across())*h, h: h, ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2}
 	m.gesture.parent = n == parentSlot
+	// A quick second press may become a drag. Only open on a click.
+	m.gesture.openOnRelease = double && id >= 0 && !check
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
 		user.NewProc("SetCapture").Call(owner)
 	}
@@ -161,6 +195,41 @@ func abs32(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// Resolve the gesture at the row where the button went down. A selected
+// row can carry the whole selection, including from its checkbox or padding.
+// Keep the unused space on other rows available for marquee selection.
+func (m *listMouse) canDragRow(g *gesture, clip bounds, x, y float32) bool {
+	a := m.a
+	if g.id < 0 || g.ctrl || g.shift || a.b == nil || g.id >= len(a.b.items) {
+		return false
+	}
+	if a.selection[g.id] {
+		return true
+	}
+	if g.check {
+		return false
+	}
+	if m.geometry.Mode >= 2 && (abs32(x-g.x) >= abs32(y-g.y) || m.inTree(x, y)) {
+		return true
+	}
+	left := clip.l
+	for _, slot := range m.geometry.Slots {
+		if slot.Key == "name" {
+			break
+		}
+		left += float32(slot.Width)
+	}
+	right := left + 74
+	for _, ch := range path.Base(a.b.items[g.id].name) {
+		if ch > 127 {
+			right += 14
+		} else {
+			right += 8
+		}
+	}
+	return g.x >= left && g.x <= min(clip.r-12, right)
 }
 
 func (m *listMouse) move(x, y float32) {
@@ -180,45 +249,26 @@ func (m *listMouse) move(x, y float32) {
 		m.finish(true)
 		return
 	}
-	a := m.a
-	clip := m.rect(m.scroll)
-	if g.root > 0 || g.files {
-		m.trackTreeDrag(x, y, false)
+	if g.root > 0 {
+		m.trackTreeDrag(x, y)
 		return
 	}
+	a := m.a
+	clip := m.rect(m.scroll)
 	if !g.boxing {
 		dx, dy := abs32(x-g.x), abs32(y-g.y)
 		if dx < 4 && dy < 4 {
 			return
 		}
-		// A selected name is a drag source. The unused part of each row and
-		// the area below the last file are always available for a marquee.
-		if g.id >= 0 && !g.ctrl && !g.shift && !g.check {
-			r := a.b.items[g.id]
-			nameRight := clip.l + 74
-			for _, ch := range path.Base(r.name) {
-				if ch > 127 {
-					nameRight += 14
-				} else {
-					nameRight += 8
-				}
+		if m.canDragRow(g, clip, x, y) {
+			if !a.selection[g.id] {
+				a.act(command{Op: "select", Index: g.id})
 			}
-			nameLeft := clip.l
-			for _, slot := range m.geometry.Slots {
-				if slot.Key == "name" {
-					break
-				}
-				nameLeft += float32(slot.Width)
-			}
-			onName := g.x >= nameLeft && g.x <= min(clip.r-12, nameRight+nameLeft-clip.l)
-			if onName || m.geometry.Mode >= 2 && (a.selection[g.id] || dx >= dy || m.inTree(x, y)) {
-				if !a.selection[g.id] {
-					a.act(command{Op: "select", Index: g.id})
-				}
-				g.files = true
-				m.trackTreeDrag(x, y, false)
-				return
-			}
+			// Release the list capture before the Shell takes ownership. The
+			// same OLE drag crosses folders, title buttons and other windows.
+			m.finish(false)
+			m.enqueue(command{Op: "dragFiles", Index: g.id, dragVisit: a.v.Visit})
+			return
 		}
 		g.boxing = true
 		a.v.ParentFocus = false
@@ -323,7 +373,7 @@ func (m *listMouse) release() {
 		return
 	}
 	m.finish(false)
-	if g.files || g.root > 0 {
+	if g.root > 0 {
 		if m.enabled() {
 			m.endTreeDrag(g)
 		}
@@ -340,6 +390,10 @@ func (m *listMouse) release() {
 		if g.lastLo >= 0 && g.lastLo < g.lastHi && g.lastLo < len(m.a.order) {
 			m.a.anchor = m.a.order[g.lastLo]
 		}
+		return
+	}
+	if g.openOnRelease {
+		m.enqueue(command{Op: "enter", Index: g.id})
 		return
 	}
 	if g.parent {
@@ -688,6 +742,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	m.treeGrip, m.peekGrip = find("treeGrip"), find("previewGrip")
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
+	m.installDragCard()
 	text := find("plainPreview")
 	ui("widget_on_focus", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
 	ui("widget_on_blur", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
@@ -723,11 +778,36 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		if m.resizeTrace != nil {
+			if done := m.resizeTrace.message(msg); done != nil {
+				defer done()
+			}
+		}
 		if msg == wakeInput {
 			if m.flushInput != nil {
 				m.flushInput()
 			}
 			return 0
+		}
+		if (msg == 0x1c && wp == 0) || msg == 0x82 || (msg == 0x0005 && wp == 1) {
+			m.input.release()
+		} else if !m.minimized && !m.a.v.Busy && (msg >= 0x200 && msg <= 0x20e || msg == 0x100 || msg == 0x104) {
+			m.input.touch(hwnd)
+		}
+		// Windows runs its own nested message loop while the frame is
+		// dragged. Low-priority WM_TIMER can starve behind resize messages.
+		// Queue one geometry update ahead of Core UI's posted render, never
+		// run bindings recursively inside WM_SIZE. Always commit the last size.
+		switch msg {
+		case 0x0231: // WM_ENTERSIZEMOVE
+			m.sizingWindow = true
+			m.resizeWake = time.Time{}
+		case 0x0232: // WM_EXITSIZEMOVE
+			m.sizingWindow = false
+			if !m.resizeWake.IsZero() && !m.minimized && m.a.wake != nil {
+				m.a.wake()
+			}
+			m.resizeWake = time.Time{}
 		}
 		if msg == 0x0005 { // WM_SIZE
 			m.minimized = wp == 1 // SIZE_MINIMIZED
@@ -735,6 +815,15 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				// Keep the last frame and layout. A zero-size resize discards
 				// the list geometry, including its scroll and preview anchors.
 				return 0
+			}
+			if m.sizingWindow && m.a.wake != nil {
+				if now := time.Now(); !now.Before(m.resizeWake) {
+					m.resizeWake = now.Add(12 * time.Millisecond)
+					if !m.a.v.Busy {
+						m.input.touch(hwnd)
+					}
+					m.a.wake()
+				}
 			}
 		}
 		if m.glow.enabled && (m.glow.roll.down || m.aboutVisible()) && m.aboutInput(hwnd, msg, lp) {
@@ -861,6 +950,11 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			ok, _, _ := shell.NewProc("DragQueryPoint").Call(wp, uintptr(unsafe.Pointer(&pt[0])))
 			k := scaleFor(hwnd)
 			m.dropTree = ok != 0 && m.enabled() && m.inTree(float32(pt[0])*k, float32(pt[1])*k)
+			m.dropShelf = 0
+			if m.dropTree {
+				m.dropShelf = max(0, m.rootAt(float32(pt[0])*k, float32(pt[1])*k)-shelfBase)
+			}
+			m.dropFolder = m.pointFolder(float32(pt[0])*k, float32(pt[1])*k)
 		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
 			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
 				setCursor.Call(resizeCursor)
@@ -974,8 +1068,8 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				return 0
 			case 0x202:
 				resizing := m.splitter != nil
-				if g := m.gesture; g != nil && (g.files || g.root > 0) {
-					m.trackTreeDrag(x, y, true)
+				if g := m.gesture; g != nil && g.root > 0 {
+					m.trackTreeDrag(x, y)
 				}
 				before := m.a.revision
 				m.release()
@@ -1017,6 +1111,10 @@ func (m *listMouse) setPadding() {
 		top = a.v.firstSlot() / cols
 		mounted := (len(a.v.Rows) + a.v.mountedLead() + cols - 1) / cols
 		bottom = max(0, (len(a.order)+a.v.leadingSlots()+cols-1)/cols-top-mounted)
+		if p := m.hoverDir.preview; p != nil {
+			top, bottom = 0, 0
+			mounted = (len(p.Rows) + p.mountedLead() + cols - 1) / cols
+		}
 		if m.geometry.Mode >= 2 {
 			m.setField("tileRows", mounted)
 		}
@@ -1038,6 +1136,9 @@ func (m *listMouse) scrollPosition() float32 {
 	return max(0, m.rect(m.scroll).t-m.firstRect().t+float32(m.a.v.firstSlot()/m.across())*m.rowHeight())
 }
 func (m *listMouse) updateWindow() {
+	if m.hoverDir.preview != nil || m.hoverDir.restoring {
+		return
+	}
 	a := m.a
 	if !m.enabled() || m.expanded || len(a.order) <= pageSize {
 		return
@@ -1123,8 +1224,28 @@ func (m *listMouse) hover(x, y float32) {
 		}
 	}
 	if id != m.hoverFile {
+		previous := m.hoverFile
 		m.hoverFile = id
-		m.setField("hoverFile", id)
+		if m.fastRows {
+			// Only the parent row uses a reactive class. File checkmarks
+			// must not wake every mounted row's script on each crossing.
+			if id == parentSlot || previous == parentSlot {
+				parent := outsideRows
+				if id == parentSlot {
+					parent = parentSlot
+				}
+				m.setField("hoverFile", parent)
+			}
+			m.paintHover(previous, id)
+		} else {
+			m.setField("hoverFile", id)
+		}
 		m.ui("window_invalidate", m.win)
+	}
+}
+
+func (m *listMouse) paintHover(previous, current int) {
+	if m.fastRows && (previous >= 0 || current >= 0) {
+		m.ui("foldarc_row_hover", m.glide.steady, uintptr(previous), uintptr(current))
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -44,20 +43,32 @@ func (c *frames) get(pos int) *frame {
 	}
 	return nil
 }
-func (c *frames) put(f *frame) {
-	size := len(f.pixels) + len(f.vector)
+func (f *frame) cost() int { return cap(f.pixels) + cap(f.vector) }
+
+func (c *frames) trim(budget int) {
 	n := 0
-	for _, old := range c.recent {
-		size += len(old.pixels) + len(old.vector)
-		if size > frameBudget || n >= 4 {
+	for i, f := range c.recent {
+		budget -= f.cost()
+		if i >= 5 || budget < 0 {
 			break
 		}
 		n++
 	}
-	next := make([]*frame, n+1)
-	next[0] = f
-	copy(next[1:], c.recent[:n])
-	c.recent = next
+	clear(c.recent[n:])
+	c.recent = c.recent[:n]
+}
+
+func (c *frames) put(f *frame, budget int) {
+	if budget <= 0 || f.cost() > budget {
+		c.trim(budget)
+		return
+	}
+	c.trim(budget - f.cost())
+	if len(c.recent) < 5 {
+		c.recent = append(c.recent, nil)
+	}
+	copy(c.recent[1:], c.recent)
+	c.recent[0] = f
 }
 
 // Limit each read and probe for EOF, including a CRC error returned with
@@ -169,15 +180,7 @@ func (b *book) readFrame(ctx context.Context, pos int) (*frame, error) {
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	w, h := im.Bounds().Dx(), im.Bounds().Dy()
-	// This freshly decoded image has no other owners. Opaque PNGs, BMPs
-	// and QOI often already have a tightly packed pixel buffer.
-	rgba, ok := im.(*image.RGBA)
-	if !ok || rgba.Stride != w*4 || len(rgba.Pix) != 4*w*h {
-		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
-		draw.Draw(rgba, rgba.Bounds(), im, im.Bounds().Min, draw.Src)
-	}
-	f := displayFrame(rgba)
+	f := takeDecodedFrame(im)
 	f.pos = pos
 	return f, nil
 }

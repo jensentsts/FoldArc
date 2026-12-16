@@ -83,6 +83,13 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 				extra += " " + excerpt
 				if s.id == clipID {
 					summary := strings.Join(strings.Fields(strings.ReplaceAll(excerpt, "\x00", " ")), " ")
+					if r.Kind == "文件" {
+						first, _, more := strings.Cut(excerpt, "\r\n")
+						summary = filepath.Base(first)
+						if more {
+							summary += " …"
+						}
+					}
 					if runes := []rune(summary); len(runes) > 80 {
 						summary = string(runes[:80]) + "…"
 					}
@@ -106,13 +113,14 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 		}
 	}
 	b.shelf = l
+	b.flat = false // records overlay disk leaves with virtual references and sizes
 	b.sortPhotos()
 	return nil
 }
 func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 	var out []int
 	l.visible = branch{packed: -1}
-	q = strings.ToLower(q)
+	query := newNameQuery(q)
 	now := time.Now()
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1-l.days)
 	for _, id := range ids {
@@ -121,7 +129,7 @@ func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 		if r == nil || l.kind > 0 && r.Kind != shelfTypes[l.kind] || l.days > 0 && r.Created.Before(start) {
 			continue
 		}
-		if q == "" || containsLower(e.name, q) || containsLower(l.search[e.name], q) {
+		if q == "" || query.matches(e.name) || query.matches(l.search[e.name]) {
 			out = append(out, id)
 			if e.dir {
 				l.visible.folders++
@@ -136,14 +144,16 @@ func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 
 func (a *app) shelfAction(c command) bool {
 	switch c.Op {
+	case "pluginPreview":
+		a.previewPluginAction(c.Index, c.Text)
 	case "pluginDetail":
-		if a.v.Settings == 6 && (c.Index == 1 || c.Index == 2) && a.v.Plugins != nil {
+		if a.v.Settings == 6 && (c.Index == clipID || c.Index == stationID) && a.v.Plugins != nil && a.cfg.plugin(c.Index).State != removed {
 			if a.pluginDetail == c.Index {
 				a.pluginDetail = 0
 			} else {
 				a.pluginDetail = c.Index
 			}
-			a.v.Plugins.Expanded = a.pluginDetail
+			a.pluginPanel()
 		}
 	case "addPlugin":
 		if a.v.Settings == 6 {
@@ -192,28 +202,30 @@ func (a *app) shelfAction(c command) bool {
 	case "shelfScan":
 		a.pluginPanel()
 	case "shelfFolder":
-		if a.v.Settings == 0 {
-			return true
-		}
-		if c.Index < 1 || c.Index >= a.cfg.providerCount() {
+		if a.v.Settings != 6 || a.pluginDetail != c.Index || a.cfg.plugin(c.Index).State == removed {
 			return true
 		}
 		s, e := a.cfg.store(c.Index)
 		if e == nil {
-			e = s.ensure()
-		}
-		if e == nil {
-			e = launch(s.files)
+			// Opening an existing data directory is a user action. It must
+			// not create storage for an inactive plugin.
+			if info, err := os.Lstat(s.files); err != nil {
+				e = err
+			} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				e = errBadPlugin
+			} else {
+				e = launch(s.files)
+			}
 		}
 		if e != nil {
 			a.status(e.Error(), true)
 		}
 	case "shelfClear":
-		if a.v.Settings == 6 && c.Index > 0 && c.Index < a.cfg.providerCount() {
+		if a.v.Settings == 6 && a.cfg.plugin(c.Index).State != removed {
 			a.confirmPrune(c.Index, nil)
 		}
 	case "shelfDelete":
-		if a.v.ShelfTop && len(a.selection) > 0 {
+		if a.v.ShelfTop && a.mountedShelf(a.v.Shelf) && len(a.selection) > 0 {
 			selected := map[string]bool{}
 			for id := range a.selection {
 				selected[a.b.items[id].name] = true
@@ -231,15 +243,33 @@ func (a *app) shelfAction(c command) bool {
 		if c.Op == "shelfDays" && (c.Index == 0 || c.Index == 1 || c.Index == 7) {
 			l.days = c.Index
 		}
-		clear(a.selection)
+		a.resetSelection()
 		a.anchor = -1
 		a.reorder()
 	case "shelfAdd":
-		if a.v.Shelf >= stationID {
+		if a.cfg.permitsShelf(a.v.Shelf, "files.import") {
 			a.requestAdd()
 		}
+	case "rootStation", "rootHistory":
+		id := c.Index
+		if id <= 0 {
+			id = a.menuTab
+		}
+		target := stationID
+		if c.Op == "rootHistory" {
+			target = clipID
+		}
+		a.archiveToShelf(id, target)
+	case "dropRoot":
+		a.archiveToShelf(c.Index, a.visibleShelfTarget(c.End))
 	case "sendStation":
-		if a.b == nil || !a.v.listing() || !a.cfg.enabled(stationID) || a.v.Shelf >= stationID || len(a.selection) == 0 {
+		if a.b == nil || !a.canReceive(stationID) || a.v.Shelf >= stationID {
+			return true
+		}
+		if len(a.selection) == 0 {
+			if a.canSendArchive() {
+				a.archiveToShelf(a.activeTab().id, stationID)
+			}
 			return true
 		}
 		if !a.v.Local {
@@ -254,42 +284,25 @@ func (a *app) shelfAction(c command) bool {
 				paths = append(paths, filepath.Join(a.b.file, a.b.items[i].name))
 			}
 		}
-		if a.v.Shelf == clipID && len(a.selection) == 1 {
-			for id := range a.selection {
-				l := a.b.shelf
-				r := l.records[a.b.items[id].name]
-				if r != nil && r.Kind == "文件" {
-					data, e := l.store.readCapture(r)
-					if e != nil {
-						a.status(e.Error(), true)
-						return true
-					}
-					original := strings.Split(string(data.Data), "\r\n")
-					a.ask(decision{Title: "放入原文件的副本？", Detail: fmt.Sprintf("%d 项 · %s", len(original), original[0]), Note: "历史记录只保存路径。将按当前位置读取并复制文件。", Primary: "复制原文件", Secondary: "仅保存路径清单"}, func(choice int, _ string) {
-						if choice == 1 {
-							a.deposit(original, nil)
-						} else {
-							a.deposit(paths, nil)
-						}
-					})
-					return true
-				}
-			}
-		}
-		a.deposit(paths, nil)
+		a.receiveShelf(stationID, paths)
 	case "shelfPaste":
-		if a.v.Shelf >= stationID {
+		target := a.v.Shelf
+		if a.mountedShelf(target) && a.cfg.permitsShelf(target, "paste.user") {
 			device := a.device
 			a.run("正在读取剪切板…", func(ctx context.Context, _ progress) (func(), error) {
 				paths, items, e := device.Capture(false, true)
 				if e != nil {
 					return nil, e
 				}
-				return func() { a.deposit(paths, items) }, nil
+				return func() {
+					if a.mountedShelf(target) && a.cfg.permitsShelf(target, "paste.user") {
+						a.deposit(paths, items)
+					}
+				}, nil
 			})
 		}
 	case "shelfRestore":
-		if a.v.ShelfTop && len(a.selection) == 1 && historyAvailable {
+		if a.v.ShelfTop && len(a.selection) == 1 && a.mountedShelf(clipID) && a.cfg.permitsShelf(clipID, "clipboard.restore") {
 			a.restoreClip()
 		}
 	case "newFolder", "newFile", "newEmptyZip", "pinFolder", "cutFiles":
@@ -302,28 +315,31 @@ func (a *app) shelfAction(c command) bool {
 	}
 	return true
 }
+func (a *app) mountedShelf(id int) bool {
+	return a.v.Shelf == id && a.cfg.enabled(id) && a.b != nil && a.b.shelf != nil && a.b.shelf.store.id == id
+}
 func (a *app) manualFiles(paths []string) {
-	if a.v.Shelf < stationID {
-		a.status("剪切板仅显示历史记录，请将文件放入中转站", false)
-		return
-	}
-	if len(paths) > 0 {
-		a.deposit(paths, nil)
-	}
+	a.receiveShelf(a.v.Shelf, paths)
 }
 func (a *app) depositSelection() {
+	a.sendSelectionTo(stationID)
+}
+func (a *app) sendSelectionTo(target int) {
+	if !a.canReceive(target) || target == clipID || a.b == nil || a.v.Computer || a.v.Shelf == target || len(a.selection) == 0 {
+		return
+	}
 	snapshot := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.selection)}
-	a.importShelf(nil, nil, snapshot)
+	a.importShelf(target, nil, nil, snapshot)
 }
 func (a *app) deposit(paths []string, items []capture) {
-	a.importShelf(paths, items, nil)
-}
-func (a *app) importShelf(paths []string, items []capture, selection *app) {
 	target := stationID
 	if a.v.Shelf >= stationID {
 		target = a.v.Shelf
 	}
-	if !a.cfg.enabled(target) {
+	a.importShelf(target, paths, items, nil)
+}
+func (a *app) importShelf(target int, paths []string, items []capture, selection *app) {
+	if !a.cfg.permitsShelf(target, "files.import") {
 		return
 	}
 	s, e := a.cfg.store(target)
@@ -334,11 +350,16 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 	keep := a.protectedPaths(true)
 	var clips *shelfListing
 	if a.v.Shelf == clipID {
+		if !a.mountedShelf(clipID) {
+			return
+		}
 		clips = a.b.shelf
 	}
+	volatile := selection != nil && !selection.b.local
+	temporary := a.shelfInputCheck(true)
 	a.run("正在放入文件中转站…", func(ctx context.Context, notify progress) (func(), error) {
 		if selection != nil {
-			if selection.sources == nil {
+			if !selection.b.local && selection.sources == nil {
 				var bytes int64
 				for id := range selection.selectedIDs() {
 					if f := selection.b.items[id]; !f.dir {
@@ -357,6 +378,7 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 				defer os.RemoveAll(batch.dir)
 			}
 			paths = batch.paths
+			volatile = volatile || batch.dir != "" || clips != nil
 		}
 		var buffered int64
 		for _, src := range paths {
@@ -374,6 +396,7 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 					continue
 				}
 			}
+			volatile = volatile || temporary(src)
 			st, err := os.Lstat(src)
 			if err != nil {
 				return nil, err
@@ -387,24 +410,11 @@ func (a *app) importShelf(paths []string, items []capture, selection *app) {
 			}
 			items = append(items, capture{Name: filepath.Base(src), Kind: kind, File: src})
 		}
-		name, err := s.insertBatch(ctx, items, keep, selection != nil || clips != nil)
+		name, err := s.insertBatch(ctx, items, keep, volatile)
 		if err != nil {
 			return nil, err
 		}
-		return func() {
-			if a.v.Shelf >= stationID {
-				op := "refresh"
-				if !a.v.ShelfTop {
-					op = "shelf"
-				} else {
-					a.b.shelf.days = 0
-					a.b.shelf.kind = 0
-				}
-				a.explore(s.files, name, op)
-			} else {
-				a.status(fmt.Sprintf("已放入 %d 项", len(items)), false)
-			}
-		}, nil
+		return func() { a.shelfInserted(s, name, len(items)) }, nil
 	})
 }
 func (a *app) confirmPrune(id int, selected map[string]bool) {
@@ -458,6 +468,9 @@ func (a *app) restoreClip() {
 					a.pausePlugin(clipID)
 				}
 			}()
+			if !a.mountedShelf(l.store.id) || !a.cfg.permitsShelf(l.store.id, "clipboard.restore") {
+				return
+			}
 			if e := a.device.Restore(in); e != nil {
 				a.status(e.Error(), true)
 			} else {

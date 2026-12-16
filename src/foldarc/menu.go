@@ -22,6 +22,8 @@ var menuActions = map[string]menuAction{
 	"restoreClip":   {"shelfRestore", "还原到剪切板", "paste", "Ctrl+C"},
 	"removeRecord":  {"shelfDelete", "移除记录…", "trash", "Del"},
 	"addShelf":      {"shelfAdd", "放入文件或文件夹…", "plus", ""},
+	"rootStation":   {"rootStation", "放入中转站", "station", ""},
+	"rootHistory":   {"rootHistory", "加入剪切板历史", "paste", ""},
 	"sendStation":   {"sendStation", "放入中转站", "station", ""},
 	"joinDraft":     {"joinDraft", "加入清单", "plus", ""},
 	"toFolder":      {"toFolder", "复制到文件夹…", "copy", ""},
@@ -312,6 +314,9 @@ func menuTree(kind string, portable bool) []menuNode {
 		return items
 	case "rootMenu", "savedRootMenu":
 		add("switchRoot", "renameRoot", "closeRoot", "")
+		if kind == "savedRootMenu" || portable {
+			add("rootStation", "rootHistory")
+		}
 		sub("文件工作台", "box", "new", "open", "openFolderRoot")
 		if kind == "savedRootMenu" {
 			add("copyTarget", "targetProps")
@@ -498,8 +503,12 @@ func nativeMenus() string {
 			conditional = ` v-if="cfg.DeleteMode!=2"`
 		case "joinDraft":
 			conditional = ` v-if="v.HasDraft"`
+		case "rootStation":
+			conditional = ` v-if="v.CanStoreFiles"`
+		case "rootHistory":
+			conditional = ` v-if="v.CanRecordPaths"`
 		case "sendStation":
-			conditional = ` v-if="cfg.Station.State==1&&!(v.Shelf>=2)"`
+			conditional = ` v-if="v.CanStoreFiles&&!(v.Shelf>=2)"`
 		case "undoBin":
 			conditional = ` v-if="canUndoRemoval"`
 		case "deleteLocal":
@@ -515,7 +524,7 @@ func nativeMenus() string {
 		fmt.Fprintf(&out, `<menuitem id="%d"%s :enabled="menuEnabled.%s" @click="doIt('%s')" %s>%s<label>%s</label></menuitem>`+"\n", n.ID, conditional, n.Op, n.Op, shortcut, icon, n.Label)
 	}
 	for _, kind := range desktopMenuTypes {
-		fmt.Fprintf(&out, "<menu id=\"%s\">\n", kind)
+		fmt.Fprintf(&out, "<menu id=\"%s\" defer-items=\"true\">\n", kind)
 		for _, n := range menuTree(kind, false) {
 			render(n)
 		}

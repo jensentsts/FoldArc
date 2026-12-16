@@ -41,6 +41,22 @@ func (a *app) pausePlugin(id int) {
 		a.pluginPanel()
 	}
 }
+
+// Cleanup is automatic. Require both the live session and the stored
+// plugin to allow it, with the same retention policy and location.
+func (p preferences) mayPrune(id int) bool {
+	if !p.enabled(id) {
+		return false
+	}
+	if id >= len(shelves) {
+		u := p.extra.slots[id-len(shelves)]
+		return u.current(id - len(shelves))
+	}
+	saved, ok := storedProviderSettings()
+	return ok && saved.enabled(id) && saved.plugin(id) == p.plugin(id) &&
+		(id == clipID || saved.TempRoot == p.TempRoot && p.stationFallback == "")
+}
+
 func (a *app) pluginTick() {
 	defer func() {
 		if recover() != nil {
@@ -67,7 +83,7 @@ func (a *app) pluginTick() {
 		}
 	}
 	var seq uintptr
-	if a.cfg.enabled(clipID) {
+	if a.cfg.permitsShelf(clipID, "history.read") {
 		seq = a.device.Sequence()
 		if !p.primed {
 			p.sequence = seq
@@ -116,7 +132,7 @@ func (a *app) pluginTick() {
 				cfg.Clip = clip
 			}
 		}
-		if changed {
+		if changed && ctx.Err() == nil && cfg.permitsShelf(clipID, "history.read") {
 			_, items, e := device.Capture(true, cfg.Clip.Objects)
 			if e == nil && ctx.Err() == nil {
 				s, x := cfg.store(clipID)
@@ -131,7 +147,7 @@ func (a *app) pluginTick() {
 		if clean {
 			for id := 1; id < cfg.providerCount(); id++ {
 				provider = id
-				if !cfg.enabled(id) || ctx.Err() != nil {
+				if ctx.Err() != nil || !cfg.mayPrune(id) {
 					continue
 				}
 				s, e := cfg.store(id)
@@ -170,7 +186,7 @@ func (a *app) pluginTick() {
 			if saved {
 				p.refresh = true
 			}
-			if a.v.Settings == 6 {
+			if a.v.Settings == 6 && (a.pluginDetail == clipID || a.pluginDetail == stationID) {
 				a.pluginPanel()
 			}
 		}:

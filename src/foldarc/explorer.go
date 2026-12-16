@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -37,40 +36,20 @@ func readDirectory(ctx context.Context, dir string) (*book, error) {
 		b.drives = scanDrives(ctx)
 		return b, ctx.Err()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f, err := os.Open(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	b := &book{file: dir, kind: "folder", local: true}
-	for {
-		files, x := f.ReadDir(512)
-		for _, de := range files {
-			if err = ctx.Err(); err != nil {
-				return nil, err
-			}
-			fi, err := de.Info()
-			if err != nil || !(fi.Mode().IsRegular() || fi.IsDir()) {
-				continue
-			}
-			p := filepath.Join(dir, de.Name())
-			e := entry{name: de.Name(), dir: fi.IsDir(), packed: -1, mod: fi.ModTime()}
-			if !e.dir {
-				e.size = fi.Size()
-				e.open = func() (io.ReadCloser, error) { return os.Open(p) }
-			}
-			if err = b.add(e); err != nil {
-				return nil, err
-			}
-		}
-		if x == io.EOF {
-			break
-		}
-		if x != nil {
-			return nil, x
-		}
+	if err = scanDirectory(ctx, f, b); err != nil {
+		return nil, err
 	}
-	b.sortPhotos()
+	// buildDiskTree produces the photo index and display order together.
+	b.flat = true
 	return b, nil
 }
 
@@ -231,6 +210,15 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 		a.review(func() { a.explore(dir, focus, op) })
 		return
 	}
+	// Publish a list shell before the first paint of a directory launch.
+	if a.b == nil && a.v.Screen == "home" && a.v.Settings == 0 {
+		a.showOpening(dir)
+		if a.v.Opening {
+			a.v.Local, a.v.HasArchive = true, false
+			a.v.Title, a.v.Kind = folderLabel(dir), "本地文件"
+			a.v.Crumbs[0].Name = a.v.Title
+		}
+	}
 	old := a.b
 	// Only explicit folder opens from an archive attach a new root. Walking a
 	// subfolder, going up or restoring history must not create more roots.
@@ -275,7 +263,11 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 		if err != nil {
 			return nil, err
 		}
+		b.managerDrop = op == "managerDrop" || op == "refresh" && old != nil && old.managerDrop
 		if s, ok := cfg.shelfAt(dir); ok && fileKey(s.files) == fileKey(dir) {
+			if b.managerDrop {
+				return nil, errors.New("请从工作台打开此插件")
+			}
 			if err = s.load(ctx, b); err != nil {
 				return nil, err
 			}
@@ -306,11 +298,15 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 			if pin && focus == "" && (op == "pin" || a.containingFolder(dir) == nil) {
 				a.pinFolder(dir)
 			}
-			d.last = dir
-			if dir != pcPath {
-				d.remember(b)
+			if root := a.containingFolder(dir); root != nil && !b.managerDrop {
+				d.rememberBelow(b, root.dir)
 			} else {
-				d.pcClosed = false
+				d.last = dir
+				if dir == pcPath {
+					d.pcClosed = false
+				} else {
+					d.remember(b)
+				}
 			}
 			query, sortBy, descending := a.query, a.sortBy, a.descending
 			top := a.nav.top
@@ -372,6 +368,12 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 // Directories are read lazily. A partial sum would imply their contents
 // were included in the total.
 func (a *app) localSelectionSize() int64 {
+	if a.b.shelf == nil && a.b.tree != nil && len(a.selection) == len(a.b.items) {
+		if len(a.b.tree.dirs[rootID].dirs) > 0 {
+			return -1
+		}
+		return a.b.total
+	}
 	var n int64
 	for id := range a.selection {
 		e := a.b.items[id]

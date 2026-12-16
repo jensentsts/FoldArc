@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -38,6 +39,12 @@ func readC(p *byte) []byte {
 	return unsafe.Slice(p, n)
 }
 func desktop(a *app) error {
+	return runDesktop(a, nil)
+}
+
+// ready runs once on the owning thread after initial layout. This keeps
+// desktop benchmarks on the actual input, binding and paint paths.
+func runDesktop(a *app, ready func(*listMouse)) error {
 	dir, _ := os.Executable()
 	lib, err := syscall.LoadDLL(filepath.Join(filepath.Dir(dir), "core-ui.dll"))
 	if err != nil {
@@ -102,13 +109,35 @@ func desktop(a *app) error {
 	defer ui("page_destroy", page)
 	applyLocale := nativeLocale(ui, page, words)
 	applyLocale(a)
-	set := func(field string, val any) {
+	// Newer renderers accept the original JSON directly and can reuse
+	// immutable list slots. Preserve the ordinary bridge for older builds.
+	fastJSON, _ := lib.FindProc("ui_foldarc_set_json")
+	if fastJSON != nil {
+		calls["foldarc_set_json"] = fastJSON
+	}
+	send := func(field string, val any, sparse uintptr) bool {
 		key := cstr(field)
-		js, _ := json.Marshal(val)
+		js, err := json.Marshal(val)
+		if err != nil {
+			return false
+		}
 		js = append(js, 0)
-		ui("page_set_json", page, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&js[0])))
+		var result uintptr
+		if fastJSON != nil {
+			result = ui("foldarc_set_json", page, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&js[0])), sparse)
+		} else {
+			result = ui("page_set_json", page, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&js[0])))
+		}
 		runtime.KeepAlive(js)
 		runtime.KeepAlive(key)
+		return int32(result) == 0
+	}
+	set := func(field string, val any) {
+		send(field, val, 0)
+	}
+	regions := regionSink{set: set}
+	if fastJSON != nil {
+		regions.patch = func(field string, val any) bool { return send(field, val, 1) }
 	}
 	setLevel := func() {
 		set("level", a.cfg.Level)
@@ -288,6 +317,10 @@ func desktop(a *app) error {
 	var lastNotice string
 	var lastPlain string
 	var lastTextSerial uint64
+	var mouse *listMouse
+	var fileRows fileWindow
+	var treeRows repeatedRegion[nodeView]
+	var previewLines repeatedRegion[previewLine]
 	push := func() {
 		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
@@ -312,6 +345,9 @@ func desktop(a *app) error {
 			v.FailureMessage, _ = shortCrumb(v.FailureMessage, 286)
 		}
 		assets.decorate(a, &v)
+		if mouse != nil {
+			v = mouse.folderView(v)
+		}
 		// Keep selection and scrolling intact on unrelated state updates.
 		plain := v.Preview.Plain
 		if !v.Preview.Selectable || a.previewHidden() || !v.listing() {
@@ -329,6 +365,22 @@ func desktop(a *app) error {
 			set("about", page)
 			v.About = nil
 		}
+		// Commit all viewport data synchronously, before the single update
+		// that publishes the page. Keep a hover mark attached to the ID
+		// across slot reuse, never to the old viewport position.
+		treeRows.publish("treeRows", v.Tree, regions)
+		previewLines.publish("previewLines", v.Preview.Lines, regions)
+		v.Rows = fileRows.project(v.Rows, v.listing() && !v.Computer)
+		if !slices.Equal(fileRows.previous, v.Rows) {
+			if mouse != nil {
+				mouse.paintHover(mouse.hoverFile, outsideRows)
+			}
+			fileRows.publish("fileRows", v.Rows, regions)
+			if mouse != nil {
+				mouse.paintHover(outsideRows, mouse.hoverFile)
+			}
+		}
+		v.Tree, v.Rows, v.Preview.Lines = nil, nil, nil
 		set("v", v)
 		if noticeControl != 0 && notice != lastNotice {
 			ptr := wide(notice)
@@ -385,7 +437,7 @@ func desktop(a *app) error {
 		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
 		switch id {
-		case "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "destination", "destinationSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
+		case "tableHead", "parentRow", "parentTile", "driveScroll", "listBody", "caption", "newTop", "managerTop", "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "destination", "destinationSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
 			stable[id] = w
 		}
 		return w
@@ -428,7 +480,7 @@ func desktop(a *app) error {
 	bar := find("caption")
 	// Core UI defaults to the large EXE artwork even on a 20 DIP title bar.
 	if im, err := decodePhoto(captionPNG); err == nil {
-		f := previewImage(im)
+		f := takeDecodedPreview(im)
 		ui("titlebar_set_icon_pixels", bar, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h))
 		runtime.KeepAlive(f)
 	}
@@ -438,10 +490,20 @@ func desktop(a *app) error {
 	if mouseErr != nil {
 		return mouseErr
 	}
+	defer mouse.input.release()
 	mouse.setField = set
 	mouse.installViewPicker()
 	mouse.installHomeGlow(rounded)
 	mouse.installScrollLayer()
+	// Portable folders can still contain an older compatible Core UI.
+	// In that case keep using the UIX bindings and regular widget lookup.
+	hover, _ := lib.FindProc("ui_foldarc_row_hover")
+	childRect, _ := lib.FindProc("ui_foldarc_child_rect")
+	if hover != nil && childRect != nil && mouse.glide.steady != 0 {
+		calls["foldarc_row_hover"] = hover
+		calls["foldarc_child_rect"] = childRect
+		mouse.fastRows = true
+	}
 	mouse.assets = assets
 	mouse.installAddress()
 	mouse.creating = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Options != nil }
@@ -504,7 +566,8 @@ func desktop(a *app) error {
 		maskPasswords()
 		inSettings = on
 		mouse.hoverSettings(-1, -1)
-		set("settings", on)
+		// The view carries both Settings and Screen. Only the single set("v")
+		// in push publishes visibility, never a separate hide before loading.
 		if on {
 			set("tab", max(0, a.v.Settings-1))
 			refreshMenus = a.v.Settings == 2
@@ -538,7 +601,13 @@ func desktop(a *app) error {
 		drops = append(drops, readWide(s))
 		return 0
 	}), 0)
-	shell.NewProc("DragAcceptFiles").Call(owner, 1)
+	revokeDrop := mouse.installDropTarget(func(files []string, ctrl, shift bool) {
+		drops, dropCtrl, dropShift = files, ctrl, shift
+		if a.wake != nil {
+			a.wake()
+		}
+	})
+	defer revokeDrop()
 	ui("window_on_key", win, syscall.NewCallback(func(_ uintptr, k uintptr, _ uintptr) uintptr {
 		if a.v.Dialog != nil {
 			if k == 27 {
@@ -633,6 +702,11 @@ func desktop(a *app) error {
 		fmt.Println(name, "screenshot", int32(rc), "screen", a.v.Screen, "status", a.v.Status, "canvas", canvas, "commands", len(commands))
 	}
 	var lastVisit uint64
+	if dir := os.Getenv("FOLDARC_RESIZE_TRACE"); dir != "" {
+		mouse.resizeTrace = &resizeTrace{dir: dir}
+	}
+	var folderSync directorySync
+	defer folderSync.close()
 	var lastModal, lastArea bounds
 	var treeFocus treeViewport
 	maximized := user.NewProc("IsZoomed")
@@ -643,13 +717,53 @@ func desktop(a *app) error {
 			return 0
 		}
 		ticking = true
-		defer func() { ticking = false }()
+		if t := mouse.resizeTrace; t != nil && t.active {
+			defer t.tick()()
+		}
+		if mouse.input.raised && (a.v.Busy || !time.Now().Before(mouse.input.until)) {
+			mouse.input.release()
+		}
+		defer func() {
+			// SHDoDragDrop runs a modal message loop. Start it only after
+			// this tick has committed and released its reentrancy guard so
+			// the normal UI timer can still navigate and paint during drag.
+			ticking = false
+			if start := mouse.pendingDrag; start != nil {
+				mouse.pendingDrag = nil
+				start()
+			}
+		}()
 		if fitNext && !inSettings {
 			ui("gh_img_view_fit", canvas)
 			fitNext = false
 		}
 		a.drain()
 		a.pluginTick()
+		// Only real directory listings need filesystem notifications. A hidden
+		// or busy window keeps a single pending change until safe to commit.
+		if a.v.Screen == "list" && a.sources == nil && smoke == "" {
+			folderSync.follow(a.b)
+		} else {
+			folderSync.follow(nil)
+		}
+		var followScroll float32 = -1
+		if folderSync.dir != "" {
+			ready := lastBook == a.b && lastVisit == a.v.Visit && mouse.enabled() &&
+				len(commands)+len(drops) == 0 && !mouse.minimized && !mouse.sizingWindow &&
+				!mouse.expanded && !mouse.glide.active && mouse.gesture == nil &&
+				mouse.column == nil && mouse.splitter == nil && mouse.dragOrigin == nil &&
+				mouse.hoverDir.preview == nil && mouse.pendingDrag == nil && !mouse.pathBar.editing
+			if snapshot, ok := folderSync.poll(a, time.Now(), ready); ok {
+				y, h, across := mouse.scrollPosition(), max(1, mouse.rowHeight()), mouse.across()
+				top := max(0, int(y/h)*across-a.v.leadingSlots())
+				next := snapshot.install(a, top)
+				if next != top {
+					followScroll = max(0, y+float32((next+a.v.leadingSlots())/across-(top+a.v.leadingSlots())/across)*h)
+				}
+				// The listing changed in place. Do not reset the view or steal focus.
+				lastBook, lastVisit = a.b, a.v.Visit
+			}
+		}
 		if mouse.minimized && !a.closing && !a.edit.exit && len(commands) == 0 && len(drops) == 0 {
 			// Background jobs keep running. Commit any new view on restore.
 			return 0
@@ -663,6 +777,8 @@ func desktop(a *app) error {
 		}
 		mouse.syncDevices()
 		mouse.autoScroll()
+		mouse.checkCaptionDrag()
+		mouse.checkFolderHover()
 		if a.v.listing() && !inSettings && last == a.revision {
 			before := a.v.Offset
 			mouse.updateWindow()
@@ -693,24 +809,24 @@ func desktop(a *app) error {
 		}
 		if len(drops) > 0 && inSettings && a.v.Settings == 6 {
 			a.installPluginFile(drops)
-			mouse.dropTree = false
+			mouse.dropTree, mouse.dropShelf = false, 0
 			drops = nil
 		}
 		if len(drops) > 0 {
-			if inSettings {
-				a.act(command{Op: "settings"})
-				showSettings(false)
-			}
 			mouse.finish(true)
-			if !a.v.Draft && !a.v.Busy && !a.v.Local {
+			if mouse.dropShelf == 0 && !a.v.Draft && !a.v.Busy && !a.v.Local {
 				set("q", "")
 			}
-			if mouse.dropTree {
+			if mouse.dropShelf != 0 {
+				a.receiveShelf(mouse.dropShelf, drops)
+			} else if mouse.dropTree && a.v.Local && !a.v.inWorkspace() {
+				a.dropFolder(drops, mouse.dropFolder, dropCtrl, dropShift)
+			} else if mouse.dropTree {
 				a.dropOnTree(drops)
 			} else {
 				a.dropWithKeys(drops, dropCtrl, dropShift)
 			}
-			mouse.dropTree = false
+			mouse.dropTree, mouse.dropShelf = false, 0
 			drops = nil
 		}
 		queue := commands
@@ -901,9 +1017,6 @@ func desktop(a *app) error {
 					a.pasteFromClipboard()
 				}
 			case "quit":
-				if inSettings {
-					showSettings(false)
-				}
 				a.act(c)
 			case "stepLook":
 				if mouse.enabled() && mouse.expanded && (c.Index == -1 || c.Index == 1) {
@@ -913,6 +1026,8 @@ func desktop(a *app) error {
 				if mouse.enabled() {
 					mouse.setExpanded(c.Op == "expandPeek" && !mouse.expanded)
 				}
+			case "demoZoom", "demoReset", "demoFit", "demoActual":
+				mouse.demoControl(c)
 			case "peekFit", "peekActual":
 				if c.Op == "peekFit" {
 					ui("gh_img_view_fit", peekCanvas)
@@ -975,12 +1090,6 @@ func desktop(a *app) error {
 				maskPasswords()
 				a.act(c)
 				set("action", nil)
-			case "open":
-				if inSettings {
-					a.act(command{Op: "settings"})
-					showSettings(false)
-				}
-				a.act(c)
 			case "changes":
 				a.act(c)
 				ui("debug_scroll_set", find("releaseScroll"), 0)
@@ -1035,11 +1144,13 @@ func desktop(a *app) error {
 					continue
 				}
 				if !a.v.Busy && (a.v.listing() || a.v.Screen == "gallery") && len(a.actionSelection()) > 0 {
-					a.transfer(c.Op, func() {
-						if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
-							user.NewProc("ReleaseCapture").Call()
+					if c.Op == "dragFiles" {
+						if c.dragVisit == a.v.Visit && a.selection[c.Index] && mouse.dragOrigin == nil {
+							mouse.prepareFileDrag(c.Index)
 						}
-					})
+					} else {
+						a.transfer(c.Op, nil)
+					}
 				}
 			case "actual":
 				ui("gh_img_view_reset", canvas)
@@ -1100,10 +1211,6 @@ func desktop(a *app) error {
 			}
 		}
 		if last != a.revision {
-			if a.v.Dialog != nil && inSettings {
-				a.v.Settings = 0
-				showSettings(false)
-			}
 			switched := a.v.listing() && (lastBook != a.b || lastVisit != a.v.Visit)
 			lastVisit = a.v.Visit
 			if switched || !mouse.enabled() {
@@ -1136,6 +1243,15 @@ func desktop(a *app) error {
 			}
 			if a.v.listing() {
 				mouse.setPadding()
+				if mouse.hoverDir.preview != nil {
+					ui("debug_scroll_set", mouse.scroll, 0)
+				} else if mouse.hoverDir.restoring && !switched {
+					ui("debug_scroll_set", mouse.scroll, dip(mouse.hoverDir.scroll))
+				}
+				mouse.hoverDir.restoring = false
+				if followScroll >= 0 && !resetScroll {
+					ui("debug_scroll_set", mouse.scroll, dip(followScroll))
+				}
 				if resetScroll {
 					offset := float32(0)
 					if switched && a.v.ScrollRow > 0 {
@@ -1152,6 +1268,7 @@ func desktop(a *app) error {
 			}
 		}
 		syncCaption(a, dark, inSettings)
+		mouse.syncDemo()
 		if inSettings {
 			if a.v.Settings == 4 {
 				mouse.sizeInput("pwd")
@@ -1559,7 +1676,7 @@ func desktop(a *app) error {
 				r := mouse.rect(find("firstrow"))
 				mouse.press(r.l+90, r.t+10, 1, false)
 				mouse.move(r.l+115, r.t+13)
-				if mouse.gesture == nil || !mouse.gesture.files || a.v.Selected != 3 {
+				if len(commands) == 0 || commands[len(commands)-1].Op != "dragFiles" || a.v.Selected != 3 {
 					smokeErr = errors.New("拖出手势未保留多选")
 				}
 				commands = nil
@@ -1600,7 +1717,7 @@ func desktop(a *app) error {
 				click("tab3")
 			case 50:
 				snap("tempOptions")
-				showSettings(false)
+				a.act(command{Op: "settings"})
 				p := filepath.Join(smoke, "media.zip")
 				if _, err := os.Stat(p); err == nil {
 					a.changeTempRoot(smoke)
@@ -1770,6 +1887,9 @@ func desktop(a *app) error {
 	timer, _, ex := setTimer.Call(owner, timerID, period, tick)
 	if timer == 0 {
 		return ex
+	}
+	if ready != nil {
+		ready(mouse)
 	}
 	ui("run")
 	user.NewProc("KillTimer").Call(owner, timer)

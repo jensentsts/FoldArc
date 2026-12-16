@@ -278,6 +278,7 @@ func (a *app) renameSource(id int, name string) {
 			}
 			e := &b.items[id]
 			e.name = name
+			e.leafBytes = 0
 			e.picture = !e.dir && picture(name)
 			b.sortPhotos()
 			d.tab.dirty = true
@@ -289,7 +290,7 @@ func (a *app) renameSource(id int, name string) {
 			if i := slices.Index(a.order, id); i >= 0 {
 				a.nav.offset = min(max(0, i-10), max(0, len(a.order)-pageSize))
 			} else {
-				clear(a.selection)
+				a.resetSelection()
 				a.anchor = -1
 			}
 			a.treeRows()

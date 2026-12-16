@@ -184,7 +184,11 @@ func (m *listMouse) tickGlow(show, dark bool) {
 	m.ui("window_invalidate", m.win)
 }
 func (g *homeGlow) draw(m *listMouse, ctx uintptr, r bounds) {
-	const radius = 178
+	const baseRadius = 178
+	radius := float32(baseRadius)
+	if g.active == settingsGlow {
+		radius = 236
+	}
 	if g.active >= firstChoiceGlow {
 		// A scroll can move the card away from a stationary pointer.
 		if !within(r, g.x, g.y) {
@@ -198,8 +202,9 @@ func (g *homeGlow) draw(m *listMouse, ctx uintptr, r bounds) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	if g.pixels == nil {
-		g.pixels = make([]byte, 4*(2*radius)*(2*radius))
+	// The wider halo is clipped to the narrow rail. Reuse the same buffer.
+	if cap(g.pixels) < 4*w*h {
+		g.pixels = make([]byte, max(4*(2*baseRadius)*(2*baseRadius), 4*w*h))
 	}
 	pixels := g.pixels[:4*w*h]
 	clear(pixels)
@@ -216,13 +221,13 @@ func (g *homeGlow) draw(m *listMouse, ctx uintptr, r bounds) {
 		strength *= aboutGlowStrength(g.x, r.l, m.rect(g.roll.hit).l)
 	}
 	if g.active == settingsGlow {
-		strength *= .52
+		strength *= .33
 		if !g.dark {
 			color = 0x1a79d7
 		}
 	}
 	c := [3]int{int(color & 255), int(color >> 8 & 255), int(color >> 16)}
-	wave := float32(138 * (1 - (1-t)*(1-t)))
+	wave := radius * float32((138.0/baseRadius)*(1-(1-t)*(1-t)))
 	var corner float32
 	if g.rounded && g.active != settingsGlow {
 		corner = 16

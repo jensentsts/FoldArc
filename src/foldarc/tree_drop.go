@@ -9,10 +9,10 @@ import (
 	"slices"
 )
 
-// A drop on the tree adds a workspace root. The contents of the active
+// A drop on the workbench tree outside a shelf row adds a root. The active
 // book, including a locked draft, are never the target of this gesture.
 func (a *app) dropOnTree(paths []string) {
-	if !a.v.listing() || a.v.Settings != 0 || a.v.Dialog != nil || a.v.Busy || len(paths) == 0 {
+	if !a.v.inWorkspace() || a.v.Settings != 0 || a.v.Dialog != nil || a.v.Busy || len(paths) == 0 {
 		return
 	}
 	if len(a.edit.copies) > 0 {
@@ -50,18 +50,22 @@ type treeCopy struct {
 
 func (a *app) releaseTreeCopies() {
 	for _, c := range a.treeCopies {
-		if st, err := os.Lstat(c.dir); err == nil && os.SameFile(st, c.info) {
-			if f, e := os.OpenFile(filepath.Join(c.dir, transferMarker), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); e == nil {
-				_, _ = f.WriteString(filepath.Base(c.dir))
-				_ = f.Close()
-			}
-		}
+		c.release()
 	}
 	a.treeCopies = nil
 }
 
+func (c treeCopy) release() {
+	if st, err := os.Lstat(c.dir); err == nil && os.SameFile(st, c.info) {
+		if f, e := os.OpenFile(filepath.Join(c.dir, transferMarker), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); e == nil {
+			_, _ = f.WriteString(filepath.Base(c.dir))
+			_ = f.Close()
+		}
+	}
+}
+
 func (a *app) dropSelectionOnTree() {
-	if !a.v.listing() || a.v.Settings != 0 || a.b == nil || len(a.selection) == 0 || a.v.Computer {
+	if !a.v.inWorkspace() || a.v.Settings != 0 || a.b == nil || len(a.selection) == 0 || a.v.Computer {
 		return
 	}
 	if len(a.edit.copies) > 0 {
@@ -96,61 +100,10 @@ func (a *app) transferToWorkspace(op string) {
 	sel := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.selection)}
 	owned := maps.Clone(a.pasted)
 	a.run("正在准备工作区…", func(ctx context.Context, notify progress) (func(), error) {
-		batch, err := sel.prepareTransfer(ctx, notify)
+		batch, info, err := sel.prepareDelivery(ctx, notify, owned)
 		if err != nil {
 			return nil, err
 		}
-		handed := false
-		defer func() {
-			if !handed && batch.dir != "" {
-				_ = os.RemoveAll(batch.dir)
-			}
-		}()
-		if batch.dir != "" {
-			if err = os.Remove(filepath.Join(batch.dir, transferMarker)); err != nil {
-				return nil, err
-			}
-		} else if len(owned) > 0 {
-			// Closing a source draft may remove its pasted files. Keep an
-			// independent snapshot for the new tab.
-			for i, file := range batch.paths {
-				if _, ok := owned[file]; !ok {
-					continue
-				}
-				if batch.dir == "" {
-					base, e := jobRoot(ctx).cache("transfers")
-					if e != nil {
-						return nil, e
-					}
-					if e = os.MkdirAll(base, 0700); e != nil {
-						return nil, e
-					}
-					batch.dir, err = os.MkdirTemp(base, "transfer-")
-					if err != nil {
-						return nil, err
-					}
-				}
-				name := filepath.Join(batch.dir, filepath.Base(file))
-				if _, err = (shelfStore{base: batch.dir}).copyInput(ctx, file, name, maxTransferSize); err != nil {
-					return nil, err
-				}
-				batch.paths[i] = name
-			}
-		}
-		if len(batch.paths) == 0 {
-			return nil, errors.New("请先选择文件或目录")
-		}
-		var info os.FileInfo
-		if batch.dir != "" {
-			info, err = os.Lstat(batch.dir)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if err = ctx.Err(); err != nil {
-			return nil, err
-		}
-		handed = true
 		return func() {
 			if batch.dir != "" {
 				a.treeCopies = append(a.treeCopies, treeCopy{batch.dir, info})
@@ -162,6 +115,67 @@ func (a *app) transferToWorkspace(op string) {
 			}
 		}, nil
 	})
+}
+
+// A drag can cross views before the drop. Pin staged entries for the
+// recipient and keep pasted inputs independent of the lifetime of a draft.
+func (a *app) prepareDelivery(ctx context.Context, notify progress, owned pasteFiles) (*transferBatch, os.FileInfo, error) {
+	batch, err := a.prepareTransfer(ctx, notify)
+	if err != nil {
+		return nil, nil, err
+	}
+	handed := false
+	defer func() {
+		if !handed && batch.dir != "" {
+			_ = os.RemoveAll(batch.dir)
+		}
+	}()
+	if batch.dir != "" {
+		if err = os.Remove(filepath.Join(batch.dir, transferMarker)); err != nil {
+			return nil, nil, err
+		}
+	} else if len(owned) > 0 {
+		// Closing a source draft may remove its pasted files. Keep an
+		// independent snapshot for the new tab.
+		for i, file := range batch.paths {
+			if _, ok := owned[file]; !ok {
+				continue
+			}
+			if batch.dir == "" {
+				base, e := jobRoot(ctx).cache("transfers")
+				if e != nil {
+					return nil, nil, e
+				}
+				if e = os.MkdirAll(base, 0700); e != nil {
+					return nil, nil, e
+				}
+				batch.dir, err = os.MkdirTemp(base, "transfer-")
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+			name := filepath.Join(batch.dir, filepath.Base(file))
+			if _, err = (shelfStore{base: batch.dir}).copyInput(ctx, file, name, maxTransferSize); err != nil {
+				return nil, nil, err
+			}
+			batch.paths[i] = name
+		}
+	}
+	if len(batch.paths) == 0 {
+		return nil, nil, errors.New("请先选择文件或目录")
+	}
+	var info os.FileInfo
+	if batch.dir != "" {
+		info, err = os.Lstat(batch.dir)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	handed = true
+	return batch, info, nil
 }
 
 func (a *app) temporaryInput(path string) bool {

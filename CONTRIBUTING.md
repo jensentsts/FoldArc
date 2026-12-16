@@ -24,6 +24,8 @@ go vet ./...
 
 Linux 和 macOS 可用 `go build -trimpath ./src/foldarc`。Windows 在 x64 Native Tools 的 PowerShell 中运行 `./build.ps1`。构建脚本准备固定版本的 Core UI 和 QuickJS-NG，输出到仓库上一级的构建目录。发布包与资源重建见[构建说明](docs/guide.zh-CN.md#构建)。
 
+涉及目录、预览、排序或窗口输入时，请参照[浏览性能与回归检查](docs/performance.md)保留改动前后的样本。多视图行为有一份[跨语言测试数据](src/foldarc/testdata/directory_views.json)。
+
 ## 提交变更
 
 修复问题时，请附上触发条件和可重复的检查步骤。归档、路径和预览问题适合使用临时目录内生成的最小样例。界面变更建议验证深浅色、窄窗口、键盘导航及中英日文标签。

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLocalDropNeverOpensPackages(t *testing.T) {
@@ -160,5 +161,140 @@ func TestPasteLocalDocument(t *testing.T) {
 		if os.IsNotExist(err) != (effect == dropMove) {
 			t.Fatal("copy/move mismatch", err)
 		}
+	}
+}
+
+func TestManagerDropInPlace(t *testing.T) {
+	a := newShelfTest(t)
+	dir := t.TempDir()
+	file, folder := filepath.Join(dir, "notes.txt"), filepath.Join(dir, "photos")
+	must(t, os.WriteFile(file, []byte("original"), 0600))
+	must(t, os.Mkdir(folder, 0700))
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "all"})
+	before, visit, rev := a.b, a.v.Visit, a.revision
+	for _, keys := range [][2]bool{{}, {true, false}, {false, true}, {true, true}} {
+		ctrl, shift := keys[0], keys[1]
+		a.dropWithKeys([]string{file}, ctrl, shift)
+		a.dropWithKeys([]string{file, folder}, ctrl, shift)
+		a.dropFolder([]string{file}, dir+`\.`, ctrl, shift)
+		a.dropFolder([]string{folder}, folder, ctrl, shift)
+		a.dropFolder([]string{file, folder}, filepath.Join(dir, "PHOTOS"), ctrl, shift)
+		if a.v.Dialog != nil || a.v.Busy || a.v.Failed || a.b != before || a.v.Visit != visit || a.revision != rev || len(a.selection) != 2 {
+			t.Fatalf("in-place drop changed selection, status or view (ctrl=%v shift=%v): %v %v", ctrl, shift, a.v.Status, a.v.Dialog)
+		}
+	}
+	items, err := os.ReadDir(dir)
+	must(t, err)
+	if len(items) != 2 {
+		t.Fatal("in-place drag created a copy")
+	}
+	// Explicit paste in the same directory still creates a separate copy.
+	a.putLocalFiles([]string{file}, false, 0)
+	awaitOpen(t, a)
+	items, err = os.ReadDir(dir)
+	must(t, err)
+	if len(items) != 3 {
+		t.Fatal("same-directory paste blocked", a.v.Status)
+	}
+}
+
+func TestManagerDropHoverAfterSwitch(t *testing.T) {
+	dir := t.TempDir()
+	a := &app{b: &book{local: true, file: dir, items: []entry{{dir: true, name: "Selected"}, {dir: true, name: "Other"}}},
+		selection: map[int]bool{0: true}}
+	a.v = view{Screen: "list", Local: true}
+	m := &listMouse{a: a, dragOrigin: a.dragSource()}
+	if !m.sameDragTarget("") || m.sameDragTarget(filepath.Join(dir, "Other")) {
+		t.Fatal("background and child folder have different targets")
+	}
+	// Switching views can replace both the book and the live selection.
+	a.b = &book{local: true, file: dir}
+	a.selection = map[int]bool{1: true}
+	if !m.sameDragTarget("") || !m.sameDragTarget(dir) || !m.sameDragTarget(filepath.Join(dir, "SELECTED")) || m.sameDragTarget(filepath.Join(dir, "Other")) {
+		t.Fatal("lost source location or selection across navigation")
+	}
+	a.b.file = t.TempDir()
+	if m.sameDragTarget("") || m.sameDragTarget(filepath.Join(a.b.file, "Selected")) {
+		t.Fatal("unrelated directory rejected")
+	}
+	m.dragOrigin = nil
+	if m.sameDragTarget(dir) {
+		t.Fatal("previous drag leaked into an external drag")
+	}
+}
+
+func TestManagerDropInvalidTarget(t *testing.T) {
+	a := newShelfTest(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "sample.docx")
+	must(t, os.WriteFile(file, []byte("data"), 0600))
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	for _, dest := range []string{"", pcPath, recyclePath} {
+		a.dropFolder([]string{file}, dest, true, false)
+		if a.v.Busy || a.v.Dialog != nil || a.v.inWorkspace() {
+			t.Fatal("unexpected drop", dest)
+		}
+	}
+	a.dropFolder([]string{file}, filepath.Join(t.TempDir(), "missing"), true, false)
+	deadline := time.Now().Add(3 * time.Second)
+	for a.v.Busy && time.Now().Before(deadline) {
+		a.drain()
+		time.Sleep(time.Millisecond)
+	}
+	if a.v.Busy || !a.v.Failed || a.b.file != dir || a.v.Dialog != nil || a.v.inWorkspace() {
+		t.Fatal("invalid folder redirected drop", a.v.Status)
+	}
+	entries, e := os.ReadDir(dir)
+	if e != nil || len(entries) != 1 {
+		t.Fatal("failed drop modified source directory", e)
+	}
+}
+
+func TestManagerDropOverFolder(t *testing.T) {
+	a := newShelfTest(t)
+	src, target := t.TempDir(), t.TempDir()
+	file := workspaceFixture(t, src, "资料.zip", "test.docx")
+	other := filepath.Join(src, "example.txt")
+	must(t, os.WriteFile(other, []byte("test"), 0600))
+	must(t, os.WriteFile(filepath.Join(target, "visible.txt"), []byte("in destination"), 0600))
+	a.explore(src, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "all"})
+	v, e := folderSnapshot(t.Context(), target, a.cfg, 1, a.lang)
+	must(t, e)
+	if len(v.Rows) != 1 || v.Rows[0].Display != "visible.txt" || v.Address != target || a.b.file != src {
+		t.Fatal("incorrect hover listing", v.Rows, v.Address)
+	}
+	a.dropOnTree([]string{file})
+	if a.v.inWorkspace() || len(a.tabs) > 0 || a.v.Busy {
+		t.Fatal("manager started a draft")
+	}
+	a.pinFolder(target)
+	a.dropFolder([]string{file, other}, target, false, false)
+	awaitOpen(t, a)
+	d := a.v.Dialog
+	if d == nil || d.Note != target || a.b.file != target || d.Primary != "复制" || d.Secondary != "移动" {
+		t.Fatal("incorrect target", d, a.b.file)
+	}
+	a.act(command{Op: "answer", Index: 1, Request: d.ID})
+	awaitOpen(t, a)
+	for _, p := range []string{file, other} {
+		want, err := os.ReadFile(p)
+		must(t, err)
+		got, err := os.ReadFile(filepath.Join(target, filepath.Base(p)))
+		must(t, err)
+		if !bytes.Equal(want, got) {
+			t.Fatal("content changed")
+		}
+	}
+	if a.v.inWorkspace() || len(a.tabs) > 0 {
+		t.Fatal("opened archive")
+	}
+	a.dropFolder([]string{src}, filepath.Join(src, "inside"), true, false)
+	if a.v.Busy || !a.v.Failed {
+		t.Fatal("recursive drop accepted")
 	}
 }

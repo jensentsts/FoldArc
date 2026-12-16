@@ -27,6 +27,36 @@ type tableGeometry struct {
 	Width, Height, Count, Tile, Mode, Zoom, IconSize int
 	HintInset, Gap                                   int
 }
+
+// Text and column identity are independent of pixel widths. Replacing a
+// single table object for every pixel used to refresh every visible cell.
+type cellLayout struct {
+	Mode, Height, Gap int
+	Slots             [6]struct{ Key, Field string }
+}
+
+func (g tableGeometry) cells() cellLayout {
+	c := cellLayout{Mode: g.Mode, Height: g.Height, Gap: g.Gap}
+	for i, s := range g.Slots {
+		c.Slots[i].Key, c.Slots[i].Field = s.Key, s.Field
+	}
+	return c
+}
+
+var cellWidths = [...]string{"cellWidth0", "cellWidth1", "cellWidth2", "cellWidth3", "cellWidth4", "cellWidth5"}
+
+func (m *listMouse) publishTable(old, g tableGeometry) {
+	if old.Width == 0 || old.cells() != g.cells() {
+		m.setField("cellLayout", g.cells())
+	}
+	for i, slot := range g.Slots {
+		if old.Width == 0 || slot.Width != old.Slots[i].Width {
+			m.setField(cellWidths[i], slot.Width)
+		}
+	}
+	m.setField("gridLayout", g)
+}
+
 type columnDrag struct {
 	slot          columnSlot
 	start         float32
@@ -35,18 +65,6 @@ type columnDrag struct {
 }
 
 func (m *listMouse) across() int { return max(1, m.geometry.Count) }
-func (m *listMouse) first() uintptr {
-	if m.a.v.mountedLead() > 0 {
-		if m.geometry.Mode >= 2 {
-			return m.find("parentTile")
-		}
-		return m.find("parentRow")
-	}
-	if m.geometry.Mode >= 2 {
-		return m.find("firstTile")
-	}
-	return m.find("firstrow")
-}
 func (m *listMouse) sizeTable() {
 	if m.expanded || !m.a.v.listing() || m.a.v.Opening || m.a.b == nil {
 		return
@@ -102,6 +120,11 @@ func (m *listMouse) sizeTable() {
 		g.Height += g.Gap
 	}
 	g.Slots = m.a.columnLayout(w, p)
+	// The header observes the current sort directly. A direction change
+	// alone cannot move the cells or require two more layout passes.
+	for i := range g.Slots {
+		g.Slots[i].Direction = 0
+	}
 	for _, s := range g.Slots {
 		if s.Width > 0 {
 			g.First = s.Order
@@ -123,19 +146,23 @@ func (m *listMouse) sizeTable() {
 	if (old.Mode >= 2) != (g.Mode >= 2) {
 		m.setField("tileMode", g.Mode >= 2)
 	}
-	m.setField("gridLayout", g)
+	m.publishTable(old, g)
 	// Keep the virtualized window aligned to a complete tile row.
 	if old.Count != g.Count || old.Mode != g.Mode {
 		m.a.nav.offset = m.a.windowStart(m.a.v.Offset)
 		m.a.renderRows(true)
 		m.a.revision++
 	}
-	m.ui("window_relayout", m.win)
-	m.setPadding()
+	// setPadding already performs layout. A width-only change does not
+	// move the virtual list's vertical spacers.
+	if old.Count != g.Count || old.Height != g.Height || old.Mode != g.Mode {
+		m.setPadding()
+	} else {
+		m.ui("window_relayout", m.win)
+	}
 	if anchor >= 0 {
 		m.ui("debug_scroll_set", m.scroll, dip(float32(anchor/g.Count*g.Height)))
 	}
-	m.ui("window_invalidate", m.win)
 }
 
 // The text stays aligned to the cells. The hover and resize regions start

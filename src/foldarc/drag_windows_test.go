@@ -19,6 +19,59 @@ func TestDragInvalidPaths(t *testing.T) {
 	}
 }
 
+// An OLE refusal must not be retried through the legacy HDROP receiver.
+func TestManagerDropSingleReceiver(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	const acceptFiles = 0x10 // WS_EX_ACCEPTFILES
+	hwnd, _, err := user.NewProc("CreateWindowExW").Call(acceptFiles, uintptr(unsafe.Pointer(wide("STATIC"))), 0, 0, 0, 0, 10, 10, 0, 0, 0, 0)
+	if hwnd == 0 {
+		t.Fatal(err)
+	}
+	defer user.NewProc("DestroyWindow").Call(hwnd)
+	old := owner
+	owner = hwnd
+	defer func() { owner = old }()
+	revoke := (&listMouse{}).installDropTarget(nil)
+	defer revoke()
+	style, _, _ := user.NewProc("GetWindowLongW").Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE
+	if legacy := style&acceptFiles != 0; legacy != (unsafe.Sizeof(uintptr(0)) != 8) {
+		t.Fatalf("unexpected legacy file receiver, exstyle=%#x", style)
+	}
+}
+
+func TestShellDragMovePolicy(t *testing.T) {
+	a := newApp()
+	dir := t.TempDir()
+	a.b = &book{kind: "folder", file: dir, local: true}
+	if !a.movableDrag() {
+		t.Fatal("local drag cannot be moved")
+	}
+	a.b.shelf = &shelfListing{}
+	if a.movableDrag() {
+		t.Fatal("plugin records must be copy-only")
+	}
+	a.b.shelf = nil
+	a.sources = &sourceBrowser{}
+	if a.movableDrag() {
+		t.Fatal("draft sources must be copy-only")
+	}
+	a.sources = nil
+	a.treeCopies = []treeCopy{{dir: dir}}
+	if a.movableDrag() {
+		t.Fatal("staged inputs must be copy-only")
+	}
+	a.treeCopies = nil
+	a.b.local = false
+	if a.movableDrag() {
+		t.Fatal("virtual folders must be copy-only")
+	}
+	a.b = &book{kind: "zip", file: filepath.Join(dir, "a.zip")}
+	if a.movableDrag() {
+		t.Fatal("archive members must be copy-only")
+	}
+}
+
 // Exercise OLE and the receiving shell's decoder without controlling the
 // pointer, displaying a window or changing the clipboard.
 func TestShellDragData(t *testing.T) {
@@ -43,6 +96,9 @@ func TestShellDragData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer data.call(2)
+	if !attachDragImage(data, paths, nil) {
+		t.Fatal("missing multiple-file drag image")
+	}
 	format := dragFormat{id: cfHDROP, aspect: 1, index: -1, medium: tymedHGlobal}
 	hr, _, _ = syscall.SyscallN(data.vt[5], uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(&format)))
 	if hr != 0 {

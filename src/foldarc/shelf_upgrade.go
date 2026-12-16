@@ -28,7 +28,7 @@ func shelfHome() (string, error) {
 // rename transfers payloads, timestamps and raw formats together. Never
 // overwrite another store or delete the old one on a failed move.
 func (p *preferences) adoptLegacyStation() error {
-	if p.TempRoot != "" || p.Station == (pluginPrefs{}) {
+	if p.TempRoot != "" || !p.permitsShelf(stationID, "store.temporary") {
 		return nil
 	}
 	legacy := os.TempDir()
