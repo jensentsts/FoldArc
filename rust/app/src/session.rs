@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 mod frame;
 mod local;
+mod nested;
 pub use frame::{Frame, Preview};
 
 pub const PAGE: usize = 96;
@@ -51,6 +52,7 @@ impl Command {
 
 #[derive(Clone)]
 struct Book {
+    nested: Option<nested::Nested>,
     counts: (usize, usize),
     id: usize,
     index: Arc<Catalog>,
@@ -72,6 +74,7 @@ impl Book {
     fn new(id: usize, index: Catalog, password: String) -> Result<Self> {
         let order = index.order(ROOT, Sort::Name, false, "")?;
         Ok(Self {
+            nested: None,
             counts: counts(&index),
             id,
             index: Arc::new(index),
@@ -195,6 +198,7 @@ pub struct Session {
     forward: Vec<Place>,
     local: Option<Book>,
     tabs: Vec<Book>,
+    exports: Vec<Arc<tempfile::TempDir>>,
     next: usize,
     last_tab: usize,
     pub status: String,
@@ -261,7 +265,7 @@ impl Session {
         let index = Catalog::open(&path, password, cancel)?;
         self.next += 1;
         let tab = Book::new(self.next, index, password.to_owned())?;
-        self.tabs.push(tab);
+        self.insert_tab(tab);
         self.jump(Place::Archive(self.next, String::new()), cancel)
     }
 
@@ -394,13 +398,8 @@ impl Session {
                 let mut paths = cmd.paths;
                 if paths.is_empty() && !cmd.value.trim().is_empty() {
                     let value = cmd.value.trim().trim_matches('"');
-                    if let Some((path, inner)) = value.split_once("!/") {
-                        self.open(Path::new(path), &cmd.password, cancel)?;
-                        let b = self.book()?;
-                        let dir = b.index.directory(inner).ok_or("找不到包内目录")?;
-                        b.change_dir(dir)?;
-                        self.place = Place::Archive(b.id, inner.to_owned());
-                        return Ok(());
+                    if value.contains("!/") && !Path::new(value).exists() {
+                        return self.follow(value, &cmd.password, cancel);
                     }
                     paths.push(PathBuf::from(value));
                 }
@@ -436,6 +435,16 @@ impl Session {
             "up" => {
                 let b = self.book()?;
                 if b.dir == ROOT {
+                    if let Some(n) = &b.nested {
+                        let origin = n.origin.clone();
+                        let parent = if matches!(origin,Place::Archive(id,_) if self.tabs.iter().any(|b|b.id==id))
+                        {
+                            origin
+                        } else {
+                            Place::Desk
+                        };
+                        return self.jump(parent, cancel);
+                    }
                     let path = b
                         .index
                         .location
@@ -502,7 +511,7 @@ impl Session {
                     b.change_dir(id)?;
                     self.place = Place::Archive(b.id, b.index.relative(id));
                 } else {
-                    b.pick(id, false, false)?;
+                    self.member(id, &cmd.password, cancel)?;
                 }
             }
             "page" => {
@@ -601,6 +610,9 @@ impl Session {
             "save" => {
                 let path = cmd.paths.first().ok_or("请选择保存位置")?;
                 let b = self.book()?;
+                if b.nested.is_some() && path == &b.index.location {
+                    return Err("请将内层压缩包另存到本地".into());
+                }
                 let password = b.password.clone();
                 if b.locked {
                     return Err("请先解锁".into());

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str =
     "foldarc-cli list PATH [--sort name|size|type] [--desc] [--search WORD] [--dir FOLDER] [--json]
-foldarc-cli pack [--store|--fast|--max] OUT.zip|.7z|.tar|.tar.gz INPUT...
+foldarc-cli pack [--store|--fast|--max] OUT (zip, 7z, rar, iso, tar, tar.gz, tar.xz, tar.zst, ...) INPUT...
 foldarc-cli test ARCHIVE
 foldarc-cli extract ARCHIVE NEW_DIRECTORY
 foldarc-cli smart ARCHIVE [PARENT_DIRECTORY]

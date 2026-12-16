@@ -207,7 +207,14 @@ pub(crate) fn scan(
                 )?;
             }
         }
-        Format::Iso | Format::Ar | Format::Cpio => return Err("暂不支持该容器".into()),
+        Format::Iso | Format::Ar | Format::Cpio => {
+            for (ord, e) in crate::containers::list(path, format, cancel)?
+                .into_iter()
+                .enumerate()
+            {
+                builder.member(&e.name, e.dir, e.size, meta(ord, Some(e.size), None, false))?;
+            }
+        }
         Format::Folder | Format::Draft => return Err("需要压缩包".into()),
     }
     Ok(())
@@ -365,7 +372,15 @@ impl Catalog {
                     }
                 }
             }
-            Format::Iso | Format::Ar | Format::Cpio => return Err("暂不支持该容器".into()),
+            Format::Iso | Format::Ar | Format::Cpio => {
+                let mut file = File::open(&self.location)?;
+                let items = crate::containers::list(&self.location, self.format, cancel)?;
+                for (ord, e) in items.iter().enumerate() {
+                    if let Some(id) = pending.remove(&ord) {
+                        check(id, &e.name, e.size, &mut e.reader(&mut file))?;
+                    }
+                }
+            }
             Format::Draft => return Err("请通过草稿访问源文件".into()),
             Format::Folder => {
                 for &id in ids {

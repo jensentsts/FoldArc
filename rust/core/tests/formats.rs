@@ -33,9 +33,6 @@ fn create_open_read_test_all_formats() {
     let c = Cancel::default();
     draft.add("", &[src], &c).unwrap();
     for ext in CREATE {
-        if ext == "iso" {
-            continue;
-        }
         let path = tmp.path().join(format!("示例.txt.{ext}"));
         eprintln!("checking {ext}");
         draft.save(&path, Save::default(), &c).unwrap();

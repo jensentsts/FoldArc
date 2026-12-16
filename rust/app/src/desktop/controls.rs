@@ -133,7 +133,11 @@ impl Window {
         let destination = Path::new(input.trim());
         if cmd.op == "save" && destination.is_absolute() && destination != Path::new(target) {
             cmd.paths.push(destination.to_owned());
-        } else if self.is("saved") && cmd.op == "save" && destination == Path::new(target) {
+        } else if self.is("saved")
+            && self.view["Depth"] == 0
+            && cmd.op == "save"
+            && destination == Path::new(target)
+        {
             match shell::message(
                 owner,
                 &format!("覆盖原压缩包？\n{target}\n\n选「否」可另存为。"),

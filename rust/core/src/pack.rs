@@ -1,5 +1,6 @@
 //! Pending edits reference their inputs. No file is written before save.
 //! A failed or cancelled operation cannot replace an existing archive.
+mod iso;
 use crate::archive::{component, copy_checked, member_path};
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{formats, rar, stream::Stream};
@@ -134,6 +135,35 @@ impl Draft {
             )?;
         }
         Ok(b.finish())
+    }
+
+    pub fn write_member(
+        &self,
+        ordinal: usize,
+        out: &mut dyn Write,
+        password: &str,
+        c: &Cancel,
+    ) -> Result<()> {
+        let item = self.items.get(ordinal).ok_or("条目已失效")?;
+        match &item.source {
+            Source::Member(id) => self
+                .original
+                .as_ref()
+                .ok_or("缺少原包")?
+                .write_member(*id, out, password, c),
+            Source::Empty => Ok(()),
+            Source::Template(data) => Ok(out.write_all(data)?),
+            Source::Disk(path, stamp) => {
+                if fs::symlink_metadata(path)?.is_symlink() || Stamp::read(path)? != *stamp {
+                    return Err("源文件已变化".into());
+                }
+                copy_checked(&mut File::open(path)?, out, item.size, c)?;
+                if Stamp::read(path)? != *stamp {
+                    return Err("读取时源文件已变化".into());
+                }
+                Ok(())
+            }
+        }
     }
 
     pub fn preview(
@@ -338,39 +368,46 @@ impl Draft {
         let mut temp = tempfile::Builder::new()
             .prefix(".foldarc-")
             .tempfile_in(parent)?;
-        let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
-        let mut originals = HashMap::new();
-        for item in &self.items {
-            cancel.check()?;
-            match &item.source {
-                Source::Member(id) => {
-                    originals.insert(*id, item);
-                }
-                Source::Template(data) => writer.append(item, &mut &data[..], &options, cancel)?,
-                Source::Empty => writer.append(item, &mut io::empty(), &options, cancel)?,
-                Source::Disk(path, stamp) => {
-                    if item.dir {
-                        writer.append(item, &mut io::empty(), &options, cancel)?;
-                        continue;
+        if format == Format::Iso {
+            iso::write(temp.as_file_mut(), self, &options, cancel)?;
+        } else {
+            let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
+            let mut originals = HashMap::new();
+            for item in &self.items {
+                cancel.check()?;
+                match &item.source {
+                    Source::Member(id) => {
+                        originals.insert(*id, item);
                     }
-                    if fs::symlink_metadata(path)?.is_symlink() || Stamp::read(path)? != *stamp {
-                        return Err(format!("源文件已更改 {}", path.display()).into());
+                    Source::Template(data) => {
+                        writer.append(item, &mut &data[..], &options, cancel)?
                     }
-                    let mut file = BufReader::new(File::open(path)?);
-                    writer.append(item, &mut file, &options, cancel)?;
-                    if Stamp::read(path)? != *stamp {
-                        return Err("保存时源文件已更改".into());
+                    Source::Empty => writer.append(item, &mut io::empty(), &options, cancel)?,
+                    Source::Disk(path, stamp) => {
+                        if item.dir {
+                            writer.append(item, &mut io::empty(), &options, cancel)?;
+                            continue;
+                        }
+                        if fs::symlink_metadata(path)?.is_symlink() || Stamp::read(path)? != *stamp
+                        {
+                            return Err(format!("源文件已更改 {}", path.display()).into());
+                        }
+                        let mut file = BufReader::new(File::open(path)?);
+                        writer.append(item, &mut file, &options, cancel)?;
+                        if Stamp::read(path)? != *stamp {
+                            return Err("保存时源文件已更改".into());
+                        }
                     }
                 }
             }
+            if let Some(c) = &self.original {
+                let ids = originals.keys().copied().collect::<Vec<_>>();
+                c.visit(&ids, options.input_password, cancel, |id, src| {
+                    writer.append(originals[&id], src, &options, cancel)
+                })?;
+            }
+            writer.finish()?;
         }
-        if let Some(c) = &self.original {
-            let ids = originals.keys().copied().collect::<Vec<_>>();
-            c.visit(&ids, options.input_password, cancel, |id, src| {
-                writer.append(originals[&id], src, &options, cancel)
-            })?;
-        }
-        writer.finish()?;
         temp.as_file().sync_all()?;
         cancel.check()?;
         if options.replace_original {

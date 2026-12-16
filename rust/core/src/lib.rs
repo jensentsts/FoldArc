@@ -4,6 +4,7 @@
 
 pub mod archive;
 pub mod catalog;
+mod containers;
 pub mod formats;
 mod name;
 pub mod pack;

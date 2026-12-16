@@ -443,6 +443,7 @@ dependencies = [
  "brotli",
  "bzip2",
  "crc32fast",
+ "encoding_rs",
  "flate2",
  "lz4_flex",
  "lzma-rust2 0.26.1",

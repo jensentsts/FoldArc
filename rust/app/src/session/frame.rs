@@ -140,7 +140,7 @@ impl Session {
             for t in &self.tabs {
                 let active = matches!(self.place, Place::Archive(id, _) if id == t.id);
                 let label = format!("{}{}", t.title(), if t.dirty { "  •" } else { "" });
-                let tip = if t.index.location.is_absolute() {
+                let tip = if t.nested.is_none() && t.index.location.is_absolute() {
                     t.index.location.to_string_lossy().into_owned()
                 } else {
                     String::new()
@@ -247,7 +247,8 @@ impl Session {
             } else {
                 c.name(b.dir).to_owned()
             };
-            let mut address = c.location.to_string_lossy().into_owned();
+            let mut address = b.address();
+            v["Depth"] = json!(b.nested.as_ref().map_or(0, |n| n.depth));
             if archive {
                 crumbs.push(json!({"name":b.title(),"path":format!("{address}!/")}));
                 let mut part = String::new();
@@ -273,7 +274,11 @@ impl Session {
             v["tab"] = json!(b.id);
             v["title"] = json!(title);
             v["address"] = json!(address);
-            v["target"] = json!(c.location);
+            v["target"] = if b.nested.is_some() {
+                json!(b.title())
+            } else {
+                json!(c.location)
+            };
             v["saved"] = json!(archive && c.location.is_absolute());
             v["query"] = json!(b.query);
             v["canUp"] =
