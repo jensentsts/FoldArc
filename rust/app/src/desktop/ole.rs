@@ -87,6 +87,7 @@ fn track(hwnd: RawWindow, pt: &POINTL) {
 fn stop(hwnd: RawWindow) {
     if hover(hwnd).is_some() {
         HOVER.set(None);
+        KEYS.set(0);
         SOURCES.with(|s| s.take());
         unsafe {
             // A suspended source does not pump our WAKE message until the
@@ -366,15 +367,39 @@ impl Registration {
         Ok(())
     }
 
-    pub(super) fn verify_folder_drop(
+    // Run the source and destination callbacks on two registered HWNDs.
+    // Keep the source alive until the destination has completed the transfer.
+    pub(super) fn cross_window(
         &self,
         window: &mut Window,
         pos: (f32, f32),
         paths: &[PathBuf],
         out: &std::path::Path,
+        dpi: Option<usize>,
     ) -> Result<()> {
-        use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
+        let hidden = Hidden::new()?;
+        let source = Self::register(hidden.0)?;
         let data = fileops::data(paths)?;
+        let source_dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hidden.0) };
+        if !drag_image(&data, paths, window.dark, source_dpi, false) {
+            return Err("Shell drag image initialization failed".into());
+        }
+        let allowed = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+        let mut effect = allowed;
+        let start = POINTL { x: 0, y: 0 };
+        unsafe {
+            source
+                .1
+                .DragEnter(&data, MODIFIERKEYS_FLAGS(1), start, &mut effect)?;
+            if hover(hidden.0) != Some((0, 0)) || effect != DROPEFFECT_COPY {
+                return Err("Source did not accept the OLE drag".into());
+            }
+            source.1.DragLeave()?;
+        }
+        if hover(hidden.0).is_some() || queued(hidden.0) || KEYS.get() != 0 {
+            return Err("Stale source drag state after leave".into());
+        }
+        use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
         let scale = unsafe { (window.ui.api.window_dpi_scale)(window.ui.win) };
         let mut loc = Pixel {
             x: (pos.0 * scale).round() as i32,
@@ -384,31 +409,73 @@ impl Registration {
             return Err(std::io::Error::last_os_error().into());
         }
         let pt = POINTL { x: loc.x, y: loc.y };
-        let mut effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+        let entry = POINTL {
+            x: pt.x + 12,
+            y: pt.y,
+        };
+        effect = allowed;
         unsafe {
             self.1
-                .DragEnter(&data, MODIFIERKEYS_FLAGS(0), pt, &mut effect)?;
+                .DragEnter(&data, MODIFIERKEYS_FLAGS(1), entry, &mut effect)?;
         }
-        for (keys, stem) in [(0, "drop-choice"), (4, "drop-move"), (8, "drop-copy")] {
+        if hover(window.ui.hwnd) != Some((entry.x, entry.y)) {
+            return Err("Missing hover on destination".into());
+        }
+        for (keys, stem) in [(1, "drop-choice"), (5, "drop-move"), (9, "drop-copy")] {
+            effect = allowed;
             unsafe {
                 self.1.DragOver(MODIFIERKEYS_FLAGS(keys), pt, &mut effect)?;
             }
-            window.shot(out, stem)?;
+            match dpi {
+                Some(d) if keys == 9 => window.shot(out, &format!("drop-copy-{d}"))?,
+                Some(_) => {
+                    window.wait_ready()?;
+                    window.ui.paint();
+                }
+                None => window.shot(out, stem)?,
+            }
             if !window.bounds(c"dropMark").inside(pos.0, pos.1)
                 || window.bounds(c"dropHint").r < 90.
                 || KEYS.get() != keys
+                || effect != DROPEFFECT_COPY
+                || hover(window.ui.hwnd) != Some((pt.x, pt.y))
+                || hover(hidden.0).is_some()
             {
-                return Err(format!("原生拖放提示与目标或修饰键不符 {keys}").into());
+                return Err(format!("Drag target mismatch {keys} at DPI {dpi:?}").into());
             }
         }
+        if dpi.is_some() {
+            unsafe {
+                self.1.DragLeave()?;
+            }
+            window.wait_ready()?;
+            if hover(window.ui.hwnd).is_some()
+                || queued(window.ui.hwnd)
+                || KEYS.get() != 0
+                || SOURCES.with(|s| !s.borrow().is_empty())
+            {
+                return Err("Stale destination after DragLeave".into());
+            }
+            return Ok(());
+        }
+        effect = allowed;
         unsafe {
             self.1.Drop(&data, MODIFIERKEYS_FLAGS(8), pt, &mut effect)?;
         }
         window.wait_ready()?;
-        if effect != DROPEFFECT_COPY || hover(window.ui.hwnd).is_some() {
-            return Err("松手后仍在拖动".into());
+        if effect != DROPEFFECT_COPY || hover(window.ui.hwnd).is_some() || queued(hidden.0) {
+            return Err("Stale destination after Drop".into());
         }
         Ok(())
+    }
+    pub(super) fn verify_folder_drop(
+        &self,
+        window: &mut Window,
+        pos: (f32, f32),
+        paths: &[PathBuf],
+        out: &std::path::Path,
+    ) -> Result<()> {
+        self.cross_window(window, pos, paths, out, None)
     }
     pub fn register(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<Self> {
         let hwnd = HWND(hwnd);
@@ -599,7 +666,7 @@ fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folde
 pub(super) fn start(window: &mut Window, paths: &[PathBuf], read_only: bool) -> Result<()> {
     let hwnd = window.ui.hwnd;
     let data = fileops::data(paths)?;
-    let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
+    let dpi = (window.pointer_scale() * 96.).round() as u32;
     let folder = window.view["rows"].as_array().is_some_and(|rows| {
         rows.iter().any(|r| {
             r["icon"] == "folder"

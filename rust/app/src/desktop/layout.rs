@@ -176,7 +176,7 @@ impl Window {
         let table = self.table();
         let slots = table.slots(self);
         let first = table.first();
-        let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 160) as i32;
+        let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 200) as i32;
         self.ui.set(c"shownCols", &table.visible)?;
         let tile = self.tile_width() as i32;
         let h = match self.mode {

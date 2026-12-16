@@ -7,6 +7,11 @@ fn main() {
     println!("cargo:rerun-if-changed=../../src/ui/main.uix");
     println!("cargo:rerun-if-changed=../../src/ui/icons.json");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        embed_icon(&out);
+    }
     let icons: Value = serde_json::from_str(include_str!("../../src/ui/icons.json")).unwrap();
     let mut markup = String::from(include_str!("../../src/ui/main.uix"));
     println!("cargo:rerun-if-changed=../../src/ui/archive_outline.uix");
@@ -85,4 +90,41 @@ fn main() {
         fs::write(out.join(name), data).unwrap();
     }
     fs::write(out.join("main.uix"), markup).unwrap();
+}
+
+// MSVC and lld-link accept a compiled resource directly. Emit only the
+// standard numeric RT_ICON and RT_GROUP_ICON records, without invoking rc.exe.
+fn embed_icon(out: &std::path::Path) {
+    fn record(res: &mut Vec<u8>, kind: u16, id: u16, bytes: &[u8]) {
+        res.extend((bytes.len() as u32).to_le_bytes());
+        res.extend(32u32.to_le_bytes());
+        // Integer type/name, data version, flags, language, version, traits.
+        let flags = if kind == 0 { 0 } else { 0x1030 };
+        for word in [0xffff, kind, 0xffff, id, 0, 0, flags, 0, 0, 0, 0, 0] {
+            res.extend(word.to_le_bytes());
+        }
+        res.extend_from_slice(bytes);
+        res.resize(res.len().next_multiple_of(4), 0);
+    }
+
+    println!("cargo:rerun-if-changed=../../src/ui/assets/foldarc.ico");
+    let ico = include_bytes!("../../src/ui/assets/foldarc.ico");
+    assert_eq!(&ico[..4], &[0, 0, 1, 0]);
+    let count = u16::from_le_bytes([ico[4], ico[5]]);
+    let mut res = Vec::new();
+    record(&mut res, 0, 0, &[]);
+    let mut group = ico[..6].to_vec();
+    for id in 1..=count {
+        let pos = 6 + usize::from(id - 1) * 16;
+        let entry = &ico[pos..pos + 16];
+        let size = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+        let offset = u32::from_le_bytes(entry[12..16].try_into().unwrap()) as usize;
+        record(&mut res, 3, id, &ico[offset..offset + size]);
+        group.extend_from_slice(&entry[..12]);
+        group.extend(id.to_le_bytes());
+    }
+    record(&mut res, 14, 1, &group);
+    let path = out.join("foldarc.res");
+    fs::write(&path, res).unwrap();
+    println!("cargo:rustc-link-arg-bin=foldarc={}", path.display());
 }

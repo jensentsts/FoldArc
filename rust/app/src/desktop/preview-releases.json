@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.6.2-rust.9",
+    "title": [
+      "缩放、拖放与任务进度",
+      "Zoom, drops and progress",
+      "ズームとドロップ、進捗表示"
+    ],
+    "summary": [
+      "以鼠标为中心缩放，跨窗口拖放文件，在底栏查看任务进度。",
+      "Zoom at the pointer, drag between windows and track tasks in the status bar.",
+      "カーソル位置で拡大縮小し、ウィンドウ間でファイルをドラッグできます。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "浏览",
+          "Browsing",
+          "表示"
+        ],
+        "body": [
+          "预览时以指针为中心缩放。按住 Ctrl 滚动文件列表可调整显示比例。连续快速滚动时优先绘制文件名与选区。",
+          "Zoom around the pointer in previews. Ctrl+wheel scales the list. Fast scrolling prioritizes names and selection.",
+          "プレビューはポインターの位置を中心に拡大します。一覧は Ctrl とホイールで倍率を変更できます。高速移動時は名前と選択範囲を優先します。"
+        ]
+      },
+      {
+        "topic": [
+          "Windows",
+          "Windows",
+          "Windows"
+        ],
+        "body": [
+          "从右键菜单打开系统菜单。调整跨窗口拖放时的操作提示，并让窗口图标适应不同缩放比例。",
+          "Access the Windows context menu. Drag feedback and window icons adapt to display scaling.",
+          "右クリックからシステムメニューを開けます。画面倍率に合わせてドラッグ表示とアイコンを調整しました。"
+        ]
+      },
+      {
+        "topic": [
+          "任务进度",
+          "Progress",
+          "進捗"
+        ],
+        "body": [
+          "在底栏查看打包、解压和菜单更新进度。点击右端的取消按钮可请求停止。",
+          "Follow packing, extraction or menu updates in the bottom bar. Click cancel to request a stop.",
+          "圧縮・展開やメニュー更新の進捗を下部に表示します。右端のボタンで中止をリクエストできます。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.8",
     "title": [
       "表头、拖放与长列表",

@@ -234,7 +234,8 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
     ) -> windows_core::Result<()> {
         Ok(())
     }
-    fn UpdateProgress(&self, _iworktotal: u32, _iworksofar: u32) -> windows_core::Result<()> {
+    fn UpdateProgress(&self, total: u32, done: u32) -> windows_core::Result<()> {
+        self.cancel.report(done as usize, total as usize);
         self.allowed()
     }
     fn ResetTimer(&self) -> windows_core::Result<()> {
@@ -536,4 +537,196 @@ pub fn clipboard_paths() -> Result<Vec<PathBuf>> {
         }
     }
     Ok(paths)
+}
+
+// A shell selection is always relative to a single parent. Never silently
+// reduce a mixed selection to the first path.
+fn selection_parent(paths: &[PathBuf]) -> Result<&Path> {
+    let parent = paths
+        .first()
+        .and_then(|p| p.parent())
+        .filter(|p| p.is_absolute())
+        .ok_or("请选择本地文件或文件夹")?;
+    if !paths.iter().all(|p| p.parent() == Some(parent)) {
+        return Err("请在同一文件夹内选择项目".into());
+    }
+    Ok(parent)
+}
+
+pub(super) fn reveal(paths: &[PathBuf]) -> Result<()> {
+    let parent = selection_parent(paths)?;
+    unsafe {
+        let folder = Id(SHGetIDListFromObject(&item(parent)?)?);
+        let ids = paths
+            .iter()
+            .map(|p| Ok(Id(SHGetIDListFromObject(&item(p)?)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let children = ids
+            .iter()
+            .map(|id| ILFindLastID(id.0).cast_const())
+            .collect::<Vec<_>>();
+        SHOpenFolderAndSelectItems(folder.0, Some(&children), 0)?;
+    }
+    Ok(())
+}
+
+pub(super) fn choose_app(owner: usize, path: &Path) -> Result<()> {
+    if !path.is_absolute() || !path.is_file() {
+        return Err("请选择本地文件".into());
+    }
+    let text = windows::core::HSTRING::from(path.as_os_str());
+    let opts = OPENASINFO {
+        pcszFile: PCWSTR(text.as_ptr()),
+        oaifInFlags: OAIF_EXEC | OAIF_ALLOW_REGISTRATION,
+        ..Default::default()
+    };
+    if let Err(e) = unsafe { SHOpenWithDialog(Some(HWND(owner as _)), &opts) }
+        && e.code() != HRESULT::from_win32(1223)
+    {
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+// Forward lazy submenus and owner-drawn items only during TrackPopupMenu.
+// The subclass owns a COM reference until detached or the owner closes.
+unsafe extern "system" fn menu_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: windows::Win32::Foundation::WPARAM,
+    lp: windows::Win32::Foundation::LPARAM,
+    id: usize,
+    data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::{
+        Win32::{Foundation::LRESULT, UI::WindowsAndMessaging::*},
+        core::Interface,
+    };
+    unsafe {
+        if msg == WM_NCDESTROY {
+            if RemoveWindowSubclass(hwnd, Some(menu_proc), id).as_bool() {
+                drop(IContextMenu::from_raw(data as _));
+            }
+        } else if matches!(msg, WM_INITMENUPOPUP | WM_MENUCHAR)
+            || (wp.0 == 0 && matches!(msg, WM_DRAWITEM | WM_MEASUREITEM))
+        {
+            let menu = std::mem::ManuallyDrop::new(IContextMenu::from_raw(data as _));
+            if let Ok(m) = menu.cast::<IContextMenu3>() {
+                let mut result = LRESULT(0);
+                if m.HandleMenuMsg2(msg, wp, lp, Some(&mut result)).is_ok() {
+                    return result;
+                }
+            } else if msg != WM_MENUCHAR
+                && let Ok(m) = menu.cast::<IContextMenu2>()
+                && m.HandleMenuMsg(msg, wp, lp).is_ok()
+            {
+                return LRESULT(1);
+            }
+        }
+        DefSubclassProc(hwnd, msg, wp, lp)
+    }
+}
+
+fn bind_menu(hwnd: HWND, paths: &[PathBuf], background: bool) -> Result<IContextMenu> {
+    if paths.is_empty() || paths.iter().any(|p| !p.is_absolute()) {
+        return Err("没有可用的本地项目".into());
+    }
+    if paths.len() > 1 {
+        selection_parent(paths)?;
+    }
+    unsafe {
+        let menu: IContextMenu = if background {
+            let folder: IShellFolder = item(&paths[0])?.BindToHandler(None, &BHID_SFObject)?;
+            folder.CreateViewObject(hwnd)?
+        } else {
+            let items = paths.iter().map(|p| item(p)).collect::<Result<Vec<_>>>()?;
+            array(&items)?.BindToHandler(None, &BHID_SFUIObject)?
+        };
+        Ok(menu)
+    }
+}
+
+pub(super) fn shell_menu(owner: usize, paths: &[PathBuf], background: bool) -> Result<()> {
+    use windows::{
+        Win32::{Foundation::POINT, UI::WindowsAndMessaging::*},
+        core::Interface,
+    };
+    let hwnd = HWND(owner as _);
+    let menu = bind_menu(hwnd, paths, background)?;
+    unsafe {
+        let mut pt = POINT::default();
+        GetCursorPos(&mut pt)?;
+        let popup = CreatePopupMenu()?;
+        let populated = menu.QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
+        if populated.is_err() {
+            let _ = DestroyMenu(popup);
+            populated.ok()?;
+        }
+        let data = menu.clone().into_raw() as usize;
+        let hooked = SetWindowSubclass(hwnd, Some(menu_proc), data, data).as_bool();
+        let cmd = TrackPopupMenu(
+            popup,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            pt.x,
+            pt.y,
+            None,
+            hwnd,
+            None,
+        )
+        .0;
+        if !hooked || RemoveWindowSubclass(hwnd, Some(menu_proc), data).as_bool() {
+            drop(IContextMenu::from_raw(data as _));
+        }
+        let _ = DestroyMenu(popup);
+        if (1..=0x7fff).contains(&cmd) {
+            menu.InvokeCommand(&CMINVOKECOMMANDINFO {
+                cbSize: std::mem::size_of::<CMINVOKECOMMANDINFO>() as u32,
+                hwnd,
+                lpVerb: PCSTR((cmd - 1) as usize as _),
+                nShow: 1,
+                ..Default::default()
+            })?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn explorer_requires_one_absolute_parent() {
+    assert_eq!(
+        selection_parent(&[r"C:\素材 1\a.zip".into(), r"C:\素材 1\目录".into()]).unwrap(),
+        Path::new(r"C:\素材 1")
+    );
+    assert!(selection_parent(&[]).is_err());
+    assert!(selection_parent(&["a".into()]).is_err());
+    assert!(selection_parent(&[r"C:\one".into(), r"D:\two".into()]).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn explorer_binds_native_menus_without_invocation() -> Result<()> {
+    let _sta = Apartment::new()?;
+    let root = std::env::current_dir()?;
+    let file = root.join("Cargo.toml");
+    let dir = root.join("src");
+    let drive = root.ancestors().last().unwrap().to_owned();
+    for (paths, background) in [
+        (vec![file.clone()], false),
+        (vec![dir.clone()], false),
+        (vec![file, dir], false),
+        (vec![root], true),
+        (vec![drive], false),
+    ] {
+        let menu = bind_menu(HWND::default(), &paths, background)?;
+        unsafe {
+            let popup = CreatePopupMenu()?;
+            let status = menu.QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
+            let count = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(popup));
+            let _ = DestroyMenu(popup);
+            status.ok()?;
+            assert!(count > 0, "empty menu {paths:?}");
+        }
+    }
+    Ok(())
 }

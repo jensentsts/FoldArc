@@ -124,6 +124,8 @@ impl Window {
 
     pub(super) fn show_progress(&mut self, op: &str) -> Result<()> {
         let status = match op {
+            "updateMenu" => "正在更新右键菜单…",
+            "updateAssociations" => "正在更新文件关联…",
             "deleteLocal" | "remove" => "正在删除…",
             "copyHere" => "正在复制",
             "moveHere" => "正在移动…",
@@ -134,7 +136,30 @@ impl Window {
         };
         self.ui.set(c"busyLabel", &self.tr(status))?;
         self.busy = true;
-        self.ui.set(c"busy", &true)
+        self.ui.set(c"busy", &true)?;
+        self.update_progress(matches!(op, "updateMenu" | "updateAssociations").then_some(0))?;
+        if self.live {
+            unsafe {
+                SetTimer(self.ui.hwnd, TIMER, 64, None);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn update_progress(&self, percent: Option<usize>) -> Result<()> {
+        let value = percent.map_or(-1, |n| n.min(100) as i32);
+        self.ui.set(c"taskPercent", &value)?;
+        if value < 0 {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let t = START
+                .get_or_init(std::time::Instant::now)
+                .elapsed()
+                .as_millis()
+                % 2400;
+            self.ui
+                .set(c"taskOffset", &(t.abs_diff(1200) as f32 / 1200.))?;
+        }
+        Ok(())
     }
 }
 

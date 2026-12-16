@@ -80,9 +80,68 @@ impl Window {
         }
         self.zoom_label(w)
     }
-    pub(super) fn canvas_wheel(&self, msg: &MSG) -> Result<bool> {
+    // Ctrl+wheel changes the list scale without moving the item under the
+    // cursor to a different screen row. When tiles reflow, follow its new row.
+    fn list_zoom(&mut self, x: f32, y: f32, delta: f32) -> Result<bool> {
+        let clip = self.bounds(c"files");
+        if self.settings
+            || self.expanded
+            || self.is("home")
+            || self.is("computer")
+            || self.is("desk")
+            || self.pointer.dragging()
+            || !clip.inside(x, y)
+            || delta == 0.
+        {
+            return Ok(false);
+        }
+        let current = self.cfg["Zoom"].as_i64().unwrap_or(100);
+        let next = (current + (10. * delta).round() as i64).clamp(70, 200);
+        if current == next {
+            return Ok(true);
+        }
+        let (cols, h) = self.virtual_geometry();
+        let dy = y - clip.t;
+        let position = (self.scroll_top() + dy) / h;
+        let col = (((x - clip.l - 6.) / self.tile_width()).max(0.) as usize).min(cols - 1);
+        let slot = position.floor() as usize * cols + col;
+        self.cfg["Zoom"] = serde_json::json!(next);
+        self.layout()?;
+        self.ui.paint();
+        let (new_cols, new_h) = self.virtual_geometry();
+        let dest = ((slot / new_cols) as f32 + position.fract()) * new_h - dy;
+        self.viewport.zoom_to(dest);
+        self.scroll_to(dest);
+        self.defer_zoom_save();
+        Ok(true)
+    }
+    pub(super) fn verify_list_zoom(&mut self, out: &std::path::Path) -> Result<()> {
+        let r = self.bounds(c"files");
+        let (x, y) = (r.l + 76., r.t + (r.b - r.t) * 0.66);
+        let old = (self.scroll_top() + y - r.t) / self.virtual_geometry().1;
+        for step in [1., -1.] {
+            if !self.list_zoom(x, y, step)? {
+                return Err("列表缩放未响应".into());
+            }
+            self.wait_ready()?;
+            let new = (self.scroll_top() + y - r.t) / self.virtual_geometry().1;
+            if (new - old).abs() > 0.05 {
+                return Err(format!("列表缩放锚点漂移 {old} -> {new}").into());
+            }
+            if step > 0. {
+                self.shot(out, "list-zoom")?;
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn canvas_wheel(&mut self, msg: &MSG) -> Result<bool> {
         if self.challenge.is_some() || self.editing || self.busy {
             return Ok(false);
+        }
+        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        let steps = ((msg.wParam >> 16) as i16 as f32 / 120.).clamp(-8., 8.);
+        if msg.wParam & 8 != 0 && self.list_zoom(x, y, steps)? {
+            return Ok(true);
         }
         let demo = self.settings && self.section == 4 && self.demo.is_some();
         let w = if demo {
@@ -92,21 +151,24 @@ impl Window {
         } else {
             return Ok(false);
         };
-        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
         let a = &self.ui.api;
         let r = unsafe { (a.widget_get_rect)(w) };
         if x < r.l || x >= r.r || y < r.t || y >= r.b {
             return Ok(false);
         }
-        let steps = ((msg.wParam >> 16) as i16 as f32 / 120.).clamp(-8., 8.);
         let zoom = (self.cfg["WheelZoom"] == true) ^ (msg.wParam & 8 != 0);
         unsafe {
             if zoom {
-                if !demo && self.cfg["WheelZoom"] == true {
-                    return Ok(false);
+                // Core UI ScreenToImage subtracts the widget center itself.
+                // The anchor is in client DIPs, including the canvas offset.
+                (a.gh_img_view_set_dpi_scale)(w, (a.window_dpi_scale)(self.ui.win));
+                let base = (a.gh_img_view_get_zoom_step_base)(w, i32::from(steps > 0.));
+                let scale = base * 1.14_f32.powf(steps);
+                if !demo && self.cfg["Smooth"] == true {
+                    (a.gh_img_view_zoom_around_smooth)(w, scale, x, y, 90.);
+                } else {
+                    (a.gh_img_view_set_zoom_around)(w, scale, x, y);
                 }
-                let scale = (a.gh_img_view_get_zoom)(w) * 1.2_f32.powf(steps);
-                (a.gh_img_view_set_zoom_around)(w, scale, x - r.l, y - r.t);
             } else {
                 let (mut px, mut py) = (0., 0.);
                 (a.gh_img_view_get_pan)(w, &mut px, &mut py);
@@ -123,5 +185,61 @@ impl Window {
             self.zoom_label(w)?;
         }
         Ok(true)
+    }
+}
+
+impl Window {
+    pub(super) fn verify_mouse_zoom(&mut self, out: &std::path::Path) -> Result<()> {
+        use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
+        let canvas = self.ui.find(c"demoCanvas");
+        let r = self.bounds(c"demoCanvas");
+        let scale = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        let old = self.cfg["WheelZoom"].clone();
+        for reverse in [false, true] {
+            self.cfg["WheelZoom"] = serde_json::json!(reverse);
+            unsafe {
+                (self.ui.api.gh_img_view_set_zoom)(canvas, 2.);
+                (self.ui.api.gh_img_view_set_pan)(canvas, 22., -31.);
+            }
+            let mut pt = POINT {
+                x: ((r.l * 0.27 + r.r * 0.73) * scale).round() as i32,
+                y: ((r.t * 0.72 + r.b * 0.28) * scale).round() as i32,
+            };
+            if unsafe { ClientToScreen(self.ui.hwnd, &mut pt) } == 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            let (x, y) = self.local_xy(pt.x, pt.y);
+            let anchor = |app: &Self| unsafe {
+                let (mut u, mut v) = (0., 0.);
+                (app.ui.api.gh_img_view_get_pan)(canvas, &mut u, &mut v);
+                let z = (app.ui.api.gh_img_view_get_zoom)(canvas);
+                (
+                    (x - (r.l + r.r) * 0.5 - u) / z,
+                    (y - (r.t + r.b) * 0.5 - v) / z,
+                    z,
+                )
+            };
+            let a = anchor(self);
+            for delta in [120i16, -120] {
+                let msg = MSG {
+                    pt,
+                    message: WM_MOUSEWHEEL,
+                    wParam: ((delta as u16 as usize) << 16) | if reverse { 0 } else { 8 },
+                    ..MSG::default()
+                };
+                if !self.canvas_wheel(&msg)? {
+                    return Err("预览滚轮未响应".into());
+                }
+                let b = anchor(self);
+                if (b.0 - a.0).abs() > 0.02 || (b.1 - a.1).abs() > 0.02 || delta > 0 && b.2 <= a.2 {
+                    return Err(format!("预览定位漂移 {a:?} -> {b:?}").into());
+                }
+                if !reverse && delta > 0 {
+                    self.shot(out, "mouse-zoom")?;
+                }
+            }
+        }
+        self.cfg["WheelZoom"] = old;
+        self.demo_control("demoReset")
     }
 }

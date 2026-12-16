@@ -2,11 +2,50 @@
 //! its viewport have live controls. The optional parent occupies slot zero.
 use super::*;
 mod glide;
+use std::time::{Duration, Instant};
+const GLIDE_TIMER: usize = 0xfa72;
+const SETTLE: Duration = Duration::from_millis(85);
+
+#[derive(Default)]
+struct Motion {
+    line: usize,
+    changed: Option<Instant>,
+    active: bool,
+}
+impl Motion {
+    fn observe(&mut self, line: usize, now: Instant) {
+        if self.line != line {
+            self.active = self
+                .changed
+                .is_some_and(|last| now.duration_since(last) < SETTLE);
+            self.changed = Some(now);
+            self.line = line;
+        }
+    }
+    fn moving(&self, now: Instant) -> bool {
+        self.active
+            && self
+                .changed
+                .is_some_and(|last| now.duration_since(last) < SETTLE)
+    }
+}
+impl Viewport {
+    pub(super) fn zoom_to(&self, offset: f32) {
+        self.anchor.set(Some(offset.max(0.)));
+    }
+
+    pub(super) fn coasting(&self) -> bool {
+        self.motion.moving(Instant::now())
+    }
+}
+
 use std::{cell::Cell, path::Path};
 
 #[derive(Default)]
 pub(super) struct Viewport {
     glide: glide::Glide,
+    motion: Motion,
+    wake_armed: bool,
     sync_worker: Cell<bool>,
     geometry: Cell<(usize, i32)>,
     anchor: Cell<Option<f32>>,
@@ -29,7 +68,7 @@ impl Window {
         self.view[key].as_u64().unwrap_or_default() as usize
     }
     pub(super) fn tile_width(&self) -> f32 {
-        let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 160);
+        let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 200);
         ((if self.mode == 3 { 158 } else { 114 }) * zoom / 100) as f32
     }
     pub(super) fn virtual_geometry(&self) -> (usize, f32) {
@@ -89,7 +128,7 @@ impl Window {
     pub(super) fn mount_rows(&mut self, view: Value) -> Result<()> {
         // Coalesce thumb jumps. A late reply must never replace the
         // controls under the pointer with a now off-screen slice.
-        if !self.current_slice(&view) {
+        if self.viewport.coasting() || !self.current_slice(&view) {
             self.viewport.sync_worker.set(true);
             return Ok(());
         }
@@ -112,6 +151,15 @@ impl Window {
         Ok(())
     }
     pub(super) fn update_viewport(&mut self) -> Result<()> {
+        // An idle archive has no file watcher. Wake the Windows message loop
+        // for the final mount even if no more pointer events arrive.
+        if self.viewport.wake_armed && !self.viewport.coasting() {
+            unsafe {
+                KillTimer(self.ui.hwnd, GLIDE_TIMER);
+            }
+            self.viewport.wake_armed = false;
+        }
+
         if self.settings
             || self.expanded
             || self.is("computer")
@@ -124,7 +172,7 @@ impl Window {
         if let Some(y) = self.viewport.anchor.take() {
             self.scroll_to(y);
         }
-        if self.pending.is_some() || self.quitting || self.editing {
+        if self.quitting || self.editing {
             return Ok(());
         }
         let clip = self.bounds(c"files");
@@ -133,6 +181,21 @@ impl Window {
         }
         let (cols, h) = self.virtual_geometry();
         let first = (self.scroll_top() / h).floor() as usize;
+        // Paint gap canvases until the thumb settles instead of repeatedly
+        // rebinding controls and disrupting native scroll inertia.
+        let changed = self.viewport.motion.line != first;
+        self.viewport.motion.observe(first, Instant::now());
+        if changed && self.live && self.viewport.coasting() {
+            self.viewport.wake_armed = unsafe {
+                SetTimer(self.ui.hwnd, GLIDE_TIMER, SETTLE.as_millis() as u32, None) != 0
+            };
+            if !self.viewport.wake_armed {
+                self.viewport.motion.active = false;
+            }
+        }
+        if self.pending.is_some() || self.viewport.coasting() {
+            return Ok(());
+        }
         let visible = ((clip.b - clip.t) / h).ceil() as usize + 1;
         let lead = usize::from(self.is("canUp"));
         let total = self.index("count");
@@ -223,6 +286,7 @@ impl Window {
                 )
                 .into());
             }
+            self.verify_continuous_scroll(out)?;
             for pos in [96, 100, 93, 7701, 10016, 0, 4096] {
                 if pos == 7701 {
                     // A new thumb position can arrive before the last worker reply.
@@ -276,6 +340,9 @@ impl Window {
                     self.command(Command::new("none"))?;
                     self.wait_ready()?;
                 }
+                if mode == 0 && pos == 4096 {
+                    self.verify_list_zoom(out)?;
+                }
                 if mode == 0 && pos == 10016 {
                     self.shot(out, "virtual-end")?;
                 }
@@ -299,4 +366,20 @@ fn complete_visual_lines() {
             }
         }
     }
+}
+
+#[test]
+fn continuous_scroll_settles_after_last_change() {
+    let mut m = Motion::default();
+    let t = Instant::now();
+    m.observe(1, t);
+    assert!(!m.moving(t));
+    for i in 1..=240 {
+        let now = t + Duration::from_millis(8 * i);
+        m.observe((1 + i.min(240 - i)) as usize, now);
+        assert!(m.moving(now));
+    }
+    let last = t + Duration::from_millis(1920);
+    m.observe(1, last + Duration::from_millis(80));
+    assert!(!m.moving(last + SETTLE));
 }

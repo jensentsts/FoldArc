@@ -168,7 +168,52 @@ pub fn icon(ui: &Ui, h: H, name: &str) -> Result<()> {
     Ok(())
 }
 
+// The custom caption and the task switcher use separate icon sources.
+// LR_SHARED keeps both handles valid for the lifetime of the executable.
+#[cfg(target_env = "msvc")]
+fn window_icons(ui: &Ui, verify: bool) -> Result<()> {
+    use windows_sys::Win32::{
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{HiDpi::GetSystemMetricsForDpi, WindowsAndMessaging::*},
+    };
+    unsafe {
+        let module = GetModuleHandleW(null());
+        let scale = (ui.api.window_dpi_scale)(ui.win);
+        let dpi = (scale * 96.).round().clamp(96., 768.) as u32;
+        for (kind, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let size = GetSystemMetricsForDpi(metric, dpi);
+            let icon = LoadImageW(
+                module,
+                std::ptr::without_provenance(1),
+                IMAGE_ICON,
+                size,
+                size,
+                LR_SHARED,
+            );
+            if icon.is_null() {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            if verify {
+                if SendMessageW(ui.hwnd, WM_GETICON, kind as usize, 0) != icon as isize {
+                    return Err(format!("Window icon mismatch ({size}px)").into());
+                }
+            } else {
+                SendMessageW(ui.hwnd, WM_SETICON, kind as usize, icon as isize);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn verify_icons(_ui: &Ui) -> Result<()> {
+    #[cfg(target_env = "msvc")]
+    window_icons(_ui, true)?;
+    Ok(())
+}
+
 pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
+    #[cfg(target_env = "msvc")]
+    let _ = window_icons(ui, false);
     let api = &ui.api;
     let bar = ui.find(c"caption");
     let mut logo =

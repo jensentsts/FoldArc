@@ -169,13 +169,18 @@ impl Window {
             if ScreenToClient(self.ui.hwnd, &mut pt) == 0 {
                 return (f32::NEG_INFINITY, f32::NEG_INFINITY);
             }
-            let dpi = (self.ui.api.window_dpi_scale)(self.ui.win);
-            let dpi = if dpi.is_finite() && dpi > 0.0 {
-                dpi
-            } else {
-                GetDpiForWindow(self.ui.hwnd).max(96) as f32 / 96.0
-            };
-            (pt.x as f32 / dpi, pt.y as f32 / dpi)
+        }
+        let scale = self.pointer_scale();
+        (pt.x as f32 / scale, pt.y as f32 / scale)
+    }
+    // During WM_DPICHANGED the renderer and the monitor can briefly disagree.
+    // Use the scale of the currently rendered widgets for both hit testing and cards.
+    pub(super) fn pointer_scale(&self) -> f32 {
+        let scale = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        if scale.is_finite() && scale > 0. {
+            scale
+        } else {
+            unsafe { GetDpiForWindow(self.ui.hwnd).max(96) as f32 / 96.0 }
         }
     }
     pub(super) fn bounds(&self, key: &CStr) -> Rect {

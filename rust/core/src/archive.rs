@@ -434,8 +434,13 @@ impl Catalog {
         let ids = (0..self.len())
             .filter(|&id| !self.is_dir(id))
             .collect::<Vec<_>>();
+        let mut done = 0;
+        cancel.report(0, ids.len());
         self.visit(&ids, password, cancel, |id, data| {
-            copy_checked(data, &mut io::sink(), self.size(id), cancel)
+            copy_checked(data, &mut io::sink(), self.size(id), cancel)?;
+            done += 1;
+            cancel.report(done, ids.len());
+            Ok(())
         })
     }
 
@@ -493,6 +498,8 @@ impl Catalog {
                 ids.push(i);
             }
         }
+        let mut done = 0;
+        cancel.report(0, ids.len() + 1);
         self.visit(&ids, password, cancel, |id, data| {
             let target = staging.path().join(self.relative(id));
             if let Some(folder) = target.parent() {
@@ -501,6 +508,8 @@ impl Catalog {
             let mut out = BufWriter::new(File::create_new(target)?);
             copy_checked(data, &mut out, self.size(id), cancel)?;
             out.flush()?;
+            done += 1;
+            cancel.report(done, ids.len() + 1);
             Ok(())
         })?;
         cancel.check()?;

@@ -16,6 +16,9 @@ pub(super) struct Glide(Rc<RefCell<Scene>>);
 #[derive(Default)]
 struct Scene {
     source: Option<GlideSource>,
+    cache: RowCache,
+    utf16: Vec<u16>,
+    sample: Option<Duration>,
     paint: Option<Paint>,
     grid: Value,
     lead: usize,
@@ -23,6 +26,52 @@ struct Scene {
     dark: bool,
     drawn: std::ops::Range<usize>,
     selected: Option<usize>,
+}
+// Keep only the visible interval, reusing rows and formatted timestamps.
+#[derive(Default)]
+struct RowCache {
+    start: usize,
+    rows: std::collections::VecDeque<Value>,
+}
+impl RowCache {
+    fn update<I: DoubleEndedIterator<Item = Value>>(
+        &mut self,
+        start: usize,
+        limit: usize,
+        mut fetch: impl FnMut(usize, usize) -> I,
+    ) {
+        let end = start + limit;
+        let old_end = self.start + self.rows.len();
+        if start >= old_end || end <= self.start {
+            self.rows.clear();
+            self.start = start;
+        }
+        if start > self.start {
+            self.rows.drain(..start - self.start);
+        } else if start < self.start {
+            for row in fetch(start, self.start - start).rev() {
+                self.rows.push_front(row);
+            }
+        }
+        self.start = start;
+        self.rows.truncate(limit);
+        if self.rows.len() < limit {
+            self.rows
+                .extend(fetch(start + self.rows.len(), limit - self.rows.len()));
+        }
+    }
+    fn fetch(
+        source: &GlideSource,
+        start: usize,
+        len: usize,
+    ) -> impl DoubleEndedIterator<Item = Value> {
+        source.rows(start, len).into_iter().map(|mut row| {
+            if let Some(sec) = row["mtime"].as_u64() {
+                row["modified"] = Value::String(layout::modified(sec));
+            }
+            row
+        })
+    }
 }
 #[derive(Clone, Copy)]
 struct Paint {
@@ -46,7 +95,11 @@ extern "C" fn draw(widget: H, ctx: Context, r: Rect, _: Context) {
         return;
     };
     if let Some(p) = scene.paint {
+        let timer = scene.sample.map(|_| Instant::now());
         p.render(&mut scene, widget, ctx, r);
+        if let (Some(timer), Some(sample)) = (timer, scene.sample.as_mut()) {
+            *sample += timer.elapsed();
+        }
     }
 }
 
@@ -86,7 +139,9 @@ impl Paint {
         let end = ((bottom - base.t) / self.h).ceil() as usize * self.cols;
         let start = first.saturating_sub(s.lead);
         let limit = end.saturating_sub(s.lead + start).min(1024);
-        let rows = source.rows(start, limit);
+        s.cache
+            .update(start, limit, |i, n| RowCache::fetch(source, i, n));
+        let rows = &s.cache.rows;
         s.drawn = start..start + rows.len();
         let (main, sub, selected) = if s.dark {
             (0xf5f5f5, 0xd0d0d0, 0x414141)
@@ -104,13 +159,16 @@ impl Paint {
             _ => 13.,
         };
         let fill = |b, c| unsafe { (self.fill)(ctx, b, color(c)) };
-        let text = |name: &str, b: Rect, c, align| {
+        let mut text = |name: &str, b: Rect, c, align| {
             if !name.is_empty() && b.r > b.l {
-                unsafe { (self.text)(ctx, wide(name).as_ptr(), b, color(c), font, align, 0) }
+                s.utf16.clear();
+                s.utf16.extend(name.encode_utf16().chain([0]));
+                unsafe { (self.text)(ctx, s.utf16.as_ptr(), b, color(c), font, align, 0) }
             }
         };
-        let parent = serde_json::json!({"name":s.parent,"iconName":"dir"});
-        let back = (first == 0 && s.lead == 1).then_some(&parent);
+        let parent = (first == 0 && s.lead == 1)
+            .then(|| serde_json::json!({"name":s.parent,"iconName":"dir"}));
+        let back = parent.as_ref();
         for (i, row) in back.into_iter().chain(rows.iter()).enumerate() {
             let slot = first + i;
             let x = r.l + (slot % self.cols) as f32 * width;
@@ -171,16 +229,7 @@ impl Paint {
                         continue;
                     }
                     let key = col["Key"].as_str().unwrap_or_default();
-                    let date;
-                    let v = if key == "modified" {
-                        date = row["mtime"]
-                            .as_u64()
-                            .map(layout::modified)
-                            .unwrap_or_default();
-                        &date
-                    } else {
-                        row[key].as_str().unwrap_or_default()
-                    };
+                    let v = row[key].as_str().unwrap_or_default();
                     text(
                         v,
                         rect(l, y, l + w - 8., y + h),
@@ -195,9 +244,12 @@ impl Paint {
 }
 
 impl Viewport {
-    pub(in crate::desktop) fn set_source(&self, source: Option<GlideSource>) {
+    pub(in crate::desktop) fn set_source(&mut self, source: Option<GlideSource>) {
         self.sync_worker.set(false);
-        self.glide.0.borrow_mut().source = source;
+        self.motion = Motion::default();
+        let mut scene = self.glide.0.borrow_mut();
+        scene.cache.rows.clear();
+        scene.source = source;
     }
 }
 
@@ -294,6 +346,62 @@ impl Window {
         self.viewport.sync_worker.set(true);
         Ok(())
     }
+    pub(super) fn verify_continuous_scroll(&mut self, out: &Path) -> Result<()> {
+        let old = self.scroll_top();
+        let (cols, h) = self.virtual_geometry();
+        let lead = usize::from(self.is("canUp"));
+        let file = wide(
+            &out.join(format!("scroll-{}.png", self.mode))
+                .to_string_lossy(),
+        );
+        let mut paint = Vec::new();
+        let mut capture = Vec::new();
+        // Hold back worker replies while sampling successive frames. Include
+        // sub-row advances, overlap in both directions and a cold start.
+        for n in (0..12).chain((1..=12).rev()) {
+            let line = 2000 / cols + n / 2;
+            let y = line as f32 * h + if n % 2 == 0 { 0. } else { (h / 2.).floor() };
+            let pos = line * cols - lead;
+            self.scroll_to(y);
+            let scene = &self.viewport.glide.0;
+            scene.borrow_mut().sample = Some(Duration::ZERO);
+            scene.borrow_mut().drawn = 0..0;
+            let now = Instant::now();
+            let status = unsafe { (self.ui.api.debug_screenshot)(self.ui.win, file.as_ptr()) };
+            capture.push(now.elapsed().as_micros());
+            let mut scene = scene.borrow_mut();
+            paint.push(scene.sample.take().unwrap_or_default().as_micros());
+            if status != 0 || !scene.drawn.contains(&pos) || (self.scroll_top() - y).abs() > 1. {
+                return Err(format!(
+                    "scroll mode={} y={y} actual={} expected={pos} drawn={:?}",
+                    self.mode,
+                    self.scroll_top(),
+                    scene.drawn
+                )
+                .into());
+            }
+            let row = scene
+                .cache
+                .rows
+                .get(pos - scene.cache.start)
+                .ok_or("visible row missing from cache")?;
+            if row["name"] != format!("item{pos:05}.txt") {
+                return Err(format!("stale row at {pos}").into());
+            }
+        }
+        self.scroll_to(old);
+        let stats = |mut v: Vec<u128>| {
+            v.sort_unstable();
+            serde_json::json!({"p50":v[v.len().div_ceil(2)-1],"p95":v[(95*v.len()).div_ceil(100)-1],"max":v.last()})
+        };
+        let report = serde_json::json!({"mode":self.mode,"frames":paint.len(),
+            "offline_gap_draw_us":stats(paint),"offline_screenshot_including_png_us":stats(capture)});
+        std::fs::write(
+            out.join(format!("scroll-{}.json", self.mode)),
+            report.to_string(),
+        )?;
+        Ok(())
+    }
     pub(super) fn verify_glide(&mut self, out: &Path, pos: usize) -> Result<()> {
         self.viewport.glide.0.borrow_mut().drawn = 0..0;
         self.viewport.glide.0.borrow_mut().selected = None;
@@ -335,5 +443,35 @@ impl Window {
             }
         }
         Ok(())
+    }
+}
+
+#[test]
+fn overlapping_scroll_fetches_only_new_rows() {
+    let mut cache = RowCache::default();
+    for (start, len, expected) in [
+        (100, 20, 20),
+        (100, 20, 0),
+        (101, 20, 1),
+        (97, 26, 6),
+        (99, 20, 0),
+        (998, 20, 2),
+        (997, 3, 1),
+        (0, 8, 8),
+    ] {
+        let mut fetched = 0;
+        cache.update(start, len, |i, n| {
+            let range = i..(i + n).min(1000);
+            fetched += range.len();
+            range.map(Value::from)
+        });
+        assert_eq!(fetched, expected);
+        assert!(
+            cache
+                .rows
+                .iter()
+                .cloned()
+                .eq((start..(start + len).min(1000)).map(Value::from))
+        );
     }
 }

@@ -933,3 +933,4 @@ PCB 走线与原理图连线|PCB tracks and schematic wiring|基板配線と回�
 正式版|Stable releases|正式版
 文件正在使用|File in use|ファイルは使用中です
 磁盘空间不足|Not enough disk space|ディスクの空き容量が足りません
+正在更新文件关联…|Updating file associations…|ファイルの関連付けを更新中…

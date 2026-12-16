@@ -38,6 +38,7 @@ fn verify(out: &Path) -> Result<()> {
         include_bytes!("../../../../src/ui/assets/foldarc.png"),
     )?;
     app.shot(out, "home")?;
+    events::verify_icons(&app.ui)?;
     app.click(c"explore", false)?;
     if !app.is("computer") {
         return Err("首页跳转失败".into());
@@ -200,6 +201,18 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "delete-options")?;
     app.click(c"tab1", false)?;
     app.shot(out, "explorer-options")?;
+    app.show_progress("updateMenu")?;
+    app.update_progress(Some(43))?;
+    app.capture_feedback(out, "explorer-progress")?;
+    let fill = app.bounds(c"taskFill");
+    if (fill.l - 8.).abs() > 1.
+        || ((fill.r - fill.l) - (app.width as f32 - 16.) * 0.43).abs() > 2.
+        || fill.b < app.height as f32 - 5.
+    {
+        return Err(format!("底部进度位置异常 {fill:?}").into());
+    }
+    app.busy = false;
+    app.ui.set(c"busy", &false)?;
     app.click(c"tab0", false)?;
     app.click(c"lang1", false)?;
     app.shot(out, "english")?;
@@ -217,6 +230,7 @@ fn verify(out: &Path) -> Result<()> {
         return Err("缩放示例没有生效".into());
     }
     app.click(c"demoReset", false)?;
+    app.verify_mouse_zoom(out)?;
     app.registry.add(include_bytes!(
         "../../../../docs/examples/hex-preview.faplug"
     ))?;
@@ -364,7 +378,7 @@ impl Window {
             if !self.notice.is_empty() {
                 return Err(self.notice.clone().into());
             }
-            if self.pending.is_none() {
+            if self.pending.is_none() && !self.viewport.coasting() {
                 return Ok(());
             }
             if start.elapsed() > Duration::from_secs(15) {
@@ -373,6 +387,24 @@ impl Window {
             std::thread::sleep(Duration::from_millis(2));
         }
     }
+    fn click_release(&mut self, id: &CStr) -> Result<()> {
+        let scroll = self.ui.find(c"aboutScroll");
+        unsafe {
+            (self.ui.api.debug_scroll_set)(scroll, 0.);
+        }
+        self.ui.paint();
+        let list = self.bounds(c"aboutScroll");
+        let row = self.bounds(id);
+        if row.b > list.b {
+            let top = (row.t + row.b - list.t - list.b) * 0.5;
+            unsafe {
+                (self.ui.api.debug_scroll_set)(scroll, top);
+            }
+            self.ui.paint();
+        }
+        self.click(id, false)
+    }
+
     pub(super) fn click(&mut self, id: &CStr, double: bool) -> Result<()> {
         self.ui.paint();
         let h = self.ui.find(id);
@@ -469,6 +501,7 @@ impl Window {
             if dpi == 144 {
                 self.shot(out, "directory-150")?;
             }
+            self.verify_scaled_hover(out, dpi, (x, y))?;
             self.verify_pointer_box(out, dpi, scale, y)?;
         }
         Ok(())
@@ -752,7 +785,7 @@ impl Window {
         }
         self.shot(out, "release-preview")?;
         self.click(c"releaseBack", false)?;
-        self.click(c"stableRelease0", false)?;
+        self.click_release(c"stableRelease0")?;
         if !self.release_detail {
             return Err("正式版记录没有展开".into());
         }
@@ -766,14 +799,8 @@ impl Window {
             ("stableRelease", releases::count(true)),
         ] {
             for i in 0..count {
-                if prefix == "stableRelease" {
-                    unsafe {
-                        (self.ui.api.debug_scroll_set)(self.ui.find(c"aboutScroll"), 400.);
-                    }
-                    self.ui.paint();
-                }
                 let name = std::ffi::CString::new(format!("{prefix}{i}"))?;
-                self.click(&name, false)?;
+                self.click_release(&name)?;
                 if !self.release_detail {
                     return Err(format!("版本记录未展开 {name:?}").into());
                 }

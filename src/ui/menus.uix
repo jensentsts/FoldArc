@@ -1,10 +1,12 @@
 <menu id="ctx_items" defer-items="true">
- <menuitem id="1101" v-if="ctx.single" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1101" v-if="ctx.single&&ctx.folder" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开文件夹</label></menuitem>
+ <menuitem id="1601" v-if="ctx.single&&ctx.archive" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@zip--><label>打开压缩包</label></menuitem>
+ <menuitem id="1602" v-if="ctx.single&&!ctx.folder&&!ctx.archive" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@file--><label>打开文件</label></menuitem>
  <menuitem id="1251" v-if="ctx.single&&!ctx.folder&&ctx.archive&&ctx.real" @click="doIt('context',0,'archiveSmart')"><!--@smart--><label>智能解压</label></menuitem>
  <menuitem id="1102" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'asArchive')"><!--@zip--><label>以压缩包打开</label></menuitem>
  <menuitem id="1103" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
  <menuitem id="1104" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
- <separator/>
+ <separator v-if="ctx.single"/>
  <menuitem id="1105" shortcut="Ctrl+X" @click="doIt('context',0,'cutFiles')"><!--@cut--><label>剪切</label></menuitem>
  <menuitem id="1106" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@copy--><label>复制</label></menuitem>
  <menuitem id="1107" v-if="ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
@@ -23,8 +25,11 @@
  <menu><!--@grid--><label>更多</label>
  <menuitem id="1116" v-if="ctx.single&&(ctx.folder||ctx.archive)" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
  <menuitem id="1117" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
- <menuitem id="1118" @click="doIt('context',0,'showFolder')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+ <menuitem id="1603" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'chooseApp')"><!--@external--><label>选择应用打开…</label></menuitem>
+ <menuitem id="1118" @click="doIt('context',0,'revealItems')"><!--@explorer--><label>在文件资源管理器中显示</label></menuitem>
  <menuitem id="1119" v-if="cfg.DeleteMode!=2" shortcut="Shift+Del" @click="doIt('context',0,'permanentMenu')"><!--@trash--><label>永久删除…</label></menuitem>
+ <separator/>
+ <menuitem id="1604" @click="doIt('context',0,'shellItems')"><!--@display--><label>显示系统菜单…</label></menuitem>
  </menu>
 </menu>
 <menu id="ctx_background" defer-items="true">
@@ -54,6 +59,8 @@
  <menuitem id="1135" @click="doIt('context',0,'copyPath')"><!--@copy--><label>复制路径</label></menuitem>
  <menuitem id="1136" @click="doIt('context',0,'pin')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <menuitem id="1137" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在系统文件管理器中打开</label></menuitem>
+ <separator/>
+ <menuitem id="1605" @click="doIt('context',0,'shellBackground')"><!--@display--><label>显示系统菜单…</label></menuitem>
  </menu>
 </menu>
 <menu id="ctx_bin" defer-items="true">
@@ -64,7 +71,8 @@
  <menuitem id="1514" @click="doIt('context',0,'binProperties')"><!--@info--><label>回收站属性</label></menuitem>
 </menu>
 <menu id="ctx_target" defer-items="true">
- <menuitem id="1138" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1138" v-if="!ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1607" v-if="ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@drive--><label>打开驱动器</label></menuitem>
  <menuitem id="1139" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
  <menuitem id="1140" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <separator/>
@@ -73,6 +81,8 @@
  <separator/>
  <menuitem id="1143" shortcut="Alt+Enter" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
  <menuitem id="1144" @click="doIt('context',0,'exploreTarget')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+ <separator/>
+ <menuitem id="1606" @click="doIt('context',0,'shellTarget')"><!--@display--><label>显示系统菜单…</label></menuitem>
 </menu>
 <menu id="ctx_treeBlank" defer-items="true">
  <menuitem id="1145" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@box--><label>新建压缩包</label></menuitem>
@@ -108,6 +118,12 @@
 <menu id="ctx_branch" defer-items="true">
  <menuitem id="1165" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开文件夹</label></menuitem>
  <menuitem id="1166" @click="doIt('context',0,'copyBranch')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1608" v-if="ctx.real" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
+ <menuitem id="1609" v-if="ctx.real" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
+ <menuitem id="1610" v-if="ctx.real" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <menuitem id="1611" v-if="ctx.real" shortcut="Alt+Enter" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
+ <menuitem id="1612" v-if="ctx.real" @click="doIt('context',0,'exploreTarget')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+ <menuitem id="1613" v-if="ctx.real" @click="doIt('context',0,'shellTarget')"><!--@display--><label>显示系统菜单…</label></menuitem>
 </menu>
 <menu id="ctx_parent" defer-items="true">
  <menuitem id="1167" shortcut="Backspace" @click="doIt('context',0,'up')"><!--@up--><label>上一级</label></menuitem>

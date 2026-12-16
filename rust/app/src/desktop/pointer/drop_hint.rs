@@ -300,6 +300,20 @@ impl Window {
             });
         self.show_hint(hint)
     }
+    pub(in crate::desktop) fn verify_scaled_hover(
+        &mut self,
+        out: &Path,
+        dpi: usize,
+        pos: (f32, f32),
+    ) -> Result<()> {
+        let paths = [PathBuf::from(self.get("target")).join("Notes.txt")];
+        let target = ole::Registration::register(self.ui.hwnd)?;
+        target.cross_window(self, pos, &paths, out, Some(dpi))?;
+        if self.pointer.hint.is_some() {
+            return Err(format!("Drag hint survived leave at DPI {dpi}").into());
+        }
+        Ok(())
+    }
     pub(in crate::desktop) fn verify_drop_hint(
         &mut self,
         out: &Path,

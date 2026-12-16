@@ -377,8 +377,10 @@ impl Draft {
         } else {
             let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
             let mut originals = HashMap::new();
-            for item in &self.items {
+            let total = self.items.len() + 1;
+            for (index, item) in self.items.iter().enumerate() {
                 cancel.check()?;
+                cancel.report(index - originals.len(), total);
                 match &item.source {
                     Source::Member(id) => {
                         originals.insert(*id, item);
@@ -406,10 +408,15 @@ impl Draft {
             }
             if let Some(c) = &self.original {
                 let ids = originals.keys().copied().collect::<Vec<_>>();
+                let mut copied = self.items.len() - ids.len();
                 c.visit(&ids, options.input_password, cancel, |id, src| {
-                    writer.append(originals[&id], src, &options, cancel)
+                    writer.append(originals[&id], src, &options, cancel)?;
+                    copied += 1;
+                    cancel.report(copied, total);
+                    Ok(())
                 })?;
             }
+            cancel.report(self.items.len(), total);
             writer.finish()?;
         }
         temp.as_file().sync_all()?;

@@ -57,7 +57,7 @@ pub fn read(dir: &Path) -> Value {
                     && item.as_u64().is_some_and(|n| {
                         n <= match key.as_str() {
                             "Format" => 23,
-                            "Zoom" => 160,
+                            "Zoom" => 200,
                             "HiddenColumns" => 62,
                             "Mode" | "Level" | "HistoryDays" | "StationDays" | "HistorySize"
                             | "StationSize" => 3,

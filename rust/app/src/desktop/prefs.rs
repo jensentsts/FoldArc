@@ -26,10 +26,7 @@ impl Window {
             (ui.api.page_set_locale)(ui.page, name.as_ptr());
             let img = ui.find(c"picture");
             (ui.api.gh_img_view_set_checkerboard)(img, i32::from(self.cfg["Checker"] == true));
-            (ui.api.gh_img_view_set_wheel_zoom_enabled)(
-                img,
-                i32::from(self.cfg["WheelZoom"] == true),
-            );
+            (ui.api.gh_img_view_set_wheel_zoom_enabled)(img, 0);
             (ui.api.gh_img_view_set_wheel_zoom_smooth_ms)(
                 img,
                 if self.cfg["Smooth"] == true {

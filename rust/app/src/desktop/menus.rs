@@ -3,7 +3,7 @@ use serde_json::json;
 impl Window {
     pub(super) fn preference(&mut self, id: usize, key: &str) -> Result<()> {
         match key {
-            "zoom" => self.cfg["Zoom"] = json!(id.clamp(70, 160)),
+            "zoom" => self.cfg["Zoom"] = json!(id.clamp(70, 200)),
             "mode" => {
                 if !self.panel.is_empty() {
                     self.close_panel()?;

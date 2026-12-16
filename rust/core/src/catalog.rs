@@ -15,15 +15,33 @@ pub const MAX_ITEMS: usize = 1_000_000;
 const MAX_NAMES: usize = 128 << 20;
 
 #[derive(Clone, Default, Debug)]
-pub struct Cancel(Arc<AtomicBool>);
+pub struct Cancel(Arc<TaskState>);
+
+#[derive(Default, Debug)]
+struct TaskState {
+    stopped: AtomicBool,
+    // Zero means a total has not been reported. Keep this independent of
+    // cancellation so the UI can sample without blocking the worker.
+    progress: AtomicUsize,
+}
 
 impl Cancel {
+    pub fn report(&self, done: usize, total: usize) {
+        if total != 0 {
+            let value = (done.min(total) as u128 * 100 / total as u128) as usize;
+            self.0.progress.store(value + 1, Ordering::Relaxed);
+        }
+    }
+    pub fn percent(&self) -> Option<usize> {
+        self.0.progress.load(Ordering::Relaxed).checked_sub(1)
+    }
+
     pub fn stop(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.stopped.store(true, Ordering::Release);
     }
 
     pub fn check(&self) -> Result<()> {
-        if self.0.load(Ordering::Acquire) {
+        if self.0.stopped.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "操作已取消").into());
         }
         Ok(())
@@ -535,4 +553,20 @@ fn savings_order_handles_overhead_and_unknown_sizes() -> Result<()> {
     assert_eq!(c.order(ROOT, Sort::Ratio, false, "")?, [2, 0, 1, 3, 4]);
     assert_eq!(&c.order(ROOT, Sort::Ratio, true, "")?[..3], &[1, 0, 2]);
     Ok(())
+}
+
+#[test]
+fn worker_progress_distinguishes_zero_from_unknown() {
+    let task = Cancel::default();
+    let observer = task.clone();
+    task.report(0, 0);
+    assert_eq!(observer.percent(), None);
+    task.report(0, 1);
+    assert_eq!(observer.percent(), Some(0));
+    task.report(2, 3);
+    assert_eq!(observer.percent(), Some(66));
+    task.report(usize::MAX, 123);
+    assert_eq!(observer.percent(), Some(100));
+    observer.stop();
+    assert!(task.check().is_err());
 }

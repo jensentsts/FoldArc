@@ -99,16 +99,28 @@ fn items(exe: &Path, classic: bool) -> Result<Vec<Item>> {
     let mut out = Vec::new();
     let icon = format!("\"{path}\",0");
     if classic {
-        for kind in ["*", "Directory"] {
-            let key = format!(r"Software\Classes\{kind}\shell\FoldArc.Rust.Pack");
+        let mut verb = |kind: &str, action: &str, args: &str, title: &str| {
+            let key = format!(r"Software\Classes\{kind}\shell\FoldArc.Rust.{action}");
             out.push(Item::new(
                 format!(r"{key}\command"),
                 "",
-                &format!("\"{path}\" --pack \"%1\""),
+                &format!("\"{path}\" {args}\"%1\""),
             ));
             out.push(Item::new(&key, "Icon", &icon));
             out.push(Item::new(&key, "MultiSelectModel", "Single"));
-            out.push(Item::new(&key, "", "用叠卷压缩…"));
+            out.push(Item::new(&key, "", title));
+        };
+        for kind in ["*", "Directory"] {
+            verb(kind, "Pack", "--pack ", "用叠卷压缩…");
+        }
+        verb("Directory", "Browse", "", "在叠卷中浏览");
+        for ext in EXTENSIONS.split_whitespace() {
+            verb(
+                &format!(r"SystemFileAssociations\.{ext}"),
+                "Open",
+                "",
+                "用叠卷打开",
+            );
         }
     } else {
         out.push(Item::new(
@@ -173,11 +185,12 @@ fn changes(
     Ok(pending)
 }
 
-fn update(classic: bool, on: bool) -> Result<()> {
+pub(super) fn update(classic: bool, on: bool, cancel: &Cancel) -> Result<()> {
     let list = items(&std::env::current_exe()?, classic)?;
     let plan = changes(&list, on, Item::read)?;
     for (i, item) in plan.iter().enumerate() {
-        if let Err(e) = item.write(on) {
+        cancel.report(i, plan.len());
+        if let Err(e) = cancel.check().and_then(|_| item.write(on)) {
             for prior in plan[..i].iter().rev() {
                 if let Ok(current) = prior.read()
                     && (if on {
@@ -192,6 +205,7 @@ fn update(classic: bool, on: bool) -> Result<()> {
             return Err(e);
         }
     }
+    cancel.report(plan.len(), plan.len());
     unsafe {
         SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, null(), null());
     }
@@ -205,7 +219,19 @@ impl Window {
         let exe = std::env::current_exe()?;
         for (key, classic) in [(c"openWith", false), (c"classicVerb", true)] {
             let list = items(&exe, classic)?;
-            let enabled = changes(&list, true, Item::read).is_ok_and(|d| d.is_empty());
+            let missing = changes(&list, true, Item::read);
+            let enabled = missing.as_ref().is_ok_and(|d| d.is_empty());
+            if classic {
+                let status = match missing {
+                    Ok(d) if d.is_empty() => "已注册",
+                    Ok(d) if d.len() == list.len() => "未启用",
+                    Ok(_) => "待修复",
+                    Err(_) => "注册冲突或不可读",
+                };
+                self.ui.set(c"classicStatus", &status)?;
+                self.ui
+                    .set(c"removeClassic", &(enabled || status == "待修复"))?;
+            }
             self.ui.set(key, &enabled)?;
         }
         Ok(())
@@ -221,17 +247,38 @@ impl Window {
             "menuOff" => (true, false),
             _ => return Ok(()),
         };
-        update(classic, on)?;
-        self.explorer_status()?;
-        if action == "defaults" {
-            shell::open_external(self.ui.hwnd, Path::new("ms-settings:defaultapps"))?;
-        }
-        Ok(())
+        let op = if classic {
+            "updateMenu"
+        } else {
+            "updateAssociations"
+        };
+        self.dispatch(Command {
+            id: usize::from(on),
+            ..Command::new(op)
+        })?;
+        self.show_progress(op)
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_classic_menu_preserves_existing_pack_verbs() -> Result<()> {
+        let list = items(Path::new(r"D:\便携 版\FoldArc.exe"), true)?;
+        let old = |i: &Item| Ok(i.key.contains("FoldArc.Rust.Pack").then(|| i.value.clone()));
+        let add = changes(&list, true, old)?;
+        assert_eq!(add.len(), 4 * (1 + EXTENSIONS.split_whitespace().count()));
+        assert!(add.iter().any(|i| {
+            i.key
+                .ends_with(r"Directory\shell\FoldArc.Rust.Browse\command")
+        }));
+        assert!(add.iter().any(|i| {
+            i.key
+                .ends_with(r"SystemFileAssociations\.zip\shell\FoldArc.Rust.Open\command")
+        }));
+        assert_eq!(changes(&list, false, old)?.len(), 8);
+        Ok(())
+    }
     #[test]
     fn association_plan_is_reversible_and_owner_scoped() -> Result<()> {
         for classic in [false, true] {
@@ -257,7 +304,10 @@ mod tests {
                             .starts_with("\"C:\\Some path\\叠卷\\FoldArc.exe\" ")
                     );
                     assert!(item.value.ends_with("\"%1\""));
-                    assert_eq!(item.value.contains("--pack"), classic);
+                    assert_eq!(
+                        item.value.contains("--pack"),
+                        item.key.ends_with(r"FoldArc.Rust.Pack\command")
+                    );
                 }
             }
         }

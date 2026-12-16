@@ -52,6 +52,7 @@ use worker::{Answer, Content, Workers};
 const PAGE: &str = include_str!(concat!(env!("OUT_DIR"), "/main.uix"));
 const REFRESH: usize = 0xFA17;
 const TIMER: usize = 0xFA16;
+const ZOOM_SAVE: usize = 0xFA71;
 
 struct Pending {
     overwrite: Option<PathBuf>,
@@ -492,6 +493,15 @@ impl Window {
                         self.read_preview();
                     }
                 }
+                Answer::Explorer(open_defaults) => {
+                    self.explorer_status()?;
+                    if open_defaults && !self.quitting {
+                        shell::open_external(
+                            self.ui.hwnd,
+                            std::path::Path::new("ms-settings:defaultapps"),
+                        )?;
+                    }
+                }
                 Answer::Outbound(paths) => {
                     if pending.op == "exportCopy" {
                         fileops::copy(self.ui.hwnd as usize, &paths, false)?;
@@ -549,6 +559,13 @@ impl Window {
             return Ok(true);
         }
         self.route_navigation(msg)
+    }
+    fn defer_zoom_save(&self) {
+        if self.live {
+            unsafe {
+                SetTimer(self.ui.hwnd, ZOOM_SAVE, 320, None);
+            }
+        }
     }
     fn pump(&mut self) -> Result<()> {
         self.check_columns()?;
@@ -689,18 +706,31 @@ impl Window {
                         }
                     }
                 }
-                if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == REFRESH {
+                if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == ZOOM_SAVE {
+                    KillTimer(self.ui.hwnd, ZOOM_SAVE);
+                    if let Err(e) = self.persist() {
+                        self.notice(&e.to_string())?;
+                    }
+                } else if msg.hwnd == self.ui.hwnd
+                    && msg.message == WM_TIMER
+                    && msg.wParam == REFRESH
+                {
                     if let Err(e) = self.refresh_tick() {
                         self.notice(&e.to_string())?;
                     }
                 } else if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == TIMER
                 {
-                    KillTimer(self.ui.hwnd, TIMER);
                     if let Some(job) = &self.pending
                         && job.op != "viewport"
                     {
-                        let op = job.op.clone();
-                        self.show_progress(&op)?;
+                        let percent = job.cancel.percent();
+                        if !self.busy {
+                            let op = job.op.clone();
+                            self.show_progress(&op)?;
+                        }
+                        self.update_progress(percent)?;
+                    } else {
+                        KillTimer(self.ui.hwnd, TIMER);
                     }
                 } else if msg.message != worker::WAKE {
                     TranslateMessage(&msg);

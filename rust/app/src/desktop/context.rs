@@ -11,10 +11,12 @@ pub(super) struct Target {
     path: PathBuf,
     op: String,
     name: String,
+    selection: Vec<PathBuf>,
 }
 impl Target {
     fn from(v: &Value) -> Self {
         Self {
+            selection: Vec::new(),
             id: v["id"].as_u64().unwrap_or_default() as usize,
             path: v["path"].as_str().unwrap_or_default().into(),
             op: v["op"].as_str().unwrap_or_default().into(),
@@ -107,6 +109,13 @@ impl Window {
                     target.path = self.item_path(r);
                 }
                 single = r["selected"] != true || self.view["selected"] == 1;
+                if self.is("local") {
+                    target.selection = if single {
+                        vec![target.path.clone()]
+                    } else {
+                        self.selected_paths()
+                    };
+                }
                 folder = r["icon"] == "folder";
                 archive = r["iconName"] == "archive"
                     && (!foldarc_core::catalog::Format::document(&target.path)
@@ -149,6 +158,7 @@ impl Window {
                 if self.is("ShelfTop") {
                     "collectionEmpty"
                 } else if self.is("local") {
+                    target.path = self.get("target").into();
                     "background"
                 } else {
                     "archiveEmpty"
@@ -156,7 +166,8 @@ impl Window {
             } else {
                 return Ok(());
             };
-        self.ui.set(c"ctx",&json!({"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        let drive = target.path.is_absolute() && target.path.parent().is_none();
+        self.ui.set(c"ctx",&json!({"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
         self.context_target = Some(target);
         let key = CString::new(format!("ctx_{kind}"))?;
         unsafe {
@@ -253,6 +264,12 @@ impl Window {
             }
             "openParent" => {
                 command = Command::open(vec![t.path.parent().ok_or("没有上级目录")?.to_owned()])
+            }
+            "chooseApp" => return fileops::choose_app(owner as usize, &t.path),
+            "revealItems" => return fileops::reveal(&t.selection),
+            "shellItems" => return fileops::shell_menu(owner as usize, &t.selection, false),
+            "shellTarget" | "shellBackground" => {
+                return fileops::shell_menu(owner as usize, &[t.path], action == "shellBackground");
             }
             "exploreTarget" => return shell::open_external(owner, &t.path),
             "folderProps" => return fileops::properties(&[self.get("target").into()]),

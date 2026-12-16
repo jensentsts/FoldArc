@@ -2,11 +2,11 @@
 <script>
 export default {
  data(){return {
-   openWith:false,classicVerb:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
+   openWith:false,classicVerb:false,classicStatus:'未启用',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
-   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
+   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Top:0,End:0,Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
@@ -554,8 +554,7 @@ button.flat:hover{background:var(--btn-hover);}
 .failureTitle{color:#aa2920;font-size:14px;font-weight:600;}
 .night .failureTitle{color:#ffaaa2;}
 .failureMessage{font-size:13px;color:var(--fg);white-space:nowrap;}
-.taskRail{height:3px;flex-direction:row;gap:0;padding:0;}
-.taskFill{height:3px;background:#3478ef;border-radius:1px;}
+.taskFill{position:absolute;height:3px;background:#3478ef;border-radius:1px;}
 .night .taskFill{background:#86b1ff;}
 /* Keep the device artwork and capacity track aligned as the panels resize. */
 .driveArea{padding:14px 16px 12px 10px;gap:8px;}
@@ -884,13 +883,13 @@ button.flat:hover{background:var(--btn-hover);}
    <label class="caption">资源管理器</label>
    <div class="panel">
     <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><label class="small" v-show="openWith">已注册</label>
-     <div class="seg" id="defaults" @click="doIt('explorerPref',0,'defaults')"><label class="sub">设为默认程序</label><!--@external--></div>
+     <div class="seg" id="defaults" @click="doIt('explorerPref',0,'defaults')"><label class="sub">注册并打开默认应用</label><!--@external--></div>
      <div class="seg" v-show="openWith" @click="doIt('explorerPref',0,'forget')"><label class="sub">移除</label></div>
     </div>
     <div class="line"/>
-    <div class="option"><!--@folder--><label class="sub flex">经典右键菜单</label><label class="small">{{classicVerb?'已注册':'未启用'}}</label>
+    <div class="option"><!--@explorer--><label class="sub flex">经典右键菜单</label><label class="small">{{classicStatus}}</label>
      <div class="seg" id="classicOn" @click="doIt('explorerPref',0,'menuOn')"><label class="sub">启用 / 修复</label></div>
-     <div class="seg" v-show="classicVerb" @click="doIt('explorerPref',0,'menuOff')"><label class="sub">移除</label></div>
+     <div class="seg" v-show="removeClassic" @click="doIt('explorerPref',0,'menuOff')"><label class="sub">移除</label></div>
     </div>
    </div>
    <label class="caption">解压</label>
@@ -1392,10 +1391,13 @@ button.flat:hover{background:var(--btn-hover);}
    <label class="small" v-show="!settings">{{v.summary}}</label>
    <div id="clearSel" class="tool" v-show="!settings&&v.selected" @click="doIt('none')"><!--@close--></div>
    <label class="note">{{busy?busyLabel:notice||v.status=='就绪'||v.status=='已保存'?'':v.status}}</label>
+   <label id="taskPercent" class="small" v-show="busy&&taskPercent>=0">{{taskPercent}}%</label>
    <div id="cancel" class="tool" v-show="busy" @click="doIt('cancel')"><!--@close--></div>
    <label v-show="!v.home&&!settings&&!notice&&!busy" class="detail">{{v.description}}</label>
-   <div class="rule" v-show="!!v.description&&!!v.estimate"/><label class="green" v-show="!!v.estimate">{{v.estimate}}</label>
+   <div class="rule" v-show="!busy&&!settings&&!!v.description&&!!v.estimate"/><label class="green" v-show="!busy&&!settings&&!!v.estimate">{{v.estimate}}</label>
   </div>
+ <div id="taskFill" class="taskFill" hit-transparent="true" v-show="busy&&taskPercent!=0" :top="windowHeight-3"
+  :left="taskPercent>=0?8:8+(windowWidth-16)*0.76*taskOffset" :width="(windowWidth-16)*(taskPercent>=0?taskPercent/100:0.24)"/>
  <div class="viewLayer" id="viewLayer" v-show="viewPanel">
   <div :height="viewTop"/>
   <div class="viewAnchor">

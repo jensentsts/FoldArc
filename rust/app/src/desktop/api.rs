@@ -139,6 +139,9 @@ table! {
     gh_img_view_get_zoom(H)->f32;
     gh_img_view_set_zoom(H,f32);
     gh_img_view_set_zoom_around(H,f32,f32,f32);
+    gh_img_view_get_zoom_step_base(H,i32)->f32;
+    gh_img_view_set_dpi_scale(H,f32);
+    gh_img_view_zoom_around_smooth(H,f32,f32,f32,f32);
     gh_img_view_get_pan(H,*mut f32,*mut f32);
     gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
