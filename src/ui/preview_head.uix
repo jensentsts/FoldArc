@@ -1,0 +1,19 @@
+    <div class="appArt" v-show="v.computer||(!preview&&!!v.previewArt&&(v.previewArt!='file'||!!note||!!v.previewHeading))">
+     <img :src="v.previewArt=='archive'?'foldarc.png':(v.fileIcon||'')" v-show="!!v.fileIcon||v.previewArt=='archive'" width="80" height="80" object-fit="contain"/>
+     <div v-show="!v.fileIcon&&(v.previewArt=='folder'||v.previewArt=='location')"><!--@folder--></div>
+     <div v-show="v.computer&&!v.fileIcon&&!drivePicked"><!--@computerArt--></div>
+     <div v-show="v.computer&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
+    </div>
+    <div class="pInfo"><label class="pTitle" :style="peekExpanded?'text-align:center':'text-align:left'" :width="peekExpanded?side-40:side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified&&(!peekExpanded||preview=='info'||preview=='summary')">{{'修改时间'}}　{{v.modified}}</label></div>
+<!--SPLIT_BODY-->
+    <ScrollView class="scroll" id="previewScroll" v-show="!preview">
+     <div class="pBody">
+      <div class="pLine pvsection" v-show="!!v.previewHeading"><label>{{v.previewHeading||''}}</label></div>
+      <div style="gap:5px" v-show="v.pairs&&v.pairs.length"><div class="pLine pvpair" :width="side-48" v-for="(pair,i) in v.pairs" :key="i">
+       <div class="pRow"><label class="key flex">{{pair.label}}</label><label class="value">{{pair.value}}</label></div>
+      </div></div>
+      <div class="pLine pvsection" v-show="!!v.previewSection"><label>{{v.previewSection||''}}</label></div>
+      <div style="gap:5px" v-show="!!v.previewLines"><div class="pLine" v-for="(line,i) in (v.previewLines||[])" :key="i"><label :width="side-48" :wrap="true">{{line}}</label></div></div>
+     </div>
+    </ScrollView>
+    <label class="pNote" :wrap="true" v-show="!!note||(!preview&&!!v.previewFooter)">{{note||v.previewFooter||''}}</label>

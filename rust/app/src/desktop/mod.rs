@@ -25,6 +25,7 @@ mod pointer;
 mod prefs;
 mod providers;
 mod shell;
+mod sidebar;
 mod smoke;
 mod watch;
 mod worker;
@@ -108,6 +109,7 @@ struct Window {
     volume: u64,
     outputs: std::collections::HashMap<u64, forms::Output>,
     collapsed: bool,
+    sidebar: sidebar::Sidebar,
     last_text: String,
 }
 
@@ -188,6 +190,7 @@ impl Window {
             volume: 0,
             outputs: Default::default(),
             collapsed: false,
+            sidebar: sidebar::Sidebar::default(),
             last_text: String::new(),
         };
         window.install_motion();
@@ -261,6 +264,7 @@ impl Window {
             )?;
         }
         self.layout()?;
+        self.update_sidebar(location_changed, op)?;
         self.workers.icons.decorate(&mut self.view);
         let view = &self.view;
         let ui = &self.ui;
@@ -270,7 +274,7 @@ impl Window {
         }
         let reset = !matches!(
             op,
-            "select" | "all" | "lock" | "test" | "extract" | "smart" | "refresh"
+            "select" | "all" | "lock" | "test" | "extract" | "smart" | "refresh" | "branch"
         ) || location_changed;
         if reset {
             ui.set(c"parentPicked", &false)?;
@@ -297,6 +301,9 @@ impl Window {
             unsafe {
                 (ui.api.debug_scroll_set)(ui.find(c"files"), 0.0);
             }
+        }
+        if location_changed || op == "switch" {
+            self.follow_tree();
         }
         self.last_text.clear();
         self.outline = None;
@@ -501,6 +508,7 @@ impl Window {
 
     fn pump(&mut self) -> Result<()> {
         self.poll_cache()?;
+        self.poll_sidebar()?;
         if let Err(e) = self.drag_tick() {
             self.notice(&e.to_string())?;
         }

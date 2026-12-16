@@ -138,6 +138,66 @@ fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
         "icon":icon(name,dir),"selected":checked,"path":"","encrypted":c.info(id).encrypted})
 }
 
+/// Keep the trail to the current folder visible even when a directory contains
+/// thousands of siblings. Expanded siblings are read from the existing index.
+fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, left: &mut usize) {
+    if depth > 40 || *left == 0 {
+        return;
+    }
+    let catalog = &book.index;
+    let mut trail = book.dir;
+    while trail != ROOT && catalog.info(trail).parent != parent {
+        trail = catalog.info(trail).parent;
+    }
+    let ids = catalog.children(parent);
+    let mut visible: Vec<_> = ids
+        .iter()
+        .copied()
+        .filter(|&id| catalog.is_dir(id))
+        .take(96)
+        .collect();
+    if trail != ROOT && !visible.contains(&trail) {
+        visible.push(trail);
+    }
+    visible.sort_by_cached_key(|&id| catalog.name(id).to_lowercase());
+    for id in visible {
+        if *left == 0 && trail != id {
+            continue;
+        }
+        *left = left.saturating_sub(1);
+        let open = book
+            .branches
+            .get(&catalog.relative(id))
+            .copied()
+            .unwrap_or(id == trail);
+        let branch = catalog.children(id).iter().any(|&i| catalog.is_dir(i));
+        let mut row = node(
+            "enter",
+            id,
+            catalog.name(id),
+            "",
+            "folder",
+            id == book.dir,
+            true,
+        );
+        row["indent"] = json!(format!("indent{}", depth.min(8)));
+        row["branch"] = json!(branch);
+        row["branchPath"] = if catalog.format == Format::Folder {
+            json!(catalog.location.join(catalog.name(id)))
+        } else {
+            json!(format!("{}!/{}", book.address(), catalog.relative(id)))
+        };
+        row["open"] = json!(open && branch);
+        tree.push(row);
+        if branch && open {
+            if trail == id && *left == 0 {
+                *left = 1;
+            }
+            book_tree(tree, book, id, depth + 1, left);
+        }
+    }
+}
+
 impl Session {
     pub fn frame(&self, roots: &[(String, PathBuf)]) -> Frame {
         let home = self.place == Place::Home;
@@ -203,25 +263,14 @@ impl Session {
                     false,
                 );
                 root["dirty"] = json!(t.dirty);
+                root["focused"] = json!(active);
+                root["active"] = json!(active && t.dir == ROOT);
+                let open = active && t.branches.get("").copied().unwrap_or(true);
+                root["open"] = json!(open);
+                root["branch"] = json!(t.index.children(ROOT).iter().any(|&id| t.index.is_dir(id)));
                 tree.push(root);
-                if active {
-                    for &id in t
-                        .index
-                        .children(t.dir)
-                        .iter()
-                        .filter(|&&id| t.index.is_dir(id))
-                        .take(80)
-                    {
-                        tree.push(node(
-                            "enter",
-                            id,
-                            t.index.name(id),
-                            "",
-                            "folder",
-                            false,
-                            true,
-                        ));
-                    }
+                if open {
+                    book_tree(&mut tree, t, ROOT, 1, &mut 192);
                 }
             }
         } else if !home {
@@ -231,6 +280,7 @@ impl Session {
                     "drive"
                 } else {
                     match label.as_str() {
+                        "主目录" => "home",
                         "桌面" => "display",
                         "下载" => "download",
                         "文档" => "text",

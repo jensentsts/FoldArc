@@ -53,6 +53,16 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
     if let Some(outline) = super::archive_preview::inspect(&preview, cancel) {
         return Ok(outline);
     }
+    if matches!(
+        std::path::Path::new(preview.filename())
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("exe" | "dll" | "sys" | "msi" | "lnk")
+    ) {
+        return Ok(Content::Note(String::new()));
+    }
     let bytes = preview.bytes(cancel)?;
     cancel.check()?;
     if !preview.is_image() {
@@ -160,6 +170,7 @@ impl Workers {
                         files.run(address, &mut state, cmd, &cancel)?;
                         let mut frame = state.frame(&roots);
                         super::layout::decorate(&mut frame.view);
+                        state.preview_summary(&mut frame.view);
                         Ok(Answer::Update(Box::new(frame)))
                     }));
                     let response = match result {

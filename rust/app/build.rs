@@ -14,6 +14,13 @@ fn main() {
         "<!--ARCHIVE_OUTLINE-->",
         include_str!("../../src/ui/archive_outline.uix"),
     );
+    println!("cargo:rerun-if-changed=../../src/ui/preview_head.uix");
+    let (header, body) = include_str!("../../src/ui/preview_head.uix")
+        .split_once("<!--SPLIT_BODY-->")
+        .expect("preview layout needs its body marker");
+    markup = markup
+        .replace("<!--PREVIEW_HEAD-->", header)
+        .replace("<!--PREVIEW_BODY-->", body);
     println!("cargo:rerun-if-changed=../../src/ui/media.uix");
     markup = markup.replace(
         "<!--MEDIA_PREVIEW-->",

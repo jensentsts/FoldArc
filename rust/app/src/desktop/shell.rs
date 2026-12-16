@@ -70,6 +70,7 @@ pub fn menu(owner: HWND, items: &[&str]) -> usize {
 pub fn locations() -> Vec<(String, PathBuf)> {
     let mut roots = Vec::new();
     for (label, id) in [
+        ("主目录", FOLDERID_Profile),
         ("桌面", FOLDERID_Desktop),
         ("下载", FOLDERID_Downloads),
         ("文档", FOLDERID_Documents),

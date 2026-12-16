@@ -55,6 +55,13 @@
  <menuitem id="1137" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在系统文件管理器中打开</label></menuitem>
  </menu>
 </menu>
+<menu id="ctx_bin" defer-items="true">
+ <menuitem id="1511" @click="doIt('context',0,'bin')"><!--@trash--><label>打开回收站</label></menuitem>
+ <menuitem id="1512" shortcut="Ctrl+Z" @click="doIt('context',0,'undoDelete')"><!--@restore--><label>撤销上一次回收</label></menuitem>
+ <separator/>
+ <menuitem id="1513" @click="doIt('context',0,'deletePrefs')"><!--@gear--><label>文件删除</label></menuitem>
+ <menuitem id="1514" @click="doIt('context',0,'binProperties')"><!--@info--><label>回收站属性</label></menuitem>
+</menu>
 <menu id="ctx_target" defer-items="true">
  <menuitem id="1138" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
  <menuitem id="1139" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>

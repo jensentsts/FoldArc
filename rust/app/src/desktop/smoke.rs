@@ -53,6 +53,7 @@ fn verify(out: &Path) -> Result<()> {
         std::thread::sleep(Duration::from_millis(10));
     }
     app.shot(out, "directory")?;
+    app.verify_sidebar(out)?;
     app.verify_dpi(out)?;
     app.verify_navigation(&place, out)?;
     app.verify_context(out)?;
@@ -186,6 +187,8 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "settings")?;
     app.verify_motion(out)?;
     app.verify_cache(out)?;
+    app.click(c"tab7", false)?;
+    app.shot(out, "delete-options")?;
     app.click(c"tab1", false)?;
     app.shot(out, "explorer-options")?;
     app.click(c"tab0", false)?;
@@ -220,6 +223,7 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.click(c"tab5", false)?;
     app.shot(out, "plugins")?;
+    app.verify_plugin_details(out)?;
     app.click(c"p2settings", false)?;
     app.shot(out, "station-options")?;
     app.click(c"Storage1", false)?;
@@ -325,6 +329,7 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"settingsBack", false)?;
     app.verify_outline(out)?;
     app.verify_media(out)?;
+    app.verify_preview_head(out)?;
     let request = launch_request(vec!["--pack".into(), place.clone().into_os_string()])
         .ok_or("右键压缩入口无响应")?;
     app.command(request)?;

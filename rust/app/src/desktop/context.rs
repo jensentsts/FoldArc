@@ -60,7 +60,13 @@ impl Window {
                     "shelf" => "shelfRoot",
                     "switch" => "root",
                     "computer" => "computer",
-                    "enter" => "branch",
+                    "bin" => "bin",
+                    "enter" => {
+                        if let Some(path) = row["branchPath"].as_str() {
+                            target.path = path.into()
+                        }
+                        "branch"
+                    }
                     _ => "target",
                 }
             } else if self.tree && self.bounds(c"treeScroll").inside(x, y) || self.is("desk") {
@@ -148,6 +154,7 @@ impl Window {
             },
             "enter" => command.id = t.id,
             "pluginSettings" => return self.enter_settings(5),
+            "deletePrefs" => return self.enter_settings(7),
             "renameTab" => {
                 if self.view["tab"] == t.id {
                     return self.edit("renameRoot");
@@ -173,7 +180,11 @@ impl Window {
             "copyBranch" => {
                 return shell::copy_text(
                     owner,
-                    &format!("{}/{}", self.get("address").trim_end_matches('/'), t.name),
+                    &if t.path.as_os_str().is_empty() {
+                        format!("{}/{}", self.get("address").trim_end_matches('/'), t.name)
+                    } else {
+                        t.path.to_string_lossy().into_owned()
+                    },
                 );
             }
             "copyRecord" => return self.dispatch(Command::new("exportCopy")),

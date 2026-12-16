@@ -4,7 +4,7 @@ export default {
  data(){return {
    openWith:false,classicVerb:false,
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
-   pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,bundled:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
+   pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
    demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
@@ -835,6 +835,14 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="option"><!--@app--><label class="sub">删除快捷键</label><label class="small flex">Del 删除 · Shift+Del 永久删除</label><toggle id="deleteKeys" :checked="!cfg.DisableDeleteKeys" @change="doIt('pref',0,'deleteKeys')"/></div>
    </div>
 
+   <label class="caption">回收站</label>
+   <div class="panel">
+    <div class="option"><!--@restore--><label class="sub flex">Ctrl+Z 撤销上一次回收</label>
+     <div id="openBin" class="seg" @click="doIt('binOpen')"><!--@explorer--><label class="sub">打开回收站</label></div>
+     <div id="binProperties" class="seg" @click="doIt('binProperties')"><!--@info--><label class="sub">回收站属性</label></div>
+    </div>
+   </div>
+   <label class="small">仅适用于本地文件和文件夹。压缩包、剪切板和中转站单独管理。</label>
   </div>
   <div class="pane archivePane settingsInset" v-show="tab==1">
    <label class="h2">新建压缩包</label>
@@ -891,11 +899,21 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
   </ScrollView>
   <div class="pane settingsInset" v-show="tab==4">
-   <div class="moduleTitle"><label class="h2 flex">文件预览</label><div class="seg" id="previewPlugins" @click="section(5)"><!--@grid--><label class="sub">管理插件</label></div></div>
+   <div class="moduleTitle"><label class="h2 flex">文件预览</label><div class="seg" id="previewPlugins" @click="section(5)"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><label class="sub">管理插件</label></div></div>
    <div class="panel">
     <ScrollView v-show="pluginOptions.length>0" :height="68*Math.min(pluginOptions.length,3)">
      <div style="padding-right:12px;">
-    <div v-for="p in pluginOptions" :key="p.id"><div class="option"><!--@display--><label class="sub flex">{{p.name}}</label><toggle :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/></div><div class="line"/></div>
+      <div class="previewOption" v-for="p in pluginOptions" :key="p.id+(p.on?'/on':'/off')+(p.removed?'/removed':'')" :class="night?'night':'day'">
+       <div class="option">
+       <div class="iconSlot" v-show="p.id=='documents'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16M8 16H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="iconSlot" v-show="p.id=='kicad'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22 M2 9H5M2 15H5M19 9H22M19 15H22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="iconSlot" v-show="p.id=='engineering'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M12 2v2m2.5 2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM10.7 8.6 5 21m8.3-12.4L19 21M4 13.5Q12 20 20 13.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="iconSlot" v-show="p.id!='documents'&&p.id!='kicad'&&p.id!='engineering'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <label class="sub">{{p.name}}</label><label class="detail flex">{{p.summary}}</label>
+        <toggle :id="'optionToggle-'+p.id" :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/>
+       </div>
+       <div class="line"/>
+      </div>
      </div>
     </ScrollView>
     <div class="option"><!--@tune--><label class="sub">滚轮操作</label><label class="detail flex">{{cfg.WheelZoom?'滚轮缩放 · Ctrl + 滚轮滚动':'滚轮滚动 · Ctrl + 滚轮缩放'}}</label><div class="segment">
@@ -954,29 +972,56 @@ button.flat:hover{background:var(--btn-hover);}
 
     <div class="moduleGroup"><label class="moduleGroupTitle">预览插件</label><label class="moduleNote flex">启用后在预览栏生效</label></div>
     <div class="panel">
-     <div class="pluginItem" v-for="(p,i) in bundled" :key="p.id">
+     <div class="pluginItem" v-for="(p,i) in previewRows" :key="p.id+(p.on?'/on':'/off')+(p.removed?'/removed':'')" :class="night?'night':'day'">
       <div class="line" v-show="i>0"/>
       <div class="moduleRow">
-       <div v-if="p.id=='documents'" class="moduleMark officeMark"><!--@text--></div>
-       <div v-if="p.id=='kicad'" class="moduleMark boardMark"><!--@grid--></div>
-       <div v-if="p.id=='engineering'" class="moduleMark stationMark"><!--@sheet--></div>
-       <div class="moduleText"><label class="pluginName">{{p.name}}</label><label class="moduleNote">{{p.summary}}</label></div>
-       <div class="moduleButton" @click="doIt('removePlugin',0,p.id)"><label>{{p.removed?'重新安装':'卸载'}}</label></div>
-       <toggle v-show="!p.removed" :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/>
+       <div class="moduleMark officeMark" v-show="p.id=='documents'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16M8 16H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="moduleMark boardMark" v-show="p.id=='kicad'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22 M2 9H5M2 15H5M19 9H22M19 15H22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="moduleMark stationMark" v-show="p.id=='engineering'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M12 2v2m2.5 2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM10.7 8.6 5 21m8.3-12.4L19 21M4 13.5Q12 20 20 13.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="moduleMark clipMark" v-show="p.id!='documents'&&p.id!='kicad'&&p.id!='engineering'"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+       <div class="moduleText">
+        <div class="row"><label class="pluginName flex">{{p.name}}</label></div>
+        <div class="row"><label class="moduleNote flex">{{p.removed?'已卸载 · 可离线重新安装':p.summary}}</label></div>
+       </div>
+       <div class="tool" :id="'previewSettings-'+p.id" v-show="!p.removed" :class="pluginDetail==p.id?'active':''" @click="doIt('pluginPref',pluginDetail==p.id?0:1,p.id)"><!--@tune--></div>
+       <div class="seg" :id="'previewInstall-'+p.id" v-show="p.removed" @click="doIt('removePlugin',0,p.id)"><label class="sub">重新安装</label></div>
+       <toggle :id="'previewToggle-'+p.id" v-show="!p.removed" :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/>
+      </div>
+      <div class="part" :id="'previewDetails-'+p.id" v-show="!p.removed&&pluginDetail==p.id">
+       <div class="line"/>
+       <div class="settingInfo" style="gap:8px;" :id="'previewFormats-'+p.id">
+        <label class="minorLabel">支持格式</label><label class="moduleNote flex">{{p.formats}}</label>
+        <div class="moduleButton" v-show="p.more" @click="doIt('pluginPref',2,p.id)"><label>查看全部</label></div>
+       </div>
+       <div class="option">
+        <label class="minorLabel">{{p.output}}</label>
+        <label class="moduleNote">独立进程 · 最多读取</label><label class="moduleNote flex">{{p.limit}}</label>
+        <div class="moduleButton" :id="'previewRemove-'+p.id" @click="doIt('removePlugin',0,p.id)"><!--@trash--><label>卸载</label></div>
+       </div>
       </div>
      </div>
     </div>
     <div class="moduleGroup" v-show="pluginRows.length>0"><label class="moduleGroupTitle">已添加</label><label class="moduleNote flex">启用后生效</label></div>
     <div class="panel" v-show="pluginRows.length>0">
-     <div class="pluginItem" v-for="(p,i) in pluginRows" :key="p.id">
+     <div class="pluginItem" v-for="(p,i) in pluginRows" :key="p.id+(p.on?'/on':'/off')+(p.removed?'/removed':'')" :class="night?'night':'day'">
       <div class="line" v-show="i>0"/>
       <div class="moduleRow">
-       <div v-if="p.preview" class="moduleMark boardMark"><!--@display--></div>
-       <div v-if="!p.preview" class="moduleMark stationMark"><!--@station--></div>
-       <div class="moduleText"><label class="pluginName">{{p.name}}</label><label class="moduleNote">{{p.summary}}</label></div>
-       <div class="moduleButton" v-show="!p.preview&&p.on" @click="doIt('shelf',0,p.id)"><!--@external--><label>打开</label></div>
-       <div class="moduleButton" @click="doIt('removePlugin',0,p.id)"><!--@trash--><label>卸载</label></div>
+       <div class="moduleMark stationMark"><!--@station--></div>
+       <div class="moduleText">
+        <div class="row"><label class="pluginName flex">{{p.name}}</label></div>
+        <div class="row"><label class="moduleNote flex">{{p.removed?'已卸载 · 可离线重新安装':p.summary}}</label></div>
+       </div>
+       <div class="moduleButton" v-show="p.on" @click="doIt('shelf',0,p.id)"><!--@external--><label>打开</label></div>
+       <div class="tool" :class="pluginDetail==p.id?'active':''" @click="doIt('pluginPref',pluginDetail==p.id?0:1,p.id)"><!--@tune--></div>
        <toggle :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/>
+      </div>
+      <div class="part" v-show="pluginDetail==p.id">
+       <div class="line"/>
+       <div class="option">
+        <label class="moduleNote flex">手动添加文件，不读取剪切板历史。</label>
+        <div class="moduleButton" v-show="p.on" @click="doIt('pluginFolder',0,p.id)"><!--@folder--><label>存储目录</label></div>
+        <div class="moduleButton" @click="doIt('removePlugin',0,p.id)"><!--@trash--><label>卸载</label></div>
+       </div>
       </div>
      </div>
     </div>
@@ -1151,10 +1196,10 @@ button.flat:hover{background:var(--btn-hover);}
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList">
       <div :id="'nodeHit'+i" v-show="!collapsed||!n.child&&n.icon!='drive'" v-for="(n,i) in v.tree" :key="i" class="branch" :class="n.indent+(n.active?' current':'')">
-       <div class="triangle" @click="doIt('expand',n.id,n.op)">
+       <div :id="'foldHit'+i" class="triangle" @click="doIt('expand',i)">
         <div style="width:14px;height:14px;" v-if="n.branch && !n.open"><!--@right--></div><div style="width:14px;height:14px;" v-if="n.branch && n.open"><!--@down--></div>
        </div>
-       <div class="nodeName" @click="doIt(n.op,n.id,n.path)">
+       <div :id="'nameHit'+i" class="nodeName" :tooltip="n.path && (n.tab || n.op=='address') ? n.path : ''" @click="doIt(n.focused?'rootDir':n.op,n.id,n.path)">
         <img v-show="!!n.Thumb" :src="peekExpanded?'':(n.Thumb||'')" width="18" height="18" object-fit="contain"/>
         <div class="pin provider" v-if="n.icon=='paste'"><!--@paste--></div>
         <div class="pin provider" v-if="n.icon=='station'"><!--@station--></div>
@@ -1292,25 +1337,12 @@ button.flat:hover{background:var(--btn-hover);}
      <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
      <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('preview')"><!--@close--></div>
      <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div></div>
-    <div class="appArt" v-show="!!v.fileIcon||v.computer||(peekExpanded&&v.current&&v.current.Icon=='dir')">
-     <img :src="v.fileIcon||''" v-show="!!v.fileIcon" width="80" height="80" object-fit="contain"/>
-     <div v-show="!v.computer&&!v.fileIcon&&v.current&&v.current.Icon=='dir'"><!--@folder--></div>
-     <div v-show="v.computer&&!v.fileIcon&&!drivePicked"><!--@computerArt--></div>
-     <div v-show="v.computer&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
-    </div>
-    <div class="pInfo"><label class="pTitle" :width="peekExpanded?side-40:side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified&&(!peekExpanded||preview=='info'||preview=='summary')">{{'修改时间'}}　{{v.modified}}</label></div>
+    <!--PREVIEW_HEAD-->
     <!--MEDIA_PREVIEW-->
     <!--ARCHIVE_OUTLINE-->
     <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>
     <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="(preview=='text')" />
-    <ScrollView class="scroll" id="previewScroll" v-show="!preview">
-     <div class="pBody">
-      <div class="pLine pvpair" :width="side-48" v-for="(pair,i) in v.pairs" :key="i">
-       <div class="pRow"><label class="key flex">{{pair.label}}</label><label class="value">{{pair.value}}</label></div>
-      </div>
-     </div>
-    </ScrollView>
-    <label class="pNote" :wrap="true" v-show="!!note">{{note}}</label>
+    <!--PREVIEW_BODY-->
    </div>
   </div>
  </div>

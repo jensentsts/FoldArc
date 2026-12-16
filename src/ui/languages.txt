@@ -920,3 +920,13 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 请先完成粘贴、拖放或外部查看。清理后无法撤销。|Finish pasting, dragging and viewing files first. This cannot be undone.|貼り付け、ドラッグ、外部での閲覧を先に終了してください。この操作は取り消せません。
 原文件、嵌套压缩包和插件数据都会保留。|Original files, nested archives and plugin data are kept.|元のファイル、入れ子の書庫、プラグインのデータは保持します。
 清理|Clear|消去
+文本预览|Text preview|テキストプレビュー
+图像预览|Image preview|画像プレビュー
+支持格式|Formats|対応形式
+独立进程 · 最多读取|Separate process · reads up to|別プロセス · 最大読み込み
+已卸载 · 可离线重新安装|Removed · reinstall offline|削除済み · オフラインで再インストール可能
+手动添加文件，不读取剪切板历史。|Files added manually. No clipboard history access.|手動で追加したファイルのみ。クリップボード履歴は読み取りません。
+Word、表格与演示文稿 · 提取正文|Extract text from documents, spreadsheets and slides|文書、表計算、スライドから本文を抽出
+PCB 走线与原理图连线|PCB tracks and schematic wiring|基板配線と回路図
+运行失败，已暂停 · 刷新后重试|Paused after an error · refresh to retry|エラーにより停止。更新して再試行してください
+查看全部|Show all|すべて表示

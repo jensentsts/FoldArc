@@ -207,3 +207,65 @@ fn local_edit_creates_valid_documents_and_never_overwrites() -> Result<()> {
     assert!(!temp.path().join("空压缩包.zip").exists());
     Ok(())
 }
+
+#[test]
+fn tree_folds_are_local_and_the_active_root_returns_to_the_top() -> Result<()> {
+    use foldarc_core::pack::{Draft, Save};
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("folder.zip");
+    let cancel = Cancel::default();
+    let mut draft = Draft::default();
+    for d in ["one/inner/deep", "two/other"] {
+        draft.create(d, true)?;
+    }
+    draft.save(&path, Save::default(), &cancel)?;
+    let mut s = Session::default();
+    s.apply(Command::open(vec![path]), &cancel)?;
+    let node = |s: &Session, n: &str| {
+        s.frame(&[]).view["tree"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == n)
+            .cloned()
+    };
+    let id = |s: &Session, n: &str| node(s, n).unwrap()["id"].as_u64().unwrap() as usize;
+    let tab = id(&s, "folder.zip");
+    let toggle = Command {
+        id: id(&s, "one"),
+        ..Command::new("branch")
+    };
+    s.apply(toggle.clone(), &cancel)?;
+    assert!(node(&s, "inner").is_some());
+    assert!(node(&s, "other").is_none());
+    let inner = id(&s, "inner");
+    s.apply(
+        Command {
+            id: inner,
+            ..Command::new("enter")
+        },
+        &cancel,
+    )?;
+    assert_eq!(node(&s, "inner").unwrap()["active"], true);
+    assert!(
+        node(&s, "deep").unwrap()["branchPath"]
+            .as_str()
+            .unwrap()
+            .ends_with("!/one/inner/deep")
+    );
+    let current = s.frame(&[]).view["address"].clone();
+    s.apply(toggle, &cancel)?;
+    assert!(node(&s, "inner").is_none());
+    assert_eq!(s.frame(&[]).view["address"], current);
+    s.apply(
+        Command {
+            id: tab,
+            ..Command::new("rootDir")
+        },
+        &cancel,
+    )?;
+    assert_eq!(s.frame(&[]).view["archiveRoot"], true);
+    s.apply(Command::new("back"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["address"], current);
+    Ok(())
+}

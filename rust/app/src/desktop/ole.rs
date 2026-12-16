@@ -282,6 +282,20 @@ impl Drop for Hidden {
         }
     }
 }
+// Shell item parsing expands short names and restores the case stored by NTFS.
+// Check the ordered file identities in the probe, never resolve user drop paths
+// on the UI thread during an actual drag.
+fn verify_paths(actual: &[PathBuf], expected: &[PathBuf]) -> Result<()> {
+    if actual.len() != expected.len() {
+        return Err("拖放的项目数量不一致".into());
+    }
+    for (got, want) in actual.iter().zip(expected) {
+        if got.canonicalize()? != want.canonicalize()? {
+            return Err(format!("拖放路径不一致，收到 {got:?}，预期 {want:?}").into());
+        }
+    }
+    Ok(())
+}
 pub struct Registration(HWND, IDropTarget);
 impl Registration {
     /// Exercise two real, registered HWNDs and the Shell's IDataObject without
@@ -316,12 +330,12 @@ impl Registration {
             }
             let packets = drain(target.0.0);
             if packets.len() != 1
-                || packets[0].paths != paths
                 || packets[0].keys != if movable { 4 } else { 8 }
                 || (packets[0].x, packets[0].y) != (-720, 150)
             {
-                return Err("跨窗口拖放内容、坐标或复制权限不匹配".into());
+                return Err("跨窗口拖放次数、坐标或复制权限不匹配".into());
             }
+            verify_paths(&packets[0].paths, &paths)?;
         }
         Ok(())
     }
@@ -556,11 +570,16 @@ mod tests {
         let paths = [temp.path().join("readme.txt"), temp.path().join("folder")];
         std::fs::write(&paths[0], b"test")?;
         std::fs::create_dir(&paths[1])?;
+        assert!(verify_paths(&paths, &paths[..1]).is_err());
+        assert!(verify_paths(&paths, &[paths[1].clone(), paths[0].clone()]).is_err());
         for (n, dpi) in [(1, 96), (2, 144), (2, 192)] {
             let data = fileops::data(&paths[..n])?;
             assert!(drag_image(&data, &paths[..n], n == 2, dpi, false));
-            assert_eq!(collect(&data)?, paths[..n]);
+            verify_paths(&collect(&data)?, &paths[..n])?;
         }
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod process;

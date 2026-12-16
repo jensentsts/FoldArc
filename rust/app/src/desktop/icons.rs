@@ -1,6 +1,6 @@
 //! Request stock and file-type artwork on an independent STA. A slow Shell
 //! provider must not hold up file navigation, selection, previews or painting.
-//! We only pass known-folder IDs, drive letters and synthetic filenames.
+//! We only pass known-folder IDs, our install folder, drive letters and synthetic filenames.
 //! Never resolve a user-supplied shortcut or pass archive paths to the shell.
 use super::{Result, Ui, Value, api::wide, fileops::Apartment, worker::WAKE};
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
@@ -136,7 +136,9 @@ impl Icons {
             ""
         }
         .to_owned();
-        let mut selected_folder = false;
+        if view["archive"] == true && view["saved"] == true {
+            location = file_key(view["rootName"].as_str().unwrap_or_default());
+        }
         for key in ["tree", "drives", "rows"] {
             let Some(rows) = view[key].as_array_mut() else {
                 continue;
@@ -149,12 +151,12 @@ impl Icons {
                     match icon {
                         "folder" | "display" | "home" | "trash" | "pc" | "text" | "picture"
                         | "music" | "play" | "download" => icon.to_owned(),
+                        "zip" if row["op"] == "switch" => {
+                            file_key(row["name"].as_str().unwrap_or_default())
+                        }
                         _ => continue,
                     }
                 } else if icon == "folder" {
-                    if row["selected"] == true {
-                        selected_folder = true;
-                    }
                     "folder".to_owned()
                 } else {
                     file_key(row["name"].as_str().unwrap_or_default())
@@ -174,8 +176,16 @@ impl Icons {
         }
         if view["computer"] == true {
             assign(view, "fileIcon", "pc")
-        } else if selected_folder && view["selected"] == 1 {
-            assign(view, "fileIcon", "folder")
+        } else {
+            let art = match view["previewArt"].as_str() {
+                Some("folder") => "folder".to_owned(),
+                Some("location" | "archive") => location,
+                Some("file") => file_key(view["name"].as_str().unwrap_or_default()),
+                _ => String::new(),
+            };
+            if !art.is_empty() {
+                assign(view, "fileIcon", &art);
+            }
         }
         if !missing.is_empty() && self.send.try_send(missing).is_ok() {
             self.loading = true
@@ -310,6 +320,11 @@ fn known(id: &GUID) -> HICON {
 }
 
 fn load(key: &str) -> Option<Vec<u8>> {
+    if key == "folder"
+        && let Some(art) = folder_art()
+    {
+        return Some(art);
+    }
     let icon = match key {
         "pc" => known(&FOLDERID_ComputerFolder),
         "home" => known(&FOLDERID_Profile),
@@ -352,6 +367,86 @@ fn load(key: &str) -> Option<Vec<u8>> {
     if !success || !pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 0) {
         return None;
     }
+    encode(&mut pixels, SIDE as u32, SIDE as u32)
+}
+
+/// Cache one high-DPI folder icon across all folder rows and the header. An
+/// icon-only request on our own application directory avoids thumbnail scans
+/// and loading shell customisations from arbitrary folders under the pointer.
+fn folder_art() -> Option<Vec<u8>> {
+    use windows::{
+        Win32::{
+            Foundation::SIZE,
+            UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_ICONONLY},
+        },
+        core::HSTRING,
+    };
+    let exe = std::env::current_exe().ok()?;
+    let name = HSTRING::from(exe.parent()?.as_os_str());
+    let factory: IShellItemImageFactory =
+        unsafe { SHCreateItemFromParsingName(&name, None) }.ok()?;
+    let bitmap = unsafe { factory.GetImage(SIZE { cx: 96, cy: 96 }, SIIGBF_ICONONLY) }
+        .ok()?
+        .0;
+    if bitmap.is_null() {
+        return None;
+    }
+    let result = bitmap_pixels(bitmap);
+    unsafe { DeleteObject(bitmap) };
+    result.and_then(|(mut pixels, w, h)| encode(&mut pixels, w, h))
+}
+
+fn bitmap_pixels(bitmap: HBITMAP) -> Option<(Vec<u8>, u32, u32)> {
+    let mut b = BITMAP::default();
+    if unsafe {
+        GetObjectW(
+            bitmap,
+            size_of::<BITMAP>() as i32,
+            (&mut b as *mut BITMAP).cast(),
+        )
+    } == 0
+        || !(48..=256).contains(&b.bmWidth)
+        || !(48..=256).contains(&b.bmHeight)
+    {
+        return None;
+    }
+    let mut pixels = vec![0u8; (b.bmWidth * b.bmHeight * 4) as usize];
+    let mut info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: b.bmWidth,
+            biHeight: -b.bmHeight,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let dc = unsafe { CreateCompatibleDC(null_mut()) };
+    if dc.is_null() {
+        return None;
+    }
+    let rows = unsafe {
+        GetDIBits(
+            dc,
+            bitmap,
+            0,
+            b.bmHeight as u32,
+            pixels.as_mut_ptr().cast(),
+            &mut info,
+            DIB_RGB_COLORS,
+        )
+    };
+    unsafe { DeleteDC(dc) };
+    (rows == b.bmHeight && pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 0)).then_some((
+        pixels,
+        b.bmWidth as u32,
+        b.bmHeight as u32,
+    ))
+}
+
+fn encode(pixels: &mut [u8], w: u32, h: u32) -> Option<Vec<u8>> {
     // DrawIconEx renders premultiplied BGRA. PNG stores straight RGBA.
     for p in pixels.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
@@ -364,7 +459,7 @@ fn load(key: &str) -> Option<Vec<u8>> {
     }
     let mut png = Vec::new();
     PngEncoder::new(&mut png)
-        .write_image(&pixels, SIDE as u32, SIDE as u32, ExtendedColorType::Rgba8)
+        .write_image(pixels, w, h, ExtendedColorType::Rgba8)
         .ok()?;
     Some(png)
 }
@@ -412,6 +507,56 @@ fn draw(icon: HICON, pixels: &mut [u8; (SIDE * SIDE * 4) as usize]) -> bool {
         }
         DeleteDC(dc);
         success
+    }
+}
+
+impl super::Window {
+    pub(super) fn verify_preview_head(&mut self, out: &Path) -> Result<()> {
+        use super::Command;
+        let sample = out.join("预览属性");
+        std::fs::create_dir(&sample)?;
+        std::fs::create_dir(sample.join("设计稿"))?;
+        std::fs::write(sample.join("示例.dll"), [0_u8; 8])?;
+        self.command(Command::open(vec![sample]))?;
+        self.wait_ready()?;
+        if self.view["previewArt"] != "location" {
+            return Err("本地目录头部未更新".into());
+        }
+        self.shot(out, "preview-directory")?;
+        for (name, art, shot) in [
+            ("设计稿", "folder", "preview-folder"),
+            ("示例.dll", "file", "preview-binary"),
+        ] {
+            let id = self.view["rows"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|r| r["name"] == name))
+                .and_then(|r| r["id"].as_u64())
+                .ok_or("未找到预览样本")? as usize;
+            self.command(Command {
+                id,
+                ..Command::new("select")
+            })?;
+            self.wait_ready()?;
+            if self.view["previewArt"] != art {
+                return Err(format!("预览头部未更新 {name}").into());
+            }
+            let start = std::time::Instant::now();
+            while self.workers.icons.loading && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                self.wait_ready()?;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            self.shot(out, shot)?;
+        }
+        self.command(Command::new("all"))?;
+        self.wait_ready()?;
+        if self.view["previewLines"].as_array().map(Vec::len) != Some(2) {
+            return Err("多选预览未更新".into());
+        }
+        self.shot(out, "preview-multi")?;
+        self.command(Command::open(vec![out.join("Sample.zip")]))?;
+        self.wait_ready()?;
+        self.shot(out, "preview-archive")
     }
 }
 

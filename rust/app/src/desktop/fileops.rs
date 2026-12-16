@@ -73,6 +73,15 @@ pub(super) fn data(paths: &[PathBuf]) -> Result<IDataObject> {
     let items = paths.iter().map(|p| item(p)).collect::<Result<Vec<_>>>()?;
     Ok(unsafe { array(&items)?.BindToHandler(None, &BHID_DataObject)? })
 }
+pub fn bin_properties() -> Result<()> {
+    unsafe {
+        let bin: IShellItem =
+            SHGetKnownFolderItem(&FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, None)?;
+        let data: IDataObject = array(&[bin])?.BindToHandler(None, &BHID_DataObject)?;
+        SHMultiFileProperties(&data, 0)?;
+    }
+    Ok(())
+}
 pub fn properties(paths: &[PathBuf]) -> Result<()> {
     if paths.is_empty() {
         return Err("请选择要查看的文件".into());

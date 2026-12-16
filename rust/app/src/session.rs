@@ -16,6 +16,7 @@ mod group;
 mod local;
 mod navigation;
 mod nested;
+mod preview_summary;
 pub use frame::{Frame, Preview};
 use navigation::Visit;
 
@@ -87,6 +88,8 @@ struct Book {
     page: usize,
     selected: Arc<BTreeSet<usize>>,
     anchor: Option<usize>,
+    // Store expansion by member path so rebuilding a draft cannot retarget a fold.
+    branches: Arc<std::collections::BTreeMap<String, bool>>,
 }
 
 impl Book {
@@ -122,6 +125,7 @@ impl Book {
             page: 0,
             selected: Arc::default(),
             anchor: None,
+            branches: Arc::default(),
         })
     }
 
@@ -184,6 +188,16 @@ impl Book {
     }
 
     fn change_dir(&mut self, dir: usize) -> Result<()> {
+        if !self.branches.is_empty() {
+            let mut id = dir;
+            loop {
+                Arc::make_mut(&mut self.branches).remove(&self.index.relative(id));
+                if id == ROOT {
+                    break;
+                }
+                id = self.index.info(id).parent;
+            }
+        }
         self.dir = dir;
         self.query.clear();
         self.update(true)
@@ -687,6 +701,32 @@ impl Session {
                     .ok_or("目标标签已关闭")?;
                 let b = self.tabs.remove(src);
                 self.tabs.insert(dst, b);
+            }
+            "branch" => {
+                let book = self.book()?;
+                let root = cmd.value == "root";
+                if !root && (cmd.id >= book.index.len() || !book.index.is_dir(cmd.id)) {
+                    return Err("该目录已变化，请刷新后重试".into());
+                }
+                let member = if root { ROOT } else { cmd.id };
+                let path = book.index.relative(member);
+                let was_open = book
+                    .branches
+                    .get(&path)
+                    .copied()
+                    .unwrap_or_else(|| book.index.under(book.dir, member));
+                Arc::make_mut(&mut book.branches).insert(path, !was_open);
+            }
+            "rootDir" => {
+                let book = self
+                    .active()
+                    .filter(|b| b.id == cmd.id)
+                    .ok_or("标签已切换")?;
+                let root = match &book.pinned {
+                    Some(dir) => Place::Pinned(book.id, dir.clone()),
+                    None => Place::Archive(book.id, String::new()),
+                };
+                self.jump(root, cancel)?;
             }
             "switch" => {
                 let t = self

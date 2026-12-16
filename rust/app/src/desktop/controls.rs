@@ -463,6 +463,8 @@ impl Window {
                     | "pref"
                     | "changes"
                     | "license"
+                    | "binOpen"
+                    | "binProperties"
                     | "aboutLink"
                     | "settings"
                     | "tree"
@@ -624,9 +626,26 @@ impl Window {
                     }),
                 );
             }
-            "collapse" | "expand" => {
+            "bin" | "binOpen" => {
+                return shell::open_external(owner, Path::new("shell:RecycleBinFolder"));
+            }
+            "binProperties" => return fileops::bin_properties(),
+            "expand" => return self.fold_tree(cmd.id),
+            "collapse" => {
                 self.collapsed = !self.collapsed;
-                return self.ui.set(c"collapsed", &self.collapsed);
+                self.ui.set(c"collapsed", &self.collapsed)?;
+                if let Some(rows) = self.view["tree"].as_array_mut() {
+                    for row in rows {
+                        if row["icon"] == "pc" {
+                            row["open"] = Value::Bool(!self.collapsed);
+                        }
+                    }
+                }
+                self.ui.set(c"v", &self.view)?;
+                if !self.collapsed {
+                    self.follow_tree();
+                }
+                return Ok(());
             }
             "newFolder" => return self.edit("mkdir"),
             "newFile" => return self.new_file(cmd.id),

@@ -57,28 +57,65 @@ impl Window {
     pub(super) fn sync_plugins(&self) -> Result<()> {
         let mut rows = Vec::new();
         let mut options = Vec::new();
-        let mut bundled = Vec::new();
-        for p in &providers::ITEMS {
-            let r = json!({"id":p.id,"name":p.name,"summary":p.detail,"on":p.enabled(&self.cfg),"removed":self.cfg[p.removed]});
-            if self.cfg[p.removed] != true {
-                options.push(r.clone());
+        let mut previews = Vec::new();
+        // Registry grants still decide what can run. This list just describes
+        // the renderers and their existing grants to both settings pages.
+        let mut add_preview = |mut row: Value, formats: Vec<String>, output: &str, toggle: bool| {
+            let formats = formats.join(" · ");
+            row["more"] = json!(formats.len() > 48);
+            row["formats"] = json!(formats);
+            row["output"] = json!(self.tr(if output == "text" {
+                "文本预览"
+            } else {
+                "图像预览"
+            }));
+            row["limit"] = json!(format!("{} KiB", plugins::CAP / 1024));
+            if toggle && row["removed"] != true {
+                options.push(row.clone());
             }
-            bundled.push(r);
+            previews.push(row);
+        };
+        for p in &providers::ITEMS {
+            let Some(ext) = p.extensions.first() else {
+                continue;
+            };
+            let output = providers::kind(ext)?;
+            let row = json!({"id":p.id,"name":self.tr(p.name),"summary":self.tr(p.detail),
+                "on":p.enabled(&self.cfg),"removed":self.cfg[p.removed]});
+            add_preview(
+                row,
+                p.extensions
+                    .iter()
+                    .map(|ext| ext.to_ascii_uppercase())
+                    .collect(),
+                output,
+                true,
+            );
         }
-        self.ui.set(c"bundled", &bundled)?;
         for p in &self.registry.entries {
             let e = &p.plugin;
             let detail = if p.enabled && !p.active() {
-                "运行失败，已暂停 · 刷新后重试".into()
+                self.tr("运行失败，已暂停 · 刷新后重试").into()
             } else {
                 e.description()
             };
-            let r = json!({"id":e.id(),"name":e.name(),"summary":detail,"on":p.active(),"preview":matches!(e,Extension::Preview(_))});
-            if matches!(e,Extension::Preview(s) if s.toggle) {
-                options.push(r.clone());
+            let row = json!({"id":e.id(),"name":e.name(),"summary":detail,"on":p.active(),"removed":false});
+            if let Extension::Preview(manifest) = e {
+                add_preview(
+                    row,
+                    manifest
+                        .extensions
+                        .iter()
+                        .map(|ext| ext.to_ascii_uppercase())
+                        .collect(),
+                    &manifest.output,
+                    manifest.toggle,
+                );
+            } else {
+                rows.push(row);
             }
-            rows.push(r);
         }
+        self.ui.set(c"previewRows", &previews)?;
         self.ui.set(c"pluginRows", &rows)?;
         self.ui.set(c"pluginOptions", &options)?;
         self.ui.set(c"skippedPlugins", &self.registry.skipped)?;
@@ -114,6 +151,22 @@ impl Window {
         let owner = self.ui.hwnd;
         let provider = providers::ITEMS.iter().find(|p| p.id == key);
         match cmd.op.as_str() {
+            "pluginPref" if provider.is_some() || self.registry.get(key).is_ok() => {
+                // Opening a details pane never changes a grant or starts a renderer.
+                if cmd.id == 2 {
+                    let (name, formats) = if let Some(p) = provider {
+                        (self.tr(p.name).to_string(), p.extensions.join(" · "))
+                    } else {
+                        let ext = &self.registry.get(key)?.plugin;
+                        (ext.name().to_owned(), ext.description())
+                    };
+                    return self.info(&name, &formats.to_ascii_uppercase(), "支持格式");
+                }
+                let active = cmd.id == 1 && provider.is_none_or(|p| self.cfg[p.removed] != true);
+                return self
+                    .ui
+                    .set(c"pluginDetail", &if active { json!(key) } else { json!(0) });
+            }
             "pluginToggle"
                 if let Some(p) = provider
                     && self.cfg[p.removed] != true =>
@@ -210,6 +263,9 @@ impl Window {
             }
             _ => return Err("无法识别此插件操作".into()),
         }
+        if matches!(cmd.op.as_str(), "removePlugin" | "reloadPlugins") {
+            self.ui.set(c"pluginDetail", &0)?;
+        }
         self.persist()?;
         self.monitor_history()?;
         self.plugins_changed = true;
@@ -228,6 +284,98 @@ impl Window {
             return self.command(Command::new("settings"));
         }
         self.demo_sync()
+    }
+
+    pub(super) fn verify_plugin_details(&mut self, out: &std::path::Path) -> Result<()> {
+        self.click(c"previewSettings-documents", false)?;
+        self.ui.paint();
+        let visible = |app: &Self, id: &std::ffi::CStr| {
+            let handle = app.ui.find(id);
+            handle != 0 && unsafe { (app.ui.api.debug_widget_is_visible)(handle) != 0 }
+        };
+        if !visible(self, c"previewDetails-documents")
+            || visible(self, c"previewDetails-kicad")
+            || !visible(self, c"previewFormats-documents")
+        {
+            return Err("文档插件设置没有独立展开".into());
+        }
+        self.shot(out, "plugin-details")?;
+        self.click(c"previewSettings-kicad", false)?;
+        self.ui.paint();
+        if visible(self, c"previewDetails-documents") || !visible(self, c"previewDetails-kicad") {
+            return Err("插件设置切换失败".into());
+        }
+        self.click(c"previewSettings-kicad", false)?;
+        self.click(c"previewSettings-documents", false)?;
+        self.click(c"previewRemove-documents", false)?;
+        if self.dialog.is_none() || !providers::ITEMS[0].enabled(&self.cfg) {
+            return Err("卸载前必须确认".into());
+        }
+        self.command(Command {
+            id: 1,
+            ..Command::new("answer")
+        })?;
+        self.ui.paint();
+        if providers::select("demo.docx", &self.cfg).is_some()
+            || !visible(self, c"previewInstall-documents")
+        {
+            return Err("卸载没有撤销文档预览".into());
+        }
+        self.click(c"previewInstall-documents", false)?;
+        if self.cfg["DocumentsRemoved"] != false
+            || providers::select("demo.docx", &self.cfg).is_some()
+        {
+            return Err("重新安装不得自动启用".into());
+        }
+        self.click(c"previewToggle-documents", false)?;
+        if providers::select("demo.docx", &self.cfg).is_none() {
+            return Err("无法开启重新安装的插件".into());
+        }
+        // Exercise the same controls with a user-added renderer. Expanding it
+        // and cancelling the consent prompt must not grant access to files.
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 1024.);
+        }
+        self.click(c"previewToggle-hex-preview", false)?;
+        if self.registry.renderer("test.bin").is_some() {
+            return Err("未能关闭第三方预览插件".into());
+        }
+        self.click(c"previewSettings-hex-preview", false)?;
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 1024.);
+        }
+        // Let Core UI finish the off animation before capturing this frame.
+        for _ in 0..15 {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            self.wait_ready()?;
+        }
+        self.shot(out, "plugin-external")?;
+        if !visible(self, c"previewDetails-hex-preview")
+            || self.registry.renderer("test.bin").is_some()
+        {
+            return Err("查看插件能力不得授予权限".into());
+        }
+        self.click(c"previewToggle-hex-preview", false)?;
+        if self.dialog.is_none() || self.registry.renderer("test.bin").is_some() {
+            return Err("第三方预览插件未请求权限".into());
+        }
+        self.command(Command::new("esc"))?;
+        if self.registry.renderer("test.bin").is_some() {
+            return Err("取消授权后插件仍处于开启状态".into());
+        }
+        self.click(c"previewToggle-hex-preview", false)?;
+        self.command(Command {
+            id: 1,
+            ..Command::new("answer")
+        })?;
+        if self.registry.renderer("test.bin").is_none() {
+            return Err("授权后插件未生效".into());
+        }
+        self.click(c"previewSettings-hex-preview", false)?;
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 0.);
+        }
+        Ok(())
     }
 
     pub(super) fn attach_providers(&self, cmd: &mut Command) {
