@@ -1,0 +1,384 @@
+use super::*;
+use std::path::Path;
+
+impl Window {
+    pub(super) fn quit(&mut self) -> Result<()> {
+        if let Some(p) = &self.pending {
+            self.queued = None;
+            p.cancel.stop();
+            self.quitting = true;
+            return Ok(());
+        }
+        if !self.is("hasDirty")
+            || shell::confirm(self.ui.hwnd, "还有未保存的压缩包。\n放弃修改并退出叠卷？")
+        {
+            self.closed = true;
+        }
+        Ok(())
+    }
+
+    pub(super) fn dropped(&mut self, paths: Vec<PathBuf>) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        if self.settings {
+            return Err("请先退出设置，再拖入文件".into());
+        }
+        self.command(Command {
+            paths,
+            ..Command::new("drop")
+        })
+    }
+
+    fn save(&self, mut cmd: Command) -> Result<Option<Command>> {
+        if !self.is("archive") || self.is("locked") {
+            return Err("请先关闭压缩包的只读开关".into());
+        }
+        let target = self.get("target");
+        let owner = self.ui.hwnd;
+        let input = self.ui.input(c"destination");
+        let destination = Path::new(input.trim());
+        if cmd.op == "save" && destination.is_absolute() && destination != Path::new(target) {
+            cmd.paths.push(destination.to_owned());
+        } else if self.is("saved") && cmd.op == "save" && destination == Path::new(target) {
+            match shell::message(
+                owner,
+                &format!("覆盖原压缩包？\n{target}\n\n选「否」可另存为。"),
+                MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2,
+            ) {
+                IDYES => {
+                    cmd.confirmed = true;
+                    cmd.paths.push(target.into());
+                }
+                IDNO => {}
+                _ => return Ok(None),
+            }
+        }
+        if cmd.paths.is_empty() {
+            cmd.paths = shell::files(
+                owner,
+                Some(if input.is_empty() { target } else { &input }),
+                false,
+            )?;
+        }
+        if cmd.paths.is_empty() {
+            return Ok(None);
+        }
+        cmd.op = "save".into();
+        cmd.password = self.ui.input(c"secret");
+        cmd.level = self.level;
+        Ok(Some(cmd))
+    }
+
+    pub(super) fn edit(&mut self, kind: &str) -> Result<()> {
+        if self.is("locked") || self.is("computer") {
+            return Err("请先打开可编辑的目录或压缩包".into());
+        }
+        let (label, init) = match kind {
+            "rename" if self.get("name").is_empty() => return Err("请选中一个项目".into()),
+            "rename" => ("重命名", self.get("name")),
+            "mkdir" => ("新建目录", "新建文件夹"),
+            _ => ("新建文件", "文本文件.txt"),
+        };
+        self.ui.set(c"editLabel", &label)?;
+        self.ui.set(c"newName", &init)?;
+        self.ui.set(c"edit", &kind)?;
+        self.ui.paint();
+        self.ui.focus(c"editName");
+        self.editing = true;
+        Ok(())
+    }
+
+    pub(super) fn theme(&mut self, mode: &str) -> Result<()> {
+        let dark = match mode {
+            "light" => false,
+            "dark" => true,
+            "system" => shell::system_dark(),
+            _ => !self.dark,
+        };
+        if dark != self.dark {
+            self.dark = dark;
+            events::icon(&self.ui, self.theme, if dark { "sun" } else { "moon" })?;
+            unsafe {
+                (self.ui.api.foldarc_theme_switch)(self.ui.win, self.ui.page, i32::from(!dark));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn command(&mut self, mut cmd: Command) -> Result<()> {
+        let owner = self.ui.hwnd;
+        if cmd.op == "esc" {
+            cmd.op = if self.pending.is_some() {
+                "cancel"
+            } else if !self.notice.is_empty() {
+                "dismiss"
+            } else if self.editing {
+                "cancelEdit"
+            } else if self.settings {
+                "settings"
+            } else {
+                "dismiss"
+            }
+            .into();
+        }
+        match cmd.op.as_str() {
+            "quit" => return self.quit(),
+            "cancel" => {
+                if let Some(p) = &self.pending {
+                    p.cancel.stop();
+                }
+                self.queued = None;
+                return Ok(());
+            }
+            "dismiss" => return self.notice(""),
+            "selectParent" => return self.ui.set(c"parentPicked", &true),
+            "theme" => return self.theme(&cmd.value),
+            _ => {}
+        }
+        if let Some(p) = &self.pending {
+            // A double click may arrive before the first click's selection.
+            // Only queue it against the same listing. Never replay stale IDs.
+            if matches!(p.op.as_str(), "select" | "all") && !self.quitting {
+                // Win32 emits a final button-up click after the double click.
+                // Do not let it replace the navigation we just accepted.
+                if cmd.op != "select" || self.queued.as_ref().is_none_or(|q| q.op == "select") {
+                    self.queued = Some(cmd);
+                }
+            } else if !matches!(cmd.op.as_str(), "select" | "enter") {
+                return Err("正在处理上一步，可按 Esc 取消".into());
+            }
+            return Ok(());
+        }
+        self.notice("")?;
+        if self.settings
+            && !matches!(
+                cmd.op.as_str(),
+                "tab"
+                    | "pref"
+                    | "changes"
+                    | "license"
+                    | "aboutLink"
+                    | "settings"
+                    | "tree"
+                    | "preview"
+                    | "github"
+                    | "home"
+                    | "bench"
+                    | "explore"
+                    | "open"
+                    | "new"
+            )
+        {
+            return Ok(());
+        }
+        match cmd.op.as_str() {
+            "settings" => {
+                self.settings = !self.settings;
+                self.ui.set(c"settings", &self.settings)?;
+                let title = if self.settings {
+                    "设置    ·    叠卷".to_owned()
+                } else if self.is("home") {
+                    self.get("title").into()
+                } else {
+                    format!("{}    —    叠卷", self.get("title"))
+                };
+                self.ui.title(&title);
+                return Ok(());
+            }
+            "github" => {
+                return shell::open_external(
+                    owner,
+                    Path::new("https://github.com/jensentsts/FoldArc/tree/rust"),
+                );
+            }
+            "tab" => return self.ui.set(c"tab", &cmd.id),
+            "pref" => return self.preference(cmd.id, &cmd.value),
+            "aboutLink" | "changes" => {
+                return shell::open_external(
+                    owner,
+                    Path::new("https://github.com/jensentsts/FoldArc/releases"),
+                );
+            }
+            "license" => {
+                return shell::open_external(
+                    owner,
+                    &std::env::current_exe()?.with_file_name(if cmd.id == 1 {
+                        "LICENSE"
+                    } else {
+                        "THIRD_PARTY.txt"
+                    }),
+                );
+            }
+            "errorDetails" => {
+                shell::message(owner, &self.notice, MB_OK | MB_ICONERROR);
+                return Ok(());
+            }
+            "tree" => {
+                self.tree = !self.tree;
+                self.layout()?;
+                return self.ui.set(c"showTree", &self.tree);
+            }
+            "expandPeek" | "collapsePeek" => {
+                self.expanded = cmd.op == "expandPeek";
+                self.ui.set(c"peekExpanded", &self.expanded)?;
+                return self.layout();
+            }
+            "copyPreview" => return shell::copy_text(owner, &self.last_text),
+            "pickDrive" => return self.ui.set(c"drivePicked", &(cmd.id + 1)),
+            "systemFolder" => {
+                return shell::open_external(
+                    owner,
+                    Path::new(if self.is("computer") {
+                        r"shell:MyComputerFolder"
+                    } else {
+                        self.get("target")
+                    }),
+                );
+            }
+            "collapse" | "expand" => {
+                self.collapsed = !self.collapsed;
+                return self.ui.set(c"collapsed", &self.collapsed);
+            }
+            "newMenu" | "viewMenu" => return self.menu(cmd.op == "newMenu"),
+            "chooseOutput" => {
+                if let Some(file) =
+                    shell::files(owner, Some(&self.ui.input(c"destination")), false)?.first()
+                {
+                    self.ui.set(c"destination", &file.to_string_lossy())?;
+                }
+                return Ok(());
+            }
+            "format" => {
+                self.format = cmd.id.min(3);
+                let file = self.ui.input(c"destination");
+                let mut name = PathBuf::from(file.trim_end_matches(".gz"));
+                name.set_extension(layout::EXT[self.format]);
+                return self.ui.set(c"destination", &name.to_string_lossy());
+            }
+            "preview" => {
+                self.peek = !self.peek;
+                self.layout()?;
+                self.ui.set(c"showPreview", &self.peek)?;
+                self.request_preview()?;
+                self.read_preview();
+                return Ok(());
+            }
+            "reveal" => {
+                self.revealed = !self.revealed;
+                unsafe {
+                    (self.ui.api.text_input_set_password)(
+                        self.ui.find(c"secret"),
+                        i32::from(!self.revealed),
+                    );
+                }
+                return Ok(());
+            }
+            "level" => {
+                self.level = layout::level(cmd.id);
+                return Ok(());
+            }
+            "fit" | "actual" => {
+                let apply = if cmd.op == "fit" {
+                    self.ui.api.gh_img_view_fit
+                } else {
+                    self.ui.api.gh_img_view_reset
+                };
+                unsafe {
+                    apply(self.ui.find(c"picture"));
+                }
+                return Ok(());
+            }
+            "copyPath" => return shell::copy_text(owner, self.get("address")),
+            "query" | "location" => {
+                if cmd.op == "location" {
+                    self.ui.set(c"editingPath", &true)?;
+                    self.ui.paint();
+                }
+                if !self.is("home") {
+                    self.ui.focus(if cmd.op == "query" {
+                        c"query"
+                    } else {
+                        c"address"
+                    });
+                }
+                return Ok(());
+            }
+            "edit" => return self.edit(&cmd.value),
+            "cancelEdit" => {
+                self.editing = false;
+                return self.ui.set(c"edit", &"");
+            }
+            "add" if cmd.paths.is_empty() => {
+                match shell::menu(owner, &["添加文件…", "添加文件夹…"]) {
+                    1 => cmd.paths = shell::files(owner, None, true)?,
+                    2 => cmd.paths = shell::folder(owner, "添加文件夹")?.into_iter().collect(),
+                    _ => return Ok(()),
+                }
+                if cmd.paths.is_empty() {
+                    return Ok(());
+                }
+            }
+            "open" if cmd.paths.is_empty() => {
+                cmd.paths = shell::files(owner, None, cmd.op == "add")?;
+                if cmd.paths.is_empty() {
+                    return Ok(());
+                }
+            }
+            "folder" | "addDir" | "extract" => {
+                let prompt = match cmd.op.as_str() {
+                    "folder" => "打开文件夹",
+                    "addDir" => "添加文件夹",
+                    _ => "选择解压位置",
+                };
+                let Some(dir) = shell::folder(owner, prompt)? else {
+                    return Ok(());
+                };
+                cmd.paths = vec![dir];
+                cmd.op = match cmd.op.as_str() {
+                    "folder" => "open",
+                    "addDir" => "add",
+                    _ => "extract",
+                }
+                .into();
+                if cmd.op == "extract" {
+                    cmd.password = self.ui.input(c"secret");
+                }
+            }
+            "smart" | "test" => cmd.password = self.ui.input(c"secret"),
+            "save" | "saveAs" => {
+                let Some(saved) = self.save(cmd)? else {
+                    return Ok(());
+                };
+                cmd = saved;
+            }
+            "close" => {
+                if !self.is("archive") {
+                    return Ok(());
+                }
+                cmd.id = self.view["tab"].as_u64().unwrap_or(0) as usize;
+                if self.is("dirty") {
+                    if !shell::confirm(owner, "放弃当前压缩包的修改并关闭？") {
+                        return Ok(());
+                    }
+                    cmd.confirmed = true;
+                }
+            }
+            "remove" => {
+                if !self.is("archive") || self.is("locked") {
+                    return Ok(());
+                }
+                if self.view["selected"] != 0
+                    && !shell::confirm(owner, "从压缩包草稿移除所选项？\n原文件不会被删除。")
+                {
+                    return Ok(());
+                }
+            }
+            "up" if !self.is("canUp") => return Ok(()),
+            "select" | "sort" | "all" if self.is("computer") || self.is("desk") => return Ok(()),
+            "refresh" | "all" if self.is("home") => return Ok(()),
+            _ => {}
+        }
+        self.dispatch(cmd)
+    }
+}

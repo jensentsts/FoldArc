@@ -1,0 +1,246 @@
+use foldarc_core::{
+    Sort,
+    catalog::{Cancel, Catalog, ROOT, Result},
+    pack::{Draft, Level, Save},
+};
+use std::{fs, io::Write, path::Path, sync::Arc};
+use tempfile::tempdir;
+
+fn make_tree(base: &Path) -> Result<Draft> {
+    let input = base.join("项目");
+    fs::create_dir_all(input.join("空目录"))?;
+    fs::write(input.join("页10.txt"), "你好，叠卷")?;
+    fs::write(input.join("页2.txt"), vec![12u8; 182_123])?;
+    fs::write(input.join(".empty"), [])?;
+    let mut draft = Draft::default();
+    draft.add("", &[input], &Cancel::default())?;
+    Ok(draft)
+}
+
+#[test]
+fn archives_roundtrip() -> Result<()> {
+    let dir = tempdir()?;
+    let base = dir.path();
+    let draft = make_tree(base)?;
+    let cancel = Cancel::default();
+    for ext in ["zip", "7z", "tar", "tar.gz"] {
+        let path = base.join(format!("新建.{ext}"));
+        draft.save(&path, Save::default(), &cancel)?;
+        let c = Catalog::open(&path, "", &cancel)?;
+        assert_eq!(c.len(), 5, "{ext}");
+        assert_eq!(c.total, 182_123 + "你好，叠卷".len() as u64);
+        let folder = c.directory("项目").unwrap();
+        assert_eq!(c.size(folder), c.total);
+        let ids = c.order(folder, Sort::Name, false, "")?;
+        assert_eq!(
+            ids.iter().map(|&id| c.name(id)).collect::<Vec<_>>(),
+            ["空目录", ".empty", "页2.txt", "页10.txt"]
+        );
+        assert_eq!(c.order(ROOT, Sort::Name, false, "项目/页")?, ids[2..]);
+        assert_eq!(
+            c.preview(ids[3], 128, "", &cancel)?,
+            "你好，叠卷".as_bytes()
+        );
+        assert_eq!(c.preview(ids[2], 19, "", &cancel)?, vec![12; 19]);
+        c.verify("", &cancel)?;
+        let out = base.join(format!("out.{ext}"));
+        c.extract(&out, &[], "", &cancel)?;
+        assert!(out.join("项目/空目录").is_dir());
+        assert_eq!(fs::read(out.join("项目/页2.txt"))?, vec![12u8; 182_123]);
+        assert_eq!(fs::read_to_string(out.join("项目/页10.txt"))?, "你好，叠卷");
+        assert!(c.extract(&out, &[], "", &cancel).is_err());
+        let partial = base.join(format!("partial.{ext}"));
+        c.extract(&partial, &ids[3..], "", &cancel)?;
+        assert!(!partial.join("项目/页2.txt").exists());
+        assert_eq!(
+            fs::read_to_string(partial.join("项目/页10.txt"))?,
+            "你好，叠卷"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn edit_requires_confirmation_and_preserves_original_on_failure() -> Result<()> {
+    let dir = tempdir()?;
+    let cancel = Cancel::default();
+    let path = dir.path().join("edit.zip");
+    let draft = make_tree(dir.path())?;
+    draft.save(&path, Save::default(), &cancel)?;
+    let bytes = fs::read(&path)?;
+    let mut edit = Draft::edit(Arc::new(Catalog::open(&path, "", &cancel)?))?;
+    assert!(edit.rename("项目/页10.txt", "页2.txt").is_err());
+    edit.rename("项目", "2026")?;
+    edit.remove(&["2026/页2.txt".into()]);
+    edit.create("2026/新的.txt", false)?;
+    assert!(edit.save(&path, Save::default(), &cancel).is_err());
+    assert_eq!(fs::read(&path)?, bytes);
+    let confirm = || Save {
+        replace_original: true,
+        ..Save::default()
+    };
+    let cancelled = Cancel::default();
+    cancelled.stop();
+    assert!(edit.save(&path, confirm(), &cancelled).is_err());
+    assert_eq!(fs::read(&path)?, bytes);
+    edit.save(&path, confirm(), &cancel)?;
+    let c = Catalog::open(&path, "", &cancel)?;
+    c.verify("", &cancel)?;
+    assert!(c.directory("2026").is_some());
+    assert_eq!(c.order(ROOT, Sort::Name, false, "新的")?.len(), 1);
+    assert_eq!(c.total as usize, "你好，叠卷".len());
+    let mut next = Draft::edit(Arc::new(c))?;
+    next.create("foo.txt", false)?;
+    fs::write(&path, "other process")?;
+    assert!(next.save(&path, confirm(), &cancel).is_err());
+    assert_eq!(fs::read_to_string(path)?, "other process");
+    Ok(())
+}
+
+#[test]
+fn no_partial_output_for_missing_or_changed_sources() -> Result<()> {
+    let dir = tempdir()?;
+    let cancel = Cancel::default();
+    let mut draft = make_tree(dir.path())?;
+    let path = dir.path().join("out.zip");
+    assert!(draft.add("", &[dir.path().join("项目")], &cancel).is_err());
+    fs::write(dir.path().join("项目/页10.txt"), "changed")?;
+    assert!(draft.save(&path, Save::default(), &cancel).is_err());
+    assert!(!path.exists());
+    assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+    Ok(())
+}
+
+fn raw_zip(path: &Path) -> Result<Vec<u8>> {
+    let opts =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut archive = zip::ZipWriter::new(fs::File::create(path)?);
+    for (name, content) in [("x/a.txt", "one!"), ("x/b.txt", "two!")] {
+        archive.start_file(name, opts)?;
+        archive.write_all(content.as_bytes())?;
+    }
+    archive.finish()?;
+    Ok(fs::read(path)?)
+}
+
+#[test]
+fn duplicate_names_have_distinct_stable_ids() -> Result<()> {
+    let dir = tempdir()?;
+    let path = dir.path().join("dup.zip");
+    let mut data = raw_zip(&path)?;
+    // Patch both local and central headers. Writers correctly disallow duplicates.
+    for k in 0..data.len() - 7 {
+        if &data[k..k + 7] == b"x/b.txt" {
+            data[k + 2] = b'a';
+        }
+    }
+    fs::write(&path, data)?;
+    let cancel = Cancel::default();
+    let c = Catalog::open(&path, "", &cancel)?;
+    let folder = c.directory("x").unwrap();
+    let ids = c.order(folder, Sort::Size, false, "")?;
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids, c.order(folder, Sort::Size, true, "")?);
+    assert_eq!(c.preview(ids[0], 4, "", &cancel)?, b"one!");
+    assert_eq!(c.preview(ids[1], 4, "", &cancel)?, b"two!");
+    let dest = dir.path().join("out");
+    assert!(c.extract(&dest, &[], "", &cancel).is_err());
+    assert!(!dest.exists());
+    c.extract(&dest, &ids[1..], "", &cancel)?;
+    assert_eq!(fs::read(dest.join("x/a.txt"))?, b"two!");
+    assert!(Draft::edit(Arc::new(c)).is_err());
+    Ok(())
+}
+
+#[test]
+fn refuse_unsafe_paths_corruption_and_partial_results() -> Result<()> {
+    use foldarc_core::archive::member_path;
+    for path in [
+        "../bad",
+        "..\\bad",
+        "x/../bad",
+        "/abs",
+        "C:/drive",
+        "//share",
+        "a:N",
+        "nul",
+        "x/NUL.txt",
+        "file.",
+        "file ",
+        "x/\0",
+    ] {
+        assert!(member_path(path, false).is_err(), "accepted {path:?}");
+    }
+    let dir = tempdir()?;
+    let path = dir.path().join("bad.zip");
+    let mut data = raw_zip(&path)?;
+    let pos = data.windows(4).position(|s| s == b"two!").unwrap();
+    data[pos] ^= 4;
+    fs::write(&path, data)?;
+    let cancel = Cancel::default();
+    let c = Catalog::open(&path, "", &cancel)?;
+    let dest = dir.path().join("partial");
+    assert!(c.verify("", &cancel).is_err());
+    assert!(c.extract(&dest, &[], "", &cancel).is_err());
+    assert!(!dest.exists());
+    assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn password_roundtrip() -> Result<()> {
+    let dir = tempdir()?;
+    let cancel = Cancel::default();
+    let mut draft = Draft::default();
+    let file = dir.path().join("message.txt");
+    fs::write(&file, "secret")?;
+    draft.add("", &[file], &cancel)?;
+    for ext in ["zip", "7z"] {
+        let path = dir.path().join(format!("encrypted.{ext}"));
+        let password = "abc测试321";
+        draft.save(
+            &path,
+            Save {
+                password,
+                level: Level::Fast,
+                ..Save::default()
+            },
+            &cancel,
+        )?;
+        let c = Catalog::open(&path, password, &cancel)?;
+        assert!(c.verify("wrong", &cancel).is_err());
+        c.verify(password, &cancel)?;
+        assert_eq!(c.preview(0, 10, password, &cancel)?, b"secret");
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn an_open_reader_delays_replacement_but_cannot_bypass_validation() -> Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempdir()?;
+    let path = dir.path().join("busy.zip");
+    let cancel = Cancel::default();
+    make_tree(dir.path())?.save(&path, Save::default(), &cancel)?;
+    let mut edit = Draft::edit(Arc::new(Catalog::open(&path, "", &cancel)?))?;
+    edit.create("new.txt", false)?;
+    let lock = || fs::OpenOptions::new().read(true).share_mode(3).open(&path);
+    let opts = || Save {
+        replace_original: true,
+        ..Save::default()
+    };
+    let handle = lock()?;
+    let original = fs::read(&path)?;
+    assert!(edit.save(&path, opts(), &cancel).is_err());
+    assert_eq!(fs::read(&path)?, original);
+    let unlock = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(34));
+        drop(handle);
+    });
+    edit.save(&path, opts(), &cancel)?;
+    unlock.join().unwrap();
+    let c = Catalog::open(&path, "", &cancel)?;
+    assert_eq!(c.order(ROOT, Sort::Name, false, "new.txt")?.len(), 1);
+    Ok(())
+}

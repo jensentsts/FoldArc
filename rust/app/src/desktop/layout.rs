@@ -1,0 +1,201 @@
+use super::*;
+use serde_json::json;
+use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows_sys::Win32::Storage::FileSystem::*;
+use windows_sys::Win32::System::Time::FileTimeToSystemTime;
+
+pub fn defaults() -> Value {
+    json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
+          "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false})
+}
+pub fn about() -> Value {
+    json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
+        "Repository":"https://github.com/jensentsts/FoldArc","Changes":[
+            {"Version":"Rust 1","Summary":"在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。"},
+            {"Version":"1.6.2","Summary":"优化窗口缩放、文件列表与拖放，支持预览插件。"}],
+        "Credits":[{"Icon":"box","Name":"FoldArc","Role":"叠卷源代码","License":"MIT License"},
+        {"Icon":"display","Name":"Core UI 1.9.0","Role":"Windows 界面框架 · 果核团队","License":"MIT License"},
+        {"Icon":"notice","Name":"全部第三方声明","Role":"组件、版权与许可原文","License":"THIRD_PARTY.txt"}]})
+}
+fn modified(seconds: u64) -> String {
+    let t = seconds
+        .saturating_add(11644473600)
+        .saturating_mul(10_000_000);
+    let file = FILETIME {
+        dwLowDateTime: t as u32,
+        dwHighDateTime: (t >> 32) as u32,
+    };
+    let mut local = FILETIME::default();
+    let mut dt = SYSTEMTIME::default();
+    if unsafe {
+        FileTimeToLocalFileTime(&file, &mut local) != 0
+            && FileTimeToSystemTime(&local, &mut dt) != 0
+    } {
+        return format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}",
+            dt.wYear, dt.wMonth, dt.wDay, dt.wHour, dt.wMinute
+        );
+    }
+    String::new()
+}
+pub fn decorate(v: &mut Value) {
+    let mut drives = Vec::new();
+    if v["computer"] == true {
+        for row in v["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| r["icon"] == "drive")
+        {
+            let path = row["path"].as_str().unwrap_or_default();
+            let letter = path.trim_end_matches('\\');
+            let mut info = String::new();
+            let mut used = 0.0;
+            let mut caption = String::from("磁盘");
+            let name = wide(path);
+            let mut total = 0;
+            let mut free = 0;
+            // Avoid waking removable disks and waiting for network drive timeouts.
+            if unsafe { GetDriveTypeW(name.as_ptr()) } == 3 {
+                caption = "本地磁盘".into();
+                let mut label = [0u16; 261];
+                unsafe {
+                    if GetVolumeInformationW(
+                        name.as_ptr(),
+                        label.as_mut_ptr(),
+                        261,
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        0,
+                    ) != 0
+                        && label[0] != 0
+                    {
+                        caption = String::from_utf16_lossy(api::read_wide(label.as_ptr()));
+                    }
+                    if GetDiskFreeSpaceExW(name.as_ptr(), &mut free, &mut total, null_mut()) != 0
+                        && total > 0
+                    {
+                        used = 1.0 - free as f64 / total as f64;
+                        info = format!(
+                            "{:.2} GiB 可用，共 {:.2} GiB",
+                            free as f64 / 1073741824.,
+                            total as f64 / 1073741824.
+                        );
+                    }
+                }
+            }
+            drives.push(json!({"ID":drives.len(),"Name":letter,"Caption":caption,"Volume":format!("({letter})"),"path":path,"Info":info,"Used":used,"Low":used>0.9}));
+        }
+        v["summary"] = json!(format!("{} 个驱动器", drives.len()));
+    }
+    v["drives"] = json!(drives);
+    if let Some(rows) = v["rows"].as_array_mut() {
+        for r in rows {
+            r["modified"] = json!(r["mtime"].as_u64().map(modified).unwrap_or_default());
+        }
+    }
+}
+
+pub const EXT: [&str; 4] = ["zip", "7z", "tar", "tar.gz"];
+impl Window {
+    pub(super) fn prepare_output(&mut self) -> Result<()> {
+        let target = self.get("target").to_owned();
+        self.format = if self.is("saved") {
+            EXT.iter()
+                .position(|ext| target.to_lowercase().ends_with(&format!(".{ext}")))
+                .unwrap_or(0)
+        } else {
+            self.cfg["Format"].as_u64().unwrap_or_default() as usize
+        };
+        self.ui.set(c"fmt", &self.format)?;
+        self.ui.set(c"level", &self.cfg["Level"])?;
+        self.level = level(self.cfg["Level"].as_u64().unwrap_or_default() as usize);
+        let dest = if self.is("saved") {
+            target
+        } else {
+            format!("{}.{}", target.trim_end_matches(".zip"), EXT[self.format])
+        };
+        self.ui.set(c"destination", &dest)
+    }
+    pub(super) fn layout(&self) -> Result<()> {
+        let width = self.width;
+        let tree = (width * 19 / 100).clamp(201, 260);
+        let peek = if self.expanded {
+            width
+        } else {
+            (width * 23 / 100).clamp(218, 420)
+        };
+        let area = (width
+            - if self.tree { tree + 1 } else { 0 }
+            - if self.peek && !self.expanded {
+                peek + 1
+            } else {
+                0
+            })
+        .max(260);
+        let tight = self.cfg["TiledTight"] == true;
+        let compact = self.cfg["Compact"] == true;
+        let mut sizes = [0, 74, 98, 98, 152];
+        if self.is("local") || self.cfg["HidePacked"] == true {
+            sizes[3] = 0;
+        }
+        for i in [4, 3, 1, 2] {
+            if self.mode == 1 || area - sizes.iter().sum::<i32>() < 260 {
+                sizes[i] = 0;
+            }
+        }
+        sizes[0] = area - 86 - sizes.iter().sum::<i32>();
+        let mut slots = Vec::new();
+        for (i, (key, title)) in [
+            ("name", "名称"),
+            ("type", "类型"),
+            ("size", "大小"),
+            ("packed", "压缩后"),
+            ("modified", "修改时间"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            slots.push(json!({"Key":key,"Title":title,"Width":sizes[i]}));
+        }
+        let tile = if self.mode == 3 { 158 } else { 114 };
+        let h = match self.mode {
+            2 => 110,
+            3 => 148,
+            _ if compact => 26,
+            _ => {
+                if tight {
+                    29
+                } else {
+                    34
+                }
+            }
+        };
+        let count =
+            self.view["rows"].as_array().map_or(0, Vec::len) + usize::from(self.is("canUp"));
+        let cols = ((area - 16) / tile).max(1) as usize;
+        let drive_cols = ((area - 18) / 244).max(1);
+        let drive_tile = ((area - 20) / drive_cols).clamp(230, 302);
+        let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":100,
+            "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":count.div_ceil(cols),"IconSize":if self.mode==3{86}else{60},
+            "Drive":{"Columns":drive_cols,"Tile":drive_tile,"Bar":drive_tile-76,"Icon":48,"Height":76}});
+        let bar = json!({"Search":(peek-2).clamp(208,448),"Password":(width-737).clamp(116,850),
+            "Format":if width<1000{80}else{104},"Level":if width<1000{83}else{106},"SaveLabel":width>=990});
+        self.ui.set(c"windowWidth", &width)?;
+        self.ui.set(c"treeWidth", &tree)?;
+        self.ui.set(c"side", &peek)?;
+        self.ui.set(c"barSize", &bar)?;
+        self.ui.set(c"grid", &grid)?;
+        Ok(())
+    }
+}
+pub fn level(value: usize) -> Level {
+    match value {
+        1 => Level::Fast,
+        2 => Level::Max,
+        3 => Level::Store,
+        _ => Level::Normal,
+    }
+}

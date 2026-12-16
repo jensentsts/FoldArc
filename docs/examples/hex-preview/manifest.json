@@ -1,8 +1,0 @@
-{
-  "api": 2,
-  "id": "hex-preview",
-  "name": "Hex View",
-  "version": "1.0.0",
-  "extensions": ["bin", "dat", "rom"],
-  "output": "text"
-}

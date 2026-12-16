@@ -1,0 +1,635 @@
+//! Window-independent state. History stores locations, never complete listings.
+//! Each view owns its own order and selection; navigation between tabs is cheap.
+use foldarc_core::Sort;
+use foldarc_core::catalog::{Cancel, Catalog, Format, ROOT, Result};
+use foldarc_core::pack::{Draft, Level, Save};
+use serde::Deserialize;
+use std::collections::{BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+mod frame;
+pub use frame::{Frame, Preview};
+
+pub const PAGE: usize = 96;
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Command {
+    pub op: String,
+    pub id: usize,
+    pub value: String,
+    #[serde(skip)]
+    pub paths: Vec<PathBuf>,
+    #[serde(skip)]
+    pub password: String,
+    #[serde(skip)]
+    pub multi: bool,
+    #[serde(skip)]
+    pub range: bool,
+    #[serde(skip)]
+    pub confirmed: bool,
+    #[serde(skip)]
+    pub level: Level,
+}
+
+impl Command {
+    pub fn new(op: &str) -> Self {
+        Self {
+            op: op.into(),
+            ..Default::default()
+        }
+    }
+    pub fn open(paths: Vec<PathBuf>) -> Self {
+        Self {
+            paths,
+            ..Self::new("open")
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Book {
+    counts: (usize, usize),
+    id: usize,
+    index: Arc<Catalog>,
+    draft: Option<Arc<Draft>>,
+    password: String,
+    locked: bool,
+    dirty: bool,
+    dir: usize,
+    order: Arc<Vec<usize>>,
+    sort: Sort,
+    desc: bool,
+    query: String,
+    page: usize,
+    selected: Arc<BTreeSet<usize>>,
+    anchor: Option<usize>,
+}
+
+impl Book {
+    fn new(id: usize, index: Catalog, password: String) -> Result<Self> {
+        let order = index.order(ROOT, Sort::Name, false, "")?;
+        Ok(Self {
+            counts: counts(&index),
+            id,
+            index: Arc::new(index),
+            draft: None,
+            password,
+            locked: true,
+            dirty: false,
+            dir: ROOT,
+            order: Arc::new(order),
+            sort: Sort::Name,
+            desc: false,
+            query: String::new(),
+            page: 0,
+            selected: Arc::default(),
+            anchor: None,
+        })
+    }
+
+    fn title(&self) -> String {
+        let p = &self.index.location;
+        p.file_name()
+            .unwrap_or(p.as_os_str())
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn update(&mut self, reset: bool) -> Result<()> {
+        self.order = Arc::new(
+            self.index
+                .order(self.dir, self.sort, self.desc, &self.query)?,
+        );
+        self.page = 0;
+        if reset {
+            self.selected = Arc::default();
+            self.anchor = None;
+        } else if let Some(anchor) = self.anchor
+            && let Some(pos) = self.order.iter().position(|&id| id == anchor)
+        {
+            self.page = pos / PAGE;
+        }
+        Ok(())
+    }
+
+    fn change_dir(&mut self, dir: usize) -> Result<()> {
+        self.dir = dir;
+        self.query.clear();
+        self.update(true)
+    }
+
+    fn refresh_draft(&mut self) -> Result<()> {
+        let current = self.index.relative(self.dir);
+        let next = self
+            .draft
+            .as_ref()
+            .ok_or("请先解锁")?
+            .catalog(&self.index.location)?;
+        self.dir = next.directory(&current).unwrap_or(ROOT);
+        self.index = Arc::new(next);
+        self.counts = counts(&self.index);
+        self.dirty = true;
+        self.update(true)
+    }
+
+    fn editable(&mut self) -> Result<&mut Draft> {
+        if self.locked {
+            return Err("当前为只读，请先解锁".into());
+        }
+        Ok(Arc::make_mut(self.draft.as_mut().ok_or("需要压缩包草稿")?))
+    }
+
+    fn pick(&mut self, id: usize, multi: bool, range: bool) -> Result<()> {
+        if id >= self.index.len() {
+            return Err("条目已更改".into());
+        }
+        let picked = Arc::make_mut(&mut self.selected);
+        if !multi {
+            picked.clear();
+        }
+        if range
+            && let Some(anchor) = self.anchor
+            && let Some(a) = self.order.iter().position(|&i| i == anchor)
+            && let Some(b) = self.order.iter().position(|&i| i == id)
+        {
+            picked.extend(&self.order[a.min(b)..=a.max(b)]);
+        } else {
+            if !picked.insert(id) {
+                picked.remove(&id);
+            }
+            self.anchor = Some(id);
+        }
+        Ok(())
+    }
+
+    fn selected_one(&self) -> Result<usize> {
+        if self.selected.len() != 1 {
+            return Err("请选中一项".into());
+        }
+        Ok(*self.selected.first().unwrap())
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+enum Place {
+    #[default]
+    Home,
+    Computer,
+    Folder(PathBuf),
+    Desk,
+    Archive(usize, String),
+}
+
+fn counts(c: &Catalog) -> (usize, usize) {
+    let dirs = (0..c.len()).filter(|&i| c.is_dir(i)).count();
+    (c.len() - dirs, dirs)
+}
+
+#[derive(Clone, Default)]
+pub struct Session {
+    place: Place,
+    back: VecDeque<Place>,
+    forward: Vec<Place>,
+    local: Option<Book>,
+    tabs: Vec<Book>,
+    next: usize,
+    last_tab: usize,
+    pub status: String,
+    pub open_external: Option<PathBuf>,
+}
+
+impl Session {
+    fn active(&self) -> Option<&Book> {
+        match self.place {
+            Place::Folder(_) => self.local.as_ref(),
+            Place::Archive(id, _) => self.tabs.iter().find(|book| book.id == id),
+            _ => None,
+        }
+    }
+
+    fn book(&mut self) -> Result<&mut Book> {
+        match self.place {
+            Place::Folder(_) => self.local.as_mut(),
+            Place::Archive(id, _) => self.tabs.iter_mut().find(|book| book.id == id),
+            _ => None,
+        }
+        .ok_or_else(|| "请先打开目录或压缩包".into())
+    }
+
+    fn jump(&mut self, next: Place, cancel: &Cancel) -> Result<()> {
+        if let Place::Folder(path) = &next
+            && self
+                .local
+                .as_ref()
+                .is_none_or(|b| &b.index.location != path)
+        {
+            self.local = Some(Book::new(
+                0,
+                Catalog::open(path, "", cancel)?,
+                String::new(),
+            )?);
+        }
+        if let Place::Archive(id, folder) = &next {
+            let book = self
+                .tabs
+                .iter_mut()
+                .find(|b| b.id == *id)
+                .ok_or("压缩包已关闭")?;
+            let dir = book.index.directory(folder).unwrap_or(ROOT);
+            if book.dir != dir {
+                book.change_dir(dir)?;
+            }
+            self.last_tab = *id;
+            self.place = Place::Archive(*id, book.index.relative(dir));
+        } else {
+            self.place = next;
+        }
+        Ok(())
+    }
+
+    fn open(&mut self, file: &Path, password: &str, cancel: &Cancel) -> Result<()> {
+        let path = std::path::absolute(file)?;
+        if path.is_dir() {
+            return self.jump(Place::Folder(path), cancel);
+        }
+        if let Some(t) = self.tabs.iter().find(|b| b.index.location == path) {
+            return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
+        }
+        let index = Catalog::open(&path, password, cancel)?;
+        self.next += 1;
+        let tab = Book::new(self.next, index, password.to_owned())?;
+        self.tabs.push(tab);
+        self.jump(Place::Archive(self.next, String::new()), cancel)
+    }
+
+    fn create(&mut self, paths: &[PathBuf], cancel: &Cancel) -> Result<()> {
+        self.next += 1;
+        let mut draft = Draft::default();
+        draft.add("", paths, cancel)?;
+        let label = format!("新建压缩包 {}.zip", self.next);
+        let mut tab = Book::new(self.next, draft.catalog(Path::new(&label))?, String::new())?;
+        tab.dirty = !paths.is_empty();
+        tab.draft = Some(Arc::new(draft));
+        tab.locked = false;
+        self.tabs.push(tab);
+        self.jump(Place::Archive(self.next, String::new()), cancel)
+    }
+
+    fn close(&mut self, id: usize, confirmed: bool, cancel: &Cancel) -> Result<()> {
+        let pos = self
+            .tabs
+            .iter()
+            .position(|b| b.id == id)
+            .ok_or("此标签已关闭")?;
+        if self.tabs[pos].dirty && !confirmed {
+            return Err("请先保存或确认放弃更改".into());
+        }
+        self.tabs.remove(pos);
+        let keep = |p: &Place| !matches!(p, Place::Archive(i, _) if *i == id);
+        self.back.retain(keep);
+        self.forward.retain(keep);
+        if !keep(&self.place) {
+            let next = self
+                .tabs
+                .get(pos)
+                .or_else(|| self.tabs.last())
+                .map(|t| Place::Archive(t.id, t.index.relative(t.dir)))
+                .unwrap_or(Place::Desk);
+            self.jump(next, cancel)?;
+        }
+        Ok(())
+    }
+
+    /// Calculate on a private copy and publish only after success. A failed
+    /// load leaves the original screen, history, selections and drafts intact.
+    pub fn apply(&mut self, command: Command, cancel: &Cancel) -> Result<()> {
+        let mut next = self.clone();
+        next.open_external = None;
+        next.status.clear();
+        let record = !matches!(command.op.as_str(), "back" | "forward" | "close");
+        next.execute(command, cancel)?;
+        if record && self.place != next.place {
+            if next.back.len() == 256 {
+                next.back.pop_front();
+            }
+            next.back.push_back(self.place.clone());
+            next.forward.clear();
+        }
+        *self = next;
+        Ok(())
+    }
+
+    fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
+        cancel.check()?;
+        match cmd.op.as_str() {
+            "drop" => {
+                let archives = cmd.paths.iter().all(|p| Format::from_path(p).is_some());
+                let single_dir = cmd.paths.len() == 1 && cmd.paths[0].is_dir();
+                let op = if matches!(self.place, Place::Archive(..))
+                    && self.active().is_some_and(|b| !b.locked)
+                {
+                    "add"
+                } else if single_dir || archives {
+                    "open"
+                } else {
+                    "new"
+                };
+                self.execute(
+                    Command {
+                        op: op.into(),
+                        ..cmd
+                    },
+                    cancel,
+                )?;
+            }
+            "home" => self.place = Place::Home,
+            "computer" => self.place = Place::Computer,
+            "explore" => {
+                self.place = self
+                    .local
+                    .as_ref()
+                    .map(|b| Place::Folder(b.index.location.clone()))
+                    .unwrap_or(Place::Computer)
+            }
+            "bench" => {
+                let next = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == self.last_tab)
+                    .or_else(|| self.tabs.last())
+                    .map(|t| Place::Archive(t.id, t.index.relative(t.dir)))
+                    .unwrap_or(Place::Desk);
+                self.jump(next, cancel)?;
+            }
+            "back" | "forward" => {
+                let prev = self.place.clone();
+                if cmd.op == "back" {
+                    if let Some(p) = self.back.pop_back() {
+                        self.jump(p, cancel)?;
+                        self.forward.push(prev);
+                    }
+                } else if let Some(p) = self.forward.pop() {
+                    self.jump(p, cancel)?;
+                    self.back.push_back(prev);
+                }
+            }
+            "new" => self.create(&cmd.paths, cancel)?,
+            "open" | "address" => {
+                let mut paths = cmd.paths;
+                if paths.is_empty() && !cmd.value.trim().is_empty() {
+                    let value = cmd.value.trim().trim_matches('"');
+                    if let Some((path, inner)) = value.split_once("!/") {
+                        self.open(Path::new(path), &cmd.password, cancel)?;
+                        let b = self.book()?;
+                        let dir = b.index.directory(inner).ok_or("找不到包内目录")?;
+                        b.change_dir(dir)?;
+                        self.place = Place::Archive(b.id, inner.to_owned());
+                        return Ok(());
+                    }
+                    paths.push(PathBuf::from(value));
+                }
+                let mut errors = Vec::new();
+                let mut first = None;
+                for path in paths {
+                    match self.open(&path, &cmd.password, cancel) {
+                        Ok(()) => {
+                            if first.is_none() {
+                                first = Some(self.place.clone());
+                            }
+                        }
+                        Err(e) => errors.push(format!("{}  {e}", path.display())),
+                    }
+                }
+                cancel.check()?;
+                if let Some(place) = first {
+                    self.jump(place, cancel)?;
+                    self.status = errors.join(" · ");
+                } else if !errors.is_empty() {
+                    return Err(errors.join("\n").into());
+                }
+            }
+            "switch" => {
+                let t = self
+                    .tabs
+                    .iter()
+                    .find(|b| b.id == cmd.id)
+                    .ok_or("标签已关闭")?;
+                self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel)?;
+            }
+            "close" => self.close(cmd.id, cmd.confirmed, cancel)?,
+            "up" => {
+                let b = self.book()?;
+                if b.dir == ROOT {
+                    let path = b
+                        .index
+                        .location
+                        .parent()
+                        .filter(|s| !s.as_os_str().is_empty())
+                        .map(Path::to_owned);
+                    let folder = b.index.format == Format::Folder;
+                    let next = path.map(Place::Folder).unwrap_or(if folder {
+                        Place::Computer
+                    } else {
+                        Place::Desk
+                    });
+                    self.jump(next, cancel)?;
+                } else {
+                    b.change_dir(b.index.info(b.dir).parent)?;
+                    self.place = Place::Archive(b.id, b.index.relative(b.dir));
+                }
+            }
+            "select" if self.place == Place::Computer => {}
+            "select" => self.book()?.pick(cmd.id, cmd.multi, cmd.range)?,
+            "none" | "invert" => {
+                let b = self.book()?;
+                b.selected = if cmd.op == "none" {
+                    Arc::default()
+                } else {
+                    Arc::new(
+                        b.order
+                            .iter()
+                            .copied()
+                            .filter(|i| !b.selected.contains(i))
+                            .collect(),
+                    )
+                };
+                b.anchor = None;
+            }
+            "all" => {
+                let b = self.book()?;
+                b.selected = if b.selected.len() == b.order.len() {
+                    Arc::default()
+                } else {
+                    Arc::new(b.order.iter().copied().collect())
+                };
+            }
+            "enter" => {
+                let b = self.book()?;
+                let id = if cmd.value == "picked" {
+                    b.selected_one()?
+                } else {
+                    cmd.id
+                };
+                if id >= b.index.len() {
+                    return Err("条目已更改".into());
+                }
+                if b.index.format == Format::Folder {
+                    let file = b.index.location.join(b.index.name(id));
+                    if b.index.is_dir(id) || Format::from_path(&file).is_some() {
+                        self.open(&file, "", cancel)?;
+                    } else {
+                        self.open_external = Some(file);
+                    }
+                } else if b.index.is_dir(id) {
+                    b.change_dir(id)?;
+                    self.place = Place::Archive(b.id, b.index.relative(id));
+                } else {
+                    b.pick(id, false, false)?;
+                }
+            }
+            "page" => {
+                let b = self.book()?;
+                b.page = cmd.id.min(b.order.len().saturating_sub(1) / PAGE);
+            }
+            "search" => {
+                let b = self.book()?;
+                b.query = cmd.value.trim().to_owned();
+                b.update(true)?;
+            }
+            "sort" => {
+                let b = self.book()?;
+                let key = match cmd.value.as_str() {
+                    "size" => Sort::Size,
+                    "type" => Sort::Type,
+                    _ => Sort::Name,
+                };
+                b.desc = key == b.sort && !b.desc;
+                b.sort = key;
+                b.update(false)?;
+            }
+            "refresh" if self.place == Place::Computer => {}
+            "refresh" => {
+                let b = self.book()?;
+                if b.draft.is_some() {
+                    return Err("请先保存或关闭当前草稿".into());
+                }
+                let path = b.index.relative(b.dir);
+                b.index = Arc::new(Catalog::open(&b.index.location, &b.password, cancel)?);
+                b.counts = counts(&b.index);
+                b.dir = b.index.directory(&path).unwrap_or(ROOT);
+                b.update(true)?;
+            }
+            "lock" => {
+                let b = self.book()?;
+                if b.locked && b.draft.is_none() {
+                    b.draft = Some(Arc::new(Draft::edit(b.index.clone())?));
+                }
+                b.locked = !b.locked;
+                if b.locked && b.dirty {
+                    self.status = "已锁定，未保存的修改仍在本窗口".into();
+                }
+            }
+            "add" | "mkdir" | "newfile" | "rename" | "remove" => {
+                let b = self.book()?;
+                let dir = b.index.relative(b.dir);
+                let full = if dir.is_empty() {
+                    cmd.value.clone()
+                } else {
+                    format!("{dir}/{}", cmd.value)
+                };
+                match cmd.op.as_str() {
+                    "add" => b.editable()?.add(&dir, &cmd.paths, cancel)?,
+                    "mkdir" | "newfile" => {
+                        foldarc_core::archive::component(&cmd.value)?;
+                        b.editable()?.create(&full, cmd.op == "mkdir")?;
+                    }
+                    "rename" => {
+                        let path = b.index.relative(b.selected_one()?);
+                        b.editable()?.rename(&path, &cmd.value)?;
+                    }
+                    _ => {
+                        let names = b
+                            .selected
+                            .iter()
+                            .map(|&id| b.index.relative(id))
+                            .collect::<Vec<_>>();
+                        if names.is_empty() {
+                            return Err("请先选择要移除的文件".into());
+                        }
+                        b.editable()?.remove(&names);
+                    }
+                }
+                b.refresh_draft()?;
+            }
+            "compress" => {
+                let b = self.book()?;
+                if b.index.format != Format::Folder {
+                    return Err("请选择本地文件".into());
+                }
+                if b.selected.is_empty() {
+                    return Err("请先选择要压缩的文件或目录".into());
+                }
+                let files = b
+                    .selected
+                    .iter()
+                    .map(|&id| b.index.location.join(b.index.name(id)))
+                    .collect::<Vec<_>>();
+                self.create(&files, cancel)?;
+            }
+            "save" => {
+                let path = cmd.paths.first().ok_or("请选择保存位置")?;
+                let b = self.book()?;
+                let password = b.password.clone();
+                if b.locked {
+                    return Err("请先解锁".into());
+                }
+                b.draft.as_ref().ok_or("需要草稿")?.save(
+                    path,
+                    Save {
+                        password: &cmd.password,
+                        input_password: &password,
+                        level: cmd.level,
+                        replace_original: cmd.confirmed,
+                    },
+                    cancel,
+                )?;
+                let result = Catalog::open(path, &cmd.password, &Cancel::default())?;
+                *b = Book::new(b.id, result, cmd.password)?;
+                self.place = Place::Archive(b.id, String::new());
+                self.status = format!("已保存 {}", path.display());
+            }
+            "test" | "extract" | "smart" => {
+                let b = self.book()?;
+                if b.dirty {
+                    return Err("请先保存当前更改".into());
+                }
+                let password = if cmd.password.is_empty() {
+                    b.password.clone()
+                } else {
+                    cmd.password
+                };
+                let result = if cmd.op == "test" {
+                    b.index.verify(&password, cancel)?;
+                    "校验通过".to_string()
+                } else {
+                    let parent = cmd
+                        .paths
+                        .first()
+                        .map(PathBuf::as_path)
+                        .or_else(|| b.index.location.parent())
+                        .ok_or("请选择输出目录")?;
+                    let dest = b.index.suggested_directory(parent);
+                    let ids = b.selected.iter().copied().collect::<Vec<_>>();
+                    b.index.extract(&dest, &ids, &password, cancel)?;
+                    format!("已解压至 {}", dest.display())
+                };
+                b.password = password;
+                self.status = result;
+            }
+            _ => return Err(format!("未知操作 {}", cmd.op).into()),
+        }
+        Ok(())
+    }
+}

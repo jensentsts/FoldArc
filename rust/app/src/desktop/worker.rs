@@ -1,0 +1,188 @@
+//! One owner for mutations. Preview reads are cancellable, and never keep a
+//! queue of obsolete image buffers while the selection moves.
+use super::shell;
+use foldarc::session::{Command, Frame, Preview, Session};
+use foldarc_core::catalog::{Cancel, Result};
+use std::io::Cursor;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+
+pub const WAKE: u32 = WM_APP + 481;
+pub enum Content {
+    Text(String),
+    Image { w: u32, h: u32, pixels: Vec<u8> },
+    Note(String),
+}
+
+fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
+    let bytes = preview.bytes(cancel)?;
+    cancel.check()?;
+    if !preview.is_image() {
+        let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
+            let utf16 = bytes[2..].chunks_exact(2).map(|p| {
+                if bytes[0] == 0xff {
+                    u16::from_le_bytes([p[0], p[1]])
+                } else {
+                    u16::from_be_bytes([p[0], p[1]])
+                }
+            });
+            String::from_utf16_lossy(&utf16.collect::<Vec<_>>())
+        } else if bytes.contains(&0) {
+            return Ok(Content::Note("二进制文件 · 仅显示属性".into()));
+        } else {
+            let text = String::from_utf8_lossy(&bytes);
+            if text.matches('\u{fffd}').take(9).count() > 8 {
+                return Ok(Content::Note("无法识别文本编码".into()));
+            }
+            text.trim_start_matches('\u{feff}').to_owned()
+        };
+        return Ok(Content::Text(text.replace('\0', "�")));
+    }
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    limits.max_alloc = Some(96 << 20);
+    reader.limits(limits);
+    let mut img = reader.decode()?;
+    cancel.check()?;
+    if img.width().max(img.height()) > 1600 {
+        img = img.thumbnail(1600, 1600);
+    }
+    let mut buf = img.into_rgba8();
+    let (w, h) = buf.dimensions();
+    for p in buf.chunks_exact_mut(4) {
+        p.swap(0, 2);
+        let alpha = p[3] as u16;
+        if alpha != 255 {
+            for value in &mut p[..3] {
+                *value = ((*value as u16 * alpha + 127) / 255) as u8;
+            }
+        }
+    }
+    Ok(Content::Image {
+        w,
+        h,
+        pixels: buf.into_raw(),
+    })
+}
+
+pub enum Answer {
+    Update(Box<Frame>),
+    Error(String),
+    Preview(u64, Content),
+}
+
+type Request = (Command, Cancel);
+type Read = (u64, Preview, Cancel);
+pub struct Workers {
+    actions: mpsc::SyncSender<Request>,
+    pub answers: mpsc::Receiver<Answer>,
+    next: Arc<Mutex<Option<Read>>>,
+    notify: mpsc::SyncSender<()>,
+    preview: Cancel,
+    serial: u64,
+}
+
+fn post(hwnd: usize) {
+    // A notification carries no pointers. The receiver owns the result.
+    unsafe {
+        PostMessageW(hwnd as HWND, WAKE, 0, 0);
+    }
+}
+
+impl Workers {
+    pub fn new(hwnd: HWND) -> Result<Self> {
+        let address = hwnd as usize;
+        let (actions, requests) = mpsc::sync_channel::<Request>(1);
+        let (tx, answers) = mpsc::sync_channel(3);
+        let output = tx.clone();
+        thread::Builder::new()
+            .name("workspace".into())
+            .spawn(move || {
+                let mut state = Session::default();
+                let mut roots = Vec::new();
+                while let Ok((cmd, cancel)) = requests.recv() {
+                    let result = catch_unwind(AssertUnwindSafe(|| -> Result<Frame> {
+                        if roots.is_empty()
+                            || matches!(cmd.op.as_str(), "computer" | "explore" | "refresh")
+                        {
+                            roots = shell::locations();
+                        }
+                        state.apply(cmd, &cancel)?;
+                        let mut frame = state.frame(&roots);
+                        super::layout::decorate(&mut frame.view);
+                        Ok(frame)
+                    }));
+                    let response = match result {
+                        Ok(Ok(frame)) => Answer::Update(Box::new(frame)),
+                        Ok(Err(e)) => Answer::Error(e.to_string()),
+                        Err(_) => Answer::Error("处理此项目时出错，当前视图已保留".into()),
+                    };
+                    if output.send(response).is_err() {
+                        break;
+                    }
+                    post(address);
+                }
+            })?;
+        let (notify, signals) = mpsc::sync_channel(1);
+        let next = Arc::new(Mutex::new(None::<Read>));
+        let slot = next.clone();
+        thread::Builder::new()
+            .name("preview".into())
+            .spawn(move || {
+                while signals.recv().is_ok() {
+                    let task = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if let Some((id, preview, cancel)) = task {
+                        let result = catch_unwind(AssertUnwindSafe(|| decode(preview, &cancel)));
+                        if cancel.check().is_err() {
+                            continue;
+                        }
+                        let data = match result {
+                            Ok(Ok(value)) => value,
+                            Ok(Err(e)) => Content::Note(e.to_string()),
+                            Err(_) => Content::Note("预览失败，仍可继续浏览".into()),
+                        };
+                        if tx.send(Answer::Preview(id, data)).is_err() {
+                            break;
+                        }
+                        post(address);
+                    }
+                }
+            })?;
+        Ok(Self {
+            actions,
+            answers,
+            next,
+            notify,
+            preview: Cancel::default(),
+            serial: 0,
+        })
+    }
+    pub fn send(&self, cmd: Command) -> Result<Cancel> {
+        let cancel = Cancel::default();
+        self.actions
+            .try_send((cmd, cancel.clone()))
+            .map_err(|_| "工作线程暂不可用")?;
+        Ok(cancel)
+    }
+    pub fn preview(&mut self, preview: Option<Preview>) {
+        self.preview.stop();
+        self.serial = self.serial.wrapping_add(1);
+        self.preview = Cancel::default();
+        *self.next.lock().unwrap_or_else(|e| e.into_inner()) =
+            preview.map(|p| (self.serial, p, self.preview.clone()));
+        let _ = self.notify.try_send(());
+    }
+    pub fn current(&self, id: u64) -> bool {
+        self.serial == id
+    }
+}
+impl Drop for Workers {
+    fn drop(&mut self) {
+        self.preview.stop();
+    }
+}

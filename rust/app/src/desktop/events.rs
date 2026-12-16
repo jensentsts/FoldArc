@@ -1,0 +1,212 @@
+//! Only copy data in native callbacks. Defer updates, file pickers and message
+//! boxes until Core UI has returned, including nested modal message loops.
+use super::api::{H, Ui, read_wide, wide};
+use foldarc::session::Command;
+use foldarc_core::catalog::Result;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::ffi::{CStr, CString, OsString, c_char, c_void};
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+
+pub enum Event {
+    Action(Command),
+    Resize(i32),
+    Drop(Vec<PathBuf>),
+    Invalid,
+}
+
+thread_local! {
+    static QUEUE:RefCell<VecDeque<Event>>=const {RefCell::new(VecDeque::new())};
+    static IN_TEXT:Cell<bool>=const {Cell::new(false)};
+}
+pub fn pop() -> Option<Event> {
+    QUEUE.with_borrow_mut(VecDeque::pop_front)
+}
+fn push(event: Event) {
+    QUEUE.with_borrow_mut(|q| match (event, q.back_mut()) {
+        (Event::Resize(w), Some(Event::Resize(prev))) => *prev = w,
+        (Event::Drop(files), Some(Event::Drop(batch))) => batch.extend(files),
+        (event, _) => q.push_back(event),
+    });
+}
+fn action(op: &str) {
+    push(Event::Action(Command::new(op)));
+}
+fn down(key: u16) -> bool {
+    unsafe { GetKeyState(key as i32) < 0 }
+}
+
+extern "C" fn changed(_: H, _: *const c_char, json: *const c_char, _: *mut c_void) {
+    if json.is_null() {
+        return;
+    }
+    let data = unsafe { CStr::from_ptr(json) }.to_bytes();
+    if data == b"null" {
+        return;
+    }
+    if let Ok(mut cmd) = serde_json::from_slice::<Command>(data) {
+        cmd.multi = down(VK_CONTROL);
+        cmd.range = down(VK_SHIFT);
+        push(Event::Action(cmd));
+    } else {
+        push(Event::Invalid);
+    }
+}
+extern "C" fn dropped(_: H, path: *const u16, _: *mut c_void) {
+    let path = unsafe { read_wide(path) };
+    if !path.is_empty() {
+        push(Event::Drop(vec![PathBuf::from(OsString::from_wide(path))]));
+    }
+}
+extern "C" fn resize(_: H, width: i32, _: i32, _: *mut c_void) {
+    if width > 0 {
+        push(Event::Resize(width));
+    }
+}
+extern "C" fn close(_: H, _: *mut c_void) -> i32 {
+    action("quit");
+    0
+}
+extern "C" fn focus(_: H, p: *mut c_void) {
+    IN_TEXT.set(!p.is_null());
+}
+extern "C" fn key(_: H, code: i32, _: *mut c_void) {
+    let vk = code as u16;
+    if down(VK_CONTROL) {
+        match vk {
+            VK_O => action("open"),
+            VK_N => action("new"),
+            VK_F => action("query"),
+            VK_L => action("location"),
+            VK_S => action(if down(VK_SHIFT) { "saveAs" } else { "save" }),
+            VK_W => action("close"),
+            VK_A if !IN_TEXT.get() => action("all"),
+            _ => {}
+        }
+    } else if down(VK_MENU) {
+        match vk {
+            VK_LEFT => action("back"),
+            VK_RIGHT => action("forward"),
+            VK_UP => action("up"),
+            _ => {}
+        }
+    } else if vk == VK_ESCAPE {
+        action("esc");
+    } else if !IN_TEXT.get() {
+        match vk {
+            VK_BACK => action("up"),
+            VK_F5 => action("refresh"),
+            VK_DELETE => action("remove"),
+            VK_F2 => push(Event::Action(Command {
+                value: "rename".into(),
+                ..Command::new("edit")
+            })),
+            VK_RETURN => push(Event::Action(Command {
+                value: "picked".into(),
+                ..Command::new("enter")
+            })),
+            _ => {}
+        }
+    }
+}
+
+const BUTTONS: [(&str, &str, &str); 5] = [
+    ("settings", "gear", "设置"),
+    ("theme", "moon", "切换主题"),
+    ("explore", "folder", "文件管理器"),
+    ("bench", "box", "文件工作台"),
+    ("home", "home", "首页"),
+];
+extern "C" fn clicked(_: H, p: *mut c_void) {
+    if let Some((op, _, _)) = BUTTONS.get(p as usize) {
+        action(op);
+    }
+}
+pub fn icon(ui: &Ui, h: H, name: &str) -> Result<()> {
+    let paths: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../src/ui/icons.json"))?;
+    let d = paths["paths"][name].as_str().ok_or("找不到标题栏图标")?;
+    let svg = CString::new(format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="{d}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
+    ))?;
+    unsafe {
+        (ui.api.titlebar_caption_button_set_svg)(h, svg.as_ptr());
+    }
+    Ok(())
+}
+
+pub fn connect(ui: &Ui, dark: bool) -> Result<H> {
+    let api = &ui.api;
+    let bar = ui.find(c"caption");
+    let mut logo =
+        image::load_from_memory(include_bytes!("../../../../src/ui/assets/caption.png"))?
+            .into_rgba8();
+    for pixel in logo.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let mut theme = 0;
+    unsafe {
+        (api.titlebar_set_icon_pixels)(
+            bar,
+            logo.as_ptr().cast(),
+            logo.width() as i32,
+            logo.height() as i32,
+        );
+        for (i, (op, name, tip)) in BUTTONS.iter().copied().enumerate() {
+            let h = (api.titlebar_add_caption_button)(bar, null());
+            if op == "theme" {
+                theme = h;
+            }
+            icon(ui, h, if op == "theme" && dark { "sun" } else { name })?;
+            (api.widget_set_tooltip)(h, wide(tip).as_ptr());
+            (api.widget_on_click)(h, clicked, i as *mut c_void);
+        }
+        for (id, tip) in [
+            (c"treeSwitch", "显示或隐藏目录"),
+            (c"peekSwitch", "显示或隐藏预览"),
+            (c"newTab", "新建压缩包  Ctrl+N"),
+            (c"treeNew", "新建压缩包"),
+            (c"openTab", "打开压缩包  Ctrl+O"),
+            (c"openDir", "选择文件夹"),
+            (c"add", "添加文件"),
+            (c"newItem", "新建"),
+            (c"rename", "重命名  F2"),
+            (c"remove", "从压缩包移除  Del"),
+            (c"readOnly", "只读锁"),
+            (c"chooseOutput", "选择保存路径"),
+            (c"save", "保存  Ctrl+S"),
+            (c"verify", "测试压缩包"),
+            (c"eye", "显示或隐藏密码"),
+            (c"level", "切换压缩级别"),
+            (c"back", "后退  Alt+←"),
+            (c"forward", "前进  Alt+→"),
+            (c"refresh", "刷新  F5"),
+            (c"up", "返回上一级  Alt+↑"),
+            (c"copyPath", "复制路径"),
+            (c"all", "全选 / 取消  Ctrl+A"),
+            (c"closeTab", "关闭当前压缩包  Ctrl+W"),
+            (c"address", "输入目录或压缩包路径  Ctrl+L"),
+        ] {
+            let w = ui.find(id);
+            if w == 0 {
+                return Err(format!("未找到控件 {id:?}").into());
+            }
+            (api.widget_set_tooltip)(w, wide(tip).as_ptr());
+        }
+        (api.text_input_set_password)(ui.find(c"secret"), 1);
+        (api.text_area_set_read_only)(ui.find(c"text"), 1);
+        for id in [c"address", c"query", c"editName", c"secret", c"text"] {
+            (api.widget_on_focus)(ui.find(id), focus, std::ptr::dangling_mut());
+            (api.widget_on_blur)(ui.find(id), focus, null_mut());
+        }
+        (api.window_on_drop)(ui.win, dropped, null_mut());
+        (api.window_on_key)(ui.win, key, null_mut());
+        (api.window_on_close_request)(ui.win, close, null_mut());
+        (api.window_on_resize)(ui.win, resize, null_mut());
+        (api.page_watch)(ui.page, c"action".as_ptr(), changed, null_mut());
+    }
+    Ok(theme)
+}

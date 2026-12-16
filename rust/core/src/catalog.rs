@@ -1,0 +1,430 @@
+//! A directory and an archive share this immutable listing. Navigation, selection
+//! and sort order belong to a view. Multiple panes may keep the same Arc<Catalog>.
+use crate::{DIRECTORY, Row, Snapshot, Sort, archive};
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub const ROOT: usize = usize::MAX;
+pub const MAX_ITEMS: usize = 1_000_000;
+const MAX_NAMES: usize = 128 << 20;
+
+#[derive(Clone, Default, Debug)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    pub fn stop(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    pub fn check(&self) -> Result<()> {
+        if self.0.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "操作已取消").into());
+        }
+        Ok(())
+    }
+}
+
+static SPARE: LazyLock<AtomicUsize> = LazyLock::new(|| {
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    AtomicUsize::new(((cpus - 1) / 2).min(3))
+});
+
+struct Helpers(usize);
+
+impl Helpers {
+    fn claim(n: usize) -> Self {
+        let wanted = (n / 16384).saturating_sub(1).min(3);
+        if wanted == 0 {
+            return Self(0);
+        }
+        let old = SPARE
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |free| {
+                Some(free.saturating_sub(wanted))
+            })
+            .unwrap_or(0);
+        Self(old.min(wanted))
+    }
+}
+
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            SPARE.fetch_add(self.0, Ordering::Release);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Format {
+    Folder,
+    Draft,
+    Zip,
+    SevenZip,
+    Tar,
+    TarGz,
+}
+
+impl Format {
+    pub fn from_path(file: &Path) -> Option<Self> {
+        let name = file.file_name()?.to_str()?.to_ascii_lowercase();
+        if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+            return Some(Self::TarGz);
+        }
+        match name.rsplit_once('.')?.1 {
+            "zip" | "jar" | "apk" | "cbz" => Some(Self::Zip),
+            "7z" => Some(Self::SevenZip),
+            "tar" => Some(Self::Tar),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Folder => "本地文件",
+            Self::Draft => "草稿",
+            Self::Zip => "ZIP",
+            Self::SevenZip => "7Z",
+            Self::Tar => "TAR",
+            Self::TarGz => "TAR.GZ",
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub struct Stamp {
+    pub size: u64,
+    pub modified: Option<SystemTime>,
+}
+
+impl Stamp {
+    pub fn read(path: &Path) -> io::Result<Self> {
+        let meta = fs::metadata(path)?;
+        Ok(Self {
+            size: meta.len(),
+            modified: meta.modified().ok(),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Info {
+    pub parent: usize,
+    /// Position in the original stream, independent of the tree and sort order.
+    pub ordinal: usize,
+    pub packed: Option<u64>,
+    pub modified: Option<u64>,
+    pub encrypted: bool,
+}
+
+#[derive(Debug)]
+pub struct Catalog {
+    pub location: PathBuf,
+    pub format: Format,
+    pub stamp: Stamp,
+    names: Vec<u8>,
+    rows: Vec<Row>,
+    info: Vec<Info>,
+    children: HashMap<usize, Vec<usize>>,
+    pub total: u64,
+}
+
+impl Catalog {
+    pub fn open(path: &Path, password: &str, cancel: &Cancel) -> Result<Self> {
+        cancel.check()?;
+        let location = std::path::absolute(path)?;
+        let stamp = Stamp::read(&location)?;
+        let format = if location.is_dir() {
+            Format::Folder
+        } else {
+            Format::from_path(&location).unwrap_or(Format::Zip)
+        };
+        let mut builder = Builder::new(location.clone(), format, stamp);
+        if format == Format::Folder {
+            for item in fs::read_dir(&location)? {
+                cancel.check()?;
+                let item = item?;
+                let attr = item.metadata()?;
+                if !attr.is_file() && !attr.is_dir() {
+                    continue;
+                }
+                let name = item
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| "文件名编码无法显示")?;
+                let modified = attr
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs());
+                builder.push(
+                    ROOT,
+                    &name,
+                    attr.is_dir(),
+                    if attr.is_file() { attr.len() } else { 0 },
+                    Info {
+                        parent: ROOT,
+                        ordinal: builder.data.len(),
+                        packed: None,
+                        modified,
+                        encrypted: false,
+                    },
+                )?;
+            }
+        } else {
+            archive::scan(&mut builder, &location, format, password, cancel)?;
+            if Stamp::read(&location)? != stamp {
+                return Err("读取期间文件已更改，请刷新".into());
+            }
+        }
+        cancel.check()?;
+        Ok(builder.finish())
+    }
+
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+    pub fn name(&self, id: usize) -> &str {
+        std::str::from_utf8(&self.names[self.rows[id].range()]).expect("names originate from str")
+    }
+    pub fn size(&self, id: usize) -> u64 {
+        self.rows[id].bytes
+    }
+    pub fn is_dir(&self, id: usize) -> bool {
+        id == ROOT || self.rows[id].directory()
+    }
+    pub fn info(&self, id: usize) -> Info {
+        self.info[id]
+    }
+    pub fn children(&self, id: usize) -> &[usize] {
+        self.children
+            .get(&id)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    pub fn relative(&self, mut id: usize) -> String {
+        let mut parts = Vec::new();
+        while id != ROOT {
+            parts.push(self.name(id));
+            id = self.info[id].parent;
+        }
+        parts.reverse();
+        parts.join("/")
+    }
+
+    pub fn directory(&self, path: &str) -> Option<usize> {
+        let mut dir = ROOT;
+        for part in path.split('/').filter(|s| !s.is_empty()) {
+            dir = *self
+                .children(dir)
+                .iter()
+                .find(|&&id| self.is_dir(id) && self.name(id) == part)?;
+        }
+        Some(dir)
+    }
+
+    pub fn under(&self, mut id: usize, dir: usize) -> bool {
+        while id != ROOT && id != dir {
+            id = self.info[id].parent;
+        }
+        id == dir
+    }
+
+    pub fn order(
+        &self,
+        dir: usize,
+        sort: Sort,
+        descending: bool,
+        query: &str,
+    ) -> Result<Vec<usize>> {
+        self.order_impl(dir, sort, descending, query, !query.is_empty())
+    }
+
+    pub fn order_recursive(
+        &self,
+        dir: usize,
+        sort: Sort,
+        descending: bool,
+        query: &str,
+    ) -> Result<Vec<usize>> {
+        self.order_impl(dir, sort, descending, query, true)
+    }
+
+    fn order_impl(
+        &self,
+        dir: usize,
+        sort: Sort,
+        descending: bool,
+        query: &str,
+        recursive: bool,
+    ) -> Result<Vec<usize>> {
+        if dir != ROOT && (dir >= self.len() || !self.is_dir(dir)) {
+            return Err("目录已失效".into());
+        }
+        let snapshot = Snapshot {
+            rows: &self.rows,
+            names: &self.names,
+        };
+        let mut descendants = Vec::new();
+        let mut direct = self.children(dir);
+        let mut filter = query;
+        if recursive && self.format != Format::Folder {
+            let mut todo = vec![dir];
+            let full = query.contains('/');
+            let pattern = query.to_lowercase();
+            while let Some(folder) = todo.pop() {
+                for &id in self.children(folder) {
+                    if self.is_dir(id) {
+                        todo.push(id);
+                    }
+                    if !full || self.relative(id).to_lowercase().contains(&pattern) {
+                        descendants.push(id);
+                    }
+                }
+            }
+            direct = &descendants;
+            if full {
+                filter = "";
+            }
+        }
+        let helpers = Helpers::claim(direct.len());
+        let mut ids = if filter.is_empty() {
+            vec![0; direct.len()]
+        } else {
+            vec![0; direct.len().min(256)]
+        };
+        loop {
+            let count = snapshot
+                .view(
+                    Some(direct),
+                    sort,
+                    descending,
+                    filter,
+                    &mut ids,
+                    helpers.0 + 1,
+                )
+                .map_err(|_| "目录索引无效")?;
+            if count <= ids.len() {
+                ids.truncate(count);
+                return Ok(ids);
+            }
+            ids.resize(count, 0);
+        }
+    }
+}
+
+pub(crate) struct Builder {
+    data: Catalog,
+    folders: HashMap<String, usize>,
+    path_bytes: usize,
+}
+
+impl Builder {
+    pub(crate) fn new(location: PathBuf, format: Format, stamp: Stamp) -> Self {
+        Self {
+            data: Catalog {
+                location,
+                format,
+                stamp,
+                names: Vec::new(),
+                rows: Vec::new(),
+                info: Vec::new(),
+                children: HashMap::new(),
+                total: 0,
+            },
+            folders: HashMap::new(),
+            path_bytes: 0,
+        }
+    }
+
+    fn push(
+        &mut self,
+        parent: usize,
+        name: &str,
+        dir: bool,
+        bytes: u64,
+        mut info: Info,
+    ) -> Result<usize> {
+        let c = &mut self.data;
+        let id = c.len();
+        if id >= MAX_ITEMS || c.names.len() + name.len() > MAX_NAMES {
+            return Err("目录条目或名称总长度超出限制".into());
+        }
+        c.total = c.total.checked_add(bytes).ok_or("展开大小溢出")?;
+        info.parent = parent;
+        c.info.push(info);
+        c.children.entry(parent).or_default().push(id);
+        c.rows.push(Row {
+            start: c.names.len() as u32,
+            length: name.len() as u32 | if dir { DIRECTORY } else { 0 },
+            bytes,
+        });
+        c.names.extend_from_slice(name.as_bytes());
+        Ok(id)
+    }
+
+    pub(crate) fn member(&mut self, name: &str, dir: bool, bytes: u64, info: Info) -> Result<()> {
+        let name = name.trim_end_matches('/');
+        if name.is_empty() && dir {
+            return Ok(());
+        }
+        let mut parent = ROOT;
+        let mut prefix = 0;
+        let mut parts = name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            prefix += part.len();
+            let last = parts.peek().is_none();
+            if last && !dir {
+                self.push(parent, part, false, bytes, info)?;
+                break;
+            }
+            let path = &name[..prefix];
+            if let Some(&id) = self.folders.get(path) {
+                if last {
+                    self.data.info[id] = Info { parent, ..info };
+                }
+                parent = id;
+            } else {
+                self.path_bytes += path.len();
+                if self.path_bytes > MAX_NAMES {
+                    return Err("目录路径过长".into());
+                }
+                let meta = if last {
+                    info
+                } else {
+                    Info {
+                        ordinal: ROOT,
+                        encrypted: false,
+                        packed: None,
+                        modified: None,
+                        parent,
+                    }
+                };
+                parent = self.push(parent, part, true, 0, meta)?;
+                self.folders.insert(path.to_owned(), parent);
+            }
+            prefix += 1;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(mut self) -> Catalog {
+        // Parents are always allocated before children, including implicit ones.
+        for i in (0..self.data.len()).rev() {
+            let parent = self.data.info[i].parent;
+            if parent != ROOT {
+                self.data.rows[parent].bytes += self.data.rows[i].bytes;
+            }
+        }
+        self.data
+    }
+}

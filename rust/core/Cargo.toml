@@ -1,0 +1,17 @@
+[package]
+name = "foldarc-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["aes256", "compress", "deflate", "ppmd", "bzip2"] }
+tar = { version = "0.4.47", default-features = false }
+tempfile = "3"
+zip = { version = "=9.9.0", default-features = false, features = ["aes-crypto", "bzip2", "deflate-flate2-zlib-rs", "deflate64", "lzma", "ppmd", "xz"] }
+
+[dev-dependencies]
+serde_json = "1"

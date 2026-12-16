@@ -7,6 +7,7 @@
 *.log
 /foldarc
 /build/
+/target/
 /dist/
 /releases/
 /coverage.out

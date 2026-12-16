@@ -1,5 +1,0 @@
-{
-  "api": 1, "id": "clipboard", "name": "剪切板", "version": "1.1",
-  "source": "clipboard", "icon": "paste", "quotaMiB": 128, "days": 7,
-  "capabilities": ["history.read", "clipboard.restore", "store.private", "history.paths"]
-}

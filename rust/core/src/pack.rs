@@ -1,0 +1,533 @@
+//! Pending edits reference their inputs. No file is written before save.
+//! A failed or cancelled operation cannot replace an existing archive.
+use crate::archive::{component, copy_checked, member_path};
+use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
+use flate2::{Compression, write::GzEncoder};
+use sevenz_rust2::{
+    ArchiveEntry, ArchiveWriter, EncoderMethod, Password, encoder_options::AesEncoderOptions,
+};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use zip::{AesMode, CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+#[derive(Clone, Debug)]
+enum Source {
+    Disk(PathBuf, Stamp),
+    Member(usize),
+    Empty,
+}
+
+#[derive(Clone, Debug)]
+struct Item {
+    name: String,
+    dir: bool,
+    size: u64,
+    source: Source,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Draft {
+    original: Option<Arc<Catalog>>,
+    items: Vec<Item>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Level {
+    Store,
+    Fast,
+    #[default]
+    Normal,
+    Max,
+}
+
+#[derive(Default)]
+pub struct Save<'a> {
+    pub level: Level,
+    pub password: &'a str,
+    pub input_password: &'a str,
+    pub replace_original: bool,
+}
+
+fn within(name: &str, base: &str) -> bool {
+    name == base || name.strip_prefix(base).is_some_and(|s| s.starts_with('/'))
+}
+
+impl Draft {
+    pub fn edit(source: Arc<Catalog>) -> Result<Self> {
+        if matches!(source.format, Format::Folder | Format::Draft) {
+            return Err("只能编辑压缩包".into());
+        }
+        source.unchanged()?;
+        let items = (0..source.len())
+            .map(|id| {
+                let dir = source.is_dir(id);
+                Item {
+                    name: source.relative(id),
+                    dir,
+                    size: if dir { 0 } else { source.size(id) },
+                    source: if dir {
+                        Source::Empty
+                    } else {
+                        Source::Member(id)
+                    },
+                }
+            })
+            .collect();
+        let draft = Self {
+            original: Some(source),
+            items,
+        };
+        draft.validate()?;
+        Ok(draft)
+    }
+
+    fn validate(&self) -> Result<()> {
+        if self.items.len() > MAX_ITEMS {
+            return Err("待保存条目过多".into());
+        }
+        let mut names = HashMap::with_capacity(self.items.len());
+        let mut length = 0usize;
+        for item in &self.items {
+            length += item.name.len();
+            if length > 128 << 20 {
+                return Err("条目名称总长度超出限制".into());
+            }
+            if names.insert(item.name.as_str(), item.dir).is_some() {
+                return Err(format!("存在重名条目，未覆盖 {}", item.name).into());
+            }
+        }
+        for item in &self.items {
+            for (i, _) in item.name.match_indices('/') {
+                if names.get(&item.name[..i]) == Some(&false) {
+                    return Err("不能把文件作为目录使用".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn catalog(&self, path: &Path) -> Result<Catalog> {
+        let mut b = Builder::new(
+            path.to_owned(),
+            Format::Draft,
+            Stamp {
+                size: 0,
+                modified: None,
+            },
+        );
+        for (ordinal, item) in self.items.iter().enumerate() {
+            b.member(
+                &item.name,
+                item.dir,
+                item.size,
+                Info {
+                    parent: ROOT,
+                    ordinal,
+                    packed: None,
+                    modified: None,
+                    encrypted: false,
+                },
+            )?;
+        }
+        Ok(b.finish())
+    }
+
+    pub fn preview(
+        &self,
+        ordinal: usize,
+        limit: usize,
+        password: &str,
+        cancel: &Cancel,
+    ) -> Result<Vec<u8>> {
+        let item = self.items.get(ordinal).ok_or("条目已失效")?;
+        match &item.source {
+            Source::Disk(path, stamp) => {
+                if *stamp != Stamp::read(path)? {
+                    return Err("源文件已更改".into());
+                }
+                let mut bytes = Vec::new();
+                File::open(path)?
+                    .take(limit.min(32 << 20) as u64)
+                    .read_to_end(&mut bytes)?;
+                Ok(bytes)
+            }
+            Source::Member(id) => self
+                .original
+                .as_ref()
+                .ok_or("缺少原包")?
+                .preview(*id, limit, password, cancel),
+            Source::Empty => Ok(Vec::new()),
+        }
+    }
+
+    pub fn add(&mut self, folder: &str, paths: &[PathBuf], cancel: &Cancel) -> Result<()> {
+        let folder = member_path(folder, true)?;
+        let mut stack = Vec::new();
+        for path in paths.iter().rev() {
+            let path = std::path::absolute(path)?;
+            let name = path
+                .file_name()
+                .and_then(|x| x.to_str())
+                .ok_or("无法添加根目录或无效名称")?;
+            let entry = if folder.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{folder}/{name}")
+            };
+            stack.push((path, entry));
+        }
+        let mut batch = Vec::new();
+        let mut bytes = 0;
+        while let Some((path, name)) = stack.pop() {
+            cancel.check()?;
+            let attrs = fs::symlink_metadata(&path)?;
+            if !attrs.is_file() && !attrs.is_dir() {
+                return Err(format!("不跟随链接或特殊文件 {}", path.display()).into());
+            }
+            #[cfg(windows)]
+            if std::os::windows::fs::MetadataExt::file_attributes(&attrs) & 0x400 != 0 {
+                return Err(format!("不跟随重解析点 {}", path.display()).into());
+            }
+            let dir = attrs.is_dir();
+            let name = member_path(&name, dir)?;
+            bytes += name.len();
+            if bytes > 128 << 20 || self.items.len() + batch.len() + stack.len() >= MAX_ITEMS {
+                return Err("待保存条目过多".into());
+            }
+            if dir {
+                let start = stack.len();
+                for child in fs::read_dir(&path)? {
+                    cancel.check()?;
+                    let child = child?;
+                    let leaf = child
+                        .file_name()
+                        .into_string()
+                        .map_err(|_| "文件名编码无法显示")?;
+                    component(&leaf)?;
+                    if stack.len() + batch.len() >= MAX_ITEMS {
+                        return Err("待保存条目过多".into());
+                    }
+                    stack.push((child.path(), format!("{name}/{leaf}")));
+                }
+                stack[start..].sort_unstable_by(|a, b| b.1.cmp(&a.1));
+            }
+            let stamp = Stamp {
+                size: attrs.len(),
+                modified: attrs.modified().ok(),
+            };
+            batch.push(Item {
+                name,
+                dir,
+                size: if dir { 0 } else { stamp.size },
+                source: Source::Disk(path, stamp),
+            });
+        }
+        let old = self.items.len();
+        self.items.append(&mut batch);
+        if let Err(err) = self.validate() {
+            self.items.truncate(old);
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    pub fn create(&mut self, path: &str, dir: bool) -> Result<()> {
+        let name = member_path(path, dir)?;
+        if name.is_empty() {
+            return Err("名称不能为空".into());
+        }
+        self.items.push(Item {
+            name,
+            dir,
+            size: 0,
+            source: Source::Empty,
+        });
+        if let Err(err) = self.validate() {
+            self.items.pop();
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    pub fn rename(&mut self, path: &str, leaf: &str) -> Result<()> {
+        component(leaf)?;
+        let replacement = path
+            .rsplit_once('/')
+            .map_or_else(|| leaf.to_owned(), |(dir, _)| format!("{dir}/{leaf}"));
+        if path == replacement {
+            return Ok(());
+        }
+        if self.items.iter().any(|i| within(&i.name, &replacement)) {
+            return Err("此名称已存在".into());
+        }
+        let changes = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| within(&i.name, path))
+            .map(|(id, item)| (id, format!("{}{}", replacement, &item.name[path.len()..])))
+            .collect::<Vec<_>>();
+        if changes.is_empty() {
+            return Err("条目已失效".into());
+        }
+        let mut old = Vec::new();
+        for (id, name) in changes {
+            old.push((id, std::mem::replace(&mut self.items[id].name, name)));
+        }
+        if let Err(e) = self.validate() {
+            for (id, name) in old {
+                self.items[id].name = name;
+            }
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    pub fn remove(&mut self, paths: &[String]) {
+        let selected = paths.iter().map(String::as_str).collect::<HashSet<_>>();
+        self.items.retain(|i| {
+            !selected.contains(i.name.as_str())
+                && !i
+                    .name
+                    .match_indices('/')
+                    .any(|(j, _)| selected.contains(&i.name[..j]))
+        });
+    }
+
+    pub fn save(&self, path: &Path, options: Save<'_>, cancel: &Cancel) -> Result<()> {
+        cancel.check()?;
+        let target = std::path::absolute(path)?;
+        let format =
+            Format::from_path(&target).ok_or("请使用 .zip、.7z、.tar 或 .tar.gz 扩展名")?;
+        if options.replace_original {
+            let original = self.original.as_ref().ok_or("新建时不能覆盖已有文件")?;
+            if original.location != target
+                || original.format != format
+                || fs::symlink_metadata(&target)?.is_symlink()
+            {
+                return Err("只能覆盖已确认的原包".into());
+            }
+            original.unchanged()?;
+        } else if target.try_exists()? {
+            return Err("目标已存在，请使用新文件名".into());
+        }
+        if let Some(c) = &self.original
+            && (0..c.len()).any(|id| c.info(id).encrypted)
+            && options.password.is_empty()
+        {
+            return Err("原包已加密，请设置输出密码".into());
+        }
+        let parent = target.parent().ok_or("缺少保存目录")?;
+        let mut temp = tempfile::Builder::new()
+            .prefix(".foldarc-")
+            .tempfile_in(parent)?;
+        let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
+        let mut originals = HashMap::new();
+        for item in &self.items {
+            cancel.check()?;
+            match &item.source {
+                Source::Member(id) => {
+                    originals.insert(*id, item);
+                }
+                Source::Empty => writer.append(item, &mut io::empty(), &options, cancel)?,
+                Source::Disk(path, stamp) => {
+                    if item.dir {
+                        writer.append(item, &mut io::empty(), &options, cancel)?;
+                        continue;
+                    }
+                    if fs::symlink_metadata(path)?.is_symlink() || Stamp::read(path)? != *stamp {
+                        return Err(format!("源文件已更改 {}", path.display()).into());
+                    }
+                    let mut file = BufReader::new(File::open(path)?);
+                    writer.append(item, &mut file, &options, cancel)?;
+                    if Stamp::read(path)? != *stamp {
+                        return Err("保存时源文件已更改".into());
+                    }
+                }
+            }
+        }
+        if let Some(c) = &self.original {
+            let ids = originals.keys().copied().collect::<Vec<_>>();
+            c.visit(&ids, options.input_password, cancel, |id, src| {
+                writer.append(originals[&id], src, &options, cancel)
+            })?;
+        }
+        writer.finish()?;
+        temp.as_file().sync_all()?;
+        cancel.check()?;
+        if options.replace_original {
+            let original = self.original.as_ref().ok_or("原包已关闭")?;
+            // An indexer or viewer can transiently deny FILE_SHARE_DELETE.
+            // Never delete the target to get around that lock. Recheck the
+            // version after every wait, and retry only the final atomic move.
+            let mut waits = [10, 25, 50, 100, 200].into_iter();
+            loop {
+                cancel.check()?;
+                original.unchanged()?;
+                match temp.persist(&target) {
+                    Ok(_) => break,
+                    Err(e)
+                        if cfg!(windows) && matches!(e.error.raw_os_error(), Some(5 | 32 | 33)) =>
+                    {
+                        let Some(ms) = waits.next() else {
+                            return Err(e.error.into());
+                        };
+                        temp = e.file;
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                    }
+                    Err(e) => return Err(e.error.into()),
+                }
+            }
+        } else {
+            temp.persist_noclobber(&target)?;
+        }
+        Ok(())
+    }
+}
+
+type Sink<'a> = BufWriter<&'a mut File>;
+enum Output<'a> {
+    Zip(Box<ZipWriter<Sink<'a>>>),
+    Seven(Box<ArchiveWriter<Sink<'a>>>),
+    Tar(tar::Builder<Sink<'a>>),
+    TarGz(Box<tar::Builder<GzEncoder<Sink<'a>>>>),
+}
+
+impl<'a> Output<'a> {
+    fn new(file: &'a mut File, format: Format, opts: &Save<'_>) -> Result<Self> {
+        let out = BufWriter::with_capacity(128 * 1024, file);
+        Ok(match format {
+            Format::Zip => Self::Zip(Box::new(ZipWriter::new(out))),
+            Format::SevenZip => {
+                let mut w = ArchiveWriter::new(out)?;
+                let mut methods = Vec::new();
+                if !opts.password.is_empty() {
+                    methods.push(AesEncoderOptions::new(Password::from(opts.password)).into());
+                }
+                methods.push(
+                    if opts.level == Level::Store {
+                        EncoderMethod::COPY
+                    } else {
+                        EncoderMethod::LZMA2
+                    }
+                    .into(),
+                );
+                w.set_content_methods(methods);
+                Self::Seven(Box::new(w))
+            }
+            _ if !opts.password.is_empty() => return Err("此格式不支持密码".into()),
+            Format::Tar => Self::Tar(tar::Builder::new(out)),
+            Format::TarGz => {
+                let level = match opts.level {
+                    Level::Fast => Compression::fast(),
+                    Level::Max => Compression::best(),
+                    Level::Normal => Compression::default(),
+                    Level::Store => Compression::none(),
+                };
+                Self::TarGz(Box::new(tar::Builder::new(GzEncoder::new(out, level))))
+            }
+            _ => return Err("不支持该输出格式".into()),
+        })
+    }
+
+    fn append(
+        &mut self,
+        item: &Item,
+        data: &mut dyn Read,
+        options: &Save<'_>,
+        cancel: &Cancel,
+    ) -> Result<()> {
+        let mut input = CheckedInput {
+            reader: data,
+            remaining: item.size,
+            cancel,
+        };
+        match self {
+            Self::Zip(w) => {
+                let mut opts =
+                    SimpleFileOptions::default().large_file(item.size >= u32::MAX.into());
+                if item.dir {
+                    w.add_directory(&item.name, opts)?;
+                    return Ok(());
+                }
+                if options.level == Level::Store {
+                    opts = opts.compression_method(CompressionMethod::Stored);
+                } else {
+                    let level = match options.level {
+                        Level::Fast => 1,
+                        Level::Max => 9,
+                        _ => 6,
+                    };
+                    opts = opts
+                        .compression_method(CompressionMethod::Deflated)
+                        .compression_level(Some(level));
+                }
+                let opts = if options.password.is_empty() {
+                    opts
+                } else {
+                    opts.with_aes_encryption(AesMode::Aes256, options.password)
+                };
+                w.start_file(&item.name, opts)?;
+                return copy_checked(data, w, item.size, cancel);
+            }
+            Self::Seven(w) => {
+                if item.dir {
+                    w.push_archive_entry::<io::Empty>(
+                        ArchiveEntry::new_directory(&item.name),
+                        None,
+                    )?;
+                } else {
+                    w.push_archive_entry(ArchiveEntry::new_file(&item.name), Some(&mut input))?;
+                }
+            }
+            Self::Tar(w) => tar_item(w, item, &mut input)?,
+            Self::TarGz(w) => tar_item(w, item, &mut input)?,
+        }
+        if input.remaining != 0 || input.read(&mut [0])? != 0 {
+            return Err("源文件大小发生变化".into());
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<()> {
+        match self {
+            Self::Zip(w) => w.finish()?.flush()?,
+            Self::Seven(w) => w.finish()?.flush()?,
+            Self::Tar(w) => w.into_inner()?.flush()?,
+            Self::TarGz(w) => w.into_inner()?.finish()?.flush()?,
+        }
+        Ok(())
+    }
+}
+
+struct CheckedInput<'a> {
+    reader: &'a mut dyn Read,
+    remaining: u64,
+    cancel: &'a Cancel,
+}
+
+impl Read for CheckedInput<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.cancel.check().map_err(io::Error::other)?;
+        let n = self.reader.read(buf)?;
+        self.remaining = self
+            .remaining
+            .checked_sub(n as u64)
+            .ok_or_else(|| io::Error::other("源文件变长"))?;
+        Ok(n)
+    }
+}
+
+fn tar_item<W: Write>(w: &mut tar::Builder<W>, item: &Item, data: &mut dyn Read) -> Result<()> {
+    let mut header = tar::Header::new_gnu();
+    header.set_size(item.size);
+    header.set_mode(if item.dir { 0o755 } else { 0o644 });
+    if item.dir {
+        header.set_entry_type(tar::EntryType::Directory);
+    }
+    w.append_data(&mut header, &item.name, data)?;
+    Ok(())
+}

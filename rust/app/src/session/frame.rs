@@ -1,0 +1,387 @@
+use super::*;
+use serde_json::{Value, json};
+
+pub struct Frame {
+    pub view: Value,
+    pub preview: Option<Preview>,
+    pub external: Option<PathBuf>,
+}
+
+#[derive(Clone)]
+pub struct Preview {
+    catalog: Arc<Catalog>,
+    draft: Option<Arc<Draft>>,
+    password: String,
+    id: usize,
+}
+
+impl Preview {
+    pub fn is_image(&self) -> bool {
+        icon(self.catalog.name(self.id), false) == "picture"
+    }
+    pub fn bytes(&self, cancel: &Cancel) -> Result<Vec<u8>> {
+        let limit = if self.is_image() { 24 << 20 } else { 96 << 10 };
+        if self.is_image() && self.catalog.size(self.id) > limit as u64 {
+            return Err("图片较大，已暂停预览".into());
+        }
+        if let Some(draft) = &self.draft {
+            draft.preview(
+                self.catalog.info(self.id).ordinal,
+                limit,
+                &self.password,
+                cancel,
+            )
+        } else {
+            self.catalog.preview(self.id, limit, &self.password, cancel)
+        }
+    }
+}
+
+fn icon(name: &str, dir: bool) -> &'static str {
+    if dir {
+        return "folder";
+    }
+    if Format::from_path(Path::new(name)).is_some() {
+        return "zip";
+    }
+    match name
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" | "webp" | "jpg" | "jpeg" | "gif" | "bmp" => "picture",
+        "xlsx" | "xls" | "csv" => "sheet",
+        "pptx" | "ppt" => "slide",
+        _ => "text",
+    }
+}
+
+fn bytes(value: u64) -> String {
+    if value < 1024 {
+        return format!("{value} B");
+    }
+    let mut f = value as f64;
+    for unit in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
+        f /= 1024.0;
+        if f < 1024.0 {
+            return format!("{f:.1} {unit}");
+        }
+    }
+    format!("{value} B")
+}
+
+fn node(
+    op: &str,
+    id: usize,
+    name: &str,
+    path: &str,
+    icon: &str,
+    active: bool,
+    child: bool,
+) -> Value {
+    json!({"op":op,"id":id,"name":name,"path":path,"icon":icon,"active":active,"child":child,
+        "indent":if child||icon=="drive" {"indent1"} else {""},"tab":op=="switch","branch":op=="switch"||icon=="drive"||icon=="pc","open":active||icon=="pc"})
+}
+
+fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
+    let name = c.name(id);
+    let dir = c.is_dir(id);
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e)
+        .filter(|e| !e.is_empty() && e.len() <= 16);
+    let display = if search {
+        c.relative(id)
+    } else {
+        name.to_owned()
+    };
+    let kind = if dir {
+        "目录".into()
+    } else {
+        ext.unwrap_or("文件").to_uppercase()
+    };
+    let size = if dir && c.format == Format::Folder {
+        "—".into()
+    } else {
+        bytes(c.size(id))
+    };
+    let icon_name = match icon(name, dir) {
+        "folder" => "dir",
+        "zip" => "archive",
+        "picture" => "image",
+        s => s,
+    };
+    json!({"op":"enter","id":id,"name":display,"type":kind,"size":size,
+        "mark":if checked{"✓"}else{""},"iconName":icon_name,"packed":c.info(id).packed.map(bytes).unwrap_or_default(),"mtime":c.info(id).modified,
+        "icon":icon(name,dir),"selected":checked,"path":"","encrypted":c.info(id).encrypted})
+}
+
+impl Session {
+    pub fn frame(&self, roots: &[(String, PathBuf)]) -> Frame {
+        let home = self.place == Place::Home;
+        let computer = self.place == Place::Computer;
+        let desk = self.place == Place::Desk;
+        let archive = matches!(self.place, Place::Archive(..));
+        let mut v = json!({
+            "home":home,"computer":computer,"desk":desk,"archive":archive,
+            "canBack":!self.back.is_empty(),"canForward":!self.forward.is_empty(),"canUp":false,
+            "hasDirty":self.tabs.iter().any(|t| t.dirty),
+            "status":self.status,"dirty":false,"locked":true,"saved":false,
+            "address":"","rows":[],"tree":[],"query":"","kind":"","title":"",
+            "count":0,"selected":0,"page":0,"pages":1,"tab":0,"name":"",
+            "previewTitle":"","previewInfo":"","previewSize":"","summary":"","sort":"","desc":false
+        });
+        let mut rows = Vec::new();
+        let mut tree = Vec::new();
+        let mut preview = None;
+        if archive || desk {
+            for t in &self.tabs {
+                let active = matches!(self.place, Place::Archive(id, _) if id == t.id);
+                let label = format!("{}{}", t.title(), if t.dirty { "  •" } else { "" });
+                let tip = if t.index.location.is_absolute() {
+                    t.index.location.to_string_lossy().into_owned()
+                } else {
+                    String::new()
+                };
+                tree.push(node("switch", t.id, &label, &tip, "zip", active, false));
+                if active {
+                    for &id in t
+                        .index
+                        .children(t.dir)
+                        .iter()
+                        .filter(|&&id| t.index.is_dir(id))
+                        .take(80)
+                    {
+                        tree.push(node(
+                            "enter",
+                            id,
+                            t.index.name(id),
+                            "",
+                            "folder",
+                            false,
+                            true,
+                        ));
+                    }
+                }
+            }
+        } else if !home {
+            for (i, (label, path)) in roots.iter().enumerate() {
+                let active = matches!(&self.place,Place::Folder(p) if p==path);
+                let icon = if path.parent().is_none() {
+                    "drive"
+                } else {
+                    match label.as_str() {
+                        "桌面" => "display",
+                        "下载" => "download",
+                        "文档" => "text",
+                        "图片" => "picture",
+                        "音乐" => "music",
+                        "视频" => "play",
+                        _ => "folder",
+                    }
+                };
+                if icon == "drive" && !tree.iter().any(|n| n["op"] == "computer") {
+                    tree.push(node("computer", 0, "此电脑", "", "pc", computer, false));
+                }
+                let mut n = node(
+                    "address",
+                    i,
+                    label,
+                    &path.to_string_lossy(),
+                    icon,
+                    active,
+                    false,
+                );
+                if computer {
+                    n["size"] = json!("");
+                    n["type"] = json!(if icon == "drive" {
+                        "驱动器"
+                    } else {
+                        "目录"
+                    });
+                    rows.push(n.clone());
+                }
+                tree.push(n);
+            }
+        }
+        let mut pairs = Vec::new();
+        let mut crumbs = Vec::new();
+        v["local"] = json!(matches!(self.place, Place::Folder(_) | Place::Computer));
+        if let Some(b) = self.active() {
+            let c = &b.index;
+            let dir = c.relative(b.dir);
+            let title = if b.dir == ROOT {
+                b.title()
+            } else {
+                c.name(b.dir).to_owned()
+            };
+            let mut address = c.location.to_string_lossy().into_owned();
+            if archive {
+                crumbs.push(json!({"name":b.title(),"path":format!("{address}!/")}));
+                let mut part = String::new();
+                for name in dir.split('/').filter(|p| !p.is_empty()) {
+                    if !part.is_empty() {
+                        part.push('/');
+                    }
+                    part.push_str(name);
+                    crumbs.push(json!({"name":name,"path":format!("{address}!/{part}")}));
+                }
+            } else {
+                for path in c.location.ancestors().take(8) {
+                    crumbs.push(json!({"name":path.file_name().unwrap_or(path.as_os_str()).to_string_lossy(),"path":path.to_string_lossy()}));
+                }
+                crumbs.reverse();
+            }
+            if !dir.is_empty() {
+                address.push_str("!/");
+                address.push_str(&dir);
+            }
+            let ids = b.order.iter().skip(b.page * PAGE).take(PAGE);
+            rows.extend(ids.map(|&id| row(c, id, b.selected.contains(&id), !b.query.is_empty())));
+            v["tab"] = json!(b.id);
+            v["title"] = json!(title);
+            v["address"] = json!(address);
+            v["target"] = json!(c.location);
+            v["saved"] = json!(archive && c.location.is_absolute());
+            v["query"] = json!(b.query);
+            v["canUp"] =
+                json!(c.format == Format::Folder || b.dir != ROOT || c.location.is_absolute());
+            v["kind"] = json!(c.format.label());
+            v["dirty"] = json!(b.dirty);
+            v["locked"] = json!(archive && b.locked);
+            v["options"] = json!(archive && !b.locked);
+            v["draft"] = json!(archive && !c.location.is_absolute());
+            v["archiveRoot"] = json!(archive && b.dir == ROOT);
+            v["emptyArchive"] = json!(archive && c.is_empty());
+            v["allSelected"] = json!(!b.selected.is_empty() && b.selected.len() == b.order.len());
+            v["selected"] = json!(b.selected.len());
+            v["count"] = json!(b.order.len());
+            v["page"] = json!(b.page);
+            v["pages"] = json!(b.order.len().div_ceil(PAGE).max(1));
+            v["sort"] = json!(match b.sort {
+                Sort::Name => "name",
+                Sort::Size => "size",
+                Sort::Type => "type",
+            });
+            v["desc"] = json!(b.desc);
+            if let Ok(id) = b.selected_one() {
+                v["name"] = json!(c.name(id));
+                v["previewTitle"] = v["name"].clone();
+                v["previewInfo"] = json!(if c.is_dir(id) {
+                    "文件夹"
+                } else if c.info(id).encrypted {
+                    "已加密"
+                } else {
+                    "文件"
+                });
+                v["previewSize"] = json!(bytes(c.size(id)));
+                if !c.is_dir(id) {
+                    preview = Some(Preview {
+                        catalog: c.clone(),
+                        draft: b.draft.clone(),
+                        password: b.password.clone(),
+                        id,
+                    });
+                }
+            } else {
+                v["previewTitle"] = if b.selected.is_empty() {
+                    json!(title)
+                } else {
+                    json!(format!("已选 {} 项", b.selected.len()))
+                };
+                v["previewInfo"] = json!(format!(
+                    "{}  ·  当前 {} 项",
+                    c.format.label(),
+                    b.order.len()
+                ));
+                let value = if !b.selected.is_empty() {
+                    b.selected
+                        .iter()
+                        .fold(0u64, |s, &id| s.saturating_add(c.size(id)))
+                } else if b.dir == ROOT {
+                    c.total
+                } else {
+                    c.size(b.dir)
+                };
+                v["previewSize"] = json!(bytes(value));
+            }
+            if b.selected.is_empty() {
+                let (files, folders) = b.counts;
+                let at_root = b.dir == ROOT && b.query.is_empty();
+                let (files, folders) = if at_root {
+                    (files, folders)
+                } else {
+                    let dirs = b.order.iter().filter(|&&i| c.is_dir(i)).count();
+                    (b.order.len() - dirs, dirs)
+                };
+                pairs.push(json!({"label":"文件","value":files.to_string()}));
+                pairs.push(json!({"label":"文件夹","value":folders.to_string()}));
+                if archive && c.location.is_absolute() && at_root {
+                    v["previewInfo"] =
+                        json!(format!("{}  ·  全包 {} 项", c.format.label(), c.len()));
+                    v["description"] = json!(format!("全包 {} 项", c.len()));
+                    v["estimate"] = json!(format!("预计解压后  {}", bytes(c.total)));
+                    pairs.push(json!({"label":"解压后","value":bytes(c.total)}));
+                    pairs.push(json!({"label":"压缩后","value":bytes(c.stamp.size)}));
+                    if c.total > 0 && c.stamp.size <= c.total {
+                        pairs.push(json!({"label":"节省空间","value":format!("{:.1}%",100.0*(1.0-c.stamp.size as f64/c.total as f64))}));
+                    }
+                } else {
+                    v["description"] = json!(format!("{folders} 个文件夹"));
+                    v["estimate"] = json!(format!(
+                        "当前目录  {}",
+                        v["previewSize"].as_str().unwrap_or("")
+                    ));
+                    pairs.push(json!({"label":"大小","value":v["previewSize"]}));
+                }
+            } else {
+                pairs.push(json!({"label":"大小","value":v["previewSize"]}));
+                v["estimate"] = json!(format!("已选  {}", v["previewSize"].as_str().unwrap_or("")));
+            }
+            v["summary"] = json!(if b.selected.is_empty() {
+                format!("当前 {} 项", b.order.len())
+            } else {
+                format!(
+                    "当前 {} 项    ·    已选 {} 项",
+                    b.order.len(),
+                    b.selected.len()
+                )
+            });
+        } else {
+            let name = if home {
+                "叠卷  ·  FoldArc"
+            } else if computer {
+                "此电脑"
+            } else {
+                "文件工作台"
+            };
+            v["title"] = json!(name);
+            v["address"] = json!(name);
+            v["previewTitle"] = json!(name);
+            v["previewInfo"] = json!(if computer {
+                "双击打开目录"
+            } else {
+                "打开或新建压缩包"
+            });
+            v["count"] = json!(rows.len());
+            v["summary"] = json!(format!("当前 {} 项", rows.len()));
+        }
+        if crumbs.is_empty() {
+            crumbs.push(json!({"name":v["title"],"path":""}));
+        }
+        if let Some(last) = crumbs.last_mut() {
+            last["active"] = json!(true);
+        }
+        v["crumbs"] = Value::Array(crumbs);
+        v["pairs"] = Value::Array(pairs);
+        v["rows"] = Value::Array(rows);
+        v["tree"] = Value::Array(tree);
+        Frame {
+            view: v,
+            preview,
+            external: self.open_external.clone(),
+        }
+    }
+}

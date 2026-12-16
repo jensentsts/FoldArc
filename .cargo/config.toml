@@ -1,0 +1,4 @@
+# Keep the Windows companion deployable beside FoldArc without installing
+# an additional MSVC redistributable on the test machine.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,136 @@
+use foldarc::session::{Command, Session};
+use foldarc_core::catalog::{Cancel, Result};
+use std::fs;
+
+#[test]
+fn navigation_lock_and_failed_operation() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("进度.txt");
+    fs::write(&file, "重要")?;
+    let mut s = Session::default();
+    let cancel = Cancel::default();
+    s.apply(Command::open(vec![tmp.path().to_owned()]), &cancel)?;
+    s.apply(
+        Command {
+            paths: vec![file],
+            ..Command::new("new")
+        },
+        &cancel,
+    )?;
+    s.apply(Command::new("select"), &cancel)?;
+    assert_eq!(
+        s.frame(&[]).preview.unwrap().bytes(&cancel)?,
+        "重要".as_bytes()
+    );
+    s.apply(Command::new("lock"), &cancel)?;
+    let v = s.frame(&[]).view;
+    assert!(v["locked"] == true && v["dirty"] == true);
+    assert!(s.apply(Command::new("remove"), &cancel).is_err());
+    assert!(
+        s.apply(
+            Command {
+                id: 1,
+                ..Command::new("close")
+            },
+            &cancel
+        )
+        .is_err()
+    );
+    assert!(
+        s.apply(Command::open(vec![tmp.path().join("missing.zip")]), &cancel)
+            .is_err()
+    );
+    assert_eq!(s.frame(&[]).view, v);
+    s.apply(Command::new("new"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["tab"], 2);
+    for op in ["home", "back", "back"] {
+        s.apply(Command::new(op), &cancel)?;
+    }
+    let previous = s.frame(&[]).view;
+    assert_eq!(previous["tab"], 1);
+    assert_eq!(previous["selected"], 1);
+    assert_eq!(previous["locked"], true);
+    s.apply(Command::new("forward"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["tab"], 2);
+    s.apply(Command::new("explore"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["count"], 1);
+    s.apply(Command::new("bench"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["tab"], 2);
+    s.apply(
+        Command {
+            id: 2,
+            ..Command::new("close")
+        },
+        &cancel,
+    )?;
+    s.apply(
+        Command {
+            id: 1,
+            confirmed: true,
+            ..Command::new("close")
+        },
+        &cancel,
+    )?;
+    assert_eq!(s.frame(&[]).view["desk"], true);
+    Ok(())
+}
+
+#[test]
+fn save_then_edit_and_switch() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("文件.txt");
+    let output = tmp.path().join("归档.zip");
+    fs::write(&file, "内容")?;
+    let mut s = Session::default();
+    let cancel = Cancel::default();
+    s.apply(
+        Command {
+            paths: vec![file],
+            ..Command::new("new")
+        },
+        &cancel,
+    )?;
+    s.apply(
+        Command {
+            paths: vec![output.clone()],
+            ..Command::new("save")
+        },
+        &cancel,
+    )?;
+    let v = s.frame(&[]).view;
+    assert_eq!(v["locked"], true);
+    assert_eq!(v["saved"], true);
+    s.apply(Command::new("lock"), &cancel)?;
+    s.apply(Command::new("select"), &cancel)?;
+    s.apply(
+        Command {
+            value: "修改.txt".into(),
+            ..Command::new("rename")
+        },
+        &cancel,
+    )?;
+    s.apply(Command::new("new"), &cancel)?;
+    s.apply(Command::open(vec![output.clone()]), &cancel)?;
+    assert_eq!(s.frame(&[]).view["rows"][0]["name"], "修改.txt");
+    assert!(
+        s.apply(
+            Command {
+                paths: vec![output.clone()],
+                ..Command::new("save")
+            },
+            &cancel
+        )
+        .is_err()
+    );
+    s.apply(
+        Command {
+            paths: vec![output],
+            confirmed: true,
+            ..Command::new("save")
+        },
+        &cancel,
+    )?;
+    assert_eq!(s.frame(&[]).view["dirty"], false);
+    assert_eq!(fs::read_to_string(tmp.path().join("文件.txt"))?, "内容");
+    Ok(())
+}
