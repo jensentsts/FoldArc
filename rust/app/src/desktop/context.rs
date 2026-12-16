@@ -32,14 +32,26 @@ impl Window {
             .and_then(|v| v.iter().find(|r| r["selected"] == true))
         {
             let r = self.child(c"files", &format!("hit{}", row["id"]));
-            if r.b > r.t {
-                return self.context(r.l + 57., (r.b + r.t) * 0.5);
-            }
+            let clip = self.bounds(c"files");
+            let y = if r.b > clip.t && r.t < clip.b {
+                (r.b.min(clip.b) + r.t.max(clip.t)) * 0.5
+            } else {
+                clip.t + 8.
+            };
+            return self.show_context(clip.l + 57., y, true);
         }
         let r = self.bounds(c"grid");
         self.context(r.r - 5., r.b - 4.)
     }
     pub(super) fn context(&mut self, x: f32, y: f32) -> Result<()> {
+        if !self.is("computer") && !self.is("desk") && self.bounds(c"tableHead").inside(x, y) {
+            return self.menu(false);
+        }
+        let inspector = self.bounds(c"inspector");
+        let preview = self.peek && inspector.inside(x, y) && y >= inspector.t + 34.;
+        self.show_context(x, y, preview)
+    }
+    fn show_context(&mut self, x: f32, y: f32, use_selection: bool) -> Result<()> {
         if self.modal_open() || self.busy || self.settings || self.is("home") {
             return Ok(());
         }
@@ -83,14 +95,40 @@ impl Window {
                     .inside(x, y)
             {
                 "parent"
-            } else if let Some(r) = self.hit("rows", x, y, true) {
+            } else if let Some(r) = if use_selection {
+                self.view["rows"]
+                    .as_array()
+                    .and_then(|rows| rows.iter().find(|r| r["selected"] == true))
+            } else {
+                self.hit("rows", x, y, true)
+            } {
                 target = Target::from(r);
                 if self.is("local") {
                     target.path = self.item_path(r);
                 }
                 single = r["selected"] != true || self.view["selected"] == 1;
                 folder = r["icon"] == "folder";
-                archive = r["iconName"] == "archive";
+                archive = r["iconName"] == "archive"
+                    && (!foldarc_core::catalog::Format::document(&target.path)
+                        || target
+                            .path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| {
+                                matches!(
+                                    ext.to_ascii_lowercase().as_str(),
+                                    "jar"
+                                        | "war"
+                                        | "ear"
+                                        | "apk"
+                                        | "apks"
+                                        | "xapk"
+                                        | "aab"
+                                        | "ipa"
+                                        | "nupkg"
+                                        | "whl"
+                                )
+                            }));
                 if r["selected"] != true {
                     self.command(Command {
                         id: target.id,
@@ -152,6 +190,12 @@ impl Window {
                 }
                 _ => command = Command::open(vec![t.path]),
             },
+            "archiveSmart" => {
+                command = Command {
+                    smart_source: Some(t.path),
+                    ..Command::new("smart")
+                };
+            }
             "enter" => command.id = t.id,
             "pluginSettings" => return self.enter_settings(5),
             "deletePrefs" => return self.enter_settings(7),

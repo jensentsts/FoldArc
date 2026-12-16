@@ -28,7 +28,7 @@ impl Window {
         let data = json!({
             "title":self.tr(title),"detail":detail.chars().take(480).collect::<String>(),
             "note":self.tr(note),"choices":labels.map(|s|self.tr(s)),"kind":kind,
-            "red":matches!(kind,"permanent"|"discard"),"info":kind=="info"
+            "red":matches!(kind,"permanent"|"discard"),"info":matches!(kind,"info"|"failure")
         });
         self.pointer.clear();
         self.ui.set(c"dialog", &data)?;

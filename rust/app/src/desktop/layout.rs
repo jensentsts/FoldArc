@@ -7,12 +7,7 @@ use windows_sys::Win32::System::Time::FileTimeToSystemTime;
 pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
-        "Repository":"https://github.com/jensentsts/FoldArc","Changes":[
-            {"Version":"Rust 4","Summary":"加入密码与缓存、媒体播放、资源管理器集成，改进窗口间拖放与缩放适配。"},
-            {"Version":"Rust 3","Summary":"恢复工作台往返、侧键导航、右键菜单、压缩包目录预览和光标效果。"},
-            {"Version":"Rust 2","Summary":"加入分卷、嵌套压缩包、预览插件、剪切板历史、中转站和系统拖放。"},
-            {"Version":"Rust 1","Summary":"在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。"},
-            {"Version":"1.6.2","Summary":"优化窗口缩放、文件列表与拖放，支持预览插件。"}],
+        "Repository":"https://github.com/jensentsts/FoldArc",
         "Credits":[{"Icon":"box","Name":"FoldArc","Role":"叠卷源代码","License":"MIT License"},
         {"Icon":"display","Name":"Core UI 1.9.0","Role":"Windows 界面框架 · 果核团队","License":"MIT License"},
         {"Icon":"notice","Name":"全部第三方声明","Role":"组件、版权与许可原文","License":"THIRD_PARTY.txt"}]})

@@ -12,6 +12,7 @@ mod controls;
 mod events;
 mod explorer;
 mod extensions;
+mod feedback;
 mod fileops;
 mod forms;
 mod history;
@@ -24,6 +25,7 @@ mod picker;
 mod pointer;
 mod prefs;
 mod providers;
+mod releases;
 mod shell;
 mod sidebar;
 mod smoke;
@@ -94,6 +96,7 @@ struct Window {
     closed: bool,
     busy: bool,
     notice: String,
+    release_detail: bool,
     width: i32,
     height: i32,
     cfg: Value,
@@ -177,6 +180,7 @@ impl Window {
             closed: false,
             busy: false,
             notice: String::new(),
+            release_detail: false,
             width: 0,
             height: 0,
             mode: cfg["Mode"].as_u64().unwrap_or_default() as usize,
@@ -194,7 +198,7 @@ impl Window {
             last_text: String::new(),
         };
         window.install_motion();
-        window.ui.set(c"about", &layout::about())?;
+        window.show_release(0)?;
         window.apply_preferences()?;
         window.sync_plugins()?;
         window.resize(1180, 726)?;
@@ -208,14 +212,6 @@ impl Window {
     fn get(&self, key: &str) -> &str {
         self.view[key].as_str().unwrap_or_default()
     }
-    fn notice(&mut self, s: &str) -> Result<()> {
-        if s != self.notice {
-            self.notice = s.chars().take(360).collect();
-            self.ui.set(c"notice", &self.notice)?;
-        }
-        Ok(())
-    }
-
     fn draw(&mut self, frame: Frame, op: &str) -> Result<()> {
         let Frame {
             view,
@@ -252,6 +248,7 @@ impl Window {
             self.leave_output(&view, op)?;
         }
         self.view = view;
+        self.view["parentPicked"] = Value::Bool(op == "selectParent");
         if self.view["options"] == true && (changed || !previous) {
             self.enter_output()?;
         }
@@ -274,10 +271,22 @@ impl Window {
         }
         let reset = !matches!(
             op,
-            "select" | "all" | "lock" | "test" | "extract" | "smart" | "refresh" | "branch"
+            "select"
+                | "all"
+                | "invert"
+                | "none"
+                | "selectParent"
+                | "focusPrev"
+                | "focusNext"
+                | "lock"
+                | "test"
+                | "extract"
+                | "smart"
+                | "refresh"
+                | "branch"
         ) || location_changed;
+        ui.set(c"parentPicked", &view["parentPicked"])?;
         if reset {
-            ui.set(c"parentPicked", &false)?;
             ui.set(c"drivePicked", &0)?;
             self.path_edit = false;
             ui.set(c"editingPath", &false)?;
@@ -310,6 +319,10 @@ impl Window {
         self.preview = preview;
         self.request_preview()?;
         self.ui.paint();
+        self.size_trail()?;
+        if matches!(op, "focusNext" | "focusPrev") {
+            self.reveal_focus(op == "focusNext");
+        }
         if let Some(path) = external {
             shell::open_external(self.ui.hwnd, &path)?;
         }
@@ -390,6 +403,9 @@ impl Window {
     }
 
     fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
+        cmd.reveal_output = self.live
+            && self.cfg["Reveal"] == true
+            && matches!(cmd.op.as_str(), "smart" | "extract");
         self.attach_providers(&mut cmd);
         let op = cmd.op.clone();
         let retry = matches!(
@@ -554,6 +570,8 @@ impl Window {
         if width != self.width {
             self.width = width;
             self.layout()?;
+            self.ui.paint();
+            self.size_trail()?;
         }
         Ok(())
     }
@@ -637,9 +655,9 @@ impl Window {
                 } else if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == TIMER
                 {
                     KillTimer(self.ui.hwnd, TIMER);
-                    if self.pending.is_some() {
-                        self.busy = true;
-                        self.ui.set(c"busy", &true)?;
+                    if let Some(job) = &self.pending {
+                        let op = job.op.clone();
+                        self.show_progress(&op)?;
                     }
                 } else if msg.message != worker::WAKE {
                     TranslateMessage(&msg);

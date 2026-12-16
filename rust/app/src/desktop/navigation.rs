@@ -9,6 +9,117 @@ use windows_sys::Win32::{
     },
 };
 
+fn crumb_width(c: char) -> i32 {
+    match c {
+        c if c as u32 > 0xffff => 18,
+        c if !c.is_ascii() => 13,
+        c if "WM@%mw".contains(c) => 12,
+        c if "ilI.,|: !".contains(c) => 5,
+        _ => 8,
+    }
+}
+
+fn fit_crumb(node: &mut Value, budget: i32) -> i32 {
+    let name = node["name"].as_str().unwrap_or_default();
+    let width: i32 = name.chars().map(crumb_width).sum();
+    if width <= budget {
+        return width;
+    }
+    // Retain both ends so archive extensions remain identifiable.
+    let mut used = 14;
+    let mut tail = name.len();
+    for (i, c) in name.char_indices().rev() {
+        if used + crumb_width(c) > budget / 3 + 14 {
+            break;
+        }
+        used += crumb_width(c);
+        tail = i;
+    }
+    let mut head = 0;
+    for c in name[..tail].chars() {
+        if used + crumb_width(c) > budget {
+            break;
+        }
+        used += crumb_width(c);
+        head += c.len_utf8();
+    }
+    node["name"] = Value::String(format!("{}…{}", &name[..head], &name[tail..]));
+    used
+}
+
+fn fit_trail(nodes: &[Value], width: i32) -> Vec<Value> {
+    let Some((root, rest)) = nodes.split_first() else {
+        return vec![];
+    };
+    let width = (width - 20).max(120);
+    let mut root = root.clone();
+    let Some((last, middle)) = rest.split_last() else {
+        fit_crumb(&mut root, width - 16);
+        return vec![root];
+    };
+    let mut last = last.clone();
+    let available = width - if middle.is_empty() { 40 } else { 84 };
+    let natural: i32 = last["name"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .map(crumb_width)
+        .sum();
+    let rw = fit_crumb(&mut root, (width / 3).max(available - natural));
+    let lw = fit_crumb(&mut last, available - rw);
+    let mut left = width - rw - lw - 48;
+    let mut first = middle.len();
+    for (i, node) in middle.iter().enumerate().rev() {
+        let w = 30
+            + node["name"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .map(crumb_width)
+                .sum::<i32>();
+        if w + if i > 0 { 50 } else { 0 } > left {
+            break;
+        }
+        left -= w;
+        first = i;
+    }
+    let mut trail = vec![root];
+    if first > 0 {
+        trail.push(serde_json::json!({"name":"…","overflow":true,"path":""}));
+    }
+    trail.extend_from_slice(&middle[first..]);
+    trail.push(last);
+    trail
+}
+
+#[test]
+fn compact_trail_preserves_navigation_and_file_suffix() {
+    use serde_json::json;
+    let mut nodes: Vec<Value> = [
+        "Archive.zip",
+        "分组 A",
+        "素材",
+        "2026.11",
+        "2026.12",
+        ".antigravity-ide",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, name)| json!({"name": name, "path": i}))
+    .collect();
+    let short = fit_trail(&nodes, 300);
+    assert_eq!(short[0], nodes[0]);
+    assert_eq!(short[1]["overflow"], true);
+    assert_eq!(short.last(), nodes.last());
+    assert_eq!(fit_trail(&nodes, 1200), nodes);
+    nodes[5]["name"] = json!(format!("{}文件夹", "叠卷📁".repeat(100)));
+    let compact = fit_trail(&nodes, 420);
+    let end = compact.last().unwrap();
+    let name = end["name"].as_str().unwrap();
+    assert!(name.contains('…') && name.ends_with("文件夹"));
+    assert_eq!(end["path"], nodes[5]["path"]);
+}
+
 const NAVIGATE: u32 = WM_APP + 0x4c2;
 const SUBCLASS: usize = 0x464e;
 pub(super) struct AppCommands(HWND);
@@ -174,6 +285,17 @@ impl Window {
         }
         Ok(())
     }
+    pub(super) fn size_trail(&self) -> Result<()> {
+        let Some(nodes) = self.view["crumbs"].as_array() else {
+            return Ok(());
+        };
+        let bounds = self.bounds(c"crumbSpace");
+        let width = (bounds.r - bounds.l) as i32;
+        self.ui.set(
+            c"trail",
+            &fit_trail(nodes, if width > 0 { width } else { 220 }),
+        )
+    }
     pub(super) fn parents_menu(&mut self) -> Result<()> {
         let Some(crumbs) = self.view["crumbs"].as_array() else {
             return Ok(());
@@ -195,6 +317,37 @@ impl Window {
             });
         }
         Ok(())
+    }
+    // A range grows from the anchor. Reveal its moving edge, including
+    // when the underlying session has just mounted a different page.
+    pub(super) fn reveal_focus(&self, forward: bool) {
+        let Some(rows) = self.view["rows"].as_array() else {
+            return;
+        };
+        let mut picked = rows.iter().filter(|r| r["selected"] == true);
+        let Some(row) = (if forward {
+            picked.next_back()
+        } else {
+            picked.next()
+        }) else {
+            return;
+        };
+        let clip = self.bounds(c"files");
+        let target = self.child(c"files", &format!("hit{}", row["id"]));
+        let content = self.bounds(c"steadyRows");
+        if target.b <= target.t || clip.b <= clip.t {
+            return;
+        }
+        let y = if target.t < clip.t {
+            target.t - content.t
+        } else if target.b > clip.b {
+            target.b - content.t - (clip.b - clip.t)
+        } else {
+            return;
+        };
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"files"), y.max(0.));
+        }
     }
     pub(super) fn route_navigation(&mut self, msg: &MSG) -> Result<bool> {
         if let Some(op) = history_input(msg) {
@@ -221,6 +374,10 @@ impl Window {
                     })?;
                 }
                 return Ok(true);
+            }
+            if msg.message == WM_MOUSEWHEEL && self.dialog.is_some() && !self.notice.is_empty() {
+                let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+                return Ok(!self.bounds(c"failureBody").inside(x, y));
             }
             return Ok(msg.message == WM_MOUSEWHEEL);
         }
@@ -260,47 +417,42 @@ impl Window {
         let Some(rows) = self.view["rows"].as_array().filter(|r| !r.is_empty()) else {
             return Ok(false);
         };
-        let selected = rows.iter().rposition(|r| r["selected"] == true);
-        let step = if self.mode >= 2 {
-            let tile = if self.mode == 3 { 158. } else { 114. };
-            let area = self.bounds(c"files");
-            (((area.r - area.l - 16.) / tile) as usize).max(1)
+        if down(VK_CONTROL) || down(VK_MENU) || self.expanded {
+            return Ok(false);
+        }
+        let files = self.bounds(c"files");
+        let first = self.child(c"files", &format!("hit{}", rows[0]["id"]));
+        let gap = if self.cfg["TiledTight"] == true {
+            0.
+        } else {
+            4.
+        };
+        let height = (first.b - first.t + gap).max(1.);
+        let cols = if self.mode >= 2 {
+            ((files.r - files.l - 16.) / (first.r - first.l + gap).max(1.)).max(1.) as usize
         } else {
             1
         };
-        let last = rows.len() - 1;
-        let index = match key {
-            VK_HOME => 0,
-            VK_END => last,
-            VK_UP => selected.map_or(last, |i| i.saturating_sub(step)),
-            VK_DOWN => selected.map_or(0, |i| (i + step).min(last)),
-            VK_LEFT if self.mode >= 2 => selected.map_or(last, |i| i.saturating_sub(1)),
-            VK_RIGHT if self.mode >= 2 => selected.map_or(0, |i| (i + 1).min(last)),
-            VK_NEXT | VK_PRIOR => {
-                let page = self.view["page"].as_u64().unwrap_or_default() as usize;
-                let total = self.view["pages"].as_u64().unwrap_or_default() as usize;
-                let next = if key == VK_NEXT {
-                    (page + 1).min(total.saturating_sub(1))
-                } else {
-                    page.saturating_sub(1)
-                };
-                if next != page {
-                    self.command(Command {
-                        id: next,
-                        ..Command::new("page")
-                    })?;
-                }
-                return Ok(true);
-            }
+        let page = (((files.b - files.t) / height) as usize)
+            .saturating_sub(1)
+            .max(1)
+            * cols;
+        let step = match key {
+            VK_HOME | VK_END => usize::MAX,
+            VK_UP | VK_DOWN => cols,
+            VK_LEFT | VK_RIGHT if self.mode >= 2 => 1,
+            VK_NEXT | VK_PRIOR => page,
             _ => return Ok(false),
         };
-        if let Some(id) = rows[index]["id"].as_u64() {
-            self.command(Command {
-                id: id as usize,
-                range: down(VK_SHIFT),
-                ..Command::new("select")
-            })?;
-        }
+        self.command(Command {
+            id: step,
+            range: down(VK_SHIFT),
+            ..Command::new(if matches!(key, VK_HOME | VK_UP | VK_LEFT | VK_PRIOR) {
+                "focusPrev"
+            } else {
+                "focusNext"
+            })
+        })?;
         Ok(true)
     }
 }

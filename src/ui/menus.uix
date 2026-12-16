@@ -1,5 +1,6 @@
 <menu id="ctx_items" defer-items="true">
  <menuitem id="1101" v-if="ctx.single" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1251" v-if="ctx.single&&!ctx.folder&&ctx.archive&&ctx.real" @click="doIt('context',0,'archiveSmart')"><!--@smart--><label>智能解压</label></menuitem>
  <menuitem id="1102" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'asArchive')"><!--@zip--><label>以压缩包打开</label></menuitem>
  <menuitem id="1103" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
  <menuitem id="1104" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
@@ -153,6 +154,7 @@
  <menuitem id="1195" v-if="cfg.Station" @click="doIt('context',0,'intoShelf')"><!--@station--><label>放入中转站</label></menuitem>
  <separator/>
  <menuitem id="1196" v-if="v.saved" @click="doIt('context',0,'extract')"><!--@extract--><label>解压到…</label></menuitem>
+ <menuitem id="1252" v-if="v.saved" @click="doIt('context',0,'smart')"><!--@smart--><label>智能解压</label></menuitem>
  <menuitem id="1197" v-if="v.saved" @click="doIt('context',0,'test')"><!--@verify--><label>测试压缩包</label></menuitem>
  <menuitem id="1198" v-if="v.locked" @click="doIt('context',0,'lock')"><!--@lock--><label>解锁编辑</label></menuitem>
  <menuitem id="1199" v-if="!v.locked&&ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
@@ -166,6 +168,7 @@
  <menuitem id="1205" v-if="!v.locked" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
  <menuitem id="1206" v-if="!v.locked" shortcut="Ctrl+S" @click="doIt('context',0,'save')"><!--@box--><label>保存压缩包</label></menuitem>
  <menuitem id="1207" v-if="v.saved" @click="doIt('context',0,'extract')"><!--@extract--><label>解压到…</label></menuitem>
+ <menuitem id="1253" v-if="v.saved" @click="doIt('context',0,'smart')"><!--@smart--><label>智能解压</label></menuitem>
  <menuitem id="1208" v-if="v.saved" @click="doIt('context',0,'test')"><!--@verify--><label>测试压缩包</label></menuitem>
  <separator/>
  <menuitem id="1209" @click="doIt('context',0,'viewMenu')"><!--@grid--><label>视图与列设置</label></menuitem>

@@ -324,6 +324,13 @@ impl Window {
             }
             .into();
         }
+        if self.settings
+            && self.release_detail
+            && self.notice.is_empty()
+            && matches!(cmd.op.as_str(), "settings" | "esc" | "back")
+        {
+            return self.show_release(0);
+        }
         if self.settings && cmd.op == "back" {
             cmd.op = "settings".into();
         }
@@ -362,6 +369,11 @@ impl Window {
                 "cancelEdit"
             } else if self.settings {
                 "settings"
+            } else if events::in_text() {
+                unsafe { (self.ui.api.window_focus_widget)(self.ui.win, 0) };
+                return Ok(());
+            } else if self.is("local") || self.is("archive") {
+                "none"
             } else {
                 "dismiss"
             }
@@ -379,25 +391,46 @@ impl Window {
             }
             "dismissPanel" => return self.close_panel(),
             "dismiss" => return self.notice(""),
-            "selectParent" => return self.ui.set(c"parentPicked", &true),
+            "errorDetails" => return self.error_details(),
+            "toggleAll" => {
+                cmd.op = if self.is("allSelected") {
+                    "none"
+                } else {
+                    "all"
+                }
+                .into()
+            }
+            "selectParent" if cmd.multi || cmd.range => return Ok(()),
             "theme" => return self.preference(if self.dark { 1 } else { 2 }, "theme"),
             _ => {}
         }
         if let Some(p) = &self.pending {
             // A double click may arrive before the first click's selection.
             // Only queue it against the same listing. Never replay stale IDs.
-            if matches!(p.op.as_str(), "select" | "all") && !self.quitting {
+            if matches!(
+                p.op.as_str(),
+                "select" | "all" | "invert" | "none" | "focusNext" | "focusPrev" | "selectParent"
+            ) && !self.quitting
+            {
                 // Win32 emits a final button-up click after the double click.
                 // Do not let it replace the navigation we just accepted.
-                if cmd.op != "select" || self.queued.as_ref().is_none_or(|q| q.op == "select") {
+                if !matches!(cmd.op.as_str(), "select" | "selectParent")
+                    || self
+                        .queued
+                        .as_ref()
+                        .is_none_or(|q| matches!(q.op.as_str(), "select" | "selectParent"))
+                {
                     self.queued = Some(cmd);
                 }
-            } else if !matches!(cmd.op.as_str(), "select" | "enter") {
+            } else if !matches!(cmd.op.as_str(), "select" | "selectParent" | "enter") {
                 return Err("正在处理上一步，可按 Esc 取消".into());
             }
             return Ok(());
         }
-        if cmd.op != "errorDetails" {
+        if cmd.op == "enter" && cmd.value == "picked" && self.is("parentPicked") {
+            cmd = Command::new("up");
+        }
+        if !matches!(cmd.op.as_str(), "refresh" | "monitor") {
             self.notice("")?;
         }
         if !self.settings
@@ -576,7 +609,8 @@ impl Window {
                 return self.sync_plugins();
             }
             "pref" => return self.preference(cmd.id, &cmd.value),
-            "aboutLink" | "changes" => {
+            "changes" => return self.show_release(cmd.id),
+            "aboutLink" => {
                 return shell::open_external(
                     owner,
                     Path::new("https://github.com/jensentsts/FoldArc/releases"),
@@ -593,9 +627,6 @@ impl Window {
                 );
             }
             "menuKey" => return self.keyboard_context(),
-            "errorDetails" => {
-                return self.info("操作未完成", &self.notice.clone(), "");
-            }
             "tree" => {
                 self.tree = !self.tree;
                 self.cfg["HideTree"] = Value::Bool(!self.tree);
@@ -884,8 +915,12 @@ impl Window {
             "back" if !self.is("canBack") => return Ok(()),
             "forward" if !self.is("canForward") => return Ok(()),
             "up" if !self.is("canUp") => return Ok(()),
-            "select" | "sort" | "all" if self.is("computer") || self.is("desk") => return Ok(()),
-            "refresh" | "all" if self.is("home") => return Ok(()),
+            "select" | "sort" | "all" | "none" | "invert"
+                if self.is("computer") || self.is("desk") =>
+            {
+                return Ok(());
+            }
+            "refresh" | "all" | "none" | "invert" if self.is("home") => return Ok(()),
             _ => {}
         }
         self.dispatch(cmd)

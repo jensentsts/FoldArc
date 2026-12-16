@@ -82,8 +82,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<()> {
                         .map(Path::new)
                         .or_else(|| c.location.parent())
                         .ok_or(USAGE)?;
-                    let dest = c.suggested_directory(parent);
-                    c.extract(&dest, &[], &password, &cancel)?;
+                    let dest = c.smart_extract(parent, &[], &password, &cancel)?;
                     writeln!(out, "{}", dest.display())?;
                 }
                 "read" if args.len() == 1 && c.format != Format::Folder => {

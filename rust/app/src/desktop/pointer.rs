@@ -144,6 +144,7 @@ use windows_sys::Win32::{
 #[derive(Default)]
 pub(super) struct Pointer {
     press: Option<(i32, i32, usize, Vec<PathBuf>)>,
+    pick: Option<(i32, i32, Command)>,
     hot: Option<usize>,
     dwell: Option<Dwell>,
     peek: Option<FolderPeek>,
@@ -152,10 +153,11 @@ pub(super) struct Pointer {
 }
 impl Pointer {
     pub(super) fn dragging(&self) -> bool {
-        self.resizing.is_some() || self.press.is_some() || self.tab.is_some()
+        self.resizing.is_some() || self.press.is_some() || self.tab.is_some() || self.pick.is_some()
     }
     pub fn clear(&mut self) {
         self.press = None;
+        self.pick = None;
         self.hot = None;
         self.tab = None;
     }
@@ -280,7 +282,115 @@ impl Window {
         }
         Ok(())
     }
+    // The check glyph is visual only in the shared row template. Capture
+    // modifiers at mouse-down so releasing Ctrl before the button is safe.
+    fn list_pick(&self, x: f32, y: f32, flags: usize) -> Option<Command> {
+        let files = self.bounds(c"files");
+        if self.is("computer") || self.is("desk") || !files.inside(x, y) || x >= files.r - 12. {
+            return None;
+        }
+        if self.mode >= 2
+            && self.is("canUp")
+            && self.view["page"] == 0
+            && self.bounds(c"parentTile").inside(x, y)
+        {
+            return None;
+        }
+        let Some(row) = self.hit("rows", x, y, false) else {
+            return (flags & 12 == 0 && (self.view["selected"] != 0 || self.is("parentPicked")))
+                .then(|| Command::new("none"));
+        };
+        let id = row["id"].as_u64()? as usize;
+        let check = if self.mode < 2 {
+            x - files.l <= 37.
+        } else {
+            let tile = self.child(c"files", &format!("hit{id}"));
+            x - tile.l <= 27. && y - tile.t <= 27.
+        };
+        let range = flags & 4 != 0;
+        let multi = flags & 8 != 0 || (check && !range);
+        (multi || range).then(|| Command {
+            id,
+            multi,
+            range,
+            ..Command::new("select")
+        })
+    }
+
+    pub(super) fn verify_file_selection(&mut self) -> Result<()> {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_END, VK_HOME};
+        // Exercise live row geometry without moving or capturing the system pointer.
+        self.command(Command::new("none"))?;
+        self.wait_ready()?;
+        for (index, offset, flags, count) in [
+            (0usize, 18., 0, 1),
+            (2, 18., 0, 2),
+            (2, 60., 8, 1),
+            (1, 60., 12, 3),
+            (1, 60., 4, 2),
+        ] {
+            let id = &self.view["rows"][index]["id"];
+            let rect = self.child(c"files", &format!("hit{id}"));
+            let cmd = self
+                .list_pick(rect.l + offset, (rect.t + rect.b) / 2., flags)
+                .ok_or("文件选择命中失败")?;
+            self.command(cmd)?;
+            self.wait_ready()?;
+            if self.view["selected"] != count {
+                return Err(
+                    format!("列表勾选失败 {index} {flags} {:?}", self.view["selected"]).into(),
+                );
+            }
+        }
+        self.click(c"parent", false)?;
+        if !self.is("parentPicked") || self.view["selected"] != 0 {
+            return Err("上级目录未接管列表焦点".into());
+        }
+        for (key, index) in [(VK_END, 2usize), (VK_HOME, 0), (VK_DOWN, 1)] {
+            let msg = MSG {
+                message: WM_KEYDOWN,
+                wParam: key as usize,
+                ..Default::default()
+            };
+            if !self.route_navigation(&msg)? {
+                return Err("列表未处理导航键".into());
+            }
+            self.wait_ready()?;
+            if self.is("parentPicked") || self.view["rows"][index]["selected"] != true {
+                return Err("键盘导航未移动列表焦点".into());
+            }
+        }
+        self.command(Command::new("esc"))?;
+        self.wait_ready()?;
+        if self.view["selected"] != 0 {
+            return Err("Esc 未清除列表选择".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn pointer_event(&mut self, msg: &MSG) -> Result<bool> {
+        if self.pointer.pick.is_some() {
+            let captured = unsafe { GetCapture() } == self.ui.hwnd;
+            if !captured || matches!(msg.message, WM_CANCELMODE | WM_LBUTTONUP | WM_LBUTTONDOWN) {
+                let pick = self.pointer.pick.take();
+                if captured {
+                    unsafe {
+                        ReleaseCapture();
+                    }
+                }
+                if msg.message == WM_LBUTTONUP {
+                    if captured
+                        && let Some((x, y, cmd)) = pick
+                        && !crossed(self.ui.hwnd, (x, y), msg.pt)
+                    {
+                        self.command(cmd)?;
+                    }
+                    return Ok(true);
+                }
+            } else {
+                return Ok(true);
+            }
+        }
         if let Some((key, start, initial)) = self.pointer.resizing {
             if msg.message == WM_MOUSEMOVE
                 && msg.wParam & 1 != 0
@@ -321,6 +431,15 @@ impl Window {
             return Ok(false);
         }
         let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        // The error banner floats above real rows. Leave its buttons to
+        // Core UI even when a checkbox or a pane divider sits behind it.
+        if !self.notice.is_empty()
+            && self.bounds(c"errorBanner").inside(x, y)
+            && !self.pointer.dragging()
+            && self.pointer.pick.is_none()
+        {
+            return Ok(msg.message == WM_RBUTTONUP);
+        }
         if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONDOWN)
             && self.pointer.press.is_none()
             && self.pointer.tab.is_none()
@@ -336,14 +455,20 @@ impl Window {
             return Ok(true);
         }
         match msg.message {
-            WM_RBUTTONUP
-                if y >= 78.0 && (!self.peek || !self.bounds(c"inspector").inside(x, y)) =>
-            {
+            WM_RBUTTONUP if y >= 78.0 => {
                 self.context(x, y)?;
                 return Ok(true);
             }
             WM_LBUTTONDOWN => {
                 self.pointer.press = None;
+                if let Some(cmd) = self.list_pick(x, y, msg.wParam) {
+                    unsafe {
+                        (self.ui.api.window_focus_widget)(self.ui.win, 0);
+                        SetCapture(self.ui.hwnd);
+                    }
+                    self.pointer.pick = Some((msg.pt.x, msg.pt.y, cmd));
+                    return Ok(true);
+                }
                 self.pointer.tab = self
                     .hit("tree", x, y, false)
                     .filter(|n| n["op"] == "switch")

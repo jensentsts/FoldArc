@@ -39,6 +39,10 @@ pub struct Command {
     #[serde(skip)]
     pub allow_plaintext: bool,
     #[serde(skip)]
+    pub reveal_output: bool,
+    #[serde(skip)]
+    pub smart_source: Option<PathBuf>,
+    #[serde(skip)]
     pub range: bool,
     #[serde(skip)]
     pub confirmed: bool,
@@ -239,7 +243,8 @@ impl Book {
         {
             picked.extend(&self.order[a.min(b)..=a.max(b)]);
         } else {
-            if !picked.insert(id) {
+            // With no anchor, Ctrl+Shift adds the target even if already selected.
+            if !picked.insert(id) && !range {
                 picked.remove(&id);
             }
             self.anchor = Some(id);
@@ -794,9 +799,28 @@ impl Session {
             }
             "select" if self.place == Place::Computer => {}
             "select" => self.book()?.pick(cmd.id, cmd.multi, cmd.range)?,
-            "none" | "invert" => {
+            "focusNext" | "focusPrev" => {
                 let b = self.book()?;
-                b.selected = if cmd.op == "none" {
+                if !b.order.is_empty() {
+                    // Match listMouse.moveFocus: the anchor survives toggling a
+                    // row off and is independent of selection and page boundaries.
+                    let anchor = b
+                        .anchor
+                        .and_then(|id| b.order.iter().position(|&i| i == id));
+                    let pos = if cmd.op == "focusNext" {
+                        anchor
+                            .map_or_else(|| cmd.id.saturating_sub(1), |i| i.saturating_add(cmd.id))
+                            .min(b.order.len() - 1)
+                    } else {
+                        anchor.unwrap_or(0).saturating_sub(cmd.id)
+                    };
+                    b.pick(b.order[pos], false, cmd.range)?;
+                    b.page = pos / PAGE;
+                }
+            }
+            "none" | "selectParent" | "invert" => {
+                let b = self.book()?;
+                b.selected = if cmd.op != "invert" {
                     Arc::default()
                 } else {
                     Arc::new(
@@ -807,15 +831,13 @@ impl Session {
                             .collect(),
                     )
                 };
-                b.anchor = None;
+                if cmd.op != "invert" {
+                    b.anchor = None;
+                }
             }
             "all" => {
                 let b = self.book()?;
-                b.selected = if b.selected.len() == b.order.len() {
-                    Arc::default()
-                } else {
-                    Arc::new(b.order.iter().copied().collect())
-                };
+                b.selected = Arc::new(b.order.iter().copied().collect());
             }
             "enter" => {
                 let b = self.book()?;
@@ -1034,6 +1056,26 @@ impl Session {
                 self.status = "已验证密码".into();
             }
             "test" | "extract" | "smart" => {
+                // A disk context action captures its source before the menu closes.
+                // Open and extract in one transaction, including password retries.
+                if let Some(source) = &cmd.smart_source {
+                    if cmd.op != "smart"
+                        || self.local_dir().is_none()
+                        || self.selected_paths()?.as_slice() != std::slice::from_ref(source)
+                        || !source.symlink_metadata()?.is_file()
+                    {
+                        return Err("请重新选择本地压缩包".into());
+                    }
+                    self.open(source, &cmd.password, cancel)?;
+                    let location = &self.book()?.index.location;
+                    if location != source
+                        && !foldarc_core::volumes::base(source)
+                            .is_some_and(|base| Some(base) == foldarc_core::volumes::base(location))
+                    {
+                        return Err("压缩包路径已更改".into());
+                    }
+                }
+                let mut reveal = None;
                 let b = self.book()?;
                 if b.dirty {
                     return Err("请先保存当前更改".into());
@@ -1051,14 +1093,32 @@ impl Session {
                         .paths
                         .first()
                         .map(PathBuf::as_path)
-                        .or_else(|| b.index.location.parent())
+                        .or_else(|| b.output_file().parent())
                         .ok_or("请选择输出目录")?;
-                    let dest = b.index.suggested_directory(parent);
-                    let ids = b.selected.iter().copied().collect::<Vec<_>>();
-                    b.index.extract(&dest, &ids, &password, cancel)?;
+                    let ids = if cmd.smart_source.is_some() {
+                        Vec::new()
+                    } else {
+                        b.selected.iter().copied().collect::<Vec<_>>()
+                    };
+                    let dest = if cmd.op == "smart" {
+                        b.index.smart_extract(parent, &ids, &password, cancel)?
+                    } else {
+                        let dest = b.index.suggested_directory(parent);
+                        b.index.extract(&dest, &ids, &password, cancel)?;
+                        dest
+                    };
+                    if cmd.reveal_output {
+                        // Never launch a directly extracted file.
+                        reveal = Some(if dest.is_dir() {
+                            dest.clone()
+                        } else {
+                            parent.to_owned()
+                        });
+                    }
                     format!("已解压至 {}", dest.display())
                 };
                 b.password = password;
+                self.open_external = reveal;
                 self.status = result;
             }
             _ => return Err(format!("未知操作 {}", cmd.op).into()),

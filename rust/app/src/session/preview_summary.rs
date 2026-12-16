@@ -89,8 +89,9 @@ impl Session {
                 v["previewArt"] = json!("archive");
                 if !c.is_empty() && book.query.is_empty() {
                     v["previewSection"] = json!("智能解压");
-                    v["previewLines"] = json!([foldarc_core::formats::stem(&c.location)]);
-                    v["previewFooter"] = json!("归入同名文件夹");
+                    let (name, note) = c.smart_preview();
+                    v["previewLines"] = json!([name]);
+                    v["previewFooter"] = json!(note);
                 }
             } else {
                 v["previewInfo"] = json!(format!("待压缩  ·  {} 个来源", book.order.len()));

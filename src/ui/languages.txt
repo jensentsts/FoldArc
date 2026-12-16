@@ -930,3 +930,6 @@ Word、表格与演示文稿 · 提取正文|Extract text from documents, spread
 PCB 走线与原理图连线|PCB tracks and schematic wiring|基板配線と回路図
 运行失败，已暂停 · 刷新后重试|Paused after an error · refresh to retry|エラーにより停止。更新して再試行してください
 查看全部|Show all|すべて表示
+正式版|Stable releases|正式版
+文件正在使用|File in use|ファイルは使用中です
+磁盘空间不足|Not enough disk space|ディスクの空き容量が足りません

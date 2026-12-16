@@ -273,6 +273,9 @@ impl Window {
     }
 
     pub(super) fn enter_settings(&mut self, index: usize) -> Result<()> {
+        if index == 6 || self.release_detail {
+            self.show_release(0)?;
+        }
         self.section = index;
         self.explorer_status()?;
         self.cache_sync()?;

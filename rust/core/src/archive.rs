@@ -1,6 +1,7 @@
 //! Streaming readers. Never construct an output path from a member name
 //! without validation. Selecting a file uses its stream position, not its name.
 pub mod outline;
+mod smart;
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{rar, stream};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Password};
@@ -445,6 +446,17 @@ impl Catalog {
         password: &str,
         cancel: &Cancel,
     ) -> Result<()> {
+        self.extract_tree(dest, selected, password, cancel, ROOT)
+    }
+
+    fn extract_tree(
+        &self,
+        dest: &Path,
+        selected: &[usize],
+        password: &str,
+        cancel: &Cancel,
+        root: usize,
+    ) -> Result<()> {
         if matches!(self.format, Format::Folder | Format::Draft) {
             return Err("需要已保存的压缩包".into());
         }
@@ -495,8 +507,13 @@ impl Catalog {
         if dest.try_exists()? {
             return Err("目标已存在".into());
         }
-        fs::rename(staging.path(), &dest)?;
-        let _ = staging.keep();
+        if root == ROOT {
+            fs::rename(staging.path(), &dest)?;
+            let _ = staging.keep();
+        } else {
+            // Publish only the selected subtree. TempDir removes its empty ancestors.
+            fs::rename(staging.path().join(self.relative(root)), &dest)?;
+        }
         Ok(())
     }
 

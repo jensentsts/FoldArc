@@ -48,6 +48,10 @@ extern "C" fn changed(_: H, _: *const c_char, json: *const c_char, _: *mut c_voi
         return;
     }
     if let Ok(mut cmd) = serde_json::from_slice::<Command>(data) {
+        if cmd.op == "all" {
+            // The header checkbox toggles. Ctrl+A is always additive.
+            cmd.op = "toggleAll".into();
+        }
         cmd.multi = down(VK_CONTROL);
         cmd.range = down(VK_SHIFT);
         push(Event::Action(cmd));
@@ -87,7 +91,8 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
             VK_L | VK_D => action("location"),
             VK_S => action(if down(VK_SHIFT) { "saveAs" } else { "save" }),
             VK_W => action("close"),
-            VK_A if !IN_TEXT.get() => action("all"),
+            VK_A if !IN_TEXT.get() => action(if down(VK_SHIFT) { "none" } else { "all" }),
+            VK_I if !IN_TEXT.get() => action("invert"),
             VK_C if !IN_TEXT.get() => action("copyFiles"),
             VK_X if !IN_TEXT.get() => action("cutFiles"),
             VK_V if !IN_TEXT.get() => action("paste"),

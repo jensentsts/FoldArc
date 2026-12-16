@@ -114,6 +114,8 @@ fn verify(out: &Path) -> Result<()> {
     if app.view["count"] != 3 {
         return Err("返回上一级失败".into());
     }
+    app.verify_feedback(out, &place)?;
+    app.verify_file_selection()?;
     app.click(c"all", false)?;
     app.click(c"compress", false)?;
     if !app.is("archive") || !app.is("dirty") {
@@ -186,6 +188,7 @@ fn verify(out: &Path) -> Result<()> {
     app.command(Command::new("settings"))?;
     app.shot(out, "settings")?;
     app.verify_motion(out)?;
+    app.verify_releases(out)?;
     app.verify_cache(out)?;
     app.click(c"tab7", false)?;
     app.shot(out, "delete-options")?;
@@ -381,6 +384,9 @@ impl Window {
     }
     pub(super) fn shot(&mut self, out: &Path, stem: &str) -> Result<()> {
         self.wait_ready()?;
+        self.capture_feedback(out, stem)
+    }
+    fn capture_feedback(&self, out: &Path, stem: &str) -> Result<()> {
         self.ui.paint();
         let path = out.join(format!("{stem}.png"));
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -573,6 +579,140 @@ impl Window {
         if self.view["selected"] != 0 {
             return Err("空白右键未清空选择".into());
         }
+        Ok(())
+    }
+}
+
+impl Window {
+    fn verify_feedback(&mut self, out: &Path, dir: &Path) -> Result<()> {
+        let target = dir.join("Notes.txt");
+        let original = fs::read(&target)?;
+        self.ask_local_delete(0, vec![target.clone()], "Notes.txt".into())?;
+        self.click(c"altChoice", false)?;
+        if self.dialog.is_none() {
+            return Err("跳过了永久删除确认".into());
+        }
+        self.shot(out, "delete-permanent")?;
+        self.click(c"cancelChoice", false)?;
+        if fs::read(&target)? != original {
+            return Err("取消删除后文件变化".into());
+        }
+        let before = self.bounds(c"files");
+        self.show_progress("deleteLocal")?;
+        self.capture_feedback(out, "delete-progress")?;
+        let after = self.bounds(c"files");
+        if before.t != after.t || before.b != after.b || self.bounds(c"cancel").t < after.t {
+            return Err(format!("进度提示挤压列表 {before:?} {after:?}").into());
+        }
+        self.busy = false;
+        self.ui.set(c"busy", &false)?;
+        self.verify_error_banner(out, "error")?;
+        // Exercise the shell only on a fresh file inside this new test folder.
+        let probe = dir.join("delete-check.txt");
+        fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&probe)?;
+        self.command(Command::new("refresh"))?;
+        self.wait_ready()?;
+        let id = self.view["rows"]
+            .as_array()
+            .and_then(|r| r.iter().find(|v| v["name"] == "delete-check.txt"))
+            .and_then(|v| v["id"].as_u64())
+            .ok_or("缺少临时测试文件")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        self.wait_ready()?;
+        if self.selected_paths() != [probe.clone()] {
+            return Err("测试删除路径不匹配".into());
+        }
+        self.local_delete(true)?;
+        self.click(c"primaryChoice", false)?;
+        if probe.try_exists()? || fs::read(&target)? != original || self.view["count"] != 3 {
+            return Err("测试删除或刷新失败".into());
+        }
+        self.notice("操作已取消")?;
+        if !self.notice.is_empty() {
+            return Err("取消产生假错误".into());
+        }
+        Ok(())
+    }
+
+    fn verify_error_banner(&mut self, out: &Path, name: &str) -> Result<()> {
+        let body = format!(
+            "E:\\资料\\{}\\演示文件.txt\nAccess is denied. (os error 5)",
+            "较长的目录名称\\".repeat(54)
+        );
+        self.notice(&body)?;
+        self.capture_feedback(out, name)?;
+        let banner = self.bounds(c"errorBanner");
+        if banner.l < 0.
+            || banner.t < 36.
+            || banner.r > self.width as f32
+            || banner.b > self.height as f32
+        {
+            return Err(format!("错误提示超出窗口 {banner:?}").into());
+        }
+        let button = self.ui.find(c"showFailure");
+        unsafe {
+            (self.ui.api.debug_click)(self.ui.win, button);
+            (self.ui.api.debug_pump)();
+        }
+        self.pump()?;
+        if self.dialog.is_none() || self.notice != body {
+            return Err("未展示完整错误详情".into());
+        }
+        self.capture_feedback(out, &format!("{name}-details"))?;
+        self.click(c"primaryChoice", false)?;
+        self.notice("无法移入回收站，已停止删除")?;
+        self.click(c"dismissFailure", false)?;
+        if self.dialog.is_some() || !self.notice.is_empty() {
+            return Err("错误提示无法关闭".into());
+        }
+        Ok(())
+    }
+
+    fn verify_releases(&mut self, out: &Path) -> Result<()> {
+        self.click(c"tab6", false)?;
+        self.shot(out, "release-list")?;
+        self.click(c"previewRelease0", false)?;
+        if !self.release_detail {
+            return Err("预览版记录没有展开".into());
+        }
+        self.shot(out, "release-preview")?;
+        self.click(c"releaseBack", false)?;
+        self.click(c"stableRelease0", false)?;
+        if !self.release_detail {
+            return Err("正式版记录没有展开".into());
+        }
+        self.shot(out, "release-stable")?;
+        self.command(Command::new("esc"))?;
+        if self.release_detail || !self.settings || self.section != 6 {
+            return Err("没有返回关于页".into());
+        }
+        for (prefix, count) in [("previewRelease", 6), ("stableRelease", 4)] {
+            for i in 0..count {
+                if prefix == "stableRelease" {
+                    unsafe {
+                        (self.ui.api.debug_scroll_set)(self.ui.find(c"aboutScroll"), 400.);
+                    }
+                    self.ui.paint();
+                }
+                let name = std::ffi::CString::new(format!("{prefix}{i}"))?;
+                self.click(&name, false)?;
+                if !self.release_detail {
+                    return Err(format!("版本记录未展开 {name:?}").into());
+                }
+                self.click(c"releaseBack", false)?;
+            }
+        }
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"aboutScroll"), 0.);
+        }
+        self.verify_error_banner(out, "settings-error")?;
+        self.click(c"tab0", false)?;
         Ok(())
     }
 }

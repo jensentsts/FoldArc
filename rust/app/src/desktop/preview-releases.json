@@ -1,0 +1,260 @@
+[
+  {
+    "version": "1.6.2-rust.6",
+    "title": [
+      "智能解压与文件操作",
+      "Smart extraction and file operations",
+      "スマート展開とファイル操作"
+    ],
+    "summary": [
+      "智能解压保留单层目录，改进多选、光标效果、错误提示和版本详情。",
+      "Improved smart extraction, selection, hover effects, error messages and release details.",
+      "スマート展開、複数選択、ポインター効果、エラー表示、更新履歴を改善しました。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "智能解压",
+          "Smart extraction",
+          "スマート展開"
+        ],
+        "body": [
+          "单个文件直接解出，单个目录保留原名，多个顶层项目归入同名目录。目标重名时自动编号。",
+          "Extract a single file directly, keep a single folder or group multiple items under the archive name. Existing names get numbered alternatives.",
+          "単一ファイルは直接展開し、単一フォルダーは元の名前を保ちます。複数の項目は書庫名のフォルダーにまとめ、重複時は番号を付けます。"
+        ]
+      },
+      {
+        "topic": [
+          "文件列表",
+          "File list",
+          "ファイル一覧"
+        ],
+        "body": [
+          "用 Shift 连选、Ctrl 追加，按 Home 或 End 跳到首尾。长路径收起中间层，点地址栏仍可编辑完整路径。",
+          "Extend a range with Shift, add items with Ctrl and jump with Home or End. The address bar keeps the full path for editing.",
+          "Shift で範囲を選択し、Ctrl で追加できます。Home と End で先頭と末尾に移動します。長いパスも全体を編集できます。"
+        ]
+      },
+      {
+        "topic": [
+          "外观",
+          "Appearance",
+          "外観"
+        ],
+        "body": [
+          "主题和间距卡片的缩略图上也能看到跟随鼠标的光效。",
+          "The pointer glow remains visible over theme and spacing thumbnails.",
+          "テーマや間隔のサムネイル上でもポインターに合わせて光ります。"
+        ]
+      },
+      {
+        "topic": [
+          "更新记录",
+          "Release notes",
+          "更新履歴"
+        ],
+        "body": [
+          "预览版和正式版分别列出。点任一版本就能查看详细改动，返回后仍在关于页。",
+          "Browse preview and stable versions separately. Open any entry for details and return to About.",
+          "プレビュー版と正式版を分けて表示します。項目を選ぶと詳細を確認できます。"
+        ]
+      },
+      {
+        "topic": [
+          "文件操作",
+          "File operations",
+          "ファイル操作"
+        ],
+        "body": [
+          "耗时操作的提示和取消按钮移到底栏。遇到错误先显示原因，点「详细信息」查看原始信息。",
+          "The status bar shows pending work and a cancel button. Error messages include a short reason and expandable details.",
+          "処理状況とキャンセルボタンを下部に表示します。エラーの詳細も確認できます。"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.6.2-rust.5",
+    "title": [
+      "目录树与预览插件",
+      "Folder tree and preview plugins",
+      "フォルダーツリーとプレビュー拡張"
+    ],
+    "summary": [
+      "逐层展开目录，查看所选文件的属性、压缩包统计和预览插件设置。",
+      "Expand folders, inspect file properties and archive sizes, and configure preview plugins.",
+      "フォルダーを展開し、ファイルの情報や書庫の容量、プレビュー拡張の設定を確認できます。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "文件浏览",
+          "File browsing",
+          "ファイルの参照"
+        ],
+        "body": [
+          "在左侧逐层展开文件夹和驱动器。预览栏显示文件夹图标、多选清单和包内子目录统计。",
+          "Expand folders and drives in the sidebar. The preview pane shows folder icons, selected items and totals inside archives.",
+          "サイドバーでフォルダーやドライブを展開できます。選択一覧や書庫内のフォルダーの集計も表示します。"
+        ]
+      },
+      {
+        "topic": [
+          "插件",
+          "Plugins",
+          "拡張機能"
+        ],
+        "body": [
+          "在插件页查看支持的格式、进程和读取限制，按需卸载或离线重装内置插件。",
+          "Review supported formats, process isolation and read limits. Reinstall bundled plugins offline.",
+          "対応形式や実行方式、読み込み制限を確認できます。内蔵の拡張機能をオフラインで再インストールできます。"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.6.2-rust.4",
+    "title": [
+      "预览与系统集成",
+      "Previews and system integration",
+      "プレビューとシステム連携"
+    ],
+    "summary": [
+      "加入密码与缓存、媒体播放和资源管理器集成，改进窗口间拖放。",
+      "Added password and cache settings, media playback and Explorer integration. Improved cross-window dragging.",
+      "パスワードやキャッシュの設定、メディア再生とエクスプローラー連携を追加しました。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "文件预览",
+          "Preview",
+          "プレビュー"
+        ],
+        "body": [
+          "在预览栏播放音视频。可以查看临时目录，管理压缩包密码与缓存。",
+          "Play audio and video in the preview pane. Inspect temporary files and manage archive passwords and cache.",
+          "音声や動画をプレビューできます。一時フォルダーや書庫のパスワード、キャッシュを管理できます。"
+        ]
+      },
+      {
+        "topic": [
+          "Windows",
+          "Windows",
+          "Windows"
+        ],
+        "body": [
+          "接入资源管理器菜单，改进窗口间文件拖放与显示缩放适配。",
+          "Added Explorer menu actions and improved cross-window dragging and display scaling.",
+          "エクスプローラーのメニューに対応し、ドラッグ操作と画面の拡大縮小を改善しました。"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.6.2-rust.3",
+    "title": [
+      "工作台与导航",
+      "Workspace and navigation",
+      "ワークスペースと移動"
+    ],
+    "summary": [
+      "恢复工作台往返、侧键导航、右键菜单、压缩包目录预览和光标效果。",
+      "Restored workspace switching, mouse navigation, context menus, archive browsing and hover effects.",
+      "ワークスペースの切り替えやマウスのサイドボタン、右クリックメニューに対応しました。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "操作",
+          "Controls",
+          "操作"
+        ],
+        "body": [
+          "在本地目录和文件工作台之间切换，用鼠标侧键前进或后退。按选中对象显示右键菜单。",
+          "Switch between local folders and the workspace. Navigate with mouse side buttons and access context menus for the current selection.",
+          "フォルダーとワークスペースを切り替え、サイドボタンで前後に移動できます。選択内容に応じたメニューを表示します。"
+        ]
+      },
+      {
+        "topic": [
+          "界面",
+          "Interface",
+          "画面"
+        ],
+        "body": [
+          "在预览栏浏览压缩包目录，加入首页和设置页的光标效果。",
+          "Browse an archive in the preview pane. Added hover effects on Home and in Settings.",
+          "プレビューで書庫内を移動できます。ホームと設定にポインター効果を追加しました。"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.6.2-rust.2",
+    "title": [
+      "工作台插件与分卷",
+      "Workspace plugins and split archives",
+      "拡張機能と分割書庫"
+    ],
+    "summary": [
+      "加入分卷、嵌套压缩包、预览插件、剪切板历史、中转站和系统拖放。",
+      "Added split and nested archives, preview plugins, clipboard history, file staging and system drag and drop.",
+      "分割書庫、入れ子の書庫、プレビュー拡張、クリップボード履歴、ファイルの一時置き場に対応しました。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "文件工作台",
+          "Workspace",
+          "ワークスペース"
+        ],
+        "body": [
+          "收集剪切板历史和中转站文件，拖入文件或从不同目录汇集后打包。",
+          "Collect files from several folders and clipboard history before creating an archive.",
+          "複数のフォルダーとクリップボード履歴からファイルを集めて圧縮できます。"
+        ]
+      },
+      {
+        "topic": [
+          "压缩包",
+          "Archives",
+          "書庫"
+        ],
+        "body": [
+          "支持分卷、嵌套压缩包，接入预览插件和系统拖放。",
+          "Added split and nested archives, preview plugins and native drag and drop.",
+          "分割書庫と入れ子の書庫、プレビュー拡張、ドラッグ＆ドロップに対応しました。"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.6.2-rust.1",
+    "title": [
+      "首个 Rust 预览版",
+      "First Rust preview",
+      "最初の Rust プレビュー版"
+    ],
+    "summary": [
+      "在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。",
+      "Browse folders and edit several archives in a single window. Supports ZIP, 7Z, TAR and TAR.GZ.",
+      "同じウィンドウでフォルダーを参照し、複数の書庫を編集できます。ZIP・7Z・TAR・TAR.GZ に対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "首版",
+          "Initial build",
+          "初版"
+        ],
+        "body": [
+          "沿用 Core UI，用 Rust 实现文件浏览与压缩包编辑，支持 ZIP、7Z、TAR 和 TAR.GZ。",
+          "The Rust app uses Core UI to browse folders and edit ZIP, 7Z, TAR and TAR.GZ archives.",
+          "Core UI を使った Rust 版で、フォルダーの参照と ZIP・7Z・TAR・TAR.GZ の編集に対応しました。"
+        ]
+      }
+    ]
+  }
+]

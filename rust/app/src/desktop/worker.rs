@@ -154,6 +154,15 @@ impl Workers {
                 let apartment = super::fileops::Apartment::new();
                 let mut roots = Vec::new();
                 while let Ok((cmd, cancel)) = requests.recv() {
+                    let subject = match cmd.op.as_str() {
+                        "address" if !cmd.value.is_empty() => Some(cmd.value.clone()),
+                        "open" | "deleteLocal" | "copyHere" | "moveHere"
+                            if cmd.paths.len() == 1 =>
+                        {
+                            Some(cmd.paths[0].display().to_string())
+                        }
+                        _ => None,
+                    };
                     let result = catch_unwind(AssertUnwindSafe(|| -> Result<Answer> {
                         if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
                             let clicked = (cmd.op == "exportDrag").then_some(cmd.id);
@@ -175,7 +184,19 @@ impl Workers {
                     }));
                     let response = match result {
                         Ok(Ok(answer)) => answer,
-                        Ok(Err(e)) => Answer::Error(e.to_string()),
+                        Ok(Err(e)) => {
+                            let message = e.to_string();
+                            let failure = if let Some(path) = subject
+                                && e.is::<std::io::Error>()
+                                && !message.contains(&path)
+                                && !matches!(message.as_str(), "操作已取消" | "已取消操作")
+                            {
+                                format!("{path}\n{message}")
+                            } else {
+                                message
+                            };
+                            Answer::Error(failure)
+                        }
                         Err(_) => Answer::Error("处理此项目时出错，当前视图已保留".into()),
                     };
                     if output.send(response).is_err() {

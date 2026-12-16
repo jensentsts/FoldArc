@@ -2,11 +2,11 @@
 <script>
 export default {
  data(){return {
-   openWith:false,classicVerb:false,
+   openWith:false,classicVerb:false,trail:[],
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
-   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
+   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
@@ -532,7 +532,8 @@ button.flat:hover{background:var(--btn-hover);}
 .zoomS .fileCell,.zoomS .tileText{font-size:11px;}
 .failure{position:absolute;width:538px;height:68px;flex-direction:row;align-items:center;gap:12px;border-radius:10px;background:#fff8f6;border:1px solid #eac0ba;padding:0 13px 0 18px;box-shadow:0 5px 18px 0 #10182826;}
 .night .failure{background:#352828;border:1px solid #704745;}
-.failureCopy{gap:3px;cursor:pointer;}
+.failureCopy{gap:3px;cursor:pointer;min-width:0;}
+.failureBody{height:154px;font-size:14px;color:var(--fg);padding:10px;border-radius:7px;background:var(--bg-3);}
 .failureTitle{color:#aa2920;font-size:14px;font-weight:600;}
 .night .failureTitle{color:#ffaaa2;}
 .failureMessage{font-size:13px;color:var(--fg);white-space:nowrap;}
@@ -732,7 +733,7 @@ button.flat:hover{background:var(--btn-hover);}
 .releaseTopic{width:138px;font-size:14px;font-weight:600;color:#215da5;}
 .releaseTopic.topicNight{color:#a8caff;}
 .releaseCopy{font-size:14px;color:var(--fg);}
-.changeVersion{width:63px;font-size:14px;font-weight:600;color:#195dbc;}
+.changeVersion{width:112px;font-size:14px;font-weight:600;color:#195dbc;}
 .night .changeVersion{color:#a8caff;}
 .changeText{font-size:14px;color:#35465c;}
 .night .changeText{color:#dadee3;}
@@ -753,9 +754,6 @@ button.flat:hover{background:var(--btn-hover);}
 .rustInput{height:30px;min-width:0;flex:1;}
 .rustPage{height:24px;width:24px;cursor:pointer;align-items:center;justify-content:center;}
 .rustPage .glyph{width:14px;height:14px;}
-.rustSpinner{height:34px;flex-direction:row;align-items:center;gap:10px;padding:0 12px;background:var(--bg-3);}
-.rustSpinner .tool{width:26px;height:26px;}
-.rustName{flex:1;min-width:0;font-size:13px;white-space:nowrap;}
 </style>
 <template>
 <div class="shell" :class="night?'night':'day'">
@@ -785,28 +783,28 @@ button.flat:hover{background:var(--btn-hover);}
    <label class="h2">主题</label>
    <div class="choices">
     <div class="tile" id="theme0" :class="cfg.Theme==0?'picked':''" @click="doIt('pref',0,'theme')">
-     <custom class="tileLight" id="glowTheme0" hit-transparent="true"/>
      <div class="tileFace" hit-transparent="true"><div class="mini dualpic"><svg class="preview" width="144" height="88" viewBox="0 0 144 88"><path fill="#ffffff" d="M6 6H72v76H6Z"/><path fill="#d4deed" d="M6 6H72v13H6Z"/><path fill="#c4ddff" d="M12 25H66v26H12Z"/><path fill="#edf1f7" d="M12 56H66v18H12Z"/><path fill="#1d222d" d="M72 6H138v76H72Z"/><path fill="#333c50" d="M72 6H138v13H72Z"/><path fill="#24447b" d="M78 25H132v26H78Z"/><path fill="#3c4558" d="M78 56H132v18H78Z"/><path fill="#2864d1" d="M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z"/><path fill="#6593e3" d="M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z"/></svg></div><div class="choiceName"><!--@display--><label class="sub">跟随系统</label><div class="flex"/><div class="circle" v-show="cfg.Theme==0"><!--@check--></div></div></div>
+     <custom class="tileLight" id="glowTheme0" hit-transparent="true"/>
     </div>
     <div class="tile" id="theme1" :class="cfg.Theme==1?'picked':''" @click="doIt('pref',1,'theme')">
-     <custom class="tileLight" id="glowTheme1" hit-transparent="true"/>
      <div class="tileFace" hit-transparent="true"><div class="mini daypic"><svg class="preview" width="144" height="88" viewBox="0 0 144 88"><path fill="#ffffff" d="M6 6H138v76H6Z"/><path fill="#d4deed" d="M6 6H138v13H6Z"/><path fill="#c4ddff" d="M12 25H132v26H12Z"/><path fill="#edf1f7" d="M12 56H132v18H12Z"/><path fill="#ffffff" d="M70 55H74v20H70Z"/><path fill="#2864d1" d="M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z"/><path fill="#6593e3" d="M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z"/></svg></div><div class="choiceName"><!--@sun--><label class="sub">浅色</label><div class="flex"/><div class="circle" v-show="cfg.Theme==1"><!--@check--></div></div></div>
+     <custom class="tileLight" id="glowTheme1" hit-transparent="true"/>
     </div>
     <div class="tile" id="theme2" :class="cfg.Theme==2?'picked':''" @click="doIt('pref',2,'theme')">
-     <custom class="tileLight" id="glowTheme2" hit-transparent="true"/>
      <div class="tileFace" hit-transparent="true"><div class="mini nightpic"><svg class="preview" width="144" height="88" viewBox="0 0 144 88"><path fill="#1d222d" d="M6 6H138v76H6Z"/><path fill="#333c50" d="M6 6H138v13H6Z"/><path fill="#24447b" d="M12 25H132v26H12Z"/><path fill="#3c4558" d="M12 56H132v18H12Z"/><path fill="#242c3a" d="M70 55H74v20H70Z"/><path fill="#2864d1" d="M12 10h5v5h-5zM20 10h5v5h-5zM28 10h5v5h-5zM18 41h20v5H18z"/><path fill="#6593e3" d="M18 31h38v4H18zM18 62h12v6H18zM88 62h12v6H88zM101 44l8-12 7 8 6-6 6 10z"/></svg></div><div class="choiceName"><!--@moon--><label class="sub">深色</label><div class="flex"/><div class="circle" v-show="cfg.Theme==2"><!--@check--></div></div></div>
+     <custom class="tileLight" id="glowTheme2" hit-transparent="true"/>
     </div>
    </div>
    <div class="langRow"><label class="sub">界面语言</label><div class="flex"/><div class="seg" id="lang0" :class="!cfg.Language?'active':''" @click="doIt('pref',0,'language')"><label class="sub">简体中文</label></div><div class="seg" id="lang1" :class="cfg.Language==1?'active':''" @click="doIt('pref',1,'language')"><label class="sub">English</label></div><div class="seg" id="lang2" :class="cfg.Language==2?'active':''" @click="doIt('pref',2,'language')"><label class="sub">日本語</label></div></div>
    <label class="caption">文件列表</label>
    <div class="choices">
     <div class="tile spacingChoice" id="spacing1" :class="(cfg.TiledTight?'picked ':'')+(windowWidth<1040?'narrow':'')" @click="doIt('pref',1,'spacing')">
-     <custom class="tileLight" id="glowSpacing1" hit-transparent="true"/>
      <div class="tileFace" hit-transparent="true"><svg :width="windowWidth<1040?62:84" height="52" viewBox="0 0 84 52"><path fill="#e2ebf7" d="M2 3h80v16H2z"/><path fill="#4987da" d="M8 8h6v6H8z M19 9h38v4H19z"/><path fill="#89a6cb" d="M64 9h12v4H64z"/><path fill="#bed9ff" d="M2 19h80v16H2z"/><path fill="#4987da" d="M8 24h6v6H8z M19 25h27v4H19z"/><path fill="#89a6cb" d="M64 25h12v4H64z"/><path fill="#e2ebf7" d="M2 35h80v16H2z"/><path fill="#4987da" d="M8 40h6v6H8z M19 41h34v4H19z"/><path fill="#89a6cb" d="M64 41h12v4H64z"/><path fill="#164682" stroke="#ffffff" stroke-width="1.2" d="M43 25l13 7-6 2-3 6z"/></svg><div class="spacingText flex"><label class="sub">密铺</label><label class="small">右键文件名或图标</label></div><div class="circle" v-show="cfg.TiledTight"><!--@check--></div></div>
+     <custom class="tileLight" id="glowSpacing1" hit-transparent="true"/>
     </div>
     <div class="tile spacingChoice" id="spacing0" :class="(!cfg.TiledTight?'picked ':'')+(windowWidth<1040?'narrow':'')" @click="doIt('pref',0,'spacing')">
-     <custom class="tileLight" id="glowSpacing0" hit-transparent="true"/>
      <div class="tileFace" hit-transparent="true"><svg :width="windowWidth<1040?62:84" height="52" viewBox="0 0 84 52"><path fill="#e2ebf7" d="M2 1h80v12H2z"/><path fill="#4987da" d="M8 4h6v6H8z M19 5h38v4H19z"/><path fill="#89a6cb" d="M64 5h12v4H64z"/><path fill="#bed9ff" d="M2 19h80v12H2z"/><path fill="#4987da" d="M8 22h6v6H8z M19 23h27v4H19z"/><path fill="#89a6cb" d="M64 23h12v4H64z"/><path fill="#e2ebf7" d="M2 37h80v12H2z"/><path fill="#4987da" d="M8 40h6v6H8z M19 41h34v4H19z"/><path fill="#89a6cb" d="M64 41h12v4H64z"/><path fill="#164682" stroke="#ffffff" stroke-width="1.2" d="M55 15l13 7-6 2-3 6z"/></svg><div class="spacingText flex"><label class="sub">间隔</label><label class="small">右键间隙打开空白菜单</label></div><div class="circle" v-show="!cfg.TiledTight"><!--@check--></div></div>
+     <custom class="tileLight" id="glowSpacing0" hit-transparent="true"/>
     </div>
    </div>
    <div class="panel">
@@ -1044,23 +1042,32 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
     <div class="aboutHead"><label class="h2">更新记录</label><div class="flex"/><div id="aboutReleases" class="aboutLink" @click="doIt('aboutLink',1)"><label>所有版本</label><!--@external--></div></div>
     <div class="panel changeLog">
-     <div class="changeRow" v-for="(r,i) in about.Changes" :key="r.Version" @click="doIt('changes',i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
+     <div class="changeRow" :id="'previewRelease'+i" v-for="(r,i) in about.Changes" :key="r.Version" @click="doIt('changes',i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
+    </div>
+    <div class="aboutHead"><label class="h2">正式版</label></div>
+    <div class="panel changeLog">
+     <div class="changeRow" :id="'stableRelease'+i" v-for="(r,i) in about.Stable" :key="r.Version" @click="doIt('changes',about.Changes.length+i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
     </div>
     <div class="aboutHead"><label class="h2">许可与致谢</label></div>
     <div class="panel credits">
      <div v-for="(r,i) in about.Credits" :key="i" class="creditRow" @click="doIt('license',i+1)">
-      <div v-show="r.Icon=='box'"><!--@box--></div><div v-show="r.iconName=='display'"><!--@display--></div><div v-show="r.iconName=='codeBranch'"><!--@codeBranch--></div><div v-show="r.iconName=='notice'"><!--@notice--></div>
+      <div v-show="r.Icon=='box'"><!--@box--></div><div v-show="r.Icon=='display'"><!--@display--></div><div v-show="r.Icon=='codeBranch'"><!--@codeBranch--></div><div v-show="r.Icon=='notice'"><!--@notice--></div>
       <label class="creditTitle">{{r.Name}}</label><label class="small flex">{{r.Role}}</label>
       <div class="creditTail"><label class="small">{{r.License}}</label><!--@right--></div>
      </div>
     </div>
    </div>
   </ScrollView>
+  <div class="pane" v-show="tab==6&&about.Release">
+   <div class="row"><div class="aboutLink" id="releaseBack" @click="doIt('changes',0)"><!--@back--><label>返回关于页</label></div><label class="noticeTitle flex">{{about.Release}}</label></div>
+   <ScrollView id="releaseScroll" class="scroll"><div class="releaseBody settingsInset">
+    <div v-for="(entry,i) in about.Sections" :key="entry.Topic">
+     <div class="line" v-show="i>0"/>
+     <div class="releaseRow"><label class="releaseTopic" :class="night?'topicNight':''" :wrap="true">{{entry.Topic}}</label><label class="releaseCopy flex" :wrap="true">{{entry.Body}}</label></div>
+    </div>
+   </div></ScrollView>
   </div>
- </div>
- <div v-show="busy" class="rustSpinner">
-  <!--@loop--><label class="rustName">正在处理…</label>
-  <div class="seg" id="cancel" @click="doIt('cancel')"><label class="sub">取消</label></div>
+  </div>
  </div>
   <div v-show="v.home&&!settings" class="home">
   <div class="hero" id="heroDrop">
@@ -1148,7 +1155,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div v-show="!v.LocationIcon&&v.local&&!v.computer&&!v.ShelfTop"><!--@folder--></div>
     </div>
     <div class="crumbSpace" id="crumbSpace">
-     <div class="crumb" v-for="(crumb,i) in v.crumbs" :key="i" :class="crumb.active?'current':''" @click="doIt(crumb.active?'location':'address',0,crumb.path)">
+     <div class="crumb" v-for="(crumb,i) in trail" :key="i" :class="crumb.active?'current':''" @click="doIt(crumb.overflow?'parentsMenu':crumb.active?'location':'address',0,crumb.path)">
       <div class="crumbArrow" v-show="i!=0"><!--@right--></div><label :class="crumb.active?'green':'sub'">{{crumb.name}}</label>
      </div>
      <div id="addressBlank" class="addressBlank" @click="!v.home&&doIt('location')"/>
@@ -1346,11 +1353,12 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
   </div>
  </div>
- <div class="pager" v-show="!v.home&&!settings&&!peekExpanded">
+ <div class="pager" id="statusArea" v-show="!v.home&&!settings&&!peekExpanded||busy">
    <label class="green" v-show="!v.home&&!settings">{{v.kind}}</label><div class="rule" v-show="!v.home&&!settings"/>
    <label class="small" v-show="!settings">{{v.summary}}</label>
    <div id="clearSel" class="tool" v-show="!settings&&v.selected" @click="doIt('none')"><!--@close--></div>
-   <label class="note" :class="!!notice?'error':''">{{v.status=='就绪'||v.status=='已保存'?'':v.status}}</label>
+   <label class="note">{{busy?busyLabel:notice||v.status=='就绪'||v.status=='已保存'?'':v.status}}</label>
+   <div id="cancel" class="tool" v-show="busy" @click="doIt('cancel')"><!--@close--></div>
    <div class="rustPage" id="prev" v-show="v.pages>1" :enabled="v.page>0" @click="doIt('page',v.page-1)"><!--@left--></div>
    <label v-show="v.pages>1">{{v.page+1}} / {{v.pages}}</label>
    <div class="rustPage" id="next" v-show="v.pages>1" :enabled="v.page+1<v.pages" @click="doIt('page',v.page+1)"><!--@right--></div>
@@ -1461,12 +1469,13 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="iconSlot" v-show="dialog&&dialog.kind=='lock'"><!--@lock--></div>
     <div class="iconSlot" v-show="dialog&&dialog.kind=='transfer'"><!--@copy--></div>
     <div class="iconSlot" v-show="dialog&&(dialog.kind=='delete'||dialog.kind=='permanent'||dialog.kind=='uninstall')"><!--@trash--></div>
-    <div class="iconSlot" v-show="dialog&&(dialog.kind=='info'||dialog.kind=='plugin')"><!--@info--></div>
+    <div class="iconSlot" v-show="dialog&&(dialog.kind=='info'||dialog.kind=='failure'||dialog.kind=='plugin')"><!--@info--></div>
     <div class="iconSlot" v-show="dialog&&(dialog.kind=='discard'||dialog.kind=='overwrite')"><!--@box--></div>
     <label class="h2" :width="dialog&&dialog.kind=='lock'?420:526" :wrap="true">{{dialog?dialog.title:''}}</label>
    </div>
    <div class="lockFile" v-show="dialog&&dialog.kind=='lock'"><!--@zip--><label class="flex">{{dialog?dialog.detail:''}}</label><div class="rootDot"/><label class="small">未保存</label></div>
    <label class="confirmDetail" v-show="dialog&&dialog.detail&&dialog.kind!='lock'" :width="568" :wrap="true">{{dialog?dialog.detail:''}}</label>
+   <textarea id="failureBody" class="failureBody" :width="568" wrap="soft" v-show="dialog&&dialog.kind=='failure'"/>
    <label class="confirmNote" v-show="dialog&&dialog.note" :width="568" :wrap="true">{{dialog?dialog.note:''}}</label>
    <div class="confirmActions">
     <button class="flat" id="cancelChoice" v-show="dialog&&!dialog.info" @click="doIt('answer',0)">取消</button>
@@ -1486,9 +1495,9 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="confirmActions"><button class="flat" id="cancelKey" @click="doIt('cancelKey')">取消</button><button id="acceptKey" @click="doIt('acceptKey')">确定</button></div>
   </div>
  </div>
- <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy&&!dialog">
+ <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy&&!dialog&&!edit&&!keyHelp">
   <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#d44739" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22Z"/><path fill="#ffffff" d="M11 5h2v9h-2z M11 16h2v2h-2z"/></svg>
-  <div class="failureCopy flex" @click="doIt('errorDetails')"><label class="failureTitle" :width="300">{{'操作未完成'}}</label><label class="failureMessage" :width="300">{{notice}}</label></div>
+  <div class="failureCopy flex" @click="doIt('errorDetails')"><label class="failureTitle" :width="300">{{failureTitle}}</label><label class="failureMessage" :width="300">{{notice}}</label></div>
   <div id="showFailure" class="aboutLink" @click="doIt('errorDetails')"><label>详细信息</label></div>
   <div id="dismissFailure" class="tool" @click="doIt('dismiss')"><!--@close--></div>
  </div>

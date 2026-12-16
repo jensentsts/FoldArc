@@ -445,18 +445,71 @@ impl Window {
         let enabled = self.motion.enabled;
         self.motion.enabled = true;
         let rect = |ui: &Ui, id: &CStr| unsafe { (ui.api.widget_get_rect)(ui.find(id)) };
-        let card = rect(&self.ui, c"theme1");
-        self.motion_at(card.l + 44., card.t + 48.)?;
-        std::thread::sleep(Duration::from_millis(160));
-        self.shot(out, "appearance-glow")?;
-        {
-            let scene = self.motion.frame.borrow();
-            if scene.glow.as_ref().is_none_or(|g| g.index != 6)
-                || !scene.scratch.iter().any(|p| *p > 0)
+        let theme = self.cfg["Theme"].as_u64().unwrap_or_default() as usize;
+        let tight = self.cfg["TiledTight"] == true;
+        let dpi = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        // Probe the opaque part of each SVG through both the native mouse
+        // path and Core UI's coordinate hit test, without moving the cursor.
+        for (i, stem) in [
+            (6, "appearance-glow"),
+            (7, "appearance-dark"),
+            (5, "appearance-system"),
+            (8, "appearance-tight"),
+            (9, "appearance-spaced"),
+        ] {
+            self.ui.paint();
+            let card = rect(&self.ui, TARGETS[i].0);
+            let (x, y) = if i < 8 {
+                ((card.l + card.r) * 0.5, card.t + 64.)
+            } else {
+                (card.l + 48., card.t + 41.)
+            };
+            for px in [x - 18., x] {
+                let lp = (px * dpi).round() as isize | (((y * dpi).round() as isize) << 16);
+                self.motion_event(&MSG {
+                    hwnd: self.ui.hwnd,
+                    message: WM_MOUSEMOVE,
+                    lParam: lp,
+                    ..MSG::default()
+                })?;
+            }
+            self.motion.frame.borrow_mut().scratch.clear();
+            std::thread::sleep(Duration::from_millis(160));
+            self.shot(out, stem)?;
             {
-                return Err(format!("主题卡片光效未绘制 {card:?}").into());
+                let scene = self.motion.frame.borrow();
+                if scene.glow.as_ref().is_none_or(|g| g.index != i)
+                    || !scene.scratch.iter().any(|p| *p > 0)
+                {
+                    return Err(format!("{stem} 光效未绘制 {card:?}").into());
+                }
+            }
+            if stem == "appearance-glow" {
+                // A nonempty bitmap alone cannot detect a canvas hidden under the SVG.
+                use image::GenericImageView;
+                let pixel = |name: &str| -> Result<_> {
+                    let img = image::open(out.join(format!("{name}.png")))?;
+                    let px = (x * dpi).round() as u32;
+                    let py = (y * dpi).round() as u32;
+                    if !img.in_bounds(px, py) {
+                        return Err(format!("缩略图坐标越界 {px},{py}").into());
+                    }
+                    Ok(img.get_pixel(px, py))
+                };
+                if pixel("settings")? == pixel(stem)? {
+                    return Err("主题光效被缩略图遮挡".into());
+                }
+            }
+            unsafe { (self.ui.api.debug_click_at)(self.ui.win, x, y) };
+            self.wait_ready()?;
+            if (i < 8 && self.cfg["Theme"] != i - CHOICE)
+                || (i >= 8 && self.cfg["TiledTight"] != (i == 8))
+            {
+                return Err(format!("{stem} 缩略图点击无效 {card:?}").into());
             }
         }
+        self.preference(theme, "theme")?;
+        self.preference(usize::from(tight), "spacing")?;
         let tab = rect(&self.ui, c"tab4");
         self.motion_at(tab.r - 34., tab.t + 20.)?;
         std::thread::sleep(Duration::from_millis(150));

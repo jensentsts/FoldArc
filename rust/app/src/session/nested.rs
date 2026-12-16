@@ -5,11 +5,18 @@ use std::{fs, io::Write};
 #[derive(Clone)]
 pub(super) struct Nested {
     pub origin: Place,
+    outer_file: PathBuf,
     pub address: String,
     pub depth: usize,
     _dir: Arc<tempfile::TempDir>,
 }
 impl Book {
+    pub(super) fn output_file(&self) -> &Path {
+        self.nested
+            .as_ref()
+            .map_or(&self.index.location, |n| &n.outer_file)
+    }
+
     pub(super) fn address(&self) -> String {
         self.nested.as_ref().map_or_else(
             || self.index.location.to_string_lossy().into_owned(),
@@ -101,12 +108,14 @@ impl Session {
         }
         b.export_file(id, &path, c)?;
         if nested {
+            let outer_file = b.output_file().to_owned();
             let catalog = Catalog::open(&path, password, c)?;
             self.next += 1;
             let mut tab = Book::new(self.next, catalog, password.into())?;
             cache::completed(&work, kind);
             tab.nested = Some(Nested {
                 origin,
+                outer_file,
                 address,
                 depth,
                 _dir: work,
