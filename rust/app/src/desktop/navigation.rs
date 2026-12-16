@@ -121,6 +121,7 @@ fn compact_trail_preserves_navigation_and_file_suffix() {
 }
 
 const NAVIGATE: u32 = WM_APP + 0x4c2;
+pub(super) const SYSTEM_APPEARANCE: u32 = WM_APP + 0x4c3;
 const SUBCLASS: usize = 0x464e;
 pub(super) struct AppCommands(HWND);
 impl AppCommands {
@@ -146,6 +147,16 @@ unsafe extern "system" fn commands(
     _id: usize,
     _data: usize,
 ) -> isize {
+    // Windows broadcasts these synchronously. Apply the new preference on
+    // the next message-loop pass, after Core UI has handled the broadcast.
+    if matches!(
+        msg,
+        WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED
+    ) {
+        unsafe {
+            PostMessageW(hwnd, SYSTEM_APPEARANCE, 0, 0);
+        }
+    }
     if msg == WM_APPCOMMAND {
         let button = ((l >> 16) & 0xfff) as usize;
         if matches!(button, 1 | 2) {
@@ -318,37 +329,6 @@ impl Window {
         }
         Ok(())
     }
-    // A range grows from the anchor. Reveal its moving edge, including
-    // when the underlying session has just mounted a different page.
-    pub(super) fn reveal_focus(&self, forward: bool) {
-        let Some(rows) = self.view["rows"].as_array() else {
-            return;
-        };
-        let mut picked = rows.iter().filter(|r| r["selected"] == true);
-        let Some(row) = (if forward {
-            picked.next_back()
-        } else {
-            picked.next()
-        }) else {
-            return;
-        };
-        let clip = self.bounds(c"files");
-        let target = self.child(c"files", &format!("hit{}", row["id"]));
-        let content = self.bounds(c"steadyRows");
-        if target.b <= target.t || clip.b <= clip.t {
-            return;
-        }
-        let y = if target.t < clip.t {
-            target.t - content.t
-        } else if target.b > clip.b {
-            target.b - content.t - (clip.b - clip.t)
-        } else {
-            return;
-        };
-        unsafe {
-            (self.ui.api.debug_scroll_set)(self.ui.find(c"files"), y.max(0.));
-        }
-    }
     pub(super) fn route_navigation(&mut self, msg: &MSG) -> Result<bool> {
         if let Some(op) = history_input(msg) {
             if !op.is_empty() && !self.modal_open() && !self.busy && !self.pointer.dragging() {
@@ -414,25 +394,15 @@ impl Window {
         if self.is("computer") || self.is("desk") {
             return Ok(false);
         }
-        let Some(rows) = self.view["rows"].as_array().filter(|r| !r.is_empty()) else {
-            return Ok(false);
-        };
-        if down(VK_CONTROL) || down(VK_MENU) || self.expanded {
+        if self.view["count"].as_u64().unwrap_or_default() == 0
+            || down(VK_CONTROL)
+            || down(VK_MENU)
+            || self.expanded
+        {
             return Ok(false);
         }
         let files = self.bounds(c"files");
-        let first = self.child(c"files", &format!("hit{}", rows[0]["id"]));
-        let gap = if self.cfg["TiledTight"] == true {
-            0.
-        } else {
-            4.
-        };
-        let height = (first.b - first.t + gap).max(1.);
-        let cols = if self.mode >= 2 {
-            ((files.r - files.l - 16.) / (first.r - first.l + gap).max(1.)).max(1.) as usize
-        } else {
-            1
-        };
+        let (cols, height) = self.virtual_geometry();
         let page = (((files.b - files.t) / height) as usize)
             .saturating_sub(1)
             .max(1)

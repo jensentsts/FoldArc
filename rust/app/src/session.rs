@@ -17,6 +17,7 @@ mod local;
 mod navigation;
 mod nested;
 mod preview_summary;
+mod viewport;
 pub use frame::{Frame, Preview};
 use navigation::Visit;
 
@@ -89,7 +90,10 @@ struct Book {
     sort: Sort,
     desc: bool,
     query: String,
-    page: usize,
+    start: usize,
+    limit: usize,
+    focus: Option<usize>,
+    marquee: Option<viewport::Marquee>,
     selected: Arc<BTreeSet<usize>>,
     anchor: Option<usize>,
     // Store expansion by member path so rebuilding a draft cannot retarget a fold.
@@ -126,7 +130,10 @@ impl Book {
             sort: Sort::Name,
             desc: false,
             query: String::new(),
-            page: 0,
+            start: 0,
+            limit: PAGE,
+            focus: None,
+            marquee: None,
             selected: Arc::default(),
             anchor: None,
             branches: Arc::default(),
@@ -179,14 +186,17 @@ impl Book {
             self.index
                 .order(self.dir, self.sort, self.desc, &self.query)?
         });
-        self.page = 0;
+        self.start = 0;
+        self.focus = None;
+        self.marquee = None;
         if reset {
             self.selected = Arc::default();
             self.anchor = None;
         } else if let Some(anchor) = self.anchor
             && let Some(pos) = self.order.iter().position(|&id| id == anchor)
         {
-            self.page = pos / PAGE;
+            self.focus = Some(pos);
+            self.start = pos / self.limit * self.limit;
         }
         Ok(())
     }
@@ -232,6 +242,7 @@ impl Book {
         if id >= self.index.len() {
             return Err("条目已更改".into());
         }
+        self.focus = self.order.iter().position(|&i| i == id);
         let picked = Arc::make_mut(&mut self.selected);
         if !multi {
             picked.clear();
@@ -239,7 +250,7 @@ impl Book {
         if range
             && let Some(anchor) = self.anchor
             && let Some(a) = self.order.iter().position(|&i| i == anchor)
-            && let Some(b) = self.order.iter().position(|&i| i == id)
+            && let Some(b) = self.focus
         {
             picked.extend(&self.order[a.min(b)..=a.max(b)]);
         } else {
@@ -535,6 +546,13 @@ impl Session {
         next.status.clear();
         let record = self.place == next.place
             && !matches!(command.op.as_str(), "back" | "forward" | "close");
+        if !matches!(
+            command.op.as_str(),
+            "viewport" | "boxSelect" | "boxCommit" | "boxEnd" | "boxCancel" | "page"
+        ) && let Ok(book) = next.book()
+        {
+            book.finish_box(false);
+        }
         next.execute(command, cancel)?;
         if record && self.place != next.place {
             let from = self.visit();
@@ -793,31 +811,18 @@ impl Session {
                     let child = b.dir;
                     b.change_dir(b.index.info(b.dir).parent)?;
                     b.pick(child, false, false)?;
-                    b.page = b.order.iter().position(|&id| id == child).unwrap_or(0) / PAGE;
+                    b.reveal_focus();
                     self.place = Place::Archive(b.id, b.index.relative(b.dir));
                 }
             }
             "select" if self.place == Place::Computer => {}
             "select" => self.book()?.pick(cmd.id, cmd.multi, cmd.range)?,
-            "focusNext" | "focusPrev" => {
-                let b = self.book()?;
-                if !b.order.is_empty() {
-                    // Match listMouse.moveFocus: the anchor survives toggling a
-                    // row off and is independent of selection and page boundaries.
-                    let anchor = b
-                        .anchor
-                        .and_then(|id| b.order.iter().position(|&i| i == id));
-                    let pos = if cmd.op == "focusNext" {
-                        anchor
-                            .map_or_else(|| cmd.id.saturating_sub(1), |i| i.saturating_add(cmd.id))
-                            .min(b.order.len() - 1)
-                    } else {
-                        anchor.unwrap_or(0).saturating_sub(cmd.id)
-                    };
-                    b.pick(b.order[pos], false, cmd.range)?;
-                    b.page = pos / PAGE;
-                }
+            "focusFirst" | "focusLast" | "focusNext" | "focusPrev" => {
+                self.book()?.move_focus(&cmd)?
             }
+            "viewport" => self.book()?.viewport(&cmd)?,
+            "boxSelect" | "boxCommit" => self.book()?.box_select(&cmd)?,
+            "boxEnd" | "boxCancel" => self.book()?.finish_box(cmd.op == "boxCancel"),
             "none" | "selectParent" | "invert" => {
                 let b = self.book()?;
                 b.selected = if cmd.op != "invert" {
@@ -834,6 +839,9 @@ impl Session {
                 if cmd.op != "invert" {
                     b.anchor = None;
                 }
+                b.focus = b
+                    .anchor
+                    .and_then(|id| b.order.iter().position(|&i| i == id));
             }
             "all" => {
                 let b = self.book()?;
@@ -872,7 +880,8 @@ impl Session {
             }
             "page" => {
                 let b = self.book()?;
-                b.page = cmd.id.min(b.order.len().saturating_sub(1) / PAGE);
+                b.limit = PAGE;
+                b.start = cmd.id.min(b.order.len().saturating_sub(1) / PAGE) * PAGE;
             }
             "search" => {
                 let b = self.book()?;

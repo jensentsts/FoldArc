@@ -281,7 +281,15 @@ impl Window {
                 return Ok(true);
             }
             WM_MOUSELEAVE => self.motion_at(-1., -1.)?,
-            WM_SETTINGCHANGE => self.motion.enabled = client_animations(),
+            navigation::SYSTEM_APPEARANCE => {
+                self.motion.enabled = client_animations();
+                if self.cfg["Theme"] == 0 {
+                    self.theme("system")?;
+                    self.sync_caption();
+                    self.sync_motion()?;
+                }
+                return Ok(true);
+            }
             WM_CANCELMODE | WM_CAPTURECHANGED | WM_KILLFOCUS => {
                 if self.motion.frame.borrow().roll.down {
                     self.motion.frame.borrow_mut().roll.cancel();
@@ -448,6 +456,23 @@ impl Window {
         let theme = self.cfg["Theme"].as_u64().unwrap_or_default() as usize;
         let tight = self.cfg["TiledTight"] == true;
         let dpi = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        // Catch both the old vertical split and a seam through the miniature
+        // window. Sample on either side of the diagonal in each colour band.
+        {
+            use image::GenericImageView;
+            let img = image::open(out.join("settings.png"))?;
+            let r = rect(&self.ui, c"systemPreview");
+            for y in [7., 21., 45., 77., 97.] {
+                let edge = 96. - 0.5 * y;
+                for x in [edge - 5., edge + 5.] {
+                    let px = ((r.l + x) * dpi).round() as u32;
+                    let py = ((r.t + y) * dpi).round() as u32;
+                    if !img.in_bounds(px, py) || (img.get_pixel(px, py)[0] > 140) != (x < edge) {
+                        return Err(format!("跟随系统缩略图的斜分界异常 {px},{py} {r:?}").into());
+                    }
+                }
+            }
+        }
         // Probe the opaque part of each SVG through both the native mouse
         // path and Core UI's coordinate hit test, without moving the cursor.
         for (i, stem) in [
@@ -507,6 +532,25 @@ impl Window {
             {
                 return Err(format!("{stem} 缩略图点击无效 {card:?}").into());
             }
+        }
+        // Simulate a system broadcast without changing any Windows setting.
+        let system = shell::system_dark();
+        let event = MSG {
+            hwnd: self.ui.hwnd,
+            message: navigation::SYSTEM_APPEARANCE,
+            ..MSG::default()
+        };
+        self.preference(if system { 1 } else { 2 }, "theme")?;
+        self.motion_event(&event)?;
+        if self.dark == system {
+            return Err("指定主题被系统通知覆盖".into());
+        }
+        self.preference(0, "theme")?;
+        self.theme(if system { "light" } else { "dark" })?;
+        self.motion_event(&event)?;
+        self.motion.enabled = true;
+        if self.dark != system {
+            return Err("跟随系统未更新".into());
         }
         self.preference(theme, "theme")?;
         self.preference(usize::from(tight), "spacing")?;

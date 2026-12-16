@@ -29,6 +29,10 @@ fn entries(stable: bool) -> &'static [Entry] {
     cell.get_or_init(|| serde_json::from_str(source).expect("invalid embedded release notes"))
 }
 
+pub(super) fn count(stable: bool) -> usize {
+    entries(stable).len()
+}
+
 impl Window {
     pub(super) fn show_release(&mut self, index: usize) -> Result<()> {
         let lang = self.locale();

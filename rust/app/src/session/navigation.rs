@@ -18,7 +18,8 @@ pub(super) struct Rows {
     query: String,
     sort: Sort,
     desc: bool,
-    page: usize,
+    start: usize,
+    limit: usize,
     anchor: Option<OsString>,
     selected: HashSet<OsString>,
 }
@@ -50,7 +51,8 @@ impl Book {
             query: self.query.clone(),
             desc: self.desc,
             sort: self.sort,
-            page: self.page,
+            start: self.start,
+            limit: self.limit,
             anchor,
             selected,
         }
@@ -70,15 +72,19 @@ impl Book {
             self.query.clone_from(&rows.query);
             self.update(true)?;
         }
-        self.page = rows.page.min(self.order.len().saturating_sub(1) / PAGE);
+        self.start = rows.start.min(self.order.len().saturating_sub(1));
+        self.limit = rows.limit;
+        self.focus = None;
+        self.marquee = None;
         self.anchor = None;
         self.selected = Arc::default();
         if !rows.selected.is_empty() {
-            for &id in self.order.iter() {
+            for (pos, &id) in self.order.iter().enumerate() {
                 let key = self.row_key(id);
                 if rows.selected.contains(&key) {
                     if Some(&key) == rows.anchor.as_ref() {
                         self.anchor = Some(id);
+                        self.focus = Some(pos);
                     }
                     Arc::make_mut(&mut self.selected).insert(id);
                     if self.selected.len() == rows.selected.len() {

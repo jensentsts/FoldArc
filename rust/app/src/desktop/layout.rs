@@ -208,7 +208,7 @@ impl Window {
         {
             slots.push(json!({"Key":key,"Title":title,"Width":sizes[i]}));
         }
-        let tile = (if self.mode == 3 { 158 } else { 114 }) * zoom / 100;
+        let tile = self.tile_width() as i32;
         let h = match self.mode {
             2 => 110,
             3 => 148,
@@ -222,13 +222,16 @@ impl Window {
             }
         };
         let h = (h * zoom / 100).max(24);
-        let count =
-            self.view["rows"].as_array().map_or(0, Vec::len) + usize::from(self.is("canUp"));
-        let cols = ((area - 16) / tile).max(1) as usize;
+        let cols = if self.mode >= 2 {
+            ((area - 12) / tile).max(1) as usize
+        } else {
+            1
+        };
+        let (top, mounted, end) = self.virtual_padding(cols, h);
         let drive_cols = ((area - 18) / 244).max(1);
         let drive_tile = ((area - 20) / drive_cols).clamp(230, 302);
         let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":zoom,
-            "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":count.div_ceil(cols),"IconSize":(if self.mode==3{86}else{60})*zoom/100,
+            "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":mounted,"Top":top,"End":end,"IconSize":(if self.mode==3{86}else{60})*zoom/100,
             "Drive":{"Columns":drive_cols,"Tile":drive_tile,"Bar":drive_tile-76,"Icon":48,"Height":76}});
         let bar = json!({"Search":(peek-2).clamp(208,448),"Volume":if width<1000{83}else{110},"Password":(width-857).clamp(80,1050),
             "Format":if width<1000{80}else{104},"Level":if width<1000{83}else{106},"SaveLabel":width>=990});

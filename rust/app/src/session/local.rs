@@ -26,7 +26,8 @@ impl Book {
                 if names.contains(self.index.name(id)) {
                     if self.anchor.is_none() {
                         self.anchor = Some(id);
-                        self.page = pos / PAGE;
+                        self.focus = Some(pos);
+                        self.start = pos / self.limit * self.limit;
                     }
                     Arc::make_mut(&mut self.selected).insert(id);
                 }

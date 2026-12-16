@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.6.2-rust.7",
+    "title": [
+      "连续滚动与框选",
+      "Continuous scrolling and drag selection",
+      "連続スクロールと範囲選択"
+    ],
+    "summary": [
+      "大目录连续滚动，拖到列表边缘继续框选。调整跟随系统的主题缩略图。",
+      "Scroll long lists and drag to the edge to extend a selection. Updated the system theme preview.",
+      "長い一覧のスクロールと端までドラッグしたときの範囲選択に対応。テーマの見本も調整しました。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "大目录",
+          "Large folders",
+          "大きなフォルダー"
+        ],
+        "body": [
+          "文件列表按可见范围加载。在长列表中滚动或跳到末尾时，之前选中的项目会保留。",
+          "The file list loads the visible range and keeps your selection when scrolling or jumping to the end.",
+          "表示範囲に合わせて一覧を読み込みます。スクロールや末尾への移動でも選択を維持します。"
+        ]
+      },
+      {
+        "topic": [
+          "框选",
+          "Drag selection",
+          "範囲選択"
+        ],
+        "body": [
+          "从空白处拖出选框，停在列表上沿或下沿可继续滚动。按 Ctrl 反选框内项目，按 Esc 取消本次框选。",
+          "Drag from an empty area. Hold at the top or bottom edge to keep scrolling. Ctrl toggles items and Esc cancels the gesture.",
+          "余白からドラッグし、上端または下端にポインターを置くとスクロールします。Ctrl で選択を反転し、Esc で取り消せます。"
+        ]
+      },
+      {
+        "topic": [
+          "外观",
+          "Appearance",
+          "外観"
+        ],
+        "body": [
+          "「跟随系统」用同一个小窗口展示浅色和深色，沿斜线衔接。",
+          "A single window with a diagonal light and dark split illustrates the system theme.",
+          "システム設定に従うテーマの見本を、明暗が斜めに切り替わる一つのウィンドウにしました。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.6",
     "title": [
       "智能解压与文件操作",

@@ -116,6 +116,7 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.verify_feedback(out, &place)?;
     app.verify_file_selection()?;
+    app.verify_marquee(out)?;
     app.click(c"all", false)?;
     app.click(c"compress", false)?;
     if !app.is("archive") || !app.is("dirty") {
@@ -332,6 +333,7 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"settingsBack", false)?;
     app.verify_outline(out)?;
     app.verify_media(out)?;
+    app.verify_virtual_list(out)?;
     app.verify_preview_head(out)?;
     let request = launch_request(vec!["--pack".into(), place.clone().into_os_string()])
         .ok_or("右键压缩入口无响应")?;
@@ -461,9 +463,74 @@ impl Window {
             if dpi == 144 {
                 self.shot(out, "directory-150")?;
             }
+            self.verify_pointer_box(out, dpi, scale, y)?;
         }
         Ok(())
     }
+    // Drive the same input handlers as the window loop. Drag upwards from
+    // unoccupied space below the last file and check the live overlay before
+    // releasing. This also exercises screen coordinates on scaled displays.
+    fn verify_pointer_box(&mut self, out: &Path, dpi: usize, scale: f32, top: f32) -> Result<()> {
+        use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
+        let clip = self.bounds(c"files");
+        let end = (clip.l + 83., top);
+        let start = (clip.r - 65., clip.b - 90.);
+        for (message, (x, y)) in [
+            (WM_LBUTTONDOWN, start),
+            (WM_MOUSEMOVE, (start.0 - 36., start.1 - 35.)),
+            (WM_MOUSEMOVE, end),
+            (WM_LBUTTONUP, end),
+        ] {
+            let mut pt = POINT {
+                x: (x * scale).round() as i32,
+                y: (y * scale).round() as i32,
+            };
+            let mut msg = MSG {
+                hwnd: self.ui.hwnd,
+                message,
+                wParam: usize::from(message != WM_LBUTTONUP),
+                lParam: (pt.x as isize & 0xffff) | ((pt.y as isize & 0xffff) << 16),
+                ..MSG::default()
+            };
+            if unsafe { ClientToScreen(msg.hwnd, &mut pt) } == 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            msg.pt = pt;
+            if self.marquee_key(&msg)?
+                || self.route_navigation(&msg)?
+                || self.motion_event(&msg)?
+                || !self.pointer_event(&msg)?
+            {
+                return Err(format!("DPI {dpi} 框选事件未抵达文件列表 {message}").into());
+            }
+            self.wait_ready()?;
+            self.ui.paint();
+            let shown =
+                unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(c"marquee")) } != 0;
+            if shown != (message == WM_MOUSEMOVE) {
+                return Err(format!("DPI {dpi} 框选可见性异常 {message}").into());
+            }
+            if shown {
+                let box_rect = self.bounds(c"marquee");
+                if (box_rect.l - x).abs() > 1.
+                    || (box_rect.t - y).abs() > 1.
+                    || (box_rect.r - start.0).abs() > 1.
+                    || (box_rect.b - start.1).abs() > 1.
+                {
+                    return Err(format!("DPI {dpi} 选框未跟随鼠标 {box_rect:?}").into());
+                }
+                if dpi == 144 && (y - top).abs() < 1. {
+                    self.shot(out, "marquee-150")?;
+                }
+            }
+        }
+        if self.view["selected"] != 3 {
+            return Err(format!("DPI {dpi} 松开后选中数量错误").into());
+        }
+        self.command(Command::new("none"))?;
+        self.wait_ready()
+    }
+
     fn caption_click(&mut self, op: &str) -> Result<()> {
         let i = events::BUTTONS
             .iter()
@@ -692,7 +759,10 @@ impl Window {
         if self.release_detail || !self.settings || self.section != 6 {
             return Err("没有返回关于页".into());
         }
-        for (prefix, count) in [("previewRelease", 6), ("stableRelease", 4)] {
+        for (prefix, count) in [
+            ("previewRelease", releases::count(false)),
+            ("stableRelease", releases::count(true)),
+        ] {
             for i in 0..count {
                 if prefix == "stableRelease" {
                     unsafe {

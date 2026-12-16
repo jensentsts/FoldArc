@@ -29,6 +29,7 @@ mod releases;
 mod shell;
 mod sidebar;
 mod smoke;
+mod virtual_list;
 mod watch;
 mod worker;
 
@@ -59,6 +60,7 @@ struct Pending {
 }
 
 struct Window {
+    viewport: virtual_list::Viewport,
     cache_job: std::cell::RefCell<Option<cache::Job>>,
     media: media::Player,
     ui: Ui,
@@ -141,6 +143,7 @@ impl Window {
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
         let mut window = Self {
+            viewport: Default::default(),
             cache_job: Default::default(),
             media: media::Player::default(),
             ui,
@@ -198,6 +201,7 @@ impl Window {
             last_text: String::new(),
         };
         window.install_motion();
+        window.hide_marquee();
         window.show_release(0)?;
         window.apply_preferences()?;
         window.sync_plugins()?;
@@ -213,6 +217,9 @@ impl Window {
         self.view[key].as_str().unwrap_or_default()
     }
     fn draw(&mut self, frame: Frame, op: &str) -> Result<()> {
+        if op == "viewport" {
+            return self.mount_rows(frame.view);
+        }
         let Frame {
             view,
             preview,
@@ -224,6 +231,7 @@ impl Window {
         let location_changed = self.view["address"] != view["address"];
         if location_changed {
             self.context_target = None;
+            self.hide_marquee();
             self.pointer.clear();
             self.watch =
                 if view["local"] == true && view["computer"] != true && view["ShelfTop"] != true {
@@ -260,6 +268,7 @@ impl Window {
                 &layout::output_name(&target, self.format).to_string_lossy(),
             )?;
         }
+        let old_y = self.scroll_top();
         self.layout()?;
         self.update_sidebar(location_changed, op)?;
         self.workers.icons.decorate(&mut self.view);
@@ -273,6 +282,9 @@ impl Window {
             op,
             "select"
                 | "all"
+                | "boxSelect"
+                | "boxCommit"
+                | "boxCancel"
                 | "invert"
                 | "none"
                 | "selectParent"
@@ -306,11 +318,6 @@ impl Window {
         }
         self.sync_caption();
         ui.set(c"v", view)?;
-        if reset {
-            unsafe {
-                (ui.api.debug_scroll_set)(ui.find(c"files"), 0.0);
-            }
-        }
         if location_changed || op == "switch" {
             self.follow_tree();
         }
@@ -320,9 +327,7 @@ impl Window {
         self.request_preview()?;
         self.ui.paint();
         self.size_trail()?;
-        if matches!(op, "focusNext" | "focusPrev") {
-            self.reveal_focus(op == "focusNext");
-        }
+        self.restore_viewport(op, reset, old_y);
         if let Some(path) = external {
             shell::open_external(self.ui.hwnd, &path)?;
         }
@@ -474,7 +479,9 @@ impl Window {
                         self.queued = self.resume.take();
                     }
                     self.draw(*frame, &pending.op)?;
-                    self.read_preview();
+                    if pending.op != "viewport" {
+                        self.read_preview();
+                    }
                 }
                 Answer::Outbound(paths) => {
                     if pending.op == "exportCopy" {
@@ -550,6 +557,7 @@ impl Window {
         if let Err(e) = self.receive() {
             self.notice(&e.to_string())?;
         }
+        self.update_viewport()?;
         self.sync_caption();
         self.sync_motion()?;
         if let Err(e) = self.tick_media() {
@@ -576,6 +584,27 @@ impl Window {
         Ok(())
     }
 
+    fn refresh_tick(&mut self) -> Result<()> {
+        // Do not consume a watch notification while the gesture still
+        // refers to the old sort order. Poll it after commit/cancellation.
+        if self.pointer.dragging()
+            || self.editing
+            || self.modal_open()
+            || !self.panel.is_empty()
+            || self.path_edit
+            || self.settings
+            || self.pending.is_some()
+            || unsafe { IsIconic(self.ui.hwnd) } != 0
+        {
+            return Ok(());
+        }
+        self.history_tick()?;
+        if self.pending.is_none() && self.watch.as_ref().is_some_and(watch::Watch::changed) {
+            self.dispatch(Command::new("refresh"))?;
+        }
+        Ok(())
+    }
+
     fn run(&mut self, launch: Option<Command>) -> Result<()> {
         self.live = true;
         let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
@@ -596,10 +625,20 @@ impl Window {
                     _ => {}
                 }
                 if msg.hwnd == self.ui.hwnd {
-                    if self.route_navigation(&msg).unwrap_or_else(|e| {
-                        let _ = self.notice(&e.to_string());
-                        true
-                    }) {
+                    if self
+                        .marquee_key(&msg)
+                        .and_then(|handled| {
+                            if handled {
+                                Ok(true)
+                            } else {
+                                self.route_navigation(&msg)
+                            }
+                        })
+                        .unwrap_or_else(|e| {
+                            let _ = self.notice(&e.to_string());
+                            true
+                        })
+                    {
                         self.pump()?;
                         continue;
                     }
@@ -639,23 +678,15 @@ impl Window {
                     }
                 }
                 if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == REFRESH {
-                    if let Err(e) = self.history_tick() {
+                    if let Err(e) = self.refresh_tick() {
                         self.notice(&e.to_string())?;
-                    }
-                    if self.pending.is_none()
-                        && !self.modal_open()
-                        && self.panel.is_empty()
-                        && !self.path_edit
-                        && !self.settings
-                        && IsIconic(self.ui.hwnd) == 0
-                        && self.watch.as_ref().is_some_and(watch::Watch::changed)
-                    {
-                        self.dispatch(Command::new("refresh"))?;
                     }
                 } else if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == TIMER
                 {
                     KillTimer(self.ui.hwnd, TIMER);
-                    if let Some(job) = &self.pending {
+                    if let Some(job) = &self.pending
+                        && job.op != "viewport"
+                    {
                         let op = job.op.clone();
                         self.show_progress(&op)?;
                     }

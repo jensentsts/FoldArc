@@ -176,10 +176,17 @@ impl Workers {
                         if let Err(e) = &apartment {
                             return Err(e.to_string().into());
                         }
+                        let viewport = cmd.op == "viewport";
                         files.run(address, &mut state, cmd, &cancel)?;
-                        let mut frame = state.frame(&roots);
+                        let mut frame = if viewport {
+                            state.viewport_frame()
+                        } else {
+                            state.frame(&roots)
+                        };
                         super::layout::decorate(&mut frame.view);
-                        state.preview_summary(&mut frame.view);
+                        if !viewport {
+                            state.preview_summary(&mut frame.view);
+                        }
                         Ok(Answer::Update(Box::new(frame)))
                     }));
                     let response = match result {

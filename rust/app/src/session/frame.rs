@@ -198,7 +198,56 @@ fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, le
     }
 }
 
+impl Book {
+    fn visible_rows(&self) -> Vec<Value> {
+        let ids = self.order.iter().skip(self.start).take(self.limit);
+        let mut rows: Vec<_> = ids
+            .map(|&id| {
+                row(
+                    &self.index,
+                    id,
+                    self.selected.contains(&id),
+                    !self.query.is_empty(),
+                )
+            })
+            .collect();
+        if let Some(l) = &self.listing {
+            for item in &mut rows {
+                let r = &l.list[item["id"].as_u64().unwrap_or_default() as usize];
+                if r.kind() == "text" && !r.summary().is_empty() {
+                    item["name"] =
+                        json!(r.summary().split_whitespace().collect::<Vec<_>>().join(" "));
+                }
+                if r.is_reference() {
+                    item["type"] = json!(format!(
+                        "{} · 引用",
+                        item["type"].as_str().unwrap_or_default()
+                    ));
+                }
+            }
+        }
+        rows
+    }
+}
+
 impl Session {
+    /// A scroll never changes the selection, preview or navigation tree.
+    /// Build only the fields consumed by the row mounting path.
+    pub fn viewport_frame(&self) -> Frame {
+        let mut view = json!({"start":0,"page":0,"count":0,"rows":[]});
+        if let Some(b) = self.active() {
+            view["start"] = json!(b.start);
+            view["page"] = json!(b.start / PAGE);
+            view["count"] = json!(b.order.len());
+            view["rows"] = Value::Array(b.visible_rows());
+        }
+        Frame {
+            view,
+            preview: None,
+            external: None,
+        }
+    }
+
     pub fn frame(&self, roots: &[(String, PathBuf)]) -> Frame {
         let home = self.place == Place::Home;
         let computer = self.place == Place::Computer;
@@ -213,7 +262,7 @@ impl Session {
             "hasDirty":self.tabs.iter().any(|t| t.dirty),
             "status":self.status,"dirty":false,"locked":true,"saved":false,
             "address":"","rows":[],"tree":[],"query":"","kind":"","title":"",
-            "count":0,"selected":0,"page":0,"pages":1,"tab":0,"name":"",
+            "start":0,"focus":null,"count":0,"selected":0,"page":0,"pages":1,"tab":0,"name":"",
             "description":"","estimate":"","previewTitle":"","previewInfo":"","previewSize":"","summary":"","sort":"","desc":false
         });
         let mut rows = Vec::new();
@@ -406,8 +455,7 @@ impl Session {
                 address.push_str("!/");
                 address.push_str(&dir);
             }
-            let ids = b.order.iter().skip(b.page * PAGE).take(PAGE);
-            rows.extend(ids.map(|&id| row(c, id, b.selected.contains(&id), !b.query.is_empty())));
+            rows = b.visible_rows();
             v["tab"] = json!(b.id);
             v["rootName"] = json!(b.title());
             v["title"] = json!(title);
@@ -451,19 +499,6 @@ impl Session {
                     l.spec.mib,
                     l.spec.days
                 ));
-                for item in &mut rows {
-                    let r = &l.list[item["id"].as_u64().unwrap_or_default() as usize];
-                    if r.kind() == "text" && !r.summary().is_empty() {
-                        item["name"] =
-                            json!(r.summary().split_whitespace().collect::<Vec<_>>().join(" "));
-                    }
-                    if r.is_reference() {
-                        item["type"] = json!(format!(
-                            "{} · 引用",
-                            item["type"].as_str().unwrap_or_default()
-                        ));
-                    }
-                }
             } else if c.format == Format::Folder {
                 v["paths"] = json!(
                     b.selected
@@ -474,7 +509,9 @@ impl Session {
             }
 
             v["count"] = json!(b.order.len());
-            v["page"] = json!(b.page);
+            v["start"] = json!(b.start);
+            v["focus"] = json!(b.focus);
+            v["page"] = json!(b.start / PAGE);
             v["pages"] = json!(b.order.len().div_ceil(PAGE).max(1));
             v["sort"] = json!(match b.sort {
                 Sort::Name => "name",

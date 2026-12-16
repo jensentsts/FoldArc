@@ -409,7 +409,18 @@ impl Window {
             // Only queue it against the same listing. Never replay stale IDs.
             if matches!(
                 p.op.as_str(),
-                "select" | "all" | "invert" | "none" | "focusNext" | "focusPrev" | "selectParent"
+                "viewport"
+                    | "boxSelect"
+                    | "boxCommit"
+                    | "boxEnd"
+                    | "boxCancel"
+                    | "select"
+                    | "all"
+                    | "invert"
+                    | "none"
+                    | "focusNext"
+                    | "focusPrev"
+                    | "selectParent"
             ) && !self.quitting
             {
                 // Win32 emits a final button-up click after the double click.
