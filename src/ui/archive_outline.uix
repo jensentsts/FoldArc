@@ -1,0 +1,51 @@
+    <div class="zipInspector" v-if="preview=='archive'&&outline">
+     <div class="zipNav">
+      <div class="tool" id="zipRoot" @click="doIt('browseOutline',2,outline.Serial)"><!--@zip--></div>
+      <div class="tool" id="zipUp" :class="outline.Dir?'':'dimmed'" @click="doIt('browseOutline',1,outline.Serial)"><!--@up--></div>
+      <label class="zipName flex">{{outline.Path}}</label>
+      <label class="detail" v-show="!outline.BySize">{{outline.Count}} {{'项'}}</label>
+      <label class="detail" v-show="outline.BySize&&side>380">解压后</label>
+      <label class="detail" v-show="outline.BySize&&side>280">{{outline.Total}}</label>
+      <div id="zipUsage" class="zipStat" :class="outline.BySize?'on':''" @click="doIt('browseOutline',5,outline.Serial)">
+       <svg class="glyph" width="15" height="15" viewBox="0 0 16 16"><path d="M2 3h12M2 8h8M2 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+       <label class="zipName">占用</label>
+      </div>
+     </div>
+     <ScrollView id="zipScroll" class="scroll">
+      <div class="outlineRows">
+       <div class="zipItem" id="zipItem" :height="outline.BySize?41:30" v-for="z in outline.Rows" :key="z.ID" :class="z.ID==outline.Picked?'pickedZip':''" @click="doIt('browseOutline',z.ID,outline.Serial)">
+       <div class="itemIcon" :class="z.Icon">
+        <div v-show="z.Icon=='dir'"><!--@folder--></div>
+        <div v-show="z.Icon=='archive'"><!--@zip--></div>
+        <div v-show="z.Icon=='app'"><!--@app--></div>
+        <div v-show="z.Icon=='image'"><!--@picture--></div>
+        <div v-show="z.Icon=='text'"><!--@text--></div>
+        <div v-show="z.Icon=='play'"><!--@play--></div>
+        <div v-show="z.Icon=='sheet'"><!--@sheet--></div>
+        <div v-show="z.Icon=='slide'"><!--@slide--></div>
+        <div v-show="z.Icon=='file'"><!--@file--></div>
+       </div>
+        <div class="zipLine">
+         <div class="zipLabels">
+          <label class="zipName flex">{{z.Name}}</label>
+          <label class="detail" v-show="outline.BySize&&side>320">{{z.Share}}</label>
+          <label class="detail" v-show="!!z.Size">{{z.Size}}</label>
+         </div>
+         <div class="zipMeter" v-show="outline.BySize"><div class="zipShare" v-show="z.Fraction>0" :width="Math.max(1,Math.round((side-80)*z.Fraction))"/></div>
+        </div>
+        <div class="zipMore" v-show="z.Icon=='dir'||outline.BySize"><div v-show="z.Icon=='dir'"><!--@right--></div></div>
+       </div>
+       <label class="detail" style="margin:14px;" v-show="!outline.Count">此文件夹为空。</label>
+      </div>
+     </ScrollView>
+     <div class="zipDetail" v-show="outline.Picked>=0">
+      <label class="zipName" :width="side-30" :wrap="true">{{outline.Title}}</label>
+      <label class="detail">{{'大小'}}　{{outline.Detail}}</label>
+      <label class="detail" v-show="!!outline.Date">{{'修改时间'}}　{{outline.Date}}</label>
+     </div>
+     <div class="zipNav" v-show="outline.Pages>1"><div class="flex"/>
+      <div class="tool" id="zipPrev" @click="doIt('browseOutline',3,outline.Serial)"><!--@left--></div>
+      <label class="sub">{{outline.Page}} / {{outline.Pages}}</label>
+      <div class="tool" id="zipNext" @click="doIt('browseOutline',4,outline.Serial)"><!--@right--></div><div class="flex"/>
+     </div>
+    </div>

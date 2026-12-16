@@ -1,6 +1,11 @@
 mod api;
+mod archive_preview;
+mod dialog;
+mod motion;
+mod navigation;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 mod canvas;
+mod context;
 mod controls;
 mod events;
 mod extensions;
@@ -8,6 +13,7 @@ mod fileops;
 mod forms;
 mod history;
 mod host;
+mod icons;
 mod layout;
 mod menus;
 mod ole;
@@ -40,6 +46,7 @@ const REFRESH: usize = 0xFA17;
 const TIMER: usize = 0xFA16;
 
 struct Pending {
+    overwrite: Option<PathBuf>,
     retry: Option<Command>,
     op: String,
     cancel: Cancel,
@@ -54,6 +61,16 @@ struct Window {
     queued: Option<Command>,
     view: Value,
     preview: Option<Preview>,
+    outline: Option<Box<archive_preview::Outline>>,
+    motion: motion::Motion,
+    dialog: Option<dialog::Dialog>,
+    context_target: Option<context::Target>,
+    panel_focus: i32,
+    tree_focused: bool,
+    panel: &'static str,
+    path_edit: bool,
+    caption_state: std::cell::RefCell<String>,
+    overwrite_ok: std::collections::HashSet<PathBuf>,
     settings: bool,
     section: usize,
     plugins_changed: bool,
@@ -124,6 +141,16 @@ impl Window {
             queued: None,
             view: Value::Null,
             preview: None,
+            outline: None,
+            motion: motion::Motion::default(),
+            dialog: None,
+            context_target: None,
+            panel_focus: -1,
+            tree_focused: false,
+            panel: "",
+            path_edit: false,
+            caption_state: Default::default(),
+            overwrite_ok: Default::default(),
             settings: false,
             section: 0,
             plugins_changed: false,
@@ -156,6 +183,7 @@ impl Window {
             collapsed: false,
             last_text: String::new(),
         };
+        window.install_motion();
         window.ui.set(c"about", &layout::about())?;
         window.apply_preferences()?;
         window.sync_plugins()?;
@@ -189,6 +217,7 @@ impl Window {
         let previous = self.view["options"] == true;
         let location_changed = self.view["address"] != view["address"];
         if location_changed {
+            self.context_target = None;
             self.pointer.clear();
             self.watch =
                 if view["local"] == true && view["computer"] != true && view["ShelfTop"] != true {
@@ -225,6 +254,7 @@ impl Window {
             )?;
         }
         self.layout()?;
+        self.workers.icons.decorate(&mut self.view);
         let view = &self.view;
         let ui = &self.ui;
         if self.editing {
@@ -235,17 +265,10 @@ impl Window {
             op,
             "select" | "all" | "lock" | "test" | "extract" | "smart" | "refresh"
         ) || location_changed;
-        if reset || self.settings {
-            let short = view["title"].as_str().unwrap_or("叠卷");
-            ui.title(&if view["home"] == true {
-                short.to_owned()
-            } else {
-                format!("{short}    —    叠卷")
-            });
-        }
         if reset {
             ui.set(c"parentPicked", &false)?;
             ui.set(c"drivePicked", &0)?;
+            self.path_edit = false;
             ui.set(c"editingPath", &false)?;
             ui.set(c"address", &view["address"])?;
             ui.set(c"query", &view["query"])?;
@@ -259,8 +282,8 @@ impl Window {
                 }
             }
             self.plugins_changed = false;
-            self.sync_caption();
         }
+        self.sync_caption();
         ui.set(c"v", view)?;
         if reset {
             unsafe {
@@ -268,6 +291,7 @@ impl Window {
             }
         }
         self.last_text.clear();
+        self.outline = None;
         self.preview = preview;
         self.request_preview()?;
         ui.paint();
@@ -280,6 +304,7 @@ impl Window {
     fn request_preview(&self) -> Result<()> {
         let ui = &self.ui;
         ui.set(c"preview", &"")?;
+        ui.set(c"outline", &Value::Null)?;
         ui.set(c"note", &"")?;
         unsafe {
             (ui.api.gh_img_view_clear)(ui.find(c"picture"));
@@ -309,6 +334,10 @@ impl Window {
         let ui = &self.ui;
         unsafe {
             match content {
+                Content::Outline(outline) => {
+                    self.outline = Some(outline);
+                    self.show_outline()?;
+                }
                 Content::Text(s) => {
                     ui.set(c"preview", &"text")?;
                     (ui.api.text_area_set_text)(ui.find(c"text"), wide(&s).as_ptr());
@@ -363,8 +392,18 @@ impl Window {
             next.password.clear();
             next
         });
+        let overwrite = if op == "save" && cmd.confirmed {
+            cmd.paths.first().cloned()
+        } else {
+            None
+        };
         let cancel = self.workers.send(cmd)?;
-        self.pending = Some(Pending { op, cancel, retry });
+        self.pending = Some(Pending {
+            overwrite,
+            op,
+            cancel,
+            retry,
+        });
         unsafe {
             SetTimer(self.ui.hwnd, TIMER, 145, None);
         }
@@ -372,6 +411,7 @@ impl Window {
     }
 
     fn receive(&mut self) -> Result<()> {
+        self.workers.icons.receive(&self.ui, &mut self.view)?;
         while let Ok(item) = self.workers.answers.try_recv() {
             if let Answer::Preview(id, data) = item {
                 if self.workers.current(id) {
@@ -391,6 +431,12 @@ impl Window {
             };
             match item {
                 Answer::Update(frame) => {
+                    if let Some(path) = pending.overwrite {
+                        self.overwrite_ok.insert(path);
+                    }
+                    if pending.op == "close" || pending.op == "discardLock" {
+                        self.overwrite_ok.clear();
+                    }
                     if pending.op == "password" {
                         self.queued = self.resume.take();
                     }
@@ -445,6 +491,9 @@ impl Window {
 
     fn pump(&mut self) -> Result<()> {
         for packet in ole::drain() {
+            if self.modal_open() {
+                continue;
+            }
             if let Err(e) = self.accept(packet) {
                 self.notice(&e.to_string())?;
             }
@@ -463,10 +512,15 @@ impl Window {
         if let Err(e) = self.receive() {
             self.notice(&e.to_string())?;
         }
+        self.sync_caption();
+        self.sync_motion()?;
         Ok(())
     }
 
     fn resize(&mut self, width: i32, height: i32) -> Result<()> {
+        if !self.panel.is_empty() && (width != self.width || height != self.height) {
+            self.close_panel()?;
+        }
         if height != self.height {
             self.height = height;
             self.ui.set(c"windowHeight", &height)?;
@@ -480,6 +534,7 @@ impl Window {
 
     fn run(&mut self, paths: Vec<PathBuf>) -> Result<()> {
         self.live = true;
+        let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
         if let Err(e) = self.monitor_history() {
             self.notice(&format!("无法启动剪切板记录 · {e}"))?;
         }
@@ -496,7 +551,21 @@ impl Window {
                     -1 => return Err(std::io::Error::last_os_error().into()),
                     _ => {}
                 }
+                if msg.hwnd == self.ui.hwnd {
+                    if self.route_navigation(&msg).unwrap_or_else(|e| {
+                        let _ = self.notice(&e.to_string());
+                        true
+                    }) {
+                        self.pump()?;
+                        continue;
+                    }
+                    if self.motion_event(&msg)? {
+                        continue;
+                    }
+                }
                 if msg.hwnd == self.ui.hwnd
+                    && !self.modal_open()
+                    && self.panel.is_empty()
                     && msg.message == WM_MOUSEWHEEL
                     && self.canvas_wheel(&msg)?
                 {
@@ -530,8 +599,9 @@ impl Window {
                         self.notice(&e.to_string())?;
                     }
                     if self.pending.is_none()
-                        && self.challenge.is_none()
-                        && !self.editing
+                        && !self.modal_open()
+                        && self.panel.is_empty()
+                        && !self.path_edit
                         && !self.settings
                         && IsIconic(self.ui.hwnd) == 0
                         && self.watch.as_ref().is_some_and(watch::Watch::changed)

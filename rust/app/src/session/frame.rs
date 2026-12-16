@@ -17,6 +17,13 @@ pub struct Preview {
 }
 
 impl Preview {
+    pub fn local_archive_path(&self) -> Option<PathBuf> {
+        (self.catalog.format == Format::Folder && self.record.is_none() && self.draft.is_none())
+            .then(|| self.catalog.location.join(self.filename()))
+    }
+    pub fn size(&self) -> u64 {
+        self.catalog.size(self.id)
+    }
     pub fn is_image(&self) -> bool {
         icon(self.catalog.name(self.id), false) == "picture"
     }
@@ -140,6 +147,7 @@ impl Session {
         let pinned = matches!(self.place, Place::Pinned(..));
         let mut v = json!({
             "home":home,"computer":computer,"desk":desk,"archive":archive,
+            "workspace":self.place.in_workspace(),"hasBook":self.resume.is_some(),
             "canBack":!self.back.is_empty(),"canForward":!self.forward.is_empty(),"canUp":false,
             "openTabs":self.tabs.iter().map(|t|t.id).collect::<Vec<_>>(),
             "hasDirty":self.tabs.iter().any(|t| t.dirty),
@@ -175,7 +183,7 @@ impl Session {
             for t in &self.tabs {
                 let active =
                     matches!(self.place,Place::Archive(id,_)|Place::Pinned(id,_) if id==t.id);
-                let label = format!("{}{}", t.title(), if t.dirty { "  •" } else { "" });
+                let label = t.title();
                 let tip = if t.nested.is_none() && t.index.location.is_absolute() {
                     t.pinned
                         .as_ref()
@@ -293,7 +301,7 @@ impl Session {
         if let Some(b) = self.active() {
             let c = &b.index;
             let dir = c.relative(b.dir);
-            let title = if pinned {
+            let title = if pinned && b.pinned.as_ref() != Some(&c.location) {
                 c.location
                     .file_name()
                     .unwrap_or(c.location.as_os_str())
@@ -309,6 +317,26 @@ impl Session {
             if shelf {
                 address = String::new();
             } else if archive {
+                // Trace the original chain, never a nested reader's temporary path.
+                let mut ancestor = b;
+                while let Some(nested) = &ancestor.nested {
+                    let Place::Archive(parent_id, parent_dir) = &nested.origin else {
+                        break;
+                    };
+                    let Some(parent) = self.tabs.iter().find(|book| book.id == *parent_id) else {
+                        break;
+                    };
+                    let parent_path = parent.address();
+                    if !parent_dir.is_empty() {
+                        let name = parent_dir.rsplit('/').next().unwrap_or_default();
+                        crumbs.push(
+                            json!({"name":name,"path":format!("{parent_path}!/{parent_dir}")}),
+                        );
+                    }
+                    crumbs.push(json!({"name":parent.title(),"path":format!("{parent_path}!/")}));
+                    ancestor = parent;
+                }
+                crumbs.reverse();
                 crumbs.push(json!({"name":b.title(),"path":format!("{address}!/")}));
                 let mut part = String::new();
                 for name in dir.split('/').filter(|p| !p.is_empty()) {
@@ -319,7 +347,7 @@ impl Session {
                     crumbs.push(json!({"name":name,"path":format!("{address}!/{part}")}));
                 }
             } else {
-                for path in c.location.ancestors().take(8) {
+                for path in c.location.ancestors().take(64) {
                     crumbs.push(json!({"name":path.file_name().unwrap_or(path.as_os_str()).to_string_lossy(),"path":path.to_string_lossy()}));
                 }
                 crumbs.reverse();
@@ -336,6 +364,8 @@ impl Session {
             v["address"] = json!(address);
             v["target"] = if b.nested.is_some() {
                 json!(b.title())
+            } else if let Some(parent) = &b.output_dir {
+                json!(parent.join(&c.location))
             } else {
                 json!(c.location)
             };
@@ -536,7 +566,7 @@ impl Session {
             v["previewInfo"] = json!(if computer {
                 "双击打开目录"
             } else {
-                "打开或新建压缩包"
+                "选择左侧项目或打开压缩包"
             });
             v["count"] = json!(rows.len());
             v["summary"] = json!(format!("当前 {} 项", rows.len()));

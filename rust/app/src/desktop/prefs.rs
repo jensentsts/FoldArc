@@ -44,6 +44,7 @@ impl Window {
             c"defaultFmt",
             &layout::position(self.cfg["Format"].as_u64().unwrap_or_default() as usize),
         )?;
+        self.sync_caption();
         ui.set(c"cfg", &self.cfg)
     }
 }

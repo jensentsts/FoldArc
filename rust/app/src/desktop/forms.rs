@@ -27,7 +27,7 @@ impl Window {
         let id = self.view["tab"].as_u64().unwrap_or_default();
         if self.is("options")
             && id != 0
-            && op != "save"
+            && !matches!(op, "save" | "discardLock")
             && (next["tab"] != id || next["options"] != true)
         {
             self.outputs.insert(
@@ -41,7 +41,7 @@ impl Window {
                 },
             );
         }
-        if op == "save" {
+        if matches!(op, "save" | "discardLock") {
             self.outputs.remove(&id);
         }
         if let Some(open) = next["openTabs"].as_array() {

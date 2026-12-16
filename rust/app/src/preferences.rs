@@ -23,7 +23,7 @@ pub fn profile() -> Result<PathBuf> {
 pub fn defaults() -> Value {
     json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
         "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false,
-        "HideTree":false,"HidePreview":false,"Mode":0,"WheelZoom":false,"Checker":false,"Smooth":true,
+        "HideTree":false,"HidePreview":false,"Zoom":100,"HiddenColumns":0,"Mode":0,"WheelZoom":false,"Checker":false,"Smooth":true,
         "StationSize":3,"HistorySize":2,"HistoryDays":2,"StationDays":2,"Storage":0,
         "Documents":true,"Engineering":true,"KiCad":true,
         "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
@@ -44,6 +44,8 @@ pub fn read(dir: &Path) -> Value {
                     && item.as_u64().is_some_and(|n| {
                         n <= match key.as_str() {
                             "Format" => 23,
+                            "Zoom" => 160,
+                            "HiddenColumns" => 62,
                             "Mode" | "Level" | "HistoryDays" | "StationDays" | "HistorySize"
                             | "StationSize" => 3,
                             "TreeWidth" | "SideWidth" => 1600,

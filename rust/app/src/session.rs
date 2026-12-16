@@ -9,12 +9,15 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod address;
 mod collections;
 mod frame;
 mod group;
 mod local;
+mod navigation;
 mod nested;
 pub use frame::{Frame, Preview};
+use navigation::Visit;
 
 pub const PAGE: usize = 96;
 
@@ -64,6 +67,7 @@ struct Book {
     nested: Option<nested::Nested>,
     alias: Option<String>,
     pinned: Option<PathBuf>,
+    output_dir: Option<PathBuf>,
     listing: Option<Arc<Listing>>,
     kind: String,
     days: u32,
@@ -92,6 +96,7 @@ impl Book {
             nested: None,
             alias: None,
             pinned: None,
+            output_dir: None,
             listing: None,
             kind: String::new(),
             days: 0,
@@ -248,6 +253,15 @@ enum Place {
     Archive(usize, String),
 }
 
+impl Place {
+    fn in_workspace(&self) -> bool {
+        matches!(
+            self,
+            Self::Desk | Self::Pinned(..) | Self::Archive(..) | Self::Shelf(_)
+        )
+    }
+}
+
 fn counts(c: &Catalog) -> (usize, usize) {
     let dirs = (0..c.len()).filter(|&i| c.is_dir(i)).count();
     (c.len() - dirs, dirs)
@@ -256,8 +270,12 @@ fn counts(c: &Catalog) -> (usize, usize) {
 #[derive(Clone, Default)]
 pub struct Session {
     place: Place,
-    back: VecDeque<Place>,
-    forward: Vec<Place>,
+    resume: Option<Arc<Visit>>,
+    manager: Option<Arc<Visit>>,
+    workspace: Option<Arc<Visit>>,
+    shelves: std::collections::HashMap<String, Arc<Visit>>,
+    back: VecDeque<Arc<Visit>>,
+    forward: Vec<Arc<Visit>>,
     local: Option<Book>,
     collection: Option<Book>,
     providers: Arc<Vec<Shelf>>,
@@ -295,7 +313,15 @@ impl Session {
 
     fn jump(&mut self, next: Place, cancel: &Cancel) -> Result<()> {
         if let Place::Shelf(id) = &next {
+            if self.place == next {
+                return Ok(());
+            }
             self.load_shelf(id, false)?;
+            if let Some(rows) = self.shelves.get(id).and_then(|v| v.rows.as_ref())
+                && let Some(book) = self.collection.as_mut()
+            {
+                book.restore_rows(rows)?;
+            }
         }
         if let Place::Folder(path) = &next
             && self
@@ -303,11 +329,15 @@ impl Session {
                 .as_ref()
                 .is_none_or(|b| &b.index.location != path)
         {
-            self.local = Some(Book::new(
-                0,
-                Catalog::open(path, "", cancel)?,
-                String::new(),
-            )?);
+            let folder = Catalog::open(path, "", cancel)?;
+            if folder.format != Format::Folder {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotADirectory,
+                    "文件夹已被替换",
+                )
+                .into());
+            }
+            self.local = Some(Book::new(0, folder, String::new())?);
         } else if let Place::Folder(_) = &next
             && self.place != next
             && let Some(b) = &mut self.local
@@ -326,8 +356,12 @@ impl Session {
                 .find(|b| b.id == *id)
                 .ok_or("文件夹标签已关闭")?;
             let root = b.pinned.clone().ok_or("文件夹根节点已关闭")?;
-            if !path.starts_with(&root) || !path.is_dir() {
-                return Err("文件夹已移动或删除".into());
+            if !path.starts_with(&root) || !path.metadata()?.is_dir() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotADirectory,
+                    "文件夹已移动或删除",
+                )
+                .into());
             }
             if path != &b.index.location {
                 let mut next = Book::new(*id, Catalog::open(path, "", cancel)?, String::new())?;
@@ -366,15 +400,20 @@ impl Session {
     fn open(&mut self, file: &Path, password: &str, cancel: &Cancel) -> Result<()> {
         let path = std::path::absolute(file)?;
         if path.is_dir() {
-            if let Some(b) = self.active()
-                && b.pinned.as_ref().is_some_and(|root| path.starts_with(root))
-            {
-                return self.jump(Place::Pinned(b.id, path), cancel);
-            }
-            if matches!(
-                self.place,
-                Place::Desk | Place::Archive(..) | Place::Pinned(..) | Place::Shelf(_)
-            ) {
+            if self.place.in_workspace() {
+                if let Some(id) = self
+                    .tabs
+                    .iter()
+                    .filter_map(|b| {
+                        let root = b.pinned.as_ref()?;
+                        path.starts_with(root)
+                            .then_some((root.components().count(), b.id))
+                    })
+                    .max()
+                    .map(|(_, id)| id)
+                {
+                    return self.jump(Place::Pinned(id, path), cancel);
+                }
                 return self.pin(&path, cancel);
             }
             return self.jump(Place::Folder(path), cancel);
@@ -383,26 +422,7 @@ impl Session {
             let parent = path.parent().ok_or("无法定位图片所在目录")?;
             self.open(parent, "", cancel)?;
             let book = self.book()?;
-            let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or("无法读取图片文件名")?;
-            let id =
-                book.index
-                    .children(ROOT)
-                    .iter()
-                    .copied()
-                    .find(|&id| book.index.name(id) == name)
-                    .or_else(|| {
-                        book.index.children(ROOT).iter().copied().find(|&id| {
-                            cfg!(windows) && book.index.name(id).eq_ignore_ascii_case(name)
-                        })
-                    })
-                    .ok_or("找不到所选图片，请刷新目录")?;
-            book.query.clear();
-            book.pick(id, false, false)?;
-            book.update(false)?;
-            return Ok(());
+            return book.focus_child(&path);
         }
         if let Some(t) = self.tabs.iter().find(|b| b.index.location == path) {
             return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
@@ -436,8 +456,9 @@ impl Session {
         self.next += 1;
         let mut draft = Draft::default();
         draft.add("", paths, cancel)?;
-        let label = format!("新建压缩包 {}.zip", self.next);
+        let (label, output_dir) = self.suggest_destination(paths, cancel)?;
         let mut tab = Book::new(self.next, draft.catalog(Path::new(&label))?, String::new())?;
+        tab.output_dir = output_dir;
         tab.dirty = !paths.is_empty();
         tab.draft = Some(Arc::new(draft));
         tab.locked = false;
@@ -456,8 +477,7 @@ impl Session {
         }
         self.tabs.remove(pos);
         let keep = |p: &Place| !matches!(p,Place::Pinned(i,_)|Place::Archive(i,_) if *i==id);
-        self.back.retain(keep);
-        self.forward.retain(keep);
+        self.retain_places(keep);
         if !keep(&self.place) {
             let next = self
                 .tabs
@@ -476,11 +496,19 @@ impl Session {
         let mut next = self.clone();
         if let Some(list) = command.providers.clone() {
             next.providers = list;
-            let valid = |p: &Place| !matches!(p,Place::Shelf(id) if !next.providers.iter().any(|s|&s.id==id));
-            next.back.retain(&valid);
-            next.forward.retain(&valid);
+            let providers = next.providers.clone();
+            let valid =
+                |p: &Place| !matches!(p,Place::Shelf(id) if !providers.iter().any(|s|&s.id==id));
+            next.retain_places(valid);
             if !valid(&next.place) {
                 next.place = Place::Desk;
+            }
+            if let Some(list) = next
+                .collection
+                .as_ref()
+                .and_then(|book| book.listing.as_deref())
+                && !providers.iter().any(|s| s.id == list.spec.id)
+            {
                 next.collection = None;
             }
         }
@@ -490,10 +518,9 @@ impl Session {
             && !matches!(command.op.as_str(), "back" | "forward" | "close");
         next.execute(command, cancel)?;
         if record && self.place != next.place {
-            if next.back.len() == 256 {
-                next.back.pop_front();
-            }
-            next.back.push_back(self.place.clone());
+            let from = self.visit();
+            next.bookmark(&from);
+            next.push_back(from);
             next.forward.clear();
         }
         *self = next;
@@ -569,43 +596,26 @@ impl Session {
             }
             "home" => self.place = Place::Home,
             "computer" => self.place = Place::Computer,
-            "explore" => {
-                let next = self
-                    .local
-                    .as_ref()
-                    .map(|b| Place::Folder(b.index.location.clone()))
-                    .unwrap_or(Place::Computer);
-                self.jump(next, cancel)?;
-            }
-            "bench" => {
-                let next = self
-                    .tabs
-                    .iter()
-                    .find(|t| t.id == self.last_tab)
-                    .or_else(|| self.tabs.last())
-                    .map(Book::place)
-                    .unwrap_or(Place::Desk);
-                self.jump(next, cancel)?;
-            }
-            "back" | "forward" => {
-                let prev = self.place.clone();
-                if cmd.op == "back" {
-                    if let Some(p) = self.back.pop_back() {
-                        self.jump(p, cancel)?;
-                        self.forward.push(prev);
-                    }
-                } else if let Some(p) = self.forward.pop() {
-                    self.jump(p, cancel)?;
-                    self.back.push_back(prev);
-                }
-            }
+            "explore" if self.place == Place::Home => self.place = Place::Computer,
+            "manager" | "explore" => self.show_manager(cancel)?,
+            "bench" => self.show_workspace(cancel)?,
+            "resume" => self.resume_list(cancel)?,
+            "back" | "forward" => self.travel(cmd.op == "forward", cancel)?,
             "new" => self.create(&cmd.paths, cancel)?,
-            "open" | "address" => {
+            "address" => {
+                let address = cmd
+                    .paths
+                    .first()
+                    .map(|p| p.to_string_lossy())
+                    .unwrap_or_else(|| (&cmd.value).into());
+                self.address(&address, &cmd.password, cancel)?;
+            }
+            "open" => {
                 let mut paths = cmd.paths;
                 if paths.is_empty() && !cmd.value.trim().is_empty() {
                     let value = cmd.value.trim().trim_matches('"');
                     if value.contains("!/") && !Path::new(value).exists() {
-                        return self.follow(value, &cmd.password, cancel);
+                        return self.address(value, &cmd.password, cancel);
                     }
                     paths.push(PathBuf::from(value));
                 }
@@ -689,7 +699,8 @@ impl Session {
             "close" => self.close(cmd.id, cmd.confirmed, cancel)?,
             "up" if matches!(self.place, Place::Pinned(..)) => {
                 let b = self.active().ok_or("文件夹未打开")?;
-                let parent = b.index.location.parent();
+                let child = b.index.location.clone();
+                let parent = child.parent();
                 let place = match parent {
                     Some(p) if b.pinned.as_deref() != Some(b.index.location.as_path()) => {
                         Place::Pinned(b.id, p.to_owned())
@@ -698,6 +709,9 @@ impl Session {
                     None => Place::Computer,
                 };
                 self.jump(place, cancel)?;
+                if let Ok(b) = self.book() {
+                    let _ = b.focus_child(&child);
+                }
             }
             "up" if matches!(self.place, Place::Shelf(_)) => self.place = Place::Desk,
             "up" => {
@@ -725,9 +739,16 @@ impl Session {
                     } else {
                         Place::Desk
                     });
+                    let child = b.index.location.clone();
                     self.jump(next, cancel)?;
+                    if let Ok(parent) = self.book() {
+                        let _ = parent.focus_child(&child);
+                    }
                 } else {
+                    let child = b.dir;
                     b.change_dir(b.index.info(b.dir).parent)?;
+                    b.pick(child, false, false)?;
+                    b.page = b.order.iter().position(|&id| id == child).unwrap_or(0) / PAGE;
                     self.place = Place::Archive(b.id, b.index.relative(b.dir));
                 }
             }
@@ -809,7 +830,7 @@ impl Session {
                 b.sort = key;
                 b.update(false)?;
             }
-            "refresh" if self.place == Place::Computer => {}
+            "refresh" if matches!(self.place, Place::Computer | Place::Desk) => {}
             "refresh" if matches!(self.place, Place::Shelf(_)) => {
                 let Place::Shelf(id) = self.place.clone() else {
                     unreachable!()
@@ -827,6 +848,35 @@ impl Session {
                     .map(|&id| b.index.name(id).to_owned())
                     .collect::<Vec<_>>();
                 b.reload(&focus, cancel)?;
+            }
+            "discardLock" => {
+                if !matches!(self.place, Place::Archive(..)) {
+                    return Err("请先打开压缩包".into());
+                }
+                let book = self.book()?;
+                if book.locked || book.draft.is_none() || !book.index.location.is_absolute() {
+                    return Err("只能放弃已有压缩包的编辑".into());
+                }
+                let password = if cmd.password.is_empty() {
+                    book.password.clone()
+                } else {
+                    cmd.password
+                };
+                let index = Catalog::open(&book.index.location, &password, cancel)?;
+                if index.format == Format::Folder {
+                    return Err("原压缩包已被替换".into());
+                }
+                let dir = index
+                    .directory(&book.index.relative(book.dir))
+                    .unwrap_or(ROOT);
+                let mut original = Book::new(book.id, index, password)?;
+                original.alias.clone_from(&book.alias);
+                original.nested.clone_from(&book.nested);
+                original.change_dir(dir)?;
+                original.restore_rows(&book.remember_rows())?;
+                cancel.check()?;
+                *book = original;
+                self.place = book.place();
             }
             "lock" if !matches!(self.place, Place::Archive(..)) => {
                 return Err("请先打开压缩包".into());

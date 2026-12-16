@@ -78,9 +78,13 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
     if down(VK_CONTROL) {
         match vk {
             VK_O => action("open"),
+            VK_N if down(VK_SHIFT) => push(Event::Action(Command {
+                value: "mkdir".into(),
+                ..Command::new("edit")
+            })),
             VK_N => action("new"),
             VK_F => action("query"),
-            VK_L => action("location"),
+            VK_L | VK_D => action("location"),
             VK_S => action(if down(VK_SHIFT) { "saveAs" } else { "save" }),
             VK_W => action("close"),
             VK_A if !IN_TEXT.get() => action("all"),
@@ -102,8 +106,12 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
         action("esc");
     } else if !IN_TEXT.get() {
         match vk {
+            VK_APPS => action("menuKey"),
+            VK_F10 if down(VK_SHIFT) => action("menuKey"),
             VK_BACK => action("up"),
             VK_F5 => action("refresh"),
+            VK_F4 | VK_F6 => action("location"),
+            VK_F3 => action("query"),
             VK_DELETE => action(if down(VK_SHIFT) {
                 "permanent"
             } else {
@@ -122,13 +130,20 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
     }
 }
 
-const BUTTONS: [(&str, &str, &str); 5] = [
+pub(super) const BUTTONS: [(&str, &str, &str); 9] = [
     ("settings", "gear", "设置"),
     ("theme", "moon", "切换主题"),
-    ("explore", "folder", "文件管理器"),
+    ("captionOpen", "folder", "打开"),
     ("bench", "box", "文件工作台"),
+    ("manager", "workbench", "返回资源管理器"),
+    ("resume", "list", "文件列表"),
     ("home", "home", "首页"),
+    ("forward", "right", "前进"),
+    ("back", "left", "后退"),
 ];
+pub(super) fn in_text() -> bool {
+    IN_TEXT.get()
+}
 extern "C" fn clicked(_: H, p: *mut c_void) {
     if let Some((op, _, _)) = BUTTONS.get(p as usize) {
         action(op);
@@ -157,8 +172,9 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
         pixel.swap(0, 2);
     }
     let mut theme = 0;
-    let mut nav = Vec::with_capacity(4);
+    let mut nav = Vec::with_capacity(BUTTONS.len());
     unsafe {
+        (api.titlebar_set_title_weight)(bar, 600);
         (api.titlebar_set_icon_pixels)(
             bar,
             logo.as_ptr().cast(),
@@ -169,9 +185,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             let h = (api.titlebar_add_caption_button)(bar, null());
             if op == "theme" {
                 theme = h;
-            } else {
-                nav.push(h);
             }
+            nav.push(h);
             icon(ui, h, if op == "theme" && dark { "sun" } else { name })?;
             (api.widget_set_tooltip)(h, wide(tip).as_ptr());
             (api.widget_on_click)(h, clicked, i as *mut c_void);
@@ -193,8 +208,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (c"verify", "测试压缩包"),
             (c"eye", "显示或隐藏密码"),
             (c"level", "切换压缩级别"),
-            (c"back", "后退  Alt+←"),
-            (c"forward", "前进  Alt+→"),
+            (c"back", "后退  Alt+← · 鼠标侧键 1"),
+            (c"forward", "前进  Alt+→ · 鼠标侧键 2"),
             (c"refresh", "刷新  F5"),
             (c"up", "返回上一级  Alt+↑"),
             (c"copyPath", "复制路径"),

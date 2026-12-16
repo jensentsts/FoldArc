@@ -8,6 +8,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub(super) fn check(out: &Path) -> Result<()> {
+    let normalized = std::path::absolute(out)?;
+    let out = normalized.as_path();
     fs::create_dir(out)?;
     let result = verify(out);
     let message = match &result {
@@ -45,7 +47,15 @@ fn verify(out: &Path) -> Result<()> {
     if app.view["count"] != 3 {
         return Err("示例目录读取失败".into());
     }
+    let start = Instant::now();
+    while app.view["rows"][0]["Thumb"].is_null() && start.elapsed() < Duration::from_secs(2) {
+        app.wait_ready()?;
+        std::thread::sleep(Duration::from_millis(10));
+    }
     app.shot(out, "directory")?;
+    app.verify_navigation(&place, out)?;
+    app.verify_context(out)?;
+    app.verify_picker(out)?;
     app.drag_grip("TreeWidth", 319)?;
     app.drag_grip("SideWidth", 380)?;
     app.ui.paint();
@@ -107,6 +117,18 @@ fn verify(out: &Path) -> Result<()> {
         return Err("创建草稿失败".into());
     }
     app.shot(out, "draft")?;
+    app.click(c"readOnly", false)?;
+    if app.dialog.is_none() {
+        return Err("脏草稿没有锁定确认".into());
+    }
+    app.shot(out, "lock-choice")?;
+    app.click(c"altChoice", false)?;
+    if !app.is("locked") || !app.is("dirty") {
+        return Err("仅锁定未保留草稿".into());
+    }
+    app.click(c"readOnly", false)?;
+    app.click(c"newItem", false)?;
+    app.command(Command::new("esc"))?;
     let draft = app.view["tab"].as_u64().unwrap() as usize;
     app.command(Command {
         value: "10M".into(),
@@ -160,6 +182,7 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"readOnly", false)?;
     app.command(Command::new("settings"))?;
     app.shot(out, "settings")?;
+    app.verify_motion(out)?;
     app.click(c"lang1", false)?;
     app.shot(out, "english")?;
     app.click(c"lang2", false)?;
@@ -218,6 +241,14 @@ fn verify(out: &Path) -> Result<()> {
         return Err("压缩包未放入中转站".into());
     }
     app.shot(out, "station")?;
+    app.command(Command::new("all"))?;
+    app.wait_ready()?;
+    app.command(Command::new("deleteLocal"))?;
+    app.shot(out, "station-remove")?;
+    app.click(c"cancelChoice", false)?;
+    if app.view["count"] != 1 || app.dialog.is_some() {
+        return Err("取消移除记录失败".into());
+    }
     app.command(Command {
         paths: vec![place.join("Notes.txt")],
         ..Command::new("new")
@@ -285,11 +316,13 @@ fn verify(out: &Path) -> Result<()> {
     if providers::select("board.dxf", &app.cfg).is_none() {
         return Err("插件开关未启用工程图".into());
     }
+    app.click(c"settingsBack", false)?;
+    app.verify_outline(out)?;
     app.ui.check()
 }
 
 impl Window {
-    fn wait_ready(&mut self) -> Result<()> {
+    pub(super) fn wait_ready(&mut self) -> Result<()> {
         let start = Instant::now();
         loop {
             unsafe {
@@ -309,7 +342,7 @@ impl Window {
             std::thread::sleep(Duration::from_millis(2));
         }
     }
-    fn click(&mut self, id: &CStr, double: bool) -> Result<()> {
+    pub(super) fn click(&mut self, id: &CStr, double: bool) -> Result<()> {
         self.ui.paint();
         let h = self.ui.find(id);
         let api = &self.ui.api;
@@ -326,13 +359,133 @@ impl Window {
         }
         self.wait_ready().map_err(|e| format!("{id:?} {e}").into())
     }
-    fn shot(&mut self, out: &Path, stem: &str) -> Result<()> {
+    pub(super) fn shot(&mut self, out: &Path, stem: &str) -> Result<()> {
         self.wait_ready()?;
         self.ui.paint();
         let path = out.join(format!("{stem}.png"));
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         if unsafe { (self.ui.api.debug_screenshot)(self.ui.win, wide.as_ptr()) } != 0 {
             return Err(format!("无法截图 {stem}").into());
+        }
+        Ok(())
+    }
+}
+
+impl Window {
+    fn caption_click(&mut self, op: &str) -> Result<()> {
+        let i = events::BUTTONS
+            .iter()
+            .position(|e| e.0 == op)
+            .ok_or("没有此标题栏按钮")?;
+        self.ui.paint();
+        let b = self.nav[i];
+        if unsafe { (self.ui.api.debug_widget_is_visible)(b) } == 0 {
+            return Err(format!("标题栏按钮 {op} 未显示").into());
+        }
+        unsafe {
+            (self.ui.api.debug_click)(self.ui.win, b);
+        }
+        self.wait_ready()
+    }
+    fn verify_navigation(&mut self, place: &Path, out: &Path) -> Result<()> {
+        self.caption_click("bench")?;
+        if !self.is("desk") {
+            return Err("没有进入空工作台".into());
+        }
+        self.shot(out, "workbench")?;
+        self.caption_click("manager")?;
+        if Path::new(self.get("target")) != place || self.is("workspace") {
+            return Err("未能返回原目录".into());
+        }
+        for (button, expected) in [(1, true), (2, false)] {
+            let mut msg = MSG {
+                hwnd: self.ui.hwnd,
+                message: WM_XBUTTONDOWN,
+                wParam: button << 16,
+                ..Default::default()
+            };
+            if !self.route_navigation(&msg)? || self.pending.is_some() {
+                return Err("侧键按下重复触发".into());
+            }
+            msg.message = WM_XBUTTONUP;
+            self.route_navigation(&msg)?;
+            self.wait_ready()?;
+            if self.is("desk") != expected {
+                return Err("侧键导航失效".into());
+            }
+        }
+        self.click(c"addressBlank", false)?;
+        if !self.path_edit {
+            return Err("无法进入地址编辑".into());
+        }
+        self.ui.set(c"address", &"未提交")?;
+        self.command(Command::new("esc"))?;
+        if self.path_edit || self.ui.input(c"address") != self.get("address") {
+            return Err("地址栏取消没有恢复原地址".into());
+        }
+        Ok(())
+    }
+    fn popup_shot(&self, out: &Path, name: &str) -> Result<()> {
+        let path = out.join(format!("{name}.png"));
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        unsafe {
+            if (self.ui.api.debug_menu_item_count)(self.ui.win) < 2
+                || (self.ui.api.debug_screenshot_menu)(self.ui.win, wide.as_ptr()) != 0
+            {
+                return Err(format!("右键未弹出 {name}").into());
+            }
+        }
+        Ok(())
+    }
+    fn verify_context(&mut self, out: &Path) -> Result<()> {
+        for menu in include_str!("../../../../src/ui/menus.uix")
+            .lines()
+            .filter_map(|l| l.strip_prefix("<menu id=\""))
+        {
+            let key = std::ffi::CString::new(menu.split('"').next().unwrap_or_default())?;
+            if unsafe { (self.ui.api.page_menu)(self.ui.page, key.as_ptr()) } == 0 {
+                return Err(format!("未注册菜单 {key:?}").into());
+            }
+        }
+        unsafe {
+            (self.ui.api.debug_set_menu_autoclose)(0);
+        }
+        self.context(314., 200.)?;
+        self.wait_ready()?;
+        if self.view["selected"] != 1 || self.get("name") != "设计稿" {
+            return Err("右键选错文件".into());
+        }
+        self.popup_shot(out, "folder-menu")?;
+        if unsafe { (self.ui.api.debug_menu_click_id)(self.ui.win, 1107) } != 0 {
+            return Err("无法通过菜单重命名".into());
+        }
+        self.shot(out, "rename")?;
+        self.click(c"cancelEdit", false)?;
+        self.command(Command::new("all"))?;
+        self.wait_ready()?;
+        unsafe {
+            (self.ui.api.debug_set_menu_autoclose)(0);
+        }
+        self.context(314., 200.)?;
+        self.wait_ready()?;
+        self.popup_shot(out, "multi-menu")?;
+        unsafe {
+            (self.ui.api.menu_close)(self.ui.win);
+        }
+        if self.view["selected"] != 3 {
+            return Err("右键丢失多选".into());
+        }
+        unsafe {
+            (self.ui.api.debug_set_menu_autoclose)(0);
+        }
+        self.context(414., 440.)?;
+        self.wait_ready()?;
+        self.popup_shot(out, "blank-menu")?;
+        unsafe {
+            (self.ui.api.menu_close)(self.ui.win);
+        }
+        if self.view["selected"] != 0 {
+            return Err("空白右键未清空选择".into());
         }
         Ok(())
     }

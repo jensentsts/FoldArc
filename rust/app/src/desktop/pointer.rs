@@ -14,6 +14,9 @@ pub(super) struct Pointer {
     tab: Option<(i32, i32, usize)>,
 }
 impl Pointer {
+    pub(super) fn dragging(&self) -> bool {
+        self.resizing.is_some() || self.press.is_some() || self.tab.is_some()
+    }
     pub fn clear(&mut self) {
         self.press = None;
         self.hot = None;
@@ -21,7 +24,7 @@ impl Pointer {
     }
 }
 impl Rect {
-    fn inside(&self, x: f32, y: f32) -> bool {
+    pub(super) fn inside(&self, x: f32, y: f32) -> bool {
         x >= self.l && x < self.r && y >= self.t && y < self.b
     }
 }
@@ -34,7 +37,7 @@ impl Window {
             (pt.x as f32 / dpi, pt.y as f32 / dpi)
         }
     }
-    fn bounds(&self, key: &CStr) -> Rect {
+    pub(super) fn bounds(&self, key: &CStr) -> Rect {
         unsafe { (self.ui.api.widget_get_rect)(self.ui.find(key)) }
     }
     pub(super) fn child(&self, parent: &CStr, key: &str) -> Rect {
@@ -90,210 +93,11 @@ impl Window {
         }
         None
     }
-    fn item_path(&self, row: &Value) -> PathBuf {
+    pub(super) fn item_path(&self, row: &Value) -> PathBuf {
         if let Some(p) = row["path"].as_str().filter(|p| !p.is_empty()) {
             return p.into();
         }
         PathBuf::from(self.get("target")).join(row["name"].as_str().unwrap_or_default())
-    }
-    fn open_location(&mut self, p: PathBuf) -> Result<()> {
-        self.command(Command::open(vec![p]))
-    }
-    fn location_menu(&mut self, p: PathBuf) -> Result<()> {
-        match shell::menu(
-            self.ui.hwnd,
-            &[
-                "打开",
-                "在资源管理器中打开",
-                "",
-                "复制路径",
-                "属性\tAlt+Enter",
-            ],
-        ) {
-            1 => self.open_location(p),
-            2 => shell::open_external(self.ui.hwnd, &p),
-            4 => shell::copy_text(self.ui.hwnd, &p.to_string_lossy()),
-            5 => fileops::properties(&[p]),
-            _ => Ok(()),
-        }
-    }
-    fn context(&mut self, x: f32, y: f32) -> Result<()> {
-        let owner = self.ui.hwnd;
-        if let Some(node) = self
-            .hit("tree", x, y, false)
-            .or_else(|| self.hit("drives", x, y, false))
-        {
-            let id = node["id"].as_u64().unwrap_or_default() as usize;
-            if node["op"] == "shelf" {
-                let key = node["path"].as_str().unwrap_or_default().to_owned();
-                return match shell::menu(owner, &["打开", "插件设置"]) {
-                    1 => self.command(Command {
-                        value: key,
-                        ..Command::new("shelf")
-                    }),
-                    2 => self.enter_settings(5),
-                    _ => Ok(()),
-                };
-            }
-            if node["op"] == "switch" {
-                let path = PathBuf::from(node["path"].as_str().unwrap_or_default());
-                let mut items = vec![
-                    if node["icon"] == "folder" {
-                        "切换到此文件夹"
-                    } else {
-                        "切换到此压缩包"
-                    },
-                    "新建压缩包",
-                    "关闭",
-                    "重命名标签",
-                ];
-                if path.is_absolute() {
-                    items.extend(["", "复制路径", "打开所在目录", "属性"]);
-                }
-                return match shell::menu(owner, &items) {
-                    1 => self.command(Command {
-                        id,
-                        ..Command::new("switch")
-                    }),
-                    2 => self.command(Command::new("new")),
-                    3 => self.command(Command {
-                        id,
-                        ..Command::new("close")
-                    }),
-                    4 => {
-                        if self.view["tab"] == id {
-                            self.edit("renameRoot")
-                        } else {
-                            self.command(Command {
-                                id,
-                                ..Command::new("switch")
-                            })?;
-                            self.queued = Some(Command {
-                                value: "renameRoot".into(),
-                                ..Command::new("edit")
-                            });
-                            Ok(())
-                        }
-                    }
-                    6 => shell::copy_text(owner, &path.to_string_lossy()),
-                    7 => self.open_location(path.parent().ok_or("没有上级目录")?.to_owned()),
-                    8 => fileops::properties(&[path]),
-                    _ => Ok(()),
-                };
-            }
-            if node["op"] == "computer" {
-                return self.command(Command::new("computer"));
-            }
-            if node["op"] == "enter" {
-                return self.command(Command {
-                    id,
-                    ..Command::new("enter")
-                });
-            }
-            if let Some(path) = node["path"].as_str().filter(|s| !s.is_empty()) {
-                return self.location_menu(path.into());
-            }
-        }
-        if self.tree && self.bounds(c"treeScroll").inside(x, y) {
-            return match shell::menu(owner, &["新建压缩包", "打开文件…", "打开文件夹…"])
-            {
-                n @ 1..=3 => self.command(Command::new(["new", "open", "folder"][n - 1])),
-                _ => Ok(()),
-            };
-        }
-        if self.is("computer") {
-            return match shell::menu(owner, &["刷新\tF5", "打开文件夹…", "新建压缩包"])
-            {
-                n @ 1..=3 => self.command(Command::new(["refresh", "folder", "new"][n - 1])),
-                _ => Ok(()),
-            };
-        }
-        if let Some(row) = self.hit("rows", x, y, true) {
-            let id = row["id"].as_u64().unwrap_or_default() as usize;
-            let local = self.is("local");
-            let dir = row["icon"] == "folder";
-            let multi = row["selected"] == true && self.view["selected"].as_u64().unwrap_or(0) > 1;
-            if row["selected"] != true {
-                self.command(Command {
-                    id,
-                    ..Command::new("select")
-                })?;
-            }
-            let mut choices = Vec::new();
-            if !multi {
-                choices.push(("打开\tEnter", "enter"));
-            }
-            if local && !dir {
-                choices.push(("以压缩包打开", "asArchive"));
-            }
-            if local {
-                choices.extend([
-                    ("压缩所选…", "compress"),
-                    ("", ""),
-                    ("剪切\tCtrl+X", "cutFiles"),
-                    ("复制\tCtrl+C", "copyFiles"),
-                    ("复制路径", "copySelectedPaths"),
-                ]);
-            } else if self.is("saved") {
-                choices.push(("复制\tCtrl+C", "copyFiles"));
-                choices.extend([("解压到…", "extract"), ("校验压缩包", "test")]);
-            }
-            if self.cfg["Station"] == true && self.get("shelfID") != "station" {
-                choices.push(("放入中转站", "intoShelf"));
-            }
-            if self.is("ShelfTop") {
-                choices.retain(|(_, op)| *op != "cutFiles");
-            }
-            if local || !self.is("locked") {
-                choices.push(("", ""));
-                if !multi {
-                    choices.push(("重命名\tF2", "renameItem"));
-                }
-                choices.push((
-                    if self.is("ShelfTop") {
-                        "移除记录\tDel"
-                    } else {
-                        "删除\tDel"
-                    },
-                    if local { "deleteLocal" } else { "remove" },
-                ));
-            }
-            choices.extend([("", ""), ("属性\tAlt+Enter", "properties")]);
-            let n = shell::menu(owner, &choices.iter().map(|t| t.0).collect::<Vec<_>>());
-            if n > 0 {
-                return self.command(Command {
-                    id,
-                    ..Command::new(choices[n - 1].1)
-                });
-            }
-            return Ok(());
-        }
-        if self.is("canUp") && self.bounds(c"parent").inside(x, y) {
-            return self.command(Command::new("up"));
-        }
-        let mut items = vec![("查看与排序", "viewMenu"), ("刷新\tF5", "refresh")];
-        if self.view["Shelf"] == 2 {
-            items.extend([("放入文件…", "shelfAdd"), ("粘贴\tCtrl+V", "paste")]);
-        } else if !self.is("locked") && !self.is("ShelfTop") {
-            items.extend([("新建…", "newMenu"), ("粘贴\tCtrl+V", "paste")]);
-        }
-        items.extend([
-            ("", ""),
-            ("全选\tCtrl+A", "all"),
-            ("反选", "invert"),
-            ("复制路径", "copyPath"),
-        ]);
-        if self.is("local") && !self.is("ShelfTop") {
-            if !self.is("pinned") {
-                items.push(("将文件夹加入工作台", "pin"));
-            }
-            items.push(("在资源管理器中打开", "showFolder"));
-        }
-        let n = shell::menu(owner, &items.iter().map(|t| t.0).collect::<Vec<_>>());
-        if n > 0 {
-            self.command(Command::new(items[n - 1].1))?;
-        }
-        Ok(())
     }
     fn grip(&self, x: f32, y: f32) -> Option<(&'static str, i32)> {
         if y < 114.0 || y > self.height as f32 - 27. {
@@ -361,7 +165,9 @@ impl Window {
             }
             return Ok(true);
         }
-        if self.challenge.is_some()
+        if self.dialog.is_some()
+            || !self.panel.is_empty()
+            || self.challenge.is_some()
             || self.settings
             || self.is("home")
             || self.editing
@@ -386,7 +192,9 @@ impl Window {
             return Ok(true);
         }
         match msg.message {
-            WM_RBUTTONUP if y >= 118.0 && (!self.peek || !self.bounds(c"picture").inside(x, y)) => {
+            WM_RBUTTONUP
+                if y >= 78.0 && (!self.peek || !self.bounds(c"inspector").inside(x, y)) =>
+            {
                 self.context(x, y)?;
                 return Ok(true);
             }

@@ -1,5 +1,6 @@
 //! Streaming readers. Never construct an output path from a member name
 //! without validation. Selecting a file uses its stream position, not its name.
+pub mod outline;
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{rar, stream};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Password};

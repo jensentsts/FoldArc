@@ -29,6 +29,23 @@ type DropPath = extern "C" fn(H, Wide, Data);
 type Key = extern "C" fn(H, i32, Data);
 type Close = extern "C" fn(H, Data) -> i32;
 type Resize = extern "C" fn(H, i32, i32, Data);
+type Draw = extern "C" fn(H, Data, Rect, Data);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
 
 macro_rules! table {
     ($($name:ident($($arg:ty),*) $(-> $out:ty)?;)+) => {
@@ -68,6 +85,9 @@ table! {
     gh_img_view_set_wheel_zoom_enabled(H,i32);
     gh_img_view_set_wheel_zoom_smooth_ms(H,f32);
     page_root(H)->H;
+    page_menu(H,Text)->H;
+    menu_show(H,H,f32,f32);
+    menu_close(H);
     page_prepare_window(H,*const c_void)->H;
     page_set_json(H,Text,Text)->i32;
     page_last_error(H)->Text;
@@ -89,6 +109,12 @@ table! {
     window_on_drop(H,DropPath,Data);
     window_focus_widget(H,H);
     titlebar_set_title(H,Wide);
+    titlebar_set_title_weight(H,i32);
+    widget_set_rect(H,Rect);
+    custom_on_draw(H,Draw,Data);
+    draw_bitmap(Data,*const u8,i32,i32,i32,Rect);
+    draw_polyline(Data,*const Point,i32,Color,f32,i32);
+    draw_fill_quad(Data,*const Point,Color);
     widget_set_visible(H,i32);
     titlebar_set_icon_pixels(H,*const c_void,i32,i32);
     titlebar_add_caption_button(H,Wide)->H;
@@ -116,6 +142,10 @@ table! {
     foldarc_theme_switch(H,H,i32);
     debug_scroll_set(H,f32)->i32;
     debug_screenshot(H,Wide)->i32;
+    debug_screenshot_menu(H,Wide)->i32;
+    debug_menu_click_id(H,i32)->i32;
+    debug_menu_item_count(H)->i32;
+    debug_set_menu_autoclose(i32);
     debug_pump()->i32;
     debug_click(H,H)->i32;
     debug_double_click(H,H)->i32;

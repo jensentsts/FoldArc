@@ -13,6 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 pub const WAKE: u32 = WM_APP + 481;
 pub enum Content {
+    Outline(Box<super::archive_preview::Outline>),
     Text(String),
     Image { w: u32, h: u32, pixels: Vec<u8> },
     Note(String),
@@ -44,6 +45,9 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
                 p.pause();
             }
         }
+    }
+    if let Some(outline) = super::archive_preview::inspect(&preview, cancel) {
+        return Ok(outline);
     }
     let bytes = preview.bytes(cancel)?;
     cancel.check()?;
@@ -106,6 +110,7 @@ pub enum Answer {
 type Request = (Command, Cancel);
 type Read = (u64, Preview, Option<Renderer>, Cancel);
 pub struct Workers {
+    pub(super) icons: super::icons::Icons,
     actions: mpsc::SyncSender<Request>,
     pub answers: mpsc::Receiver<Answer>,
     next: Arc<Mutex<Option<Read>>>,
@@ -191,6 +196,7 @@ impl Workers {
                 }
             })?;
         Ok(Self {
+            icons: super::icons::Icons::new(hwnd),
             actions,
             answers,
             next,

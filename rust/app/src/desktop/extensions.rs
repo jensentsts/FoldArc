@@ -88,22 +88,26 @@ impl Window {
         if paths.len() > 16 {
             return Err("每次最多添加 16 个插件".into());
         }
-        for path in paths {
-            let data = plugins::read(&path)?;
-            let p = plugins::inspect(&data)?;
-            if shell::confirm(
-                self.ui.hwnd,
-                &format!(
-                    "要添加「{}」吗？\n{}\n\n安装后默认关闭。",
-                    p.name(),
-                    p.description()
-                ),
-            ) {
-                self.registry.add(&data)?;
-                self.sync_plugins()?;
-            }
-        }
-        Ok(())
+        let mut remaining = paths.into_iter();
+        let Some(path) = remaining.next() else {
+            return Ok(());
+        };
+        let data = plugins::read(&path)?;
+        let p = plugins::inspect(&data)?;
+        let title = format!("要添加「{}」吗？", p.name());
+        let detail = p.description();
+        self.ask(
+            "plugin",
+            [&title, &detail, "安装后默认关闭。"],
+            ["添加", "", "", ""],
+            move |w, n| {
+                if n == 1 {
+                    w.registry.add(&data)?;
+                    w.sync_plugins()?;
+                }
+                w.install_plugins(remaining.collect())
+            },
+        )
     }
     pub(super) fn plugin_action(&mut self, cmd: &Command) -> Result<()> {
         let key = cmd.value.as_str();
@@ -118,13 +122,13 @@ impl Window {
             }
             "removePlugin" if let Some(p) = provider => {
                 let installed = self.cfg[p.removed] != true;
-                if installed
-                    && !shell::confirm(
-                        owner,
-                        &format!("卸载「{}」？\n可随时离线重新安装。", p.name),
-                    )
-                {
-                    return Ok(());
+                if installed && !cmd.confirmed {
+                    return self.confirm_plugin(
+                        cmd,
+                        &format!("卸载「{}」？", p.name),
+                        "可随时离线重新安装。",
+                        "卸载",
+                    );
                 }
                 self.cfg[p.removed] = json!(installed);
                 self.cfg[p.option] = json!(false);
@@ -138,20 +142,28 @@ impl Window {
                     ("History", "HistoryRemoved")
                 };
                 let installed = self.cfg[removed] != true;
-                if installed
-                    && !shell::confirm(owner, "卸载此插件？\n已有数据会保留，可随时离线重新安装。")
-                {
-                    return Ok(());
+                if installed && !cmd.confirmed {
+                    return self.confirm_plugin(
+                        cmd,
+                        "卸载此插件？",
+                        "已有数据会保留，可随时离线重新安装。",
+                        "卸载",
+                    );
                 }
                 self.cfg[enabled] = json!(false);
                 self.cfg[removed] = json!(installed);
             }
             "removePlugin" => {
                 let name = self.registry.get(key)?.plugin.name();
-                if shell::confirm(owner, &format!("卸载「{name}」？\n将保留已经收集的文件。"))
-                {
-                    self.registry.uninstall(key)?;
+                if !cmd.confirmed {
+                    return self.confirm_plugin(
+                        cmd,
+                        &format!("卸载「{name}」？"),
+                        "将保留已经收集的文件。",
+                        "卸载",
+                    );
                 }
+                self.registry.uninstall(key)?;
             }
             "pluginToggle" if matches!(key, "station" | "clipboard") => {
                 let prop = if key == "station" {
@@ -160,33 +172,21 @@ impl Window {
                     "History"
                 };
                 let enable = self.cfg[prop] != true;
-                if enable
-                    && key == "clipboard"
-                    && !shell::confirm(
-                        owner,
-                        "开启剪切板历史？\n\n只记录开启后复制的内容，可能包含敏感信息。记录保存在本机，未加密。",
-                    )
-                {
-                    self.ui.set(c"cfg", &self.cfg)?;
-                    return Ok(());
+                if enable && key == "clipboard" && !cmd.confirmed {
+                    return self.confirm_plugin(
+                        cmd,
+                        "开启剪切板历史？",
+                        "只记录开启后复制的内容，可能包含敏感信息。记录保存在本机，未加密。",
+                        "开启",
+                    );
                 }
                 self.cfg[prop] = json!(enable);
             }
             "pluginToggle" => {
                 let p = self.registry.get(key)?;
                 let want = !p.active();
-                if want
-                    && matches!(p.plugin, Extension::Preview(_))
-                    && !shell::confirm(
-                        owner,
-                        &format!(
-                            "允许「{}」预览 {} 文件？\n\n此插件将在独立进程读取匹配文件开头最多 256 KiB。请确认你信任它的来源。",
-                            p.plugin.name(),
-                            p.plugin.description()
-                        ),
-                    )
-                {
-                    return self.sync_plugins();
+                if want && matches!(p.plugin, Extension::Preview(_)) && !cmd.confirmed {
+                    return self.confirm_plugin(cmd,&format!("允许「{}」预览文件？",p.plugin.name()),&format!("{}。此插件将在独立进程读取匹配文件开头最多 256 KiB，请确认你信任它的来源。",p.plugin.description()),"允许");
                 }
                 self.registry.enable(key, want)?;
             }

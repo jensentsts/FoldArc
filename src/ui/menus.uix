@@ -1,0 +1,187 @@
+<menu id="ctx_items" defer-items="true">
+ <menuitem id="1101" v-if="ctx.single" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1102" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'asArchive')"><!--@zip--><label>以压缩包打开</label></menuitem>
+ <menuitem id="1103" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
+ <menuitem id="1104" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <separator/>
+ <menuitem id="1105" shortcut="Ctrl+X" @click="doIt('context',0,'cutFiles')"><!--@cut--><label>剪切</label></menuitem>
+ <menuitem id="1106" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@copy--><label>复制</label></menuitem>
+ <menuitem id="1107" v-if="ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
+ <menuitem id="1108" shortcut="Del" @click="doIt('context',0,'deleteLocal')"><!--@trash--><label>{{cfg.DeleteMode==2?'永久删除…':cfg.DeleteMode==1?'移入回收站':'删除'}}</label></menuitem>
+ <separator/>
+ <menu><!--@list--><label>整理</label>
+ <menuitem id="1109" @click="doIt('context',0,'copySelectedPaths')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1110" @click="doIt('context',0,'copyNames')"><!--@text--><label>复制文件名</label></menuitem>
+ <separator/>
+ <menuitem id="1111" @click="doIt('context',0,'copyTo')"><!--@copy--><label>复制到文件夹…</label></menuitem>
+ <menuitem id="1112" @click="doIt('context',0,'moveTo')"><!--@cut--><label>移动到文件夹…</label></menuitem>
+ <menuitem id="1113" v-if="cfg.Station" @click="doIt('context',0,'intoShelf')"><!--@station--><label>放入中转站</label></menuitem>
+ </menu>
+ <menuitem id="1114" @click="doIt('context',0,'compress')"><!--@box--><label>压缩所选…</label></menuitem>
+ <menuitem id="1115" shortcut="Alt+Enter" @click="doIt('context',0,'properties')"><!--@info--><label>属性</label></menuitem>
+ <menu><!--@grid--><label>更多</label>
+ <menuitem id="1116" v-if="ctx.single&&(ctx.folder||ctx.archive)" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
+ <menuitem id="1117" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
+ <menuitem id="1118" @click="doIt('context',0,'showFolder')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+ <menuitem id="1119" v-if="cfg.DeleteMode!=2" shortcut="Shift+Del" @click="doIt('context',0,'permanentMenu')"><!--@trash--><label>永久删除…</label></menuitem>
+ </menu>
+</menu>
+<menu id="ctx_background" defer-items="true">
+ <menuitem id="1120" @click="doIt('context',0,'newMenu')"><!--@newCircle--><label>新建…</label></menuitem>
+ <menuitem id="1121" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="1122" shortcut="Ctrl+Z" @click="doIt('context',0,'undoDelete')"><!--@back--><label>撤销删除</label></menuitem>
+ <separator/>
+ <menuitem id="1123" @click="doIt('context',0,'viewMenu')"><!--@grid--><label>视图与列设置</label></menuitem>
+ <menu><!--@density--><label>排序</label>
+ <menuitem id="1124" @click="doIt('context',0,'sortName')"><!--@text--><label>名称</label></menuitem>
+ <menuitem id="1125" @click="doIt('context',0,'sortDate')"><!--@restore--><label>修改时间</label></menuitem>
+ <menuitem id="1126" @click="doIt('context',0,'sortType')"><!--@grid--><label>类型</label></menuitem>
+ <menuitem id="1127" @click="doIt('context',0,'sortSize')"><!--@columns--><label>大小</label></menuitem>
+ <separator/>
+ <menuitem id="1128" @click="doIt('context',0,'sortAsc')"><!--@up--><label>升序</label></menuitem>
+ <menuitem id="1129" @click="doIt('context',0,'sortDesc')"><!--@down--><label>降序</label></menuitem>
+ </menu>
+ <menuitem id="1130" shortcut="F5" @click="doIt('context',0,'refresh')"><!--@restore--><label>刷新</label></menuitem>
+ <menu><!--@check--><label>选择项目</label>
+ <menuitem id="1131" shortcut="Ctrl+A" @click="doIt('context',0,'all')"><!--@check--><label>全选</label></menuitem>
+ <menuitem id="1132" @click="doIt('context',0,'invert')"><!--@invert--><label>反选</label></menuitem>
+ <menuitem id="1133" @click="doIt('context',0,'none')"><!--@close--><label>取消选择</label></menuitem>
+ </menu>
+ <separator/>
+ <menuitem id="1134" shortcut="Alt+Enter" @click="doIt('context',0,'folderProps')"><!--@info--><label>属性</label></menuitem>
+ <menu><!--@grid--><label>更多</label>
+ <menuitem id="1135" @click="doIt('context',0,'copyPath')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1136" @click="doIt('context',0,'pin')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
+ <menuitem id="1137" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在系统文件管理器中打开</label></menuitem>
+ </menu>
+</menu>
+<menu id="ctx_target" defer-items="true">
+ <menuitem id="1138" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1139" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
+ <menuitem id="1140" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
+ <separator/>
+ <menuitem id="1141" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1142" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <separator/>
+ <menuitem id="1143" shortcut="Alt+Enter" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
+ <menuitem id="1144" @click="doIt('context',0,'exploreTarget')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+</menu>
+<menu id="ctx_treeBlank" defer-items="true">
+ <menuitem id="1145" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@box--><label>新建压缩包</label></menuitem>
+ <menuitem id="1146" shortcut="Ctrl+O" @click="doIt('context',0,'open')"><!--@folder--><label>打开文件…</label></menuitem>
+ <menuitem id="1147" @click="doIt('context',0,'pinPicker')"><!--@adddir--><label>添加文件夹…</label></menuitem>
+ <separator/>
+ <menuitem id="1148" @click="doIt('context',0,'pluginSettings')"><!--@gear--><label>插件设置</label></menuitem>
+</menu>
+<menu id="ctx_computer" defer-items="true">
+ <menuitem id="1149" @click="doIt('context',0,'computer')"><!--@display--><label>此电脑</label></menuitem>
+ <menuitem id="1150" shortcut="F5" @click="doIt('context',0,'refresh')"><!--@restore--><label>刷新</label></menuitem>
+ <separator/>
+ <menuitem id="1151" shortcut="Ctrl+O" @click="doIt('context',0,'open')"><!--@folder--><label>打开文件…</label></menuitem>
+ <menuitem id="1152" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@box--><label>新建压缩包</label></menuitem>
+ <menuitem id="1153" @click="doIt('context',0,'systemPC')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+</menu>
+<menu id="ctx_root" defer-items="true">
+ <menuitem id="1154" @click="doIt('context',0,'openTarget')"><!--@list--><label>切换到此标签</label></menuitem>
+ <menuitem id="1155" @click="doIt('context',0,'renameTab')"><!--@rename--><label>重命名标签</label></menuitem>
+ <menuitem id="1156" shortcut="Ctrl+W" @click="doIt('context',0,'closeTab')"><!--@close--><label>关闭</label></menuitem>
+ <menuitem id="1157" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@newCircle--><label>新建压缩包</label></menuitem>
+ <separator/>
+ <menuitem id="1158" v-if="ctx.real" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
+ <menuitem id="1159" v-if="ctx.real" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1160" v-if="ctx.real" @click="doIt('context',0,'openParent')"><!--@folder--><label>打开所在目录</label></menuitem>
+ <menuitem id="1161" v-if="ctx.real&&cfg.Station" @click="doIt('context',0,'sendRoot')"><!--@station--><label>放入中转站</label></menuitem>
+ <menuitem id="1162" v-if="ctx.real" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
+</menu>
+<menu id="ctx_shelfRoot" defer-items="true">
+ <menuitem id="1163" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1164" @click="doIt('context',0,'pluginSettings')"><!--@gear--><label>插件设置</label></menuitem>
+</menu>
+<menu id="ctx_branch" defer-items="true">
+ <menuitem id="1165" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开文件夹</label></menuitem>
+ <menuitem id="1166" @click="doIt('context',0,'copyBranch')"><!--@copy--><label>复制路径</label></menuitem>
+</menu>
+<menu id="ctx_parent" defer-items="true">
+ <menuitem id="1167" shortcut="Backspace" @click="doIt('context',0,'up')"><!--@up--><label>上一级</label></menuitem>
+</menu>
+<menu id="ctx_collection" defer-items="true">
+ <menuitem id="1168" v-if="ctx.single&&v.Shelf==1" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@paste--><label>还原到剪切板</label></menuitem>
+ <menuitem id="1169" v-if="ctx.single" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
+ <menuitem id="1170" v-if="ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
+ <menuitem id="1171" @click="doIt('context',0,'copyRecord')"><!--@copy--><label>复制文件</label></menuitem>
+ <menuitem id="1172" @click="doIt('context',0,'copySelectedPaths')"><!--@text--><label>复制路径</label></menuitem>
+ <menuitem id="1173" v-if="cfg.Station&&v.Shelf!=2" @click="doIt('context',0,'intoShelf')"><!--@station--><label>放入中转站</label></menuitem>
+ <menuitem id="1174" @click="doIt('context',0,'compress')"><!--@box--><label>压缩所选…</label></menuitem>
+ <separator/>
+ <menuitem id="1175" shortcut="Del" @click="doIt('context',0,'deleteLocal')"><!--@trash--><label>移除记录…</label></menuitem>
+ <menuitem id="1176" shortcut="Alt+Enter" @click="doIt('context',0,'properties')"><!--@info--><label>属性</label></menuitem>
+</menu>
+<menu id="ctx_collectionEmpty" defer-items="true">
+ <menuitem id="1177" v-if="v.Shelf!=1" @click="doIt('context',0,'shelfAdd')"><!--@plus--><label>放入文件或文件夹…</label></menuitem>
+ <menuitem id="1178" v-if="v.Shelf!=1" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="1179" @click="doIt('context',0,'viewMenu')"><!--@grid--><label>视图与列设置</label></menuitem>
+ <menu><!--@density--><label>排序</label>
+ <menuitem id="1180" @click="doIt('context',0,'sortName')"><!--@text--><label>名称</label></menuitem>
+ <menuitem id="1181" @click="doIt('context',0,'sortDate')"><!--@restore--><label>修改时间</label></menuitem>
+ <menuitem id="1182" @click="doIt('context',0,'sortType')"><!--@grid--><label>类型</label></menuitem>
+ <menuitem id="1183" @click="doIt('context',0,'sortSize')"><!--@columns--><label>大小</label></menuitem>
+ <separator/>
+ <menuitem id="1184" @click="doIt('context',0,'sortAsc')"><!--@up--><label>升序</label></menuitem>
+ <menuitem id="1185" @click="doIt('context',0,'sortDesc')"><!--@down--><label>降序</label></menuitem>
+ </menu>
+ <menuitem id="1186" shortcut="F5" @click="doIt('context',0,'refresh')"><!--@restore--><label>刷新</label></menuitem>
+ <menu><!--@check--><label>选择项目</label>
+ <menuitem id="1187" shortcut="Ctrl+A" @click="doIt('context',0,'all')"><!--@check--><label>全选</label></menuitem>
+ <menuitem id="1188" @click="doIt('context',0,'invert')"><!--@invert--><label>反选</label></menuitem>
+ <menuitem id="1189" @click="doIt('context',0,'none')"><!--@close--><label>取消选择</label></menuitem>
+ </menu>
+ <separator/>
+ <menuitem id="1190" @click="doIt('context',0,'pluginSettings')"><!--@gear--><label>插件设置</label></menuitem>
+</menu>
+<menu id="ctx_member" defer-items="true">
+ <menuitem id="1191" v-if="ctx.single" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1192" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
+ <menuitem id="1193" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@copy--><label>复制</label></menuitem>
+ <menuitem id="1194" @click="doIt('context',0,'copyNames')"><!--@text--><label>复制文件名</label></menuitem>
+ <menuitem id="1195" v-if="cfg.Station" @click="doIt('context',0,'intoShelf')"><!--@station--><label>放入中转站</label></menuitem>
+ <separator/>
+ <menuitem id="1196" v-if="v.saved" @click="doIt('context',0,'extract')"><!--@extract--><label>解压到…</label></menuitem>
+ <menuitem id="1197" v-if="v.saved" @click="doIt('context',0,'test')"><!--@verify--><label>测试压缩包</label></menuitem>
+ <menuitem id="1198" v-if="v.locked" @click="doIt('context',0,'lock')"><!--@lock--><label>解锁编辑</label></menuitem>
+ <menuitem id="1199" v-if="!v.locked&&ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
+ <menuitem id="1200" v-if="!v.locked" shortcut="Del" @click="doIt('context',0,'remove')"><!--@trash--><label>从压缩包移除</label></menuitem>
+ <menuitem id="1201" shortcut="Alt+Enter" @click="doIt('context',0,'properties')"><!--@info--><label>属性</label></menuitem>
+</menu>
+<menu id="ctx_archiveEmpty" defer-items="true">
+ <menuitem id="1202" v-if="v.locked" @click="doIt('context',0,'lock')"><!--@lock--><label>解锁编辑</label></menuitem>
+ <menuitem id="1203" v-if="!v.locked" @click="doIt('context',0,'newMenu')"><!--@newCircle--><label>新建…</label></menuitem>
+ <menuitem id="1204" v-if="!v.locked" @click="doIt('context',0,'add')"><!--@plus--><label>添加文件或文件夹…</label></menuitem>
+ <menuitem id="1205" v-if="!v.locked" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="1206" v-if="!v.locked" shortcut="Ctrl+S" @click="doIt('context',0,'save')"><!--@box--><label>保存压缩包</label></menuitem>
+ <menuitem id="1207" v-if="v.saved" @click="doIt('context',0,'extract')"><!--@extract--><label>解压到…</label></menuitem>
+ <menuitem id="1208" v-if="v.saved" @click="doIt('context',0,'test')"><!--@verify--><label>测试压缩包</label></menuitem>
+ <separator/>
+ <menuitem id="1209" @click="doIt('context',0,'viewMenu')"><!--@grid--><label>视图与列设置</label></menuitem>
+ <menu><!--@density--><label>排序</label>
+ <menuitem id="1210" @click="doIt('context',0,'sortName')"><!--@text--><label>名称</label></menuitem>
+ <menuitem id="1211" @click="doIt('context',0,'sortDate')"><!--@restore--><label>修改时间</label></menuitem>
+ <menuitem id="1212" @click="doIt('context',0,'sortType')"><!--@grid--><label>类型</label></menuitem>
+ <menuitem id="1213" @click="doIt('context',0,'sortSize')"><!--@columns--><label>大小</label></menuitem>
+ <separator/>
+ <menuitem id="1214" @click="doIt('context',0,'sortAsc')"><!--@up--><label>升序</label></menuitem>
+ <menuitem id="1215" @click="doIt('context',0,'sortDesc')"><!--@down--><label>降序</label></menuitem>
+ </menu>
+ <menu><!--@check--><label>选择项目</label>
+ <menuitem id="1216" shortcut="Ctrl+A" @click="doIt('context',0,'all')"><!--@check--><label>全选</label></menuitem>
+ <menuitem id="1217" @click="doIt('context',0,'invert')"><!--@invert--><label>反选</label></menuitem>
+ <menuitem id="1218" @click="doIt('context',0,'none')"><!--@close--><label>取消选择</label></menuitem>
+ </menu>
+ <menuitem id="1219" @click="doIt('context',0,'copyPath')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1220" shortcut="Alt+Enter" @click="doIt('context',0,'properties')"><!--@info--><label>属性</label></menuitem>
+</menu>
+<menu id="ctx_path" defer-items="true">
+ <menuitem id="1221" shortcut="Ctrl+L" @click="doIt('context',0,'location')"><!--@rename--><label>编辑路径</label></menuitem>
+ <menuitem id="1222" @click="doIt('context',0,'copyPath')"><!--@copy--><label>复制路径</label></menuitem>
+ <menuitem id="1223" v-if="v.crumbs.length>1" @click="doIt('context',0,'parentsMenu')"><!--@up--><label>上级目录</label></menuitem>
+ <menuitem id="1224" v-if="v.local&&!v.ShelfTop" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+</menu>

@@ -6,6 +6,13 @@ impl Book {
     pub(super) fn reload(&mut self, focus: &[String], cancel: &Cancel) -> Result<()> {
         let path = self.index.relative(self.dir);
         let next = Catalog::open(&self.index.location, &self.password, cancel)?;
+        if (self.index.format == Format::Folder) != (next.format == Format::Folder) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotADirectory,
+                "当前路径的文件类型已改变",
+            )
+            .into());
+        }
         self.dir = next.directory(&path).unwrap_or(ROOT);
         self.counts = counts(&next);
         self.index = Arc::new(next);
@@ -83,6 +90,60 @@ impl Book {
     }
 }
 impl Session {
+    // The proposed destination does not make a draft a saved archive.
+    // Its real output remains subject to the usual no-clobber save checks.
+    pub(super) fn suggest_destination(
+        &self,
+        paths: &[PathBuf],
+        cancel: &Cancel,
+    ) -> Result<(String, Option<PathBuf>)> {
+        let ordinary = |p: &Path| {
+            p.is_absolute()
+                && !self.providers.iter().any(|s| p.starts_with(&s.root))
+                && !self.exports.iter().any(|d| p.starts_with(d.path()))
+                && !self.tabs.iter().any(|b| {
+                    b.nested.is_some()
+                        && b.index
+                            .location
+                            .parent()
+                            .is_some_and(|dir| p.starts_with(dir))
+                })
+        };
+        let source = paths.iter().find(|p| ordinary(p));
+        let parent = source
+            .and_then(|p| p.parent())
+            .or_else(|| self.local_dir())
+            .or_else(|| self.local.as_ref().map(|b| b.index.location.as_path()))
+            .filter(|dir| ordinary(dir));
+        let stem = match source {
+            Some(path) if paths.len() == 1 && path.is_dir() => path.file_name(),
+            Some(path) if paths.len() == 1 => path.file_stem(),
+            Some(_) => parent.and_then(Path::file_name),
+            None => None,
+        }
+        .and_then(|s| s.to_str())
+        .filter(|s| component(s).is_ok())
+        .unwrap_or("新建压缩包");
+        for n in 1..=10_000 {
+            cancel.check()?;
+            let name = if n == 1 {
+                format!("{stem}.zip")
+            } else {
+                format!("{stem} ({n}).zip")
+            };
+            if self
+                .tabs
+                .iter()
+                .any(|t| t.title().eq_ignore_ascii_case(&name))
+                || parent.is_some_and(|dir| fs::symlink_metadata(dir.join(&name)).is_ok())
+            {
+                continue;
+            }
+            return Ok((name, parent.map(Path::to_owned)));
+        }
+        Err("请先清理同名文件或更换目录".into())
+    }
+
     pub fn selected_paths(&self) -> Result<Vec<PathBuf>> {
         let b = self.active().ok_or("请选择文件或目录")?;
         if b.index.format != Format::Folder || b.selected.is_empty() {

@@ -22,13 +22,19 @@ impl Window {
         if choice.is_none() && paths.iter().all(|p| p.parent() == Some(dest.as_path())) {
             return Ok(());
         }
-        let moving = match choice {
-            Some(v) => v,
-            None => match shell::menu(self.ui.hwnd, &["复制", "移动"]) {
-                1 => false,
-                2 => true,
-                _ => return Ok(()),
-            },
+        let Some(moving) = choice else {
+            let detail = format!("{} 项  →  {}", paths.len(), dest.display());
+            return self.ask(
+                "transfer",
+                ["如何处理这些文件？", &detail, ""],
+                ["复制", "移动", "", ""],
+                move |w, n| {
+                    if n == 0 {
+                        return Ok(());
+                    }
+                    w.transfer_files(paths, dest, Some(n == 2))
+                },
+            );
         };
         if moving && paths.iter().all(|p| p.parent() == Some(dest.as_path())) {
             return Ok(());
@@ -41,18 +47,32 @@ impl Window {
     }
     pub(super) fn local_delete(&mut self, permanent: bool) -> Result<()> {
         if self.is("ShelfTop") {
-            if self.view["selected"] != 0
-                && shell::confirm(self.ui.hwnd, "移除所选记录及其副本？\n原位置的文件将保留。")
-            {
-                return self.dispatch(Command::new("remove"));
+            if self.view["selected"] == 0 {
+                return Ok(());
             }
-            return Ok(());
+            let title = if self.view["Shelf"] == 1 {
+                "删除剪切板记录？"
+            } else {
+                "从中转站移除？"
+            };
+            let detail = self.selected_label();
+            return self.ask(
+                "delete",
+                [title, &detail, "移除所选记录及其副本，原位置的文件将保留。"],
+                ["移除", "", "", ""],
+                |w, n| {
+                    if n == 1 {
+                        return w.dispatch(Command::new("remove"));
+                    }
+                    Ok(())
+                },
+            );
         }
         let paths = self.selected_paths();
         if paths.is_empty() {
             return Ok(());
         }
-        let mut mode = if permanent {
+        let mode = if permanent {
             2
         } else {
             self.cfg["DeleteMode"].as_u64().unwrap_or(0).min(2) as usize
@@ -66,39 +86,13 @@ impl Window {
         } else {
             format!("已选 {} 项", paths.len())
         };
-        if mode == 0 && self.cfg["QuickDelete"] != true {
-            mode = match shell::message(
-                self.ui.hwnd,
-                &format!("将 {what} 移入回收站？\n\n选「否」可改为永久删除，随后还会再次确认。"),
-                MB_YESNOCANCEL | MB_ICONQUESTION,
-            ) {
-                IDYES => 1,
-                IDNO => 2,
-                _ => return Ok(()),
-            };
-        } else if mode == 1 && !shell::confirm(self.ui.hwnd, &format!("将 {what} 移入回收站？"))
-        {
-            return Ok(());
+        if mode == 0 && self.cfg["QuickDelete"] == true {
+            return self.dispatch(Command {
+                paths,
+                ..Command::new("deleteLocal")
+            });
         }
-        if mode == 2
-            && !shell::confirm(
-                self.ui.hwnd,
-                &format!("永久删除 {what}？\n将跳过回收站，无法撤销。"),
-            )
-        {
-            return Ok(());
-        }
-        self.dispatch(Command {
-            confirmed: mode == 2,
-            id: mode,
-            paths,
-            ..Command::new("deleteLocal")
-        })
-    }
-    pub(super) fn sync_caption(&self) {
-        for &button in &self.nav {
-            unsafe { (self.ui.api.widget_set_visible)(button, i32::from(!self.settings)) };
-        }
+        self.ask_local_delete(mode, paths, what)
     }
     pub(super) fn quit(&mut self) -> Result<()> {
         if let Some(p) = &self.pending {
@@ -107,16 +101,23 @@ impl Window {
             self.quitting = true;
             return Ok(());
         }
-        if !self.is("hasDirty")
-            || shell::confirm(self.ui.hwnd, "还有未保存的压缩包。\n放弃修改并退出叠卷？")
-        {
-            self.closed = true;
+        if self.is("hasDirty") {
+            return self.ask(
+                "discard",
+                ["放弃修改并退出叠卷？", "还有未保存的压缩包。", ""],
+                ["放弃并退出", "", "", ""],
+                |w, n| {
+                    w.closed = n == 1;
+                    Ok(())
+                },
+            );
         }
+        self.closed = true;
         Ok(())
     }
 
     pub(super) fn dropped(&mut self, paths: Vec<PathBuf>) -> Result<()> {
-        if paths.is_empty() || self.challenge.is_some() {
+        if paths.is_empty() || self.modal_open() {
             return Ok(());
         }
         if self.settings {
@@ -141,7 +142,7 @@ impl Window {
         })
     }
 
-    fn save(&self, mut cmd: Command) -> Result<Option<Command>> {
+    fn save(&mut self, mut cmd: Command) -> Result<Option<Command>> {
         if !self.is("archive") || self.is("locked") {
             return Err("请先关闭压缩包的只读开关".into());
         }
@@ -159,18 +160,30 @@ impl Window {
             && cmd.op == "save"
             && destination == Path::new(target)
         {
-            match shell::message(
-                owner,
-                &format!("覆盖原压缩包？\n{target}\n\n选「否」可另存为。"),
-                MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2,
-            ) {
-                IDYES => {
-                    cmd.confirmed = true;
-                    cmd.paths.push(target.into());
-                }
-                IDNO => {}
-                _ => return Ok(None),
+            let path = PathBuf::from(target);
+            if !cmd.confirmed && !self.overwrite_ok.contains(&path) {
+                let original = target.to_owned();
+                self.ask(
+                    "overwrite",
+                    [
+                        "保存到原压缩包？",
+                        &original,
+                        "本次会话中再次保存此压缩包时不再询问。",
+                    ],
+                    ["确认覆盖", "另存为…", "", ""],
+                    move |w, n| match n {
+                        1 => {
+                            cmd.confirmed = true;
+                            w.command(cmd)
+                        }
+                        2 => w.command(Command::new("saveAs")),
+                        _ => Ok(()),
+                    },
+                )?;
+                return Ok(None);
             }
+            cmd.confirmed = true;
+            cmd.paths.push(path);
         }
         if cmd.paths.is_empty() {
             cmd.paths = shell::files(
@@ -192,11 +205,24 @@ impl Window {
             if cmd.confirmed {
                 return Err("取消加密时请另存为新文件，或输入保存密码".into());
             }
-            if !shell::confirm(owner, "原包有加密文件。确定以不加密的方式保存吗？")
-            {
-                return Ok(None);
-            }
-            cmd.allow_plaintext = true;
+            cmd.level = self.level;
+            self.ask(
+                "overwrite",
+                [
+                    "取消加密并另存为？",
+                    "原压缩包中有加密文件。",
+                    "新文件将不再需要密码。",
+                ],
+                ["取消加密并保存", "", "", ""],
+                move |w, n| {
+                    if n != 1 {
+                        return Ok(());
+                    }
+                    cmd.allow_plaintext = true;
+                    w.dispatch(cmd)
+                },
+            )?;
+            return Ok(None);
         }
         cmd.level = self.level;
         Ok(Some(cmd))
@@ -258,6 +284,49 @@ impl Window {
 
     pub(super) fn command(&mut self, mut cmd: Command) -> Result<()> {
         let owner = self.ui.hwnd;
+        if self.dialog.is_some() {
+            return self.answer(&cmd);
+        }
+        if self.editing && cmd.op == "esc" {
+            cmd.op = "cancelEdit".to_string();
+        }
+        if self.editing
+            && !matches!(
+                cmd.op.as_str(),
+                "esc"
+                    | "cancelEdit"
+                    | "quit"
+                    | "rename"
+                    | "renameRoot"
+                    | "mkdir"
+                    | "newfile"
+                    | "setVolume"
+            )
+        {
+            return Ok(());
+        }
+        if !self.panel.is_empty() {
+            if cmd.op == "esc" || cmd.op == "dismissPanel" {
+                return self.close_panel();
+            }
+            if !matches!(cmd.op.as_str(), "pref" | "sort" | "viewOrder") {
+                self.close_panel()?;
+            }
+        }
+        if cmd.op == "esc" && self.path_edit {
+            return self.end_path();
+        }
+        if cmd.op == "captionOpen" {
+            cmd.op = if self.is("local") && !self.is("ShelfTop") {
+                "folder"
+            } else {
+                "open"
+            }
+            .into();
+        }
+        if self.settings && cmd.op == "back" {
+            cmd.op = "settings".into();
+        }
         if self.challenge.is_some() {
             match cmd.op.as_str() {
                 "esc" | "cancelKey" | "quit" => {
@@ -299,6 +368,7 @@ impl Window {
             .into();
         }
         match cmd.op.as_str() {
+            "answer" => return Ok(()),
             "quit" => return self.quit(),
             "cancel" => {
                 if let Some(p) = &self.pending {
@@ -307,6 +377,7 @@ impl Window {
                 self.queued = None;
                 return Ok(());
             }
+            "dismissPanel" => return self.close_panel(),
             "dismiss" => return self.notice(""),
             "selectParent" => return self.ui.set(c"parentPicked", &true),
             "theme" => return self.preference(if self.dark { 1 } else { 2 }, "theme"),
@@ -326,7 +397,9 @@ impl Window {
             }
             return Ok(());
         }
-        self.notice("")?;
+        if cmd.op != "errorDetails" {
+            self.notice("")?;
+        }
         if !self.settings
             && (cmd.op == "password"
                 || self.is("needsPassword")
@@ -392,6 +465,8 @@ impl Window {
                     | "home"
                     | "bench"
                     | "explore"
+                    | "manager"
+                    | "resume"
                     | "open"
                     | "new"
             )
@@ -399,6 +474,8 @@ impl Window {
             return Ok(());
         }
         match cmd.op.as_str() {
+            "context" => return self.run_context(&cmd.value),
+            "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),
             "copySelectedPaths" => {
@@ -424,18 +501,10 @@ impl Window {
                     }
                     return fileops::properties(&paths);
                 }
-                shell::message(
-                    owner,
-                    &format!(
-                        "{}\n{}\n{}  {}",
-                        self.get("previewTitle"),
-                        self.get("address"),
-                        self.get("previewInfo"),
-                        self.get("previewSize")
-                    ),
-                    MB_OK | MB_ICONINFORMATION,
-                );
-                return Ok(());
+                let title = self.get("previewTitle").to_owned();
+                let path = self.get("address").to_owned();
+                let note = format!("{}    {}", self.get("previewInfo"), self.get("previewSize"));
+                return self.info(&title, &path, &note);
             }
             "copyFiles" if self.is("archive") || self.view["Shelf"] == 2 => {
                 return self.dispatch(Command::new("exportCopy"));
@@ -470,14 +539,6 @@ impl Window {
                 self.settings = !self.settings;
                 self.sync_caption();
                 self.ui.set(c"settings", &self.settings)?;
-                let title = if self.settings {
-                    "设置    ·    叠卷".to_owned()
-                } else if self.is("home") {
-                    self.get("title").into()
-                } else {
-                    format!("{}    —    叠卷", self.get("title"))
-                };
-                self.ui.title(&title);
                 self.demo_sync()?;
                 if self.settings {
                     self.sync_plugins()?;
@@ -516,9 +577,9 @@ impl Window {
                     }),
                 );
             }
+            "menuKey" => return self.keyboard_context(),
             "errorDetails" => {
-                shell::message(owner, &self.notice, MB_OK | MB_ICONERROR);
-                return Ok(());
+                return self.info("操作未完成", &self.notice.clone(), "");
             }
             "tree" => {
                 self.tree = !self.tree;
@@ -547,6 +608,19 @@ impl Window {
             "collapse" | "expand" => {
                 self.collapsed = !self.collapsed;
                 return self.ui.set(c"collapsed", &self.collapsed);
+            }
+            "newFolder" => return self.edit("mkdir"),
+            "newFile" => return self.new_file(cmd.id),
+            "viewOrder" => {
+                if cmd.value == "asc" || cmd.value == "desc" {
+                    if self.is("desc") == (cmd.value == "desc") {
+                        return Ok(());
+                    }
+                    cmd.value = self.get("sort").to_string();
+                } else if cmd.value == self.get("sort") {
+                    return Ok(());
+                }
+                cmd.op = "sort".into();
             }
             "newMenu" | "viewMenu" => return self.menu(cmd.op == "newMenu"),
             "chooseOutput" => {
@@ -625,9 +699,15 @@ impl Window {
                 }
                 return Ok(());
             }
+            "parentsMenu" => return self.parents_menu(),
             "copyPath" => return shell::copy_text(owner, self.get("address")),
             "query" | "location" => {
+                if self.is("home") {
+                    return Ok(());
+                }
                 if cmd.op == "location" {
+                    self.path_edit = true;
+                    self.ui.set(c"address", &self.view["address"])?;
                     self.ui.set(c"editingPath", &true)?;
                     self.ui.paint();
                 }
@@ -682,16 +762,26 @@ impl Window {
                 }
             }
             "smart" | "test" => cmd.password = self.ui.input(c"secret"),
-            "lock" if !self.is("locked") && self.is("dirty") => {
-                match shell::message(
-                    owner,
-                    "切换为只读前保存更改？\n\n选「否」可保留草稿并锁定。",
-                    MB_YESNOCANCEL | MB_ICONQUESTION,
-                ) {
-                    IDYES => return self.command(Command::new("save")),
-                    IDNO => {}
-                    _ => return Ok(()),
-                }
+            "lock" if !self.is("locked") && self.is("dirty") && !cmd.confirmed => {
+                let name = self.get("rootName").to_owned();
+                let saved = self.is("saved");
+                let choices = if saved {
+                    ["保存", "放弃修改", "另存为…", "仅锁定"]
+                } else {
+                    ["保存", "仅锁定", "另存为…", ""]
+                };
+                return self.ask(
+                    "lock",
+                    ["切换为只读", &name, ""],
+                    choices,
+                    move |w, n| match n {
+                        1 => w.command(Command::new("save")),
+                        3 => w.command(Command::new("saveAs")),
+                        2 if saved => w.dispatch(Command::new("discardLock")),
+                        2 | 4 => w.dispatch(Command::new("lock")),
+                        _ => w.ui.set(c"v", &w.view),
+                    },
+                );
             }
             "save" | "saveAs" => {
                 let Some(saved) = self.save(cmd)? else {
@@ -712,10 +802,24 @@ impl Window {
                         .any(|n| n["tab"] == true && n["id"] == cmd.id && n["dirty"] == true)
                 });
                 if dirty {
-                    if !shell::confirm(owner, "放弃当前压缩包的修改并关闭？") {
-                        return Ok(());
-                    }
-                    cmd.confirmed = true;
+                    let name = self.view["tree"]
+                        .as_array()
+                        .and_then(|a| a.iter().find(|n| n["tab"] == true && n["id"] == cmd.id))
+                        .and_then(|v| v["name"].as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    return self.ask(
+                        "discard",
+                        ["放弃修改并关闭？", &name, "未保存的修改将丢失。"],
+                        ["放弃修改", "", "", ""],
+                        move |w, n| {
+                            if n != 1 {
+                                return Ok(());
+                            }
+                            cmd.confirmed = true;
+                            w.dispatch(cmd)
+                        },
+                    );
                 }
             }
             "remove" | "delete" | "permanent" => {
@@ -723,12 +827,24 @@ impl Window {
                 if !self.is("archive") || self.is("locked") {
                     return Ok(());
                 }
-                if self.view["selected"] != 0
-                    && !shell::confirm(owner, "从压缩包草稿移除所选项？\n原文件不会被删除。")
-                {
+                if self.view["selected"] == 0 {
                     return Ok(());
                 }
+                return self.ask(
+                    "delete",
+                    [
+                        "从压缩包移除？",
+                        &self.selected_label(),
+                        "保存压缩包后生效，原文件不会被删除。",
+                    ],
+                    ["移除", "", "", ""],
+                    move |w, n| {
+                        if n == 1 { w.dispatch(cmd) } else { Ok(()) }
+                    },
+                );
             }
+            "back" if !self.is("canBack") => return Ok(()),
+            "forward" if !self.is("canForward") => return Ok(()),
             "up" if !self.is("canUp") => return Ok(()),
             "select" | "sort" | "all" if self.is("computer") || self.is("desk") => return Ok(()),
             "refresh" | "all" if self.is("home") => return Ok(()),

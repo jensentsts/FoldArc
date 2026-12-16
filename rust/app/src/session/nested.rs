@@ -120,41 +120,6 @@ impl Session {
             Ok(())
         }
     }
-    pub(super) fn follow(&mut self, address: &str, password: &str, c: &Cancel) -> Result<()> {
-        let mut parts = address.split("!/");
-        let path = parts.next().ok_or("路径为空")?;
-        if let Some(t) = self.tabs.iter().find(|t| t.address() == path) {
-            self.jump(Place::Archive(t.id, String::new()), c)?;
-        } else {
-            self.open(Path::new(path), password, c)?;
-        }
-        let mut rest = parts.peekable();
-        while let Some(part) = rest.next() {
-            let b = self.book()?;
-            if rest.peek().is_none()
-                && let Some(dir) = b.index.directory(part)
-            {
-                b.change_dir(dir)?;
-                self.place = Place::Archive(b.id, b.index.relative(dir));
-            } else {
-                let (parent, leaf) = part.rsplit_once('/').unwrap_or(("", part));
-                let folder = b.index.directory(parent).ok_or("找不到包内目录")?;
-                let id = *b
-                    .index
-                    .children(folder)
-                    .iter()
-                    .find(|&&id| b.index.name(id) == leaf && !b.index.is_dir(id))
-                    .ok_or("找不到包内文件")?;
-                if !Format::from_path(Path::new(leaf))
-                    .is_some_and(|_| !Format::document(Path::new(leaf)))
-                {
-                    return Err("此路径不是压缩包".into());
-                }
-                self.member(id, password, c)?;
-            }
-        }
-        Ok(())
-    }
     // Prefer stable insertion next to the first close match. No comparison
     // with unrelated bare file names or temporary paths.
     pub(super) fn insert_tab(&mut self, tab: Book) {

@@ -141,6 +141,11 @@ impl Reference {
     }
 }
 impl Record {
+    // Private stable identifier for restoring a selection after the shelf was
+    // re-read. Neither the source file nor a possibly duplicated display name.
+    pub(crate) fn key(&self) -> &std::ffi::OsStr {
+        self.base.file_name().unwrap_or_default()
+    }
     pub fn kind(&self) -> &str {
         &self.meta.kind
     }
@@ -328,8 +333,21 @@ impl Shelf {
         let dest = self
             .root
             .join(format!("item-{}", name.trim_start_matches(".new-")));
-        fs::rename(path, dest)?;
-        Ok(())
+        // A Windows indexer can briefly hold a child without delete sharing.
+        // Retry only the atomic publish. Never repeat a copy or a quota purge.
+        #[cfg(windows)]
+        for millis in [8, 16, 32, 64, 128] {
+            match fs::rename(path, &dest) {
+                Ok(()) => return Ok(()),
+                Err(e)
+                    if matches!(e.raw_os_error(), Some(5 | 32 | 33)) && !dest.try_exists()? =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(millis));
+                }
+                Err(e) => return Err(format!("无法提交收集记录，{e}").into()),
+            }
+        }
+        fs::rename(path, dest).map_err(|e| format!("无法提交收集记录，{e}").into())
     }
     pub fn capture(
         &self,

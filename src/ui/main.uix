@@ -4,11 +4,11 @@ export default {
  data(){return {
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
    settings:false,historyChanged:false,pluginDetail:0,bundled:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
-   demoZoom:'100%',preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
+   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
-   barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false
+   barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,shownCols:[true,true,true,true,true]
  }},
  methods:{
    doIt(op,id,value){this.action={op:op,id:id||0,value:value||'',serial:++this.serial}},
@@ -1071,7 +1071,7 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
      <div id="addressBlank" class="addressBlank" @click="!v.home&&doIt('location')"/>
     </div>
-    <div id="pathParents" class="tool" v-show="v.crumbs.length>1" @click="doIt('location')"><!--@down--></div>
+    <div id="pathParents" class="tool" v-show="v.crumbs.length>1" @click="doIt('parentsMenu')"><!--@down--></div>
    </div>
    <div id="addressSlot" class="flex" v-show="editingPath"><input id="address" class="navInput" v-model="address" @submit="doIt('address',0,address)"/></div>
    </div>
@@ -1087,12 +1087,6 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="clearSearch" v-show="query!=''" class="tool" @click="doIt('search')"><!--@close--></div>
    <div id="find" class="tool" @click="doIt('search',0,query)"><!--@search--></div>
    </div>
-  </div>
-  <div class="actions browseActions" v-show="!!edit">
-   <label class="sub">{{editLabel}}</label>
-   <div class="rustInput"><input id="editName" class="navInput" v-model="newName" @submit="doIt(edit,0,newName)"/></div>
-   <div class="primary" id="confirmEdit" @click="doIt(edit,0,newName)"><label>确定</label></div>
-   <div class="seg" id="cancelEdit" @click="doIt('cancelEdit')"><label>取消</label></div>
   </div>
   <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded">
    <div class="seg" :class="v.shelfDays==0?'active':''" @click="doIt('shelfFilter',0,'days')"><label class="sub">所有日期</label></div>
@@ -1268,6 +1262,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div v-show="v.computer&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
     </div>
     <div class="pInfo"><label class="pTitle" :width="peekExpanded?side-40:side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified&&(!peekExpanded||preview=='info'||preview=='summary')">{{'修改时间'}}　{{v.modified}}</label></div>
+    <!--ARCHIVE_OUTLINE-->
     <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>
     <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="(preview=='text')" />
     <ScrollView class="scroll" id="previewScroll" v-show="!preview">
@@ -1292,7 +1287,128 @@ button.flat:hover{background:var(--btn-hover);}
    <label v-show="!v.home&&!settings&&!notice&&!busy" class="detail">{{v.description}}</label>
    <div class="rule" v-show="!!v.description&&!!v.estimate"/><label class="green" v-show="!!v.estimate">{{v.estimate}}</label>
   </div>
- <div class="confirmPage" id="keyBox" style="width:100%;height:100%;" v-show="!!keyHelp">
+ <div class="viewLayer" id="viewLayer" v-show="viewPanel">
+  <div :height="viewTop"/>
+  <div class="viewAnchor">
+   <div :width="viewLeft"/>
+   <div class="viewBox newBox" id="newBox" v-show="newPanel">
+    <div id="newFolder" v-show="!(v.locked||v.computer)" class="newRow" :class="viewFocus==0?'keyFocus':''" @click="doIt('newFolder')">
+     <div class="newIcon"><!--@folder--></div><label class="flex">文件夹</label><label class="newHint">Ctrl+Shift+N</label>
+    </div>
+    <div id="newArchive" class="newRow" :class="viewFocus==1?'keyFocus':''" @click="doIt(newRootFirst?'new':'newFile')">
+     <div class="newIcon packageMark" v-show="newRootFirst"><!--@box--></div><div class="newIcon" v-show="!newRootFirst"><!--@zip--></div>
+     <label class="flex">{{newRootFirst?'独立压缩包':'空压缩包'}}</label><label class="newHint">{{newRootFirst?'目录树新根节点':v.local?(v.computer?'选择文件夹':'当前文件夹'):v.draft?'草稿根目录':'当前压缩包'}}</label>
+    </div>
+    <div id="newPeer" class="newRow" :enabled="!(v.locked||v.computer)" :class="(v.locked||v.computer)?'locked':viewFocus==2?'keyFocus':''" @click="doIt(newRootFirst?'newFile':'new')">
+     <div class="newIcon packageMark" v-show="!newRootFirst"><!--@box--></div><div class="newIcon" v-show="newRootFirst"><!--@zip--></div>
+     <label class="flex">{{newRootFirst?'空压缩包':'独立压缩包'}}</label><label class="newHint">{{(v.locked||v.computer)?'只读':newRootFirst?(v.local?(v.computer?'选择文件夹':'当前文件夹'):v.draft?'草稿根目录':'当前压缩包'):'目录树新根节点'}}</label>
+    </div>
+    <div class="newRule" v-show="!(v.locked||v.computer)"/>
+    <div class="newRow" id="newType1" :class="viewFocus==3?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',1)"><div class="newIcon"><!--@text--></div><label class="flex">文本文档</label><label class="newHint">.txt</label></div>
+<div class="newRow" id="newType2" :class="viewFocus==4?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',2)"><div class="newIcon"><!--@text--></div><label class="flex">Markdown</label><label class="newHint">.md</label></div>
+<div class="newRow" id="newType3" :class="viewFocus==5?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',3)"><div class="newIcon"><!--@file--></div><label class="flex">Word 文档</label><label class="newHint">.docx</label></div>
+<div class="newRow" id="newType4" :class="viewFocus==6?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',4)"><div class="newIcon"><!--@sheet--></div><label class="flex">Excel 工作表</label><label class="newHint">.xlsx</label></div>
+<div class="newRow" id="newType5" :class="viewFocus==7?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',5)"><div class="newIcon"><!--@slide--></div><label class="flex">PowerPoint 演示文稿</label><label class="newHint">.pptx</label></div>
+<div class="newRow" id="newType6" :class="viewFocus==8?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',6)"><div class="newIcon"><!--@sheet--></div><label class="flex">CSV 表格</label><label class="newHint">.csv</label></div>
+<div class="newRow" id="newType7" :class="viewFocus==9?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',7)"><div class="newIcon"><!--@file--></div><label class="flex">HTML 网页</label><label class="newHint">.html</label></div>
+<div class="newRow" id="newType8" :class="viewFocus==10?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',8)"><div class="newIcon"><!--@text--></div><label class="flex">JSON</label><label class="newHint">.json</label></div>
+<div class="newRow" id="newType9" :class="viewFocus==11?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',9)"><div class="newIcon"><!--@text--></div><label class="flex">INI 配置</label><label class="newHint">.ini</label></div>
+<div class="newRow" id="newType10" :class="viewFocus==12?'keyFocus':''" v-show="!v.locked&&!v.computer" @click="doIt('newFile',10)"><div class="newIcon"><!--@file--></div><label class="flex">其他文件</label><label class="newHint">自定义扩展名</label></div>
+   </div>
+   <div class="viewBox" id="viewBox" v-show="!newPanel">
+    <div class="viewHead">
+     <label class="viewTitle flex">视图</label>
+     <div class="viewFoot" id="dense" @click="doIt('pref',0,'compact')"><div class="viewMark" :class="cfg.Compact?'on':''"><div class="viewCheck" v-show="cfg.Compact"><!--@check--></div></div><label>紧凑行距</label></div>
+     <div class="tool" id="viewSmaller" @click="doIt('pref',grid.Zoom-10,'zoom')"><!--@minus--></div>
+     <div class="viewZoom" id="viewResetZoom" @click="doIt('pref',100,'zoom')"><label>{{grid.Zoom}}%</label></div>
+     <div class="tool" id="viewLarger" @click="doIt('pref',grid.Zoom+10,'zoom')"><!--@plus--></div>
+    </div>
+    <div class="viewPair">
+     <div class="viewCard" id="viewCard0" :class="(grid.Mode==0?'viewChosen ':'')+(viewFocus==0?'focus':'')" @click="doIt('pref',0,'mode')">
+      <custom id="viewSketch0" class="viewSketch" hit-transparent="true"/>
+      <div class="viewName"><div class="viewCheck" v-show="grid.Mode==0"><!--@check--></div><label>详细信息</label></div>
+     </div>
+     <div class="viewCard" id="viewCard1" :class="(grid.Mode==1?'viewChosen ':'')+(viewFocus==1?'focus':'')" @click="doIt('pref',1,'mode')">
+      <custom id="viewSketch1" class="viewSketch" hit-transparent="true"/>
+      <div class="viewName"><div class="viewCheck" v-show="grid.Mode==1"><!--@check--></div><label>列表视图</label></div>
+     </div>
+    </div>
+    <div class="viewPair">
+     <div class="viewCard" id="viewCard2" :class="(grid.Mode==2?'viewChosen ':'')+(viewFocus==2?'focus':'')" @click="doIt('pref',2,'mode')">
+      <custom id="viewSketch2" class="viewSketch" hit-transparent="true"/>
+      <div class="viewName"><div class="viewCheck" v-show="grid.Mode==2"><!--@check--></div><label>中等图标</label></div>
+     </div>
+     <div class="viewCard" id="viewCard3" :class="(grid.Mode==3?'viewChosen ':'')+(viewFocus==3?'focus':'')" @click="doIt('pref',3,'mode')">
+      <custom id="viewSketch3" class="viewSketch" hit-transparent="true"/>
+      <div class="viewName"><div class="viewCheck" v-show="grid.Mode==3"><!--@check--></div><label>大图标</label></div>
+     </div>
+    </div>
+    <div class="viewCut"/>
+    <div class="viewHead">
+     <label class="viewTitle flex">显示列</label>
+     <div id="viewResetColumns" @click="doIt('pref',0,'columnsReset')"><label class="viewLink">还原默认列</label></div>
+    </div>
+    <div class="viewLine">
+     <div class="viewPick" id="viewCol1" @click="doIt('pref',1,'column')"><div class="viewMark" :class="shownCols[1]?'on':''"><div class="viewCheck" v-show="shownCols[1]"><!--@check--></div></div><label>类型</label></div>
+     <div class="viewPick" id="viewCol2" @click="doIt('pref',2,'column')"><div class="viewMark" :class="shownCols[2]?'on':''"><div class="viewCheck" v-show="shownCols[2]"><!--@check--></div></div><label>大小</label></div>
+     <div class="viewPick" id="viewCol4" @click="doIt('pref',4,'column')"><div class="viewMark" :class="shownCols[4]?'on':''"><div class="viewCheck" v-show="shownCols[4]"><!--@check--></div></div><label>修改时间</label></div>
+    </div>
+    <div class="viewLine" v-show="!v.local">
+     <div class="viewPick" id="viewCol3" @click="doIt('pref',3,'column')"><div class="viewMark" :class="shownCols[3]?'on':''"><div class="viewCheck" v-show="shownCols[3]"><!--@check--></div></div><label>{{v.draft?'原位置':'压缩后'}}</label></div>
+    </div>
+    <div class="viewCut"/>
+    <div class="viewHead">
+     <label class="viewTitle flex">排序</label>
+     <div class="viewFoot orderButton" id="viewSortAsc" :class="!v.desc?'orderOn':''" @click="doIt('viewOrder',1,'asc')"><label>升序</label></div>
+     <div class="viewFoot orderButton" id="viewSortDesc" :class="v.desc?'orderOn':''" @click="doIt('viewOrder',1,'desc')"><label>降序</label></div>
+    </div>
+    <div class="viewLine">
+     <div class="viewFoot orderButton flex" id="viewSortName" :class="v.sort=='name'?'orderOn':''" @click="doIt('viewOrder',1,'name')"><label>名称</label></div>
+     <div class="viewFoot orderButton flex" id="viewSortType" :class="v.sort=='type'?'orderOn':''" @click="doIt('viewOrder',1,'type')"><label>类型</label></div>
+     <div class="viewFoot orderButton flex" id="viewSortSize" :class="v.sort=='size'?'orderOn':''" @click="doIt('viewOrder',1,'size')"><label>大小</label></div>
+     <div class="viewFoot orderButton flex" id="viewSortDate" :class="v.sort=='modified'?'orderOn':''" @click="doIt('viewOrder',1,'modified')"><label>修改时间</label></div>
+    </div>
+    <div class="viewLine" v-show="!v.local&&!v.draft">
+     <div class="viewFoot orderButton flex" id="viewSortPacked" :class="v.sort=='packed'?'orderOn':''" @click="doIt('viewOrder',1,'packed')"><label>压缩后</label></div>
+    </div>
+
+   </div>
+  </div>
+ </div>
+ <div id="editBox" class="confirmPage" :width="windowWidth" :height="windowHeight-36" v-show="!!edit">
+  <div class="confirmBox">
+   <div class="row"><!--@box--><label class="h2">{{editLabel}}</label></div>
+   <div class="dialogField"><input id="editName" class="wideInput" :width="568" v-model="newName" @submit="doIt(edit,0,newName)"/></div>
+   <div class="confirmActions">
+    <button class="flat" id="cancelEdit" @click="doIt('cancelEdit')">取消</button>
+    <div class="flex"/><button id="confirmEdit" @click="doIt(edit,0,newName)">确定</button>
+   </div>
+  </div>
+ </div>
+ <div id="modal" :width="windowWidth" :height="windowHeight-36" class="confirmPage" v-show="!!dialog">
+  <div id="modalBox" class="confirmBox" :class="dialog&&dialog.kind=='lock'?'lockBox':''">
+   <div class="row">
+    <div class="iconSlot" v-show="dialog&&dialog.kind=='lock'"><!--@lock--></div>
+    <div class="iconSlot" v-show="dialog&&dialog.kind=='transfer'"><!--@copy--></div>
+    <div class="iconSlot" v-show="dialog&&(dialog.kind=='delete'||dialog.kind=='permanent'||dialog.kind=='uninstall')"><!--@trash--></div>
+    <div class="iconSlot" v-show="dialog&&(dialog.kind=='info'||dialog.kind=='plugin')"><!--@info--></div>
+    <div class="iconSlot" v-show="dialog&&(dialog.kind=='discard'||dialog.kind=='overwrite')"><!--@box--></div>
+    <label class="h2" :width="dialog&&dialog.kind=='lock'?420:526" :wrap="true">{{dialog?dialog.title:''}}</label>
+   </div>
+   <div class="lockFile" v-show="dialog&&dialog.kind=='lock'"><!--@zip--><label class="flex">{{dialog?dialog.detail:''}}</label><div class="rootDot"/><label class="small">未保存</label></div>
+   <label class="confirmDetail" v-show="dialog&&dialog.detail&&dialog.kind!='lock'" :width="568" :wrap="true">{{dialog?dialog.detail:''}}</label>
+   <label class="confirmNote" v-show="dialog&&dialog.note" :width="568" :wrap="true">{{dialog?dialog.note:''}}</label>
+   <div class="confirmActions">
+    <button class="flat" id="cancelChoice" v-show="dialog&&!dialog.info" @click="doIt('answer',0)">取消</button>
+    <div class="flex"/>
+    <button class="flat" id="altChoice" v-show="dialog&&dialog.choices[1]" @click="doIt('answer',2)">{{dialog?dialog.choices[1]:''}}</button>
+    <button class="flat" id="saveAsChoice" v-show="dialog&&dialog.choices[2]" @click="doIt('answer',3)">{{dialog?dialog.choices[2]:''}}</button>
+    <button class="flat" id="lockOnlyChoice" v-show="dialog&&dialog.choices[3]" @click="doIt('answer',4)">{{dialog?dialog.choices[3]:''}}</button>
+    <button id="primaryChoice" :class="dialog&&dialog.red?'destroy':''" @click="doIt('answer',1)">{{dialog?dialog.choices[0]:''}}</button>
+   </div>
+  </div>
+ </div>
+ <div class="confirmPage" id="keyBox" :width="windowWidth" :height="windowHeight-36" v-show="!!keyHelp">
   <div class="confirmBox lockBox">
    <div class="row"><!--@lock--><label class="name">压缩包密码</label></div>
    <label class="sub">{{keyHelp}}</label>
@@ -1300,11 +1416,12 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="confirmActions"><button class="flat" id="cancelKey" @click="doIt('cancelKey')">取消</button><button id="acceptKey" @click="doIt('acceptKey')">确定</button></div>
   </div>
  </div>
- <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy">
+ <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy&&!dialog">
   <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#d44739" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22Z"/><path fill="#ffffff" d="M11 5h2v9h-2z M11 16h2v2h-2z"/></svg>
   <div class="failureCopy flex" @click="doIt('errorDetails')"><label class="failureTitle" :width="300">{{'操作未完成'}}</label><label class="failureMessage" :width="300">{{notice}}</label></div>
   <div id="showFailure" class="aboutLink" @click="doIt('errorDetails')"><label>详细信息</label></div>
   <div id="dismissFailure" class="tool" @click="doIt('dismiss')"><!--@close--></div>
  </div>
+ <!--CONTEXT_MENUS-->
 </div>
 </template>

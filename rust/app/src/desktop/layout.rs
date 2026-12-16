@@ -8,6 +8,7 @@ pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
         "Repository":"https://github.com/jensentsts/FoldArc","Changes":[
+            {"Version":"Rust 3","Summary":"恢复工作台往返、侧键导航、右键菜单、压缩包目录预览和光标效果。"},
             {"Version":"Rust 2","Summary":"加入分卷、嵌套压缩包、预览插件、剪切板历史、中转站和系统拖放。"},
             {"Version":"Rust 1","Summary":"在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。"},
             {"Version":"1.6.2","Summary":"优化窗口缩放、文件列表与拖放，支持预览插件。"}],
@@ -15,7 +16,7 @@ pub fn about() -> Value {
         {"Icon":"display","Name":"Core UI 1.9.0","Role":"Windows 界面框架 · 果核团队","License":"MIT License"},
         {"Icon":"notice","Name":"全部第三方声明","Role":"组件、版权与许可原文","License":"THIRD_PARTY.txt"}]})
 }
-fn modified(seconds: u64) -> String {
+pub(super) fn modified(seconds: u64) -> String {
     let t = seconds
         .saturating_add(11644473600)
         .saturating_mul(10_000_000);
@@ -172,6 +173,23 @@ impl Window {
         let tight = self.cfg["TiledTight"] == true;
         let compact = self.cfg["Compact"] == true;
         let mut sizes = [0, 74, 98, 98, 152];
+        let hidden = self.cfg["HiddenColumns"].as_u64().unwrap_or(0);
+        for (i, s) in sizes.iter_mut().enumerate() {
+            if hidden & (1 << i) != 0 {
+                *s = 0;
+            }
+        }
+        let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 160) as i32;
+        self.ui.set(
+            c"shownCols",
+            &[
+                true,
+                hidden & 2 == 0,
+                hidden & 4 == 0,
+                hidden & 8 == 0 && self.cfg["HidePacked"] != true,
+                hidden & 16 == 0,
+            ],
+        )?;
         if self.is("local") || self.cfg["HidePacked"] == true {
             sizes[3] = 0;
         }
@@ -194,7 +212,7 @@ impl Window {
         {
             slots.push(json!({"Key":key,"Title":title,"Width":sizes[i]}));
         }
-        let tile = if self.mode == 3 { 158 } else { 114 };
+        let tile = (if self.mode == 3 { 158 } else { 114 }) * zoom / 100;
         let h = match self.mode {
             2 => 110,
             3 => 148,
@@ -207,13 +225,14 @@ impl Window {
                 }
             }
         };
+        let h = (h * zoom / 100).max(24);
         let count =
             self.view["rows"].as_array().map_or(0, Vec::len) + usize::from(self.is("canUp"));
         let cols = ((area - 16) / tile).max(1) as usize;
         let drive_cols = ((area - 18) / 244).max(1);
         let drive_tile = ((area - 20) / drive_cols).clamp(230, 302);
-        let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":100,
-            "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":count.div_ceil(cols),"IconSize":if self.mode==3{86}else{60},
+        let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":zoom,
+            "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":count.div_ceil(cols),"IconSize":(if self.mode==3{86}else{60})*zoom/100,
             "Drive":{"Columns":drive_cols,"Tile":drive_tile,"Bar":drive_tile-76,"Icon":48,"Height":76}});
         let bar = json!({"Search":(peek-2).clamp(208,448),"Volume":if width<1000{83}else{110},"Password":(width-857).clamp(80,1050),
             "Format":if width<1000{80}else{104},"Level":if width<1000{83}else{106},"SaveLabel":width>=990});

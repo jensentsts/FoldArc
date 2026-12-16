@@ -9,6 +9,16 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let icons: Value = serde_json::from_str(include_str!("../../src/ui/icons.json")).unwrap();
     let mut markup = String::from(include_str!("../../src/ui/main.uix"));
+    println!("cargo:rerun-if-changed=../../src/ui/archive_outline.uix");
+    markup = markup.replace(
+        "<!--ARCHIVE_OUTLINE-->",
+        include_str!("../../src/ui/archive_outline.uix"),
+    );
+    println!("cargo:rerun-if-changed=../../src/ui/menus.uix");
+    markup = markup.replace(
+        "<!--CONTEXT_MENUS-->",
+        include_str!("../../src/ui/menus.uix"),
+    );
     while let Some(start) = markup.find("<!--@") {
         let end = markup[start..].find("-->").unwrap() + start;
         let token = &markup[start + 5..end];

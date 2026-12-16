@@ -111,10 +111,6 @@ pub fn message(owner: HWND, body: &str, flags: u32) -> i32 {
     }
 }
 
-pub fn confirm(owner: HWND, body: &str) -> bool {
-    message(owner, body, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES
-}
-
 pub fn open_external(owner: HWND, path: &Path) -> Result<()> {
     let arg: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let rc = unsafe {
