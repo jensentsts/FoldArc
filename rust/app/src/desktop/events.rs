@@ -107,6 +107,7 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
     } else if !IN_TEXT.get() {
         match vk {
             VK_APPS => action("menuKey"),
+            VK_SPACE => action("playMedia"),
             VK_F10 if down(VK_SHIFT) => action("menuKey"),
             VK_BACK => action("up"),
             VK_F5 => action("refresh"),

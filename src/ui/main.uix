@@ -2,8 +2,10 @@
 <script>
 export default {
  data(){return {
+   openWith:false,classicVerb:false,
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
-   settings:false,historyChanged:false,pluginDetail:0,bundled:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
+   pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,bundled:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
+   playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
    demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
@@ -769,9 +771,10 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="tab" id="tab0" :class="tab==0?'active':hoverTab==0?'tabHot':''" @click="section(0)"><!--@display--><label class="sub">外观</label></div>
    <div class="tab" id="tab7" :class="tab==7?'active':hoverTab==7?'tabHot':''" @click="section(7)"><!--@trash--><label class="sub">文件删除</label></div>
    <div class="tab" id="tab1" :class="tab==1?'active':hoverTab==1?'tabHot':''" @click="section(1)"><!--@box--><label class="sub">压缩与解压</label></div>
-   <div class="tab" id="tab2" :class="tab==2?'active':hoverTab==2?'tabHot':''" @click="section(2)"><!--@picture--><label class="sub">看图</label></div>
+   <div class="tab" id="tab2" :class="tab==2?'active':hoverTab==2?'tabHot':''" @click="section(2)"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 17l5-5 4 4 3-3 6 6M17 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z"/></svg><label class="sub">看图</label></div>
+   <div class="tab" id="tab3" :class="tab==3?'active':hoverTab==3?'tabHot':''" @click="section(3)"><!--@lock--><label class="sub">密码与缓存</label></div>
    <div class="tab" id="tab4" :class="tab==4?'active':hoverTab==4?'tabHot':''" @click="section(4)"><!--@display--><label class="sub">文件预览</label></div>
-   <div class="tab" id="tab5" :class="tab==5?'active':hoverTab==5?'tabHot':''" @click="section(5)"><!--@grid--><label class="sub">插件</label></div>
+   <div class="tab" id="tab5" :class="tab==5?'active':hoverTab==5?'tabHot':''" @click="section(5)"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8"/></svg><label class="sub">插件</label></div>
    <div class="flex"/>
    <div class="railRule"/>
    <div class="tab aboutNav" id="tab6" :class="tab==6?'active':hoverTab==6?'tabHot':''" @click="section(6)"><!--@info--><label class="sub flex">关于叠卷</label><label class="small">{{version}}</label></div>
@@ -840,6 +843,18 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="line" />
     <div class="option" ><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==4||cfg.Format==21" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
    </div>
+   <label class="caption">资源管理器</label>
+   <div class="panel">
+    <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><label class="small" v-show="openWith">已注册</label>
+     <div class="seg" id="defaults" @click="doIt('explorerPref',0,'defaults')"><label class="sub">设为默认程序</label><!--@external--></div>
+     <div class="seg" v-show="openWith" @click="doIt('explorerPref',0,'forget')"><label class="sub">移除</label></div>
+    </div>
+    <div class="line"/>
+    <div class="option"><!--@folder--><label class="sub flex">经典右键菜单</label><label class="small">{{classicVerb?'已注册':'未启用'}}</label>
+     <div class="seg" id="classicOn" @click="doIt('explorerPref',0,'menuOn')"><label class="sub">启用 / 修复</label></div>
+     <div class="seg" v-show="classicVerb" @click="doIt('explorerPref',0,'menuOff')"><label class="sub">移除</label></div>
+    </div>
+   </div>
    <label class="caption">解压</label>
    <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
   </div>
@@ -853,6 +868,28 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="option"><!--@tune--><label class="sub flex">平滑缩放</label><toggle :checked="cfg.Smooth" @change="doIt('pref',0,'smooth')"/></div>
    </div>
   </div>
+  <ScrollView id="tempScroll" class="scroll" v-show="tab==3"><div class="pane cachePane settingsInset">
+   <label class="h2">压缩包密码</label>
+   <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex" style="height:36px;"><input class="wideInput" id="pwd" v-model="pwdText" @submit="doIt('cacheOpen')"/><label hit-transparent="true" class="inputHint" style="top:8px;" v-show="!pwdText">仅本次打开</label></div><div class="tool" id="pwdEye" @click="doIt('cacheEye',cacheReveal?0:1)"><div class="iconSlot" v-show="!cacheReveal"><!--@eye--></div><div class="iconSlot" v-show="cacheReveal"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('cacheOpen')"><!--@folder--><label>打开</label></div></div></div>
+   <label class="caption">临时解压根目录</label>
+   <div class="panel"><div class="option"><!--@drive--><label class="sub flex">{{cacheRoot||cfg.TempRoot||'系统默认'}}</label>
+    <div class="tool" id="showTemp" @click="doIt('cacheShow')"><!--@explorer--></div>
+    <div class="tool" id="pickTemp" @click="doIt('cachePick')"><!--@folder--></div>
+    <div class="tool" id="resetTemp" v-show="!!cfg.TempRoot" @click="doIt('cacheReset')"><!--@restore--></div>
+   </div></div>
+   <label class="detail">新任务使用此位置。已有副本保留在原位，中转站和剪切板不受影响。</label>
+   <div class="option"><label class="caption flex">临时文件与副本</label><div class="tool" id="tempScan" @click="doIt('cacheScan')"><!--@restore--></div><div class="seg" id="clear" @click="doIt('cacheClean')"><label class="sub">清理缓存</label></div></div>
+   <div class="panel">
+    <div class="option"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 17l5-5 4 4 3-3 6 6M17 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z"/></svg><label class="sub">外部预览</label><div class="flex"/><label class="small">{{cacheUsage.Albums}}</label><div id="clearAlbums" class="tool" @click="doIt('cacheClean',0,'albums')"><!--@trash--></div></div>
+    <div class="line"/>
+    <div class="option"><!--@copy--><label class="sub">拖出与复制缓存</label><div class="flex"/><label class="small">{{cacheUsage.Transfers}}</label><div id="clearTransfers" class="tool" @click="doIt('cacheClean',0,'transfers')"><!--@trash--></div></div>
+    <div class="line"/>
+    <div class="option"><!--@lock--><label class="sub">嵌套压缩包</label><label class="detail flex">使用中的副本不会清除</label><label class="small">{{cacheUsage.Edits}}</label><div id="showEdits" class="tool" @click="doIt('cacheNested')"><!--@explorer--></div></div>
+   </div>
+   <label class="detail">仅清理本次运行生成的预览和拖出副本。剪切板和中转站独立管理。</label>
+   <div class="panel"><div class="option"><!--@station--><label class="sub">中转站</label><label class="small flex">{{cacheUsage.Station}}</label><div class="seg" id="manageStores" @click="section(5)"><label class="sub">管理插件数据</label></div></div></div>
+   </div>
+  </ScrollView>
   <div class="pane settingsInset" v-show="tab==4">
    <div class="moduleTitle"><label class="h2 flex">文件预览</label><div class="seg" id="previewPlugins" @click="section(5)"><!--@grid--><label class="sub">管理插件</label></div></div>
    <div class="panel">
@@ -1262,6 +1299,7 @@ button.flat:hover{background:var(--btn-hover);}
      <div v-show="v.computer&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
     </div>
     <div class="pInfo"><label class="pTitle" :width="peekExpanded?side-40:side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified&&(!peekExpanded||preview=='info'||preview=='summary')">{{'修改时间'}}　{{v.modified}}</label></div>
+    <!--MEDIA_PREVIEW-->
     <!--ARCHIVE_OUTLINE-->
     <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>
     <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="(preview=='text')" />

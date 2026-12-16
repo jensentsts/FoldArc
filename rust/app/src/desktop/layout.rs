@@ -8,6 +8,7 @@ pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
         "Repository":"https://github.com/jensentsts/FoldArc","Changes":[
+            {"Version":"Rust 4","Summary":"加入密码与缓存、媒体播放、资源管理器集成，改进窗口间拖放与缩放适配。"},
             {"Version":"Rust 3","Summary":"恢复工作台往返、侧键导航、右键菜单、压缩包目录预览和光标效果。"},
             {"Version":"Rust 2","Summary":"加入分卷、嵌套压缩包、预览插件、剪切板历史、中转站和系统拖放。"},
             {"Version":"Rust 1","Summary":"在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。"},

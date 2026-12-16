@@ -13,6 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 pub const WAKE: u32 = WM_APP + 481;
 pub enum Content {
+    Media(super::media::Source),
     Outline(Box<super::archive_preview::Outline>),
     Text(String),
     Image { w: u32, h: u32, pixels: Vec<u8> },
@@ -45,6 +46,9 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
                 p.pause();
             }
         }
+    }
+    if let Some(result) = super::media::prepare(&preview, cancel) {
+        return result;
     }
     if let Some(outline) = super::archive_preview::inspect(&preview, cancel) {
         return Ok(outline);

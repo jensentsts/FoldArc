@@ -1,6 +1,6 @@
 //! One native drop target for Explorer and all FoldArc windows. The Shell
 //! owns the drag image. Never call the application recursively from OLE.
-use super::{Result, fileops};
+use super::{Result, Window, fileops};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -17,16 +17,91 @@ use windows::{
     },
     core::{Ref, Result as WinResult, implement},
 };
+use windows_sys::Win32::{
+    Foundation::HWND as RawWindow,
+    UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer},
+};
 pub struct Packet {
     pub paths: Vec<PathBuf>,
     pub x: i32,
     pub y: i32,
     pub keys: u32,
+    pub origin: Option<String>,
+    hwnd: RawWindow,
 }
-thread_local! {static QUEUE:RefCell<Vec<Packet>>=const{RefCell::new(Vec::new())};}
-pub fn drain() -> Vec<Packet> {
-    QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()))
+const DRAG_TIMER: usize = 0xFA34;
+thread_local! {
+    static QUEUE: RefCell<Vec<Packet>> = const { RefCell::new(Vec::new()) };
+    static HOVER: Cell<Option<(RawWindow, i32, i32)>> = const { Cell::new(None) };
+    static ORIGIN: RefCell<Option<(RawWindow, String)>> = const { RefCell::new(None) };
+    static MODAL: Cell<*mut Window> = const { Cell::new(std::ptr::null_mut()) };
 }
+pub(super) fn queued(hwnd: RawWindow) -> bool {
+    QUEUE.with(|q| q.borrow().iter().any(|p| p.hwnd == hwnd))
+}
+pub fn drain(hwnd: RawWindow) -> Vec<Packet> {
+    QUEUE.with(|q| {
+        let mut queue = q.borrow_mut();
+        if queue.is_empty() {
+            return Vec::new();
+        }
+        let (ours, rest) = std::mem::take(&mut *queue)
+            .into_iter()
+            .partition(|p| p.hwnd == hwnd);
+        *queue = rest;
+        ours
+    })
+}
+
+pub(super) fn hover(hwnd: RawWindow) -> Option<(i32, i32)> {
+    HOVER
+        .get()
+        .and_then(|(h, x, y)| (h == hwnd).then_some((x, y)))
+}
+fn track(hwnd: RawWindow, pt: &POINTL) {
+    let old = HOVER.replace(Some((hwnd, pt.x, pt.y)));
+    if old.is_none_or(|(h, _, _)| h != hwnd) {
+        unsafe {
+            SetTimer(hwnd, DRAG_TIMER, 32, Some(tick));
+            PostMessageW(hwnd, super::worker::WAKE, 0, 0);
+        }
+    }
+}
+fn stop(hwnd: RawWindow) {
+    if hover(hwnd).is_some() {
+        HOVER.set(None);
+        unsafe {
+            KillTimer(hwnd, DRAG_TIMER);
+            PostMessageW(hwnd, super::worker::WAKE, 0, 0);
+        }
+    }
+}
+
+// SHDoDragDrop pumps its own modal message loop. Only that loop may borrow
+// the suspended source, only on this STA and never recursively. Other windows
+// use their ordinary message pumps, and IDropTarget never calls UI code.
+unsafe extern "system" fn tick(hwnd: RawWindow, _: u32, _: usize, _: u32) {
+    if hover(hwnd).is_none() {
+        return;
+    }
+    let ptr = MODAL.replace(std::ptr::null_mut());
+    if ptr.is_null() {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: set solely by start(), which has an exclusive borrow for
+        // the entire synchronous drag. No callback can borrow it twice.
+        let window = unsafe { &mut *ptr };
+        if window.ui.hwnd == hwnd {
+            let _ = window.drag_tick();
+            if window.pending.is_some() {
+                let _ = window.receive();
+            }
+        }
+    }));
+    MODAL.set(ptr);
+}
+
 fn collect(obj: &IDataObject) -> WinResult<Vec<PathBuf>> {
     unsafe {
         let array: IShellItemArray = SHCreateShellItemArrayFromDataObject(obj)?;
@@ -49,6 +124,7 @@ struct Target {
     hwnd: HWND,
     helper: Option<IDropTargetHelper>,
     can_copy: Cell<bool>,
+    can_move: Cell<bool>,
 }
 fn point(pt: &POINTL) -> POINT {
     POINT { x: pt.x, y: pt.y }
@@ -68,8 +144,18 @@ impl IDropTarget_Impl for Target_Impl {
             }
             // Shell receives COPY only. A move is a separate, confirmed
             // transaction after the destination has accepted the drop.
-            self.can_copy
-                .set((*effect & DROPEFFECT_COPY) != DROPEFFECT_NONE);
+            self.can_move
+                .set((*effect & DROPEFFECT_MOVE) != DROPEFFECT_NONE);
+            let format = windows::Win32::System::Com::FORMATETC {
+                cfFormat: 15, // CF_HDROP
+                dwAspect: 1,
+                lindex: -1,
+                tymed: 1,
+                ..Default::default()
+            };
+            self.can_copy.set(
+                (*effect & DROPEFFECT_COPY) != DROPEFFECT_NONE && obj.QueryGetData(&format).is_ok(),
+            );
             *effect = if self.can_copy.get() {
                 DROPEFFECT_COPY
             } else {
@@ -90,6 +176,9 @@ impl IDropTarget_Impl for Target_Impl {
         if effect.is_null() {
             return Err(E_INVALIDARG.into());
         }
+        if self.can_copy.get() {
+            track(self.hwnd.0, pt);
+        }
         unsafe {
             *effect = if self.can_copy.get() {
                 DROPEFFECT_COPY
@@ -103,6 +192,7 @@ impl IDropTarget_Impl for Target_Impl {
         Ok(())
     }
     fn DragLeave(&self) -> WinResult<()> {
+        stop(self.hwnd.0);
         self.can_copy.set(false);
         if let Some(h) = &self.helper {
             unsafe {
@@ -121,6 +211,7 @@ impl IDropTarget_Impl for Target_Impl {
         if effect.is_null() {
             return Err(E_INVALIDARG.into());
         }
+        stop(self.hwnd.0);
         let obj = data.ok()?;
         unsafe {
             *effect = DROPEFFECT_NONE;
@@ -131,7 +222,16 @@ impl IDropTarget_Impl for Target_Impl {
                     paths,
                     x: pt.x,
                     y: pt.y,
-                    keys: keys.0,
+                    // A read-only export or clipboard snapshot may only be copied,
+                    // even if Shift is pressed or a move prompt would be offered.
+                    keys: if self.can_move.get() { keys.0 } else { 8 },
+                    hwnd: self.hwnd.0,
+                    origin: ORIGIN.with(|o| {
+                        o.borrow()
+                            .as_ref()
+                            .filter(|(h, _)| *h == self.hwnd.0)
+                            .map(|(_, p)| p.clone())
+                    }),
                 };
                 QUEUE.with(|q| q.borrow_mut().push(packet));
                 *effect = DROPEFFECT_COPY;
@@ -149,8 +249,83 @@ impl IDropTarget_Impl for Target_Impl {
         Ok(())
     }
 }
-pub struct Registration(HWND);
+struct Hidden(RawWindow);
+impl Hidden {
+    fn new() -> Result<Self> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WS_POPUP};
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                windows_sys::core::w!("STATIC"),
+                std::ptr::null(),
+                WS_POPUP,
+                0,
+                0,
+                1,
+                1,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        if hwnd.is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(Self(hwnd))
+    }
+}
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0);
+        }
+    }
+}
+pub struct Registration(HWND, IDropTarget);
 impl Registration {
+    /// Exercise two real, registered HWNDs and the Shell's IDataObject without
+    /// synthesizing pointer input or changing the user's clipboard.
+    pub(super) fn verify_transfer(&self) -> Result<()> {
+        let files = tempfile::tempdir()?;
+        let paths = [files.path().join("示例.txt"), files.path().join("folder")];
+        std::fs::write(&paths[0], b"FoldArc OLE")?;
+        std::fs::create_dir(&paths[1])?;
+        let data = fileops::data(&paths)?;
+        let hidden = Hidden::new()?;
+        let second = Self::register(hidden.0)?;
+        for (source, target, movable) in [(self, &second, false), (&second, self, true)] {
+            let point = POINTL { x: -720, y: 150 };
+            let keys = MODIFIERKEYS_FLAGS(4);
+            let allowed = if movable {
+                DROPEFFECT_COPY | DROPEFFECT_MOVE
+            } else {
+                DROPEFFECT_COPY
+            };
+            let mut effect = allowed;
+            unsafe {
+                source.1.DragEnter(&data, keys, point, &mut effect)?;
+                source.1.DragLeave()?;
+                effect = allowed;
+                target.1.DragEnter(&data, keys, point, &mut effect)?;
+                target.1.DragOver(keys, point, &mut effect)?;
+                target.1.Drop(&data, keys, point, &mut effect)?;
+            }
+            if effect != DROPEFFECT_COPY || !drain(source.0.0).is_empty() {
+                return Err("跨窗口拖放目标不正确".into());
+            }
+            let packets = drain(target.0.0);
+            if packets.len() != 1
+                || packets[0].paths != paths
+                || packets[0].keys != if movable { 4 } else { 8 }
+                || (packets[0].x, packets[0].y) != (-720, 150)
+            {
+                return Err("跨窗口拖放内容、坐标或复制权限不匹配".into());
+            }
+        }
+        Ok(())
+    }
+
     pub fn register(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<Self> {
         let hwnd = HWND(hwnd);
         unsafe {
@@ -159,33 +334,233 @@ impl Registration {
                 hwnd,
                 helper,
                 can_copy: Cell::new(false),
+                can_move: Cell::new(false),
             }
             .into();
             RegisterDragDrop(hwnd, &target)?;
+            // Otherwise the Shell may retry a rejected OLE drop as WM_DROPFILES.
+            DragAcceptFiles(hwnd, false);
+            Ok(Self(hwnd, target))
         }
-        Ok(Self(hwnd))
     }
 }
 impl Drop for Registration {
     fn drop(&mut self) {
+        stop(self.0.0);
+        drop(drain(self.0.0));
         unsafe {
             let _ = RevokeDragDrop(self.0);
         }
     }
 }
-pub fn start(
-    hwnd: windows_sys::Win32::Foundation::HWND,
-    paths: &[PathBuf],
-    read_only: bool,
-) -> Result<()> {
+// Attach the same compact filename and count card as the original UI.
+// Once initialized, Windows owns the bitmap and tracks the pointer, even
+// over a different application's window. There is no per-move raster work.
+fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folder: bool) -> bool {
+    use std::ptr::null_mut;
+    use windows::Win32::{
+        Foundation::{COLORREF, SIZE},
+        Graphics::Gdi::HBITMAP,
+    };
+    use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
+    let Some(name) = paths.first().and_then(|p| p.file_name()) else {
+        return false;
+    };
+    let scale = |v: i32| (v * dpi.clamp(96, 384) as i32 + 48) / 96;
+    let (width, height) = (scale(232), scale(56));
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    unsafe {
+        let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(
+            &CLSID_DragDropHelper,
+            None,
+            CLSCTX_INPROC_SERVER,
+        ) else {
+            return false;
+        };
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return false;
+        }
+        let mut bits = null_mut();
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if bmp.is_null() || bits.is_null() {
+            if !bmp.is_null() {
+                DeleteObject(bmp);
+            }
+            DeleteDC(dc);
+            return false;
+        }
+        let old = SelectObject(dc, bmp);
+        if old.is_null() || old as isize == -1 {
+            DeleteObject(bmp);
+            DeleteDC(dc);
+            return false;
+        }
+        {
+            let pix = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
+            pix.fill(0);
+            let mut rect = |l, t, r, b, color| {
+                for y in scale(t)..scale(b) {
+                    pix[(y * width + scale(l)) as usize..(y * width + scale(r)) as usize]
+                        .fill(color);
+                }
+            };
+            if paths.len() > 1 {
+                rect(9, 9, 231, 55, 0xff95b5de);
+            }
+            rect(2, 2, 224, 48, 0xff4a93df);
+            rect(3, 3, 223, 47, if dark { 0xff292c32 } else { 0xfff4f8ff });
+            if folder {
+                rect(11, 16, 21, 20, 0xffe89b22);
+                rect(11, 19, 33, 34, 0xffffc14a);
+            } else {
+                rect(13, 15, 29, 35, 0xff2164cc);
+                rect(16, 20, 26, 22, 0xffffffff);
+                rect(16, 25, 23, 27, 0xffffffff);
+            }
+            if paths.len() > 1 {
+                rect(165, 13, 215, 37, 0xff2164cc);
+            }
+        }
+        let font = CreateFontW(
+            scale(15),
+            0,
+            0,
+            0,
+            500,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            4,
+            0,
+            windows_sys::core::w!("Segoe UI"),
+        );
+        let prev = if font.is_null() {
+            null_mut()
+        } else {
+            SelectObject(dc, font)
+        };
+        SetBkMode(dc, TRANSPARENT as i32);
+        let text = |s: &str, l, r, color, align| {
+            SetTextColor(dc, color);
+            let mut rect = RECT {
+                left: scale(l),
+                top: scale(3),
+                right: scale(r),
+                bottom: scale(47),
+            };
+            DrawTextW(
+                dc,
+                super::wide(s).as_ptr(),
+                -1,
+                &mut rect,
+                DT_NOPREFIX | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | align,
+            );
+        };
+        text(
+            &name.to_string_lossy(),
+            40,
+            if paths.len() > 1 { 160 } else { 212 },
+            if dark { 0xfff7f4 } else { 0x452a1b },
+            DT_LEFT,
+        );
+        if paths.len() > 1 {
+            text(&paths.len().to_string(), 165, 215, 0xffffff, DT_CENTER);
+        }
+        GdiFlush();
+        if !prev.is_null() {
+            SelectObject(dc, prev);
+        }
+        SelectObject(dc, old);
+        DeleteDC(dc);
+        if !font.is_null() {
+            DeleteObject(font);
+        }
+        let pix = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
+        for y in scale(2)..scale(48) {
+            for p in &mut pix[(y * width + scale(2)) as usize..(y * width + scale(224)) as usize] {
+                *p |= 0xff000000;
+            }
+        }
+        let image = SHDRAGIMAGE {
+            sizeDragImage: SIZE {
+                cx: width,
+                cy: height,
+            },
+            ptOffset: POINT::default(),
+            hbmpDragImage: HBITMAP(bmp),
+            crColorKey: COLORREF(u32::MAX),
+        };
+        let transferred = helper.InitializeFromBitmap(&image, data).is_ok();
+        if !transferred {
+            DeleteObject(bmp);
+        }
+        transferred
+    }
+}
+pub(super) fn start(window: &mut Window, paths: &[PathBuf], read_only: bool) -> Result<()> {
+    let hwnd = window.ui.hwnd;
     let data = fileops::data(paths)?;
+    let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
+    let folder = window.view["rows"].as_array().is_some_and(|rows| {
+        rows.iter().any(|r| {
+            r["icon"] == "folder"
+                && paths.first().is_some_and(|path| {
+                    path.file_name().and_then(|s| s.to_str()) == r["name"].as_str()
+                })
+        })
+    });
+    drag_image(&data, paths, window.dark, dpi, folder);
     let effects = if read_only {
         DROPEFFECT_COPY
     } else {
         DROPEFFECT_COPY | DROPEFFECT_MOVE
     };
-    unsafe {
-        SHDoDragDrop(Some(HWND(hwnd)), &data, None, effects)?;
+    if ORIGIN.with(|o| o.borrow().is_some()) {
+        return Ok(());
     }
+    ORIGIN.with(|o| o.replace(Some((hwnd, window.drag_origin()))));
+    MODAL.set(window);
+    let result = unsafe { SHDoDragDrop(Some(HWND(hwnd)), &data, None, effects) };
+    MODAL.set(std::ptr::null_mut());
+    ORIGIN.with(|o| o.replace(None));
+    stop(hwnd);
+    result?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn paired_windows_exchange_shell_data_without_input() -> Result<()> {
+        let _com = fileops::Apartment::new()?;
+        let hidden = Hidden::new()?;
+        let window = Registration::register(hidden.0)?;
+        window.verify_transfer()?;
+        let temp = tempfile::tempdir()?;
+        let paths = [temp.path().join("readme.txt"), temp.path().join("folder")];
+        std::fs::write(&paths[0], b"test")?;
+        std::fs::create_dir(&paths[1])?;
+        for (n, dpi) in [(1, 96), (2, 144), (2, 192)] {
+            let data = fileops::data(&paths[..n])?;
+            assert!(drag_image(&data, &paths[..n], n == 2, dpi, false));
+            assert_eq!(collect(&data)?, paths[..n]);
+        }
+        Ok(())
+    }
 }

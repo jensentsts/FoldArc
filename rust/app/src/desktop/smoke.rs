@@ -53,6 +53,7 @@ fn verify(out: &Path) -> Result<()> {
         std::thread::sleep(Duration::from_millis(10));
     }
     app.shot(out, "directory")?;
+    app.verify_dpi(out)?;
     app.verify_navigation(&place, out)?;
     app.verify_context(out)?;
     app.verify_picker(out)?;
@@ -89,7 +90,8 @@ fn verify(out: &Path) -> Result<()> {
     {
         return Err(format!("列表命中失败 {:?}", app.child(c"files", "hit0")).into());
     }
-    let _test_target = ole::Registration::register(app.ui.hwnd)?;
+    let test_target = ole::Registration::register(app.ui.hwnd)?;
+    test_target.verify_transfer()?;
     let _test_data = fileops::data(&[place.join("Notes.txt"), place.join("图标.png")])?;
 
     unsafe {
@@ -183,6 +185,10 @@ fn verify(out: &Path) -> Result<()> {
     app.command(Command::new("settings"))?;
     app.shot(out, "settings")?;
     app.verify_motion(out)?;
+    app.verify_cache(out)?;
+    app.click(c"tab1", false)?;
+    app.shot(out, "explorer-options")?;
+    app.click(c"tab0", false)?;
     app.click(c"lang1", false)?;
     app.shot(out, "english")?;
     app.click(c"lang2", false)?;
@@ -318,6 +324,15 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.click(c"settingsBack", false)?;
     app.verify_outline(out)?;
+    app.verify_media(out)?;
+    let request = launch_request(vec!["--pack".into(), place.clone().into_os_string()])
+        .ok_or("右键压缩入口无响应")?;
+    app.command(request)?;
+    app.wait_ready()?;
+    if !app.is("archive") || !app.is("dirty") || app.view["count"] != 1 {
+        return Err("右键压缩没有产生草稿".into());
+    }
+    app.shot(out, "explorer-pack")?;
     app.ui.check()
 }
 
@@ -372,6 +387,72 @@ impl Window {
 }
 
 impl Window {
+    // Drive the real renderer and the app's physical -> logical coordinate
+    // conversion without changing any system display setting or cursor.
+    fn verify_dpi(&mut self, out: &Path) -> Result<()> {
+        use windows_sys::Win32::{
+            Foundation::{POINT, RECT},
+            Graphics::Gdi::ClientToScreen,
+        };
+        let hwnd = self.ui.hwnd;
+        let mut saved = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut saved) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let initial = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        let native = (initial * 96.).round() as usize;
+        for dpi in [96, 120, 144, 192, native] {
+            let scale = dpi as f32 / 96.;
+            let size = if dpi == native {
+                saved
+            } else {
+                RECT {
+                    left: saved.left,
+                    top: saved.top,
+                    right: saved.left + (1180. * scale).round() as i32,
+                    bottom: saved.top + (726. * scale).round() as i32,
+                }
+            };
+            unsafe {
+                SendMessageW(
+                    hwnd,
+                    WM_DPICHANGED,
+                    dpi | (dpi << 16),
+                    (&size as *const RECT) as isize,
+                );
+            }
+            self.wait_ready()?;
+            self.ui.paint();
+            let id = self.view["rows"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|r| r["name"] == "设计稿"))
+                .and_then(|r| r["id"].as_u64())
+                .ok_or("找不到示例目录")?;
+            let r = self.child(c"files", &format!("hit{id}"));
+            let mut pt = POINT {
+                x: ((r.l + 64.) * scale).round() as i32,
+                y: ((r.b + r.t) * 0.5 * scale).round() as i32,
+            };
+            if unsafe { ClientToScreen(hwnd, &mut pt) } == 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            let (x, y) = self.local_xy(pt.x, pt.y);
+            let actual = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+            if (scale - actual).abs() > 0.01
+                || self
+                    .hit("rows", x, y, false)
+                    .is_none_or(|row| row["name"] != "设计稿")
+            {
+                return Err(
+                    format!("DPI {dpi} 列表定位异常 {r:?} ({x},{y}) scale {actual}").into(),
+                );
+            }
+            if dpi == 144 {
+                self.shot(out, "directory-150")?;
+            }
+        }
+        Ok(())
+    }
     fn caption_click(&mut self, op: &str) -> Result<()> {
         let i = events::BUTTONS
             .iter()

@@ -349,7 +349,7 @@ fn load(key: &str) -> Option<Vec<u8>> {
     unsafe {
         DestroyIcon(icon);
     }
-    if !success || !pixels.chunks_exact(4).any(|p| p[3] != 0) {
+    if !success || !pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 0) {
         return None;
     }
     // DrawIconEx renders premultiplied BGRA. PNG stores straight RGBA.

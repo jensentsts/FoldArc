@@ -909,3 +909,14 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 透明背景棋盘格|Transparency grid|透明グリッド
 平滑缩放|Smooth zoom|滑らかにズーム
 打开时适应窗口|Fit to window on open|開いた時に画面に合わせる
+新任务使用此位置。已有副本保留在原位，中转站和剪切板不受影响。|New jobs use this folder. Existing copies stay in place. The shelf and clipboard are unaffected.|新しい作業はこの場所を使います。既存のコピー、一時保管、クリップボードは移動しません。
+仅清理本次运行生成的预览和拖出副本。剪切板和中转站独立管理。|Only copies made for previews and transfers during this session are cleared. Manage the clipboard and shelf separately.|今回のプレビューと転送用コピーのみ削除します。クリップボードと一時保管は個別に管理します。
+嵌套压缩包|Nested archives|入れ子の書庫
+使用中的副本不会清除|Active archives are kept|使用中の書庫は保持します
+外部预览|External previews|外部プレビュー
+清理外部预览副本？|Clear external preview copies?|外部プレビューのコピーを削除しますか？
+清理拖出副本？|Clear transfer copies?|転送用コピーを削除しますか？
+清理已完成的缓存？|Clear completed copies?|完了したコピーを削除しますか？
+请先完成粘贴、拖放或外部查看。清理后无法撤销。|Finish pasting, dragging and viewing files first. This cannot be undone.|貼り付け、ドラッグ、外部での閲覧を先に終了してください。この操作は取り消せません。
+原文件、嵌套压缩包和插件数据都会保留。|Original files, nested archives and plugin data are kept.|元のファイル、入れ子の書庫、プラグインのデータは保持します。
+清理|Clear|消去

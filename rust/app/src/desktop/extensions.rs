@@ -218,6 +218,8 @@ impl Window {
 
     pub(super) fn enter_settings(&mut self, index: usize) -> Result<()> {
         self.section = index;
+        self.explorer_status()?;
+        self.cache_sync()?;
         self.ui.set(c"tab", &index)?;
         if matches!(index, 4 | 5) {
             self.sync_plugins()?;

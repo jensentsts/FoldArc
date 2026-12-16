@@ -422,6 +422,12 @@ impl Window {
             self.resume = (cmd.op != "password").then_some(cmd);
             return self.prompt_secret(Command::new("password"), "输入密码以读取加密内容");
         }
+        if self.settings && cmd.op == "explorerPref" {
+            return self.explorer_option(&cmd.value);
+        }
+        if self.settings && cmd.op.starts_with("cache") {
+            return self.cache_command(&cmd);
+        }
         if self.settings && cmd.op.starts_with("demo") {
             return self.demo_control(&cmd.op);
         }
@@ -475,6 +481,9 @@ impl Window {
         }
         match cmd.op.as_str() {
             "context" => return self.run_context(&cmd.value),
+            "playMedia" | "restartMedia" | "volumeMedia" | "seekMedia" | "muteMedia" => {
+                return self.media_command(&cmd);
+            }
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),
@@ -537,6 +546,10 @@ impl Window {
             "undoDelete" if !self.is("local") => return Ok(()),
             "settings" => {
                 self.settings = !self.settings;
+                if self.settings {
+                    self.explorer_status()?;
+                }
+                self.cache_sync()?;
                 self.sync_caption();
                 self.ui.set(c"settings", &self.settings)?;
                 self.demo_sync()?;
@@ -591,7 +604,13 @@ impl Window {
             "expandPeek" | "collapsePeek" => {
                 self.expanded = cmd.op == "expandPeek";
                 self.ui.set(c"peekExpanded", &self.expanded)?;
-                return self.layout();
+                self.layout()?;
+                if !self.peek {
+                    self.request_preview()?;
+                    self.read_preview();
+                }
+                self.ui.paint();
+                return Ok(());
             }
             "copyPreview" => return shell::copy_text(owner, &self.last_text),
             "pickDrive" => return self.ui.set(c"drivePicked", &(cmd.id + 1)),

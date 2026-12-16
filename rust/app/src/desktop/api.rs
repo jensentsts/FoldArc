@@ -141,6 +141,7 @@ table! {
     gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
     debug_scroll_set(H,f32)->i32;
+    debug_slider_set(H,H,f32)->i32;
     debug_screenshot(H,Wide)->i32;
     debug_screenshot_menu(H,Wide)->i32;
     debug_menu_click_id(H,i32)->i32;

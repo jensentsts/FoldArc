@@ -1,4 +1,5 @@
 use super::*;
+use crate::preferences::cache::{self, Kind};
 use std::{fs, io::Write};
 
 #[derive(Clone)]
@@ -57,7 +58,8 @@ impl Session {
                 c,
             );
         }
-        let work = Arc::new(tempfile::Builder::new().prefix("FoldArc-view-").tempdir()?);
+        let kind = if nested { Kind::Nested } else { Kind::Preview };
+        let work = Arc::new(cache::work(kind)?);
         let path = work.path().join(leaf);
         if !nested {
             let ext = name
@@ -102,6 +104,7 @@ impl Session {
             let catalog = Catalog::open(&path, password, c)?;
             self.next += 1;
             let mut tab = Book::new(self.next, catalog, password.into())?;
+            cache::completed(&work, kind);
             tab.nested = Some(Nested {
                 origin,
                 address,
@@ -115,6 +118,7 @@ impl Session {
             perm.set_readonly(true);
             fs::set_permissions(&path, perm)?;
             self.book()?.pick(id, false, false)?;
+            cache::completed(&work, kind);
             self.exports.push(work);
             self.open_external = Some(path);
             Ok(())

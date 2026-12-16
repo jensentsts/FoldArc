@@ -1,4 +1,5 @@
 use super::*;
+use crate::preferences::cache::{self, Kind};
 
 impl Session {
     /// Native copy and drag share all validation and materialization. A
@@ -23,12 +24,9 @@ impl Session {
         if b.index.format == Format::Folder {
             return self.selected_paths();
         }
-        let tmp = Arc::new(
-            tempfile::Builder::new()
-                .prefix("FoldArc-export-")
-                .tempdir()?,
-        );
+        let tmp = Arc::new(cache::work(Kind::Transfer)?);
         let paths = b.export_selection(tmp.path(), 2 << 30, c)?;
+        cache::completed(&tmp, Kind::Transfer);
         self.exports.push(tmp);
         Ok(paths)
     }
@@ -82,9 +80,7 @@ impl Session {
                 if spec.storage == 2 {
                     return Err("包内文件需要保存副本，请先切换中转站模式".into());
                 }
-                work = tempfile::Builder::new()
-                    .prefix("FoldArc-collect-")
-                    .tempdir()?;
+                work = cache::work(Kind::Transfer)?;
                 (
                     b.export_selection(work.path(), u64::from(spec.mib) << 20, c)?,
                     true,

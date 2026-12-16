@@ -10,6 +10,7 @@ impl Window {
         preferences::write(&self.profile, &self.cfg)
     }
     pub(super) fn apply_preferences(&self) -> Result<()> {
+        preferences::cache::configure(&self.cfg);
         let ui = &self.ui;
         let index = self.cfg["Language"].as_u64().unwrap_or_default().min(2) as usize;
         let name = [c"zh-CN", c"en", c"ja"][index];

@@ -1,0 +1,12 @@
+    <div id="mediaHost" class="pMedia" :class="preview=='audio'?'audioHost':''" @click="doIt('playMedia',0,mediaSerial)" v-show="preview=='video'||preview=='audio'"><div class="iconSlot" v-show="preview=='video'"><!--@play--></div><div class="iconSlot" v-show="preview=='audio'"><!--@music--></div></div>
+    <div class="mediaBar" v-show="preview=='video'||preview=='audio'">
+     <div class="mediaClock"><input id="mediaSeek" type="range" min="0" max="10000" value="0" class="flex" :enabled="canSeek" :value="mediaStep" @change="doIt('seekMedia',Math.round($event),mediaSerial)"/><label class="detail">{{mediaTime}}</label></div>
+     <div class="pControls">
+      <div class="tool" id="restartMedia" @click="doIt('restartMedia',0,mediaSerial)"><!--@restore--></div>
+      <div class="primary" id="playMedia" @click="doIt('playMedia',0,mediaSerial)"><div class="iconSlot" v-show="!playing"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="iconSlot" v-show="playing"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+      <div class="flex"/>
+      <div class="tool" id="muteMedia" @click="doIt('muteMedia',0,mediaSerial)"><div class="iconSlot" v-show="!muted"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="iconSlot" v-show="muted"><svg class="glyph" width="20" height="20" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+      <input type="range" id="mediaVolume" class="mediaLevel" min="0" max="100" value="75" :value="soundLevel" @change="doIt('volumeMedia',Math.round($event),mediaSerial)"/>
+      <label class="detail" :width="39" v-show="side>=310">{{soundLevel}}%</label>
+     </div>
+    </div>

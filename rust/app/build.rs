@@ -14,6 +14,11 @@ fn main() {
         "<!--ARCHIVE_OUTLINE-->",
         include_str!("../../src/ui/archive_outline.uix"),
     );
+    println!("cargo:rerun-if-changed=../../src/ui/media.uix");
+    markup = markup.replace(
+        "<!--MEDIA_PREVIEW-->",
+        include_str!("../../src/ui/media.uix"),
+    );
     println!("cargo:rerun-if-changed=../../src/ui/menus.uix");
     markup = markup.replace(
         "<!--CONTEXT_MENUS-->",

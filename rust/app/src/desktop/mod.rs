@@ -1,6 +1,8 @@
 mod api;
 mod archive_preview;
+mod cache;
 mod dialog;
+mod media;
 mod motion;
 mod navigation;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -8,6 +10,7 @@ mod canvas;
 mod context;
 mod controls;
 mod events;
+mod explorer;
 mod extensions;
 mod fileops;
 mod forms;
@@ -53,6 +56,8 @@ struct Pending {
 }
 
 struct Window {
+    cache_job: std::cell::RefCell<Option<cache::Job>>,
+    media: media::Player,
     ui: Ui,
     workers: Workers,
     pending: Option<Pending>,
@@ -131,6 +136,8 @@ impl Window {
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
         let mut window = Self {
+            cache_job: Default::default(),
+            media: media::Player::default(),
             ui,
             watch: None,
             pointer: pointer::Pointer::default(),
@@ -276,6 +283,7 @@ impl Window {
         if self.settings {
             ui.set(c"settings", &false)?;
             self.settings = false;
+            self.cache_sync()?;
             if self.demo.take().is_some() {
                 unsafe {
                     (ui.api.gh_img_view_clear)(ui.find(c"demoCanvas"));
@@ -294,14 +302,15 @@ impl Window {
         self.outline = None;
         self.preview = preview;
         self.request_preview()?;
-        ui.paint();
+        self.ui.paint();
         if let Some(path) = external {
-            shell::open_external(ui.hwnd, &path)?;
+            shell::open_external(self.ui.hwnd, &path)?;
         }
         Ok(())
     }
 
-    fn request_preview(&self) -> Result<()> {
+    fn request_preview(&mut self) -> Result<()> {
+        self.media.clear(&self.ui)?;
         let ui = &self.ui;
         ui.set(c"preview", &"")?;
         ui.set(c"outline", &Value::Null)?;
@@ -314,7 +323,7 @@ impl Window {
     }
 
     fn read_preview(&mut self) {
-        let target = if self.peek {
+        let target = if self.peek || self.expanded {
             self.preview.clone()
         } else {
             None
@@ -334,6 +343,7 @@ impl Window {
         let ui = &self.ui;
         unsafe {
             match content {
+                Content::Media(data) => self.media.set(&self.ui, data)?,
                 Content::Outline(outline) => {
                     self.outline = Some(outline);
                     self.show_outline()?;
@@ -450,7 +460,7 @@ impl Window {
                         windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1)
                     } < 0
                     {
-                        ole::start(self.ui.hwnd, &paths, true)?;
+                        self.start_drag(&paths, true)?;
                     }
                 }
                 Answer::Error(e) => {
@@ -490,7 +500,11 @@ impl Window {
     }
 
     fn pump(&mut self) -> Result<()> {
-        for packet in ole::drain() {
+        self.poll_cache()?;
+        if let Err(e) = self.drag_tick() {
+            self.notice(&e.to_string())?;
+        }
+        for packet in ole::drain(self.ui.hwnd) {
             if self.modal_open() {
                 continue;
             }
@@ -514,6 +528,10 @@ impl Window {
         }
         self.sync_caption();
         self.sync_motion()?;
+        if let Err(e) = self.tick_media() {
+            self.media.clear(&self.ui)?;
+            self.notice(&e.to_string())?;
+        }
         Ok(())
     }
 
@@ -532,14 +550,14 @@ impl Window {
         Ok(())
     }
 
-    fn run(&mut self, paths: Vec<PathBuf>) -> Result<()> {
+    fn run(&mut self, launch: Option<Command>) -> Result<()> {
         self.live = true;
         let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
         if let Err(e) = self.monitor_history() {
             self.notice(&format!("无法启动剪切板记录 · {e}"))?;
         }
-        if !paths.is_empty() {
-            self.dispatch(Command::open(paths))?;
+        if let Some(cmd) = launch {
+            self.dispatch(cmd)?;
         }
         unsafe {
             let _drop_target = ole::Registration::register(self.ui.hwnd).ok();
@@ -645,5 +663,24 @@ pub fn run() -> Result<()> {
         return smoke::check(&out);
     }
     let mut app = Window::new(shell::system_dark())?;
-    app.run(args.into_iter().map(PathBuf::from).collect())
+    app.run(launch_request(args))
+}
+
+fn launch_request(mut args: Vec<OsString>) -> Option<Command> {
+    let pack = args.first().is_some_and(|a| a == "--pack");
+    if pack {
+        args.remove(0);
+    }
+    if args.is_empty() && !pack {
+        return None;
+    }
+    let paths = args.into_iter().map(PathBuf::from).collect();
+    Some(if pack {
+        Command {
+            paths,
+            ..Command::new("new")
+        }
+    } else {
+        Command::open(paths)
+    })
 }
