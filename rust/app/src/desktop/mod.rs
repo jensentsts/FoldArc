@@ -1,11 +1,16 @@
 mod api;
+use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 mod controls;
 mod events;
 mod fileops;
 mod layout;
 mod menus;
+mod ole;
+mod pointer;
+mod prefs;
 mod shell;
 mod smoke;
+mod watch;
 mod worker;
 
 use api::{H, Ui, wide};
@@ -18,12 +23,13 @@ use foldarc_core::{
 use serde_json::Value;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::ptr::{null, null_mut};
-use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use std::ptr::null_mut;
+
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use worker::{Answer, Content, Workers};
 
 const PAGE: &str = include_str!(concat!(env!("OUT_DIR"), "/main.uix"));
+const REFRESH: usize = 0xFA17;
 const TIMER: usize = 0xFA16;
 
 struct Pending {
@@ -53,6 +59,9 @@ struct Window {
     notice: String,
     width: i32,
     cfg: Value,
+    profile: PathBuf,
+    watch: Option<watch::Watch>,
+    pointer: pointer::Pointer,
     mode: usize,
     expanded: bool,
     format: usize,
@@ -62,20 +71,40 @@ struct Window {
 
 impl Window {
     fn new(dark: bool) -> Result<Self> {
+        let testing = std::env::args_os()
+            .nth(1)
+            .is_some_and(|v| v == "--check-ui");
+        let profile = if testing {
+            PathBuf::new()
+        } else {
+            foldarc::preferences::profile()?
+        };
+        let cfg = if testing {
+            layout::defaults()
+        } else {
+            foldarc::preferences::read(&profile)
+        };
+        let dark = match cfg["Theme"].as_u64() {
+            Some(1) => false,
+            Some(2) => true,
+            _ => dark,
+        };
         let ui = Ui::create(PAGE, dark)?;
         let (theme, nav) = events::connect(&ui, dark)?;
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
         let mut window = Self {
             ui,
+            watch: None,
+            pointer: pointer::Pointer::default(),
             workers,
             pending: None,
             queued: None,
             view: Value::Null,
             preview: None,
             settings: false,
-            tree: true,
-            peek: true,
+            tree: cfg["HideTree"] != true,
+            peek: cfg["HidePreview"] != true,
             dark,
             theme,
             nav,
@@ -87,15 +116,16 @@ impl Window {
             busy: false,
             notice: String::new(),
             width: 0,
-            cfg: layout::defaults(),
-            mode: 0,
+            mode: cfg["Mode"].as_u64().unwrap_or_default() as usize,
+            cfg,
+            profile,
             expanded: false,
             format: 0,
             collapsed: false,
             last_text: String::new(),
         };
         window.ui.set(c"about", &layout::about())?;
-        window.ui.set(c"cfg", &window.cfg)?;
+        window.apply_preferences()?;
         window.resize(1180)?;
         window.draw(Session::default().frame(&[]), "home")?;
         Ok(window)
@@ -125,6 +155,21 @@ impl Window {
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
         let previous = self.view["options"] == true;
         let location_changed = self.view["address"] != view["address"];
+        if location_changed {
+            self.pointer.clear();
+            self.watch = if view["local"] == true && view["computer"] != true {
+                view["target"].as_str().and_then(watch::Watch::folder)
+            } else {
+                None
+            };
+            unsafe {
+                if self.watch.is_some() {
+                    SetTimer(self.ui.hwnd, REFRESH, 310, None);
+                } else {
+                    KillTimer(self.ui.hwnd, REFRESH);
+                }
+            }
+        }
         self.view = view;
         if self.view["options"] == true && (changed || !previous) {
             self.prepare_output()?;
@@ -143,8 +188,10 @@ impl Window {
             self.editing = false;
             ui.set(c"edit", &"")?;
         }
-        let reset = !matches!(op, "select" | "all" | "lock" | "test" | "extract" | "smart")
-            || location_changed;
+        let reset = !matches!(
+            op,
+            "select" | "all" | "lock" | "test" | "extract" | "smart" | "refresh"
+        ) || location_changed;
         if reset || self.settings {
             let short = view["title"].as_str().unwrap_or("叠卷");
             ui.title(&if view["home"] == true {
@@ -225,7 +272,11 @@ impl Window {
                         h,
                         w * 4,
                     );
-                    (ui.api.gh_img_view_fit)(canvas);
+                    if self.cfg["AutoFit"] == true {
+                        (ui.api.gh_img_view_fit)(canvas);
+                    } else {
+                        (ui.api.gh_img_view_reset)(canvas);
+                    }
                 }
             }
             (ui.api.window_invalidate)(ui.win);
@@ -283,6 +334,11 @@ impl Window {
     }
 
     fn pump(&mut self) -> Result<()> {
+        for packet in ole::drain() {
+            if let Err(e) = self.accept(packet) {
+                self.notice(&e.to_string())?;
+            }
+        }
         while let Some(event) = events::pop() {
             let result = match event {
                 Event::Resize(width) => self.resize(width),
@@ -313,6 +369,7 @@ impl Window {
             self.dispatch(Command::open(paths))?;
         }
         unsafe {
+            let _drop_target = ole::Registration::register(self.ui.hwnd).ok();
             (self.ui.api.window_show)(self.ui.win);
             let mut msg = MSG::default();
             while !self.closed {
@@ -321,7 +378,40 @@ impl Window {
                     -1 => return Err(std::io::Error::last_os_error().into()),
                     _ => {}
                 }
-                if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == TIMER {
+                if msg.hwnd == self.ui.hwnd
+                    && matches!(
+                        msg.message,
+                        WM_MOUSEMOVE
+                            | WM_LBUTTONDOWN
+                            | WM_LBUTTONUP
+                            | WM_RBUTTONUP
+                            | WM_MOUSELEAVE
+                            | WM_CANCELMODE
+                    )
+                {
+                    match self.pointer_event(&msg) {
+                        Ok(true) => {
+                            self.pump()?;
+                            continue;
+                        }
+                        Ok(false) => {}
+                        Err(e) => {
+                            self.notice(&e.to_string())?;
+                            continue;
+                        }
+                    }
+                }
+                if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == REFRESH {
+                    if self.pending.is_none()
+                        && !self.editing
+                        && !self.settings
+                        && IsIconic(self.ui.hwnd) == 0
+                        && self.watch.as_ref().is_some_and(watch::Watch::changed)
+                    {
+                        self.dispatch(Command::new("refresh"))?;
+                    }
+                } else if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == TIMER
+                {
                     KillTimer(self.ui.hwnd, TIMER);
                     if self.pending.is_some() {
                         self.busy = true;
@@ -346,18 +436,8 @@ pub fn failure(error: &str) {
     }
 }
 
-struct Apartment;
-impl Drop for Apartment {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() }
-    }
-}
-
 pub fn run() -> Result<()> {
-    if unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) } < 0 {
-        return Err("无法初始化 Windows 窗口线程".into());
-    }
-    let _com = Apartment;
+    let _com = fileops::Apartment::new()?;
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|a| a == "--check-ui") {
         let out = PathBuf::from(args.get(1).ok_or("需要空白测试目录")?);

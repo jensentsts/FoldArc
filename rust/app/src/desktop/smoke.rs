@@ -42,6 +42,32 @@ fn verify(out: &Path) -> Result<()> {
         return Err("示例目录读取失败".into());
     }
     app.shot(out, "directory")?;
+    fs::write(place.join("Another window.txt"), "change")?;
+    let limit = Instant::now() + Duration::from_secs(2);
+    while !app.watch.as_ref().is_some_and(watch::Watch::changed) {
+        if Instant::now() >= limit {
+            return Err("未收到目录更改通知".into());
+        }
+        std::thread::yield_now();
+    }
+    app.command(Command::new("refresh"))?;
+    app.wait_ready()?;
+    if app.view["count"] != 4 {
+        return Err("跨窗口目录刷新失败".into());
+    }
+    fs::remove_file(place.join("Another window.txt"))?;
+    app.command(Command::new("refresh"))?;
+    app.wait_ready()?;
+    app.ui.paint();
+    if app
+        .hit("rows", 314.0, 200.0, false)
+        .is_none_or(|v| v["name"] != "设计稿")
+    {
+        return Err(format!("列表命中失败 {:?}", app.child(c"files", "hit0")).into());
+    }
+    let _test_target = ole::Registration::register(app.ui.hwnd)?;
+    let _test_data = fileops::data(&[place.join("Notes.txt"), place.join("图标.png")])?;
+
     unsafe {
         (app.ui.api.debug_click_at)(app.ui.win, 314.0, 200.0);
     }
@@ -85,6 +111,16 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"readOnly", false)?;
     app.command(Command::new("settings"))?;
     app.shot(out, "settings")?;
+    app.click(c"lang1", false)?;
+    app.shot(out, "english")?;
+    app.click(c"lang2", false)?;
+    app.shot(out, "japanese")?;
+    app.click(c"lang0", false)?;
+    app.click(c"tab2", false)?;
+    app.shot(out, "images")?;
+    app.click(c"tab4", false)?;
+    app.shot(out, "preview-settings")?;
+
     app.click(c"settingsBack", false)?;
     app.click(c"closeTab", false)?;
     if !app.is("desk") {

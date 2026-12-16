@@ -44,7 +44,7 @@ fn item(path: &Path) -> Result<IShellItem> {
     let s = windows::core::HSTRING::from(path.as_os_str());
     Ok(unsafe { SHCreateItemFromParsingName(&s, None)? })
 }
-fn name(item: &IShellItem, mode: SIGDN) -> Option<PathBuf> {
+pub(super) fn name(item: &IShellItem, mode: SIGDN) -> Option<PathBuf> {
     unsafe {
         let mem = item.GetDisplayName(mode).ok()?;
         if mem.is_null() {
@@ -391,7 +391,14 @@ impl Files {
                         }
                     }
                 };
-                if state.local_dir().is_some() {
+                if matches!(cmd.op.as_str(), "moveHere" | "copyHere")
+                    && state.local_dir() != Some(std::path::Path::new(&cmd.value))
+                {
+                    state.apply(
+                        Command::open(vec![PathBuf::from(&cmd.value)]),
+                        &Cancel::default(),
+                    )?;
+                } else if state.local_dir().is_some() {
                     state.apply(Command::new("refresh"), &Cancel::default())?;
                 }
                 state.status = message.into();

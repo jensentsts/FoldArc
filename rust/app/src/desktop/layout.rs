@@ -4,10 +4,7 @@ use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Time::FileTimeToSystemTime;
 
-pub fn defaults() -> Value {
-    json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
-          "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false})
-}
+pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
         "Repository":"https://github.com/jensentsts/FoldArc","Changes":[

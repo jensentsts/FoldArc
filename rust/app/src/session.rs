@@ -325,6 +325,19 @@ impl Session {
     fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
         cancel.check()?;
         match cmd.op.as_str() {
+            "treeDrop" => {
+                let inspect = cmd.paths.len() == 1
+                    && (cmd.paths[0].is_dir()
+                        || Format::from_path(&cmd.paths[0]).is_some()
+                            && !Format::document(&cmd.paths[0]));
+                self.execute(
+                    Command {
+                        op: if inspect { "open" } else { "new" }.into(),
+                        ..cmd
+                    },
+                    cancel,
+                )?;
+            }
             "drop" => {
                 let archives = cmd.paths.iter().all(|p| Format::from_path(p).is_some());
                 let single_dir = cmd.paths.len() == 1 && cmd.paths[0].is_dir();

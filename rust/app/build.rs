@@ -26,5 +26,41 @@ fn main() {
         };
         markup.replace_range(start..end+3,&format!(r#"<svg class="glyph" width="{size}" height="{size}" viewBox="0 0 24 24">{svg}</svg>"#));
     }
+    // Bind only template literals. File names and user-provided strings never
+    // pass through the dictionary when switching language.
+    println!("cargo:rerun-if-changed=../../src/ui/languages.txt");
+    let mut dictionaries = [String::new(), String::new(), String::new()];
+    let mut seen = std::collections::HashSet::new();
+    for (n, line) in include_str!("../../src/ui/languages.txt")
+        .lines()
+        .enumerate()
+    {
+        let parts: Vec<_> = line.split('|').collect();
+        if parts.len() != 3 || parts[0].is_empty() || !seen.insert(parts[0]) {
+            continue;
+        }
+        let key = format!("m{n}");
+        for (dict, value) in dictionaries.iter_mut().zip(&parts) {
+            dict.push_str(&format!("{key}={value}\n"));
+        }
+        for tag in ["label", "option", "button"] {
+            let text = format!(">{}</{tag}>", parts[0]);
+            if markup.contains(&text) {
+                markup = markup.replace(&text, &format!(">@{key}</{tag}>"));
+            }
+        }
+        if let Some((pre, template)) = markup.split_once("<template>") {
+            let quoted = format!("'{}'", parts[0]);
+            if template.contains(&quoted) {
+                markup = format!(
+                    "{pre}<template>{}",
+                    template.replace(&quoted, &format!("$t('{key}')"))
+                );
+            }
+        }
+    }
+    for (name, data) in ["zh.txt", "en.txt", "ja.txt"].into_iter().zip(dictionaries) {
+        fs::write(out.join(name), data).unwrap();
+    }
     fs::write(out.join("main.uix"), markup).unwrap();
 }

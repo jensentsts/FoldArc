@@ -7,6 +7,7 @@ impl Window {
                 self.theme(["system", "light", "dark"][id.min(2)])?;
                 self.cfg["Theme"] = json!(id.min(2));
             }
+            "language" => self.cfg["Language"] = json!(id.min(2)),
             "spacing" => self.cfg["TiledTight"] = json!(id == 1),
             "level" => self.cfg["Level"] = json!(id.min(3)),
             "format" => {
@@ -16,11 +17,21 @@ impl Window {
             "deleteMode" => self.cfg["DeleteMode"] = json!(id.min(2)),
             "reset" => {
                 self.cfg = layout::defaults();
+                self.mode = 0;
+                self.tree = true;
+                self.peek = true;
                 self.theme("system")?;
                 self.ui.set(c"defaultFmt", &0)?;
             }
             _ => {
                 let property = match key {
+                    "checker" => "Checker",
+                    "smooth" => "Smooth",
+                    "autoFit" => "AutoFit",
+                    "wheel" => {
+                        self.cfg["WheelZoom"] = json!(id == 1);
+                        "WheelZoom"
+                    }
                     "compact" => "Compact",
                     "packed" => "HidePacked",
                     "reveal" => "Reveal",
@@ -28,10 +39,13 @@ impl Window {
                     "quickDelete" => "QuickDelete",
                     _ => return Ok(()),
                 };
-                self.cfg[property] = json!(self.cfg[property] != true);
+                if key != "wheel" {
+                    self.cfg[property] = json!(self.cfg[property] != true);
+                }
             }
         }
-        self.ui.set(c"cfg", &self.cfg)?;
+        self.apply_preferences()?;
+        self.persist()?;
         self.layout()
     }
     pub(super) fn menu(&mut self, new: bool) -> Result<()> {
@@ -99,6 +113,8 @@ impl Window {
             ) {
                 n @ 1..=4 => {
                     self.mode = n - 1;
+                    self.cfg["Mode"] = json!(self.mode);
+                    self.persist()?;
                     self.layout()
                 }
                 n @ 6..=8 => self.command(Command {

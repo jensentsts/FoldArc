@@ -2,7 +2,7 @@ use super::*;
 use std::path::Path;
 
 impl Window {
-    fn selected_paths(&self) -> Vec<PathBuf> {
+    pub(super) fn selected_paths(&self) -> Vec<PathBuf> {
         self.view["paths"]
             .as_array()
             .into_iter()
@@ -10,7 +10,7 @@ impl Window {
             .filter_map(|v| v.as_str().map(PathBuf::from))
             .collect()
     }
-    fn transfer_files(
+    pub(super) fn transfer_files(
         &mut self,
         paths: Vec<PathBuf>,
         dest: PathBuf,
@@ -39,7 +39,7 @@ impl Window {
             ..Command::new(if moving { "moveHere" } else { "copyHere" })
         })
     }
-    fn local_delete(&mut self, permanent: bool) -> Result<()> {
+    pub(super) fn local_delete(&mut self, permanent: bool) -> Result<()> {
         let paths = self.selected_paths();
         if paths.is_empty() {
             return Ok(());
@@ -226,7 +226,7 @@ impl Window {
             }
             "dismiss" => return self.notice(""),
             "selectParent" => return self.ui.set(c"parentPicked", &true),
-            "theme" => return self.theme(&cmd.value),
+            "theme" => return self.preference(if self.dark { 1 } else { 2 }, "theme"),
             _ => {}
         }
         if let Some(p) = &self.pending {
@@ -266,6 +266,23 @@ impl Window {
             return Ok(());
         }
         match cmd.op.as_str() {
+            "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
+            "renameItem" => return self.edit("rename"),
+            "copySelectedPaths" => {
+                return shell::copy_text(
+                    owner,
+                    &self
+                        .selected_paths()
+                        .iter()
+                        .map(|p| p.to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("\r\n"),
+                );
+            }
+            "asArchive" => {
+                cmd.paths = self.selected_paths();
+                cmd.op = "open".into();
+            }
             "properties" => {
                 if self.is("local") {
                     let mut paths = self.selected_paths();
@@ -353,6 +370,8 @@ impl Window {
             }
             "tree" => {
                 self.tree = !self.tree;
+                self.cfg["HideTree"] = Value::Bool(!self.tree);
+                self.persist()?;
                 self.layout()?;
                 return self.ui.set(c"showTree", &self.tree);
             }
@@ -394,6 +413,8 @@ impl Window {
             }
             "preview" => {
                 self.peek = !self.peek;
+                self.cfg["HidePreview"] = Value::Bool(!self.peek);
+                self.persist()?;
                 self.layout()?;
                 self.ui.set(c"showPreview", &self.peek)?;
                 self.request_preview()?;
@@ -482,6 +503,17 @@ impl Window {
                 }
             }
             "smart" | "test" => cmd.password = self.ui.input(c"secret"),
+            "lock" if !self.is("locked") && self.is("dirty") => {
+                match shell::message(
+                    owner,
+                    "切换为只读前保存更改？\n\n选「否」可保留草稿并锁定。",
+                    MB_YESNOCANCEL | MB_ICONQUESTION,
+                ) {
+                    IDYES => return self.command(Command::new("save")),
+                    IDNO => {}
+                    _ => return Ok(()),
+                }
+            }
             "save" | "saveAs" => {
                 let Some(saved) = self.save(cmd)? else {
                     return Ok(());

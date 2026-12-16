@@ -1,0 +1,344 @@
+use super::*;
+use api::Rect;
+use std::ffi::{CStr, CString};
+use windows_sys::Win32::{
+    Foundation::POINT, Graphics::Gdi::ScreenToClient, UI::Input::KeyboardAndMouse::ReleaseCapture,
+};
+#[derive(Default)]
+pub(super) struct Pointer {
+    press: Option<(i32, i32, Vec<PathBuf>)>,
+    hot: Option<usize>,
+}
+impl Pointer {
+    pub fn clear(&mut self) {
+        self.press = None;
+        self.hot = None;
+    }
+}
+impl Rect {
+    fn inside(&self, x: f32, y: f32) -> bool {
+        x >= self.l && x < self.r && y >= self.t && y < self.b
+    }
+}
+impl Window {
+    fn local_xy(&self, x: i32, y: i32) -> (f32, f32) {
+        let mut pt = POINT { x, y };
+        unsafe {
+            ScreenToClient(self.ui.hwnd, &mut pt);
+            let dpi = (self.ui.api.window_dpi_scale)(self.ui.win).max(0.5);
+            (pt.x as f32 / dpi, pt.y as f32 / dpi)
+        }
+    }
+    fn bounds(&self, key: &CStr) -> Rect {
+        unsafe { (self.ui.api.widget_get_rect)(self.ui.find(key)) }
+    }
+    pub(super) fn child(&self, parent: &CStr, key: &str) -> Rect {
+        let Ok(id) = CString::new(key) else {
+            return Rect::default();
+        };
+        unsafe { (self.ui.api.foldarc_child_rect)(self.ui.find(parent), id.as_ptr()) }
+    }
+    // Read live geometry. A repeated child must never be cached across
+    // navigation or scrolling, even while a Shell menu is open.
+    pub(super) fn hit(&self, group: &str, x: f32, y: f32, tight: bool) -> Option<&Value> {
+        let (parent, prefix) = match group {
+            "tree" if self.tree => (c"treeScroll", "nodeHit"),
+            "drives" if self.is("computer") => (c"driveScroll", "driveHit"),
+            "rows" if !self.is("computer") => (c"files", "hit"),
+            _ => return None,
+        };
+        if !self.bounds(parent).inside(x, y) {
+            return None;
+        }
+        for (i, row) in self.view[group].as_array()?.iter().enumerate() {
+            let Some(id) = (if group == "rows" {
+                row["id"].as_u64()
+            } else {
+                Some(i as u64)
+            }) else {
+                continue;
+            };
+            if group == "tree" && self.collapsed && (row["child"] == true || row["icon"] == "drive")
+            {
+                continue;
+            }
+            let rect = self.child(parent, &format!("{prefix}{id}"));
+            if !rect.inside(x, y) {
+                continue;
+            }
+            if tight && self.cfg["TiledTight"] == true && group == "rows" {
+                if self.mode < 2 {
+                    let w = row["name"]
+                        .as_str()
+                        .unwrap_or("")
+                        .chars()
+                        .map(|c| if c.is_ascii() { 7.6 } else { 14.0 })
+                        .sum::<f32>();
+                    if x - rect.l > 86.0 + w {
+                        return None;
+                    }
+                } else if (x - (rect.r + rect.l) / 2.0).abs() > (rect.r - rect.l) * 0.41 {
+                    return None;
+                }
+            }
+            return Some(row);
+        }
+        None
+    }
+    fn item_path(&self, row: &Value) -> PathBuf {
+        if let Some(p) = row["path"].as_str().filter(|p| !p.is_empty()) {
+            return p.into();
+        }
+        PathBuf::from(self.get("target")).join(row["name"].as_str().unwrap_or_default())
+    }
+    fn open_location(&mut self, p: PathBuf) -> Result<()> {
+        self.command(Command::open(vec![p]))
+    }
+    fn location_menu(&mut self, p: PathBuf) -> Result<()> {
+        match shell::menu(
+            self.ui.hwnd,
+            &[
+                "打开",
+                "在资源管理器中打开",
+                "",
+                "复制路径",
+                "属性\tAlt+Enter",
+            ],
+        ) {
+            1 => self.open_location(p),
+            2 => shell::open_external(self.ui.hwnd, &p),
+            4 => shell::copy_text(self.ui.hwnd, &p.to_string_lossy()),
+            5 => fileops::properties(&[p]),
+            _ => Ok(()),
+        }
+    }
+    fn context(&mut self, x: f32, y: f32) -> Result<()> {
+        let owner = self.ui.hwnd;
+        if let Some(node) = self
+            .hit("tree", x, y, false)
+            .or_else(|| self.hit("drives", x, y, false))
+        {
+            let id = node["id"].as_u64().unwrap_or_default() as usize;
+            if node["op"] == "switch" {
+                let path = PathBuf::from(node["path"].as_str().unwrap_or_default());
+                let mut items = vec!["切换到此压缩包", "新建压缩包", "关闭"];
+                if path.is_absolute() {
+                    items.extend(["", "复制路径", "打开所在目录", "属性"]);
+                }
+                return match shell::menu(owner, &items) {
+                    1 => self.command(Command {
+                        id,
+                        ..Command::new("switch")
+                    }),
+                    2 => self.command(Command::new("new")),
+                    3 => self.command(Command {
+                        id,
+                        ..Command::new("close")
+                    }),
+                    5 => shell::copy_text(owner, &path.to_string_lossy()),
+                    6 => self.open_location(path.parent().ok_or("没有上级目录")?.to_owned()),
+                    7 => fileops::properties(&[path]),
+                    _ => Ok(()),
+                };
+            }
+            if node["op"] == "computer" {
+                return self.command(Command::new("computer"));
+            }
+            if node["op"] == "enter" {
+                return self.command(Command {
+                    id,
+                    ..Command::new("enter")
+                });
+            }
+            if let Some(path) = node["path"].as_str().filter(|s| !s.is_empty()) {
+                return self.location_menu(path.into());
+            }
+        }
+        if self.tree && self.bounds(c"treeScroll").inside(x, y) {
+            return match shell::menu(owner, &["新建压缩包", "打开文件…", "打开文件夹…"])
+            {
+                n @ 1..=3 => self.command(Command::new(["new", "open", "folder"][n - 1])),
+                _ => Ok(()),
+            };
+        }
+        if self.is("computer") {
+            return match shell::menu(owner, &["刷新\tF5", "打开文件夹…", "新建压缩包"])
+            {
+                n @ 1..=3 => self.command(Command::new(["refresh", "folder", "new"][n - 1])),
+                _ => Ok(()),
+            };
+        }
+        if let Some(row) = self.hit("rows", x, y, true) {
+            let id = row["id"].as_u64().unwrap_or_default() as usize;
+            let local = self.is("local");
+            let dir = row["icon"] == "folder";
+            let multi = row["selected"] == true && self.view["selected"].as_u64().unwrap_or(0) > 1;
+            if row["selected"] != true {
+                self.command(Command {
+                    id,
+                    ..Command::new("select")
+                })?;
+            }
+            let mut choices = Vec::new();
+            if !multi {
+                choices.push(("打开\tEnter", "enter"));
+            }
+            if local && !dir {
+                choices.push(("以压缩包打开", "asArchive"));
+            }
+            if local {
+                choices.extend([
+                    ("压缩所选…", "compress"),
+                    ("", ""),
+                    ("剪切\tCtrl+X", "cutFiles"),
+                    ("复制\tCtrl+C", "copyFiles"),
+                    ("复制路径", "copySelectedPaths"),
+                ]);
+            } else if self.is("saved") {
+                choices.extend([("解压到…", "extract"), ("校验压缩包", "test")]);
+            }
+            if local || !self.is("locked") {
+                choices.push(("", ""));
+                if !multi {
+                    choices.push(("重命名\tF2", "renameItem"));
+                }
+                choices.push(("删除\tDel", if local { "deleteLocal" } else { "remove" }));
+            }
+            choices.extend([("", ""), ("属性\tAlt+Enter", "properties")]);
+            let n = shell::menu(owner, &choices.iter().map(|t| t.0).collect::<Vec<_>>());
+            if n > 0 {
+                return self.command(Command {
+                    id,
+                    ..Command::new(choices[n - 1].1)
+                });
+            }
+            return Ok(());
+        }
+        if self.is("canUp") && self.bounds(c"parent").inside(x, y) {
+            return self.command(Command::new("up"));
+        }
+        let mut items = vec![("查看与排序", "viewMenu"), ("刷新\tF5", "refresh")];
+        if !self.is("locked") {
+            items.extend([("新建…", "newMenu"), ("粘贴\tCtrl+V", "paste")]);
+        }
+        items.extend([
+            ("", ""),
+            ("全选\tCtrl+A", "all"),
+            ("反选", "invert"),
+            ("复制路径", "copyPath"),
+        ]);
+        if self.is("local") {
+            items.push(("在资源管理器中打开", "showFolder"));
+        }
+        let n = shell::menu(owner, &items.iter().map(|t| t.0).collect::<Vec<_>>());
+        if n > 0 {
+            self.command(Command::new(items[n - 1].1))?;
+        }
+        Ok(())
+    }
+    pub(super) fn pointer_event(&mut self, msg: &MSG) -> Result<bool> {
+        if self.settings || self.is("home") || self.editing || self.busy || self.expanded {
+            return Ok(false);
+        }
+        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        match msg.message {
+            WM_RBUTTONUP if y >= 118.0 && (!self.peek || !self.bounds(c"picture").inside(x, y)) => {
+                self.context(x, y)?;
+                return Ok(true);
+            }
+            WM_LBUTTONDOWN => {
+                self.pointer.press = None;
+                if self.is("local")
+                    && msg.wParam & 12 == 0
+                    && let Some(row) = self.hit("rows", x, y, false)
+                {
+                    let paths = if row["selected"] == true {
+                        self.selected_paths()
+                    } else {
+                        vec![self.item_path(row)]
+                    };
+                    self.pointer.press = Some((msg.pt.x, msg.pt.y, paths));
+                }
+            }
+            WM_MOUSEMOVE if msg.wParam & 1 != 0 => {
+                if let Some((px, py, _)) = &self.pointer.press
+                    && ((msg.pt.x - px).abs() >= unsafe { GetSystemMetrics(SM_CXDRAG) }
+                        || (msg.pt.y - py).abs() >= unsafe { GetSystemMetrics(SM_CYDRAG) })
+                    && let Some((_, _, paths)) = self.pointer.press.take()
+                {
+                    unsafe {
+                        ReleaseCapture();
+                        SendMessageW(self.ui.hwnd, WM_CANCELMODE, 0, 0);
+                    }
+                    ole::start(self.ui.hwnd, &paths, false)?;
+                    return Ok(true);
+                }
+            }
+            WM_LBUTTONUP | WM_CANCELMODE => self.pointer.press = None,
+            WM_MOUSEMOVE | WM_MOUSELEAVE => {
+                let next = if msg.message == WM_MOUSELEAVE {
+                    None
+                } else {
+                    self.hit("rows", x, y, false)
+                        .and_then(|r| r["id"].as_u64())
+                        .map(|n| n as usize)
+                };
+                if next != self.pointer.hot {
+                    let id = |n: Option<usize>| n.map_or(-1, |v| v as i64);
+                    unsafe {
+                        (self.ui.api.foldarc_row_hover)(
+                            self.ui.find(c"files"),
+                            id(self.pointer.hot),
+                            id(next),
+                        );
+                        (self.ui.api.window_invalidate)(self.ui.win);
+                    }
+                    self.pointer.hot = next;
+                }
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+    pub(super) fn accept(&mut self, p: ole::Packet) -> Result<()> {
+        let (x, y) = self.local_xy(p.x, p.y);
+        if self.settings || self.is("home") {
+            return self.dropped(p.paths);
+        }
+        let tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
+        if self.is("local") {
+            let dest = if tree {
+                self.hit("tree", x, y, false)
+            } else if self.is("computer") {
+                self.hit("drives", x, y, false)
+            } else {
+                self.hit("rows", x, y, false)
+                    .filter(|r| r["icon"] == "folder")
+            }
+            .map(|row| self.item_path(row))
+            .filter(|p| p.is_absolute());
+            if dest.is_none() && (tree || self.is("computer")) {
+                return Ok(());
+            }
+            let dst = dest.unwrap_or_else(|| PathBuf::from(self.get("target")));
+            if p.paths.iter().any(|s| dst.starts_with(s)) {
+                return Ok(());
+            }
+            let op = if p.keys & 8 != 0 {
+                Some(false)
+            } else if p.keys & 4 != 0 {
+                Some(true)
+            } else {
+                None
+            };
+            return self.transfer_files(p.paths, dst, op);
+        }
+        if tree {
+            return self.command(Command {
+                paths: p.paths,
+                ..Command::new("treeDrop")
+            });
+        }
+        self.dropped(p.paths)
+    }
+}

@@ -11,6 +11,14 @@ use windows_sys::Win32::System::LibraryLoader::{
     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
 
+#[repr(C)]
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Rect {
+    pub l: f32,
+    pub t: f32,
+    pub r: f32,
+    pub b: f32,
+}
 pub type H = u64;
 type Text = *const c_char;
 type Wide = *const u16;
@@ -54,6 +62,11 @@ table! {
     asset_reset();
     page_load_string(Text)->H;
     page_destroy(H);
+    page_load_language_string(H,Text,Text);
+    page_set_locale(H,Text);
+    gh_img_view_set_checkerboard(H,i32);
+    gh_img_view_set_wheel_zoom_enabled(H,i32);
+    gh_img_view_set_wheel_zoom_smooth_ms(H,f32);
     page_root(H)->H;
     page_prepare_window(H,*const c_void)->H;
     page_set_json(H,Text,Text)->i32;
@@ -61,6 +74,10 @@ table! {
     page_watch(H,Text,Watch,Data);
     window_hwnd(H)->HWND;
     window_show(H);
+    window_dpi_scale(H)->f32;
+    widget_get_rect(H)->Rect;
+    foldarc_child_rect(H,Text)->Rect;
+    foldarc_row_hover(H,i64,i64);
     window_prepare_rt(H);
     window_destroy(H);
     window_set_title(H,Wide);

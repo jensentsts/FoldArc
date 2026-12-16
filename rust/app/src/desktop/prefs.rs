@@ -1,0 +1,49 @@
+use super::*;
+use foldarc::preferences;
+use std::ffi::CString;
+
+impl Window {
+    pub(super) fn persist(&self) -> Result<()> {
+        if self.profile.as_os_str().is_empty() {
+            return Ok(());
+        }
+        preferences::write(&self.profile, &self.cfg)
+    }
+    pub(super) fn apply_preferences(&self) -> Result<()> {
+        let ui = &self.ui;
+        let index = self.cfg["Language"].as_u64().unwrap_or_default().min(2) as usize;
+        let name = [c"zh-CN", c"en", c"ja"][index];
+        let data = CString::new(
+            [
+                include_str!(concat!(env!("OUT_DIR"), "/zh.txt")),
+                include_str!(concat!(env!("OUT_DIR"), "/en.txt")),
+                include_str!(concat!(env!("OUT_DIR"), "/ja.txt")),
+            ][index],
+        )?;
+        unsafe {
+            (ui.api.page_load_language_string)(ui.page, name.as_ptr(), data.as_ptr());
+            (ui.api.page_set_locale)(ui.page, name.as_ptr());
+            let img = ui.find(c"picture");
+            (ui.api.gh_img_view_set_checkerboard)(img, i32::from(self.cfg["Checker"] == true));
+            (ui.api.gh_img_view_set_wheel_zoom_enabled)(
+                img,
+                i32::from(self.cfg["WheelZoom"] == true),
+            );
+            (ui.api.gh_img_view_set_wheel_zoom_smooth_ms)(
+                img,
+                if self.cfg["Smooth"] == true {
+                    120.0
+                } else {
+                    0.0
+                },
+            );
+        }
+        ui.set(c"showPreview", &self.peek)?;
+        ui.set(c"showTree", &self.tree)?;
+        ui.set(
+            c"defaultFmt",
+            &layout::position(self.cfg["Format"].as_u64().unwrap_or_default() as usize),
+        )?;
+        ui.set(c"cfg", &self.cfg)
+    }
+}
