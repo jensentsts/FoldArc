@@ -4,7 +4,7 @@ export default {
  data(){return {
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
    settings:false,historyChanged:false,pluginDetail:0,pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
-   preview:'',note:'',notice:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
+   demoZoom:'100%',preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
@@ -857,13 +857,20 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="moduleTitle"><label class="h2 flex">文件预览</label><div class="seg" id="previewPlugins" @click="section(5)"><!--@grid--><label class="sub">管理插件</label></div></div>
    <div class="panel">
     <div v-for="p in pluginOptions" :key="p.id"><div class="option"><!--@display--><label class="sub flex">{{p.name}}</label><toggle :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/></div><div class="line"/></div>
-    <div class="option"><!--@tune--><label class="sub flex">滚轮操作</label><div class="segment">
+    <div class="option"><!--@tune--><label class="sub">滚轮操作</label><label class="detail flex">{{cfg.WheelZoom?'滚轮缩放 · Ctrl + 滚轮滚动':'滚轮滚动 · Ctrl + 滚轮缩放'}}</label><div class="segment">
       <div class="seg" :class="!cfg.WheelZoom?'active':''" @click="doIt('pref',0,'wheel')"><label class="sub">滚动</label></div>
       <div class="seg" :class="cfg.WheelZoom?'active':''" @click="doIt('pref',1,'wheel')"><label class="sub">缩放</label></div>
     </div></div><div class="line"/>
     <div class="option"><!--@side--><label class="sub flex">显示预览栏</label><toggle :checked="showPreview" @change="doIt('preview')"/></div>
     <div class="line"/>
     <div class="option"><!--@tree--><label class="sub flex">显示目录树</label><toggle :checked="showTree" @change="doIt('tree')"/></div>
+   </div>
+   <div class="panel demoPanel">
+    <div class="demoBar"><!--@picture--><label class="sub">操作示例</label><label class="detail flex">试试滚轮和拖动</label>
+     <div id="demoSmaller" class="tool" @click="doIt('demoSmaller')"><svg width="19" height="19" viewBox="0 0 24 24"><path d="M3 12H21" stroke="currentColor" stroke-width="1.6"/></svg></div><label class="demoZoom">{{demoZoom}}</label><div id="demoLarger" class="tool" @click="doIt('demoLarger')"><!--@plus--></div>
+     <div id="demoFit" class="tool" @click="doIt('demoFit')"><!--@fit--></div><div id="demoActual" class="tool" @click="doIt('demoActual')"><!--@actual--></div><div id="demoReset" class="tool" @click="doIt('demoReset')"><!--@restore--></div>
+    </div>
+    <gh-img-view id="demoCanvas" class="previewPicture"/>
    </div>
   </div>
   <ScrollView id="pluginsScroll" class="scroll" v-show="tab==5">
@@ -1017,6 +1024,7 @@ button.flat:hover{background:var(--btn-hover);}
    <select id="level" class="barSelect" :width="barSize.Level" v-model="level" @change="doIt('level',$event)" ><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
    <div class="primary" id="save" v-show="v.options" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
    </div>
+   <div id="enterKey" class="seg" v-show="v.archive&&v.encrypted&&!v.options" @click="doIt('password')"><!--@lock--><label>{{v.needsPassword?'输入密码':'已验证'}}</label></div>
    <div id="verify" class="tool" v-show="v.archive && !v.options" @click="doIt('test')"><!--@verify--></div>
    <div class="seg" id="station" v-show="cfg.Station&&!cfg.StationRemoved&&!v.options&&!v.desk&&!v.computer&&v.shelfID!='station'" :enabled="v.selected>0||v.archive&&v.saved" @click="doIt('intoShelf')"><!--@station--><label v-show="windowWidth>=1040">放入中转站</label></div>
    <div id="compress" class="primary" v-show="v.local&&!v.computer" :enabled="v.selected>0" @click="doIt('compress')"><!--@box--><label>压缩所选</label></div>
@@ -1086,11 +1094,11 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="browser" id="browser">
    <div class="directory" id="directory" :width="treeWidth" v-show="!!showTree && !peekExpanded">
     <div class="columnHead rootHead"><label class="flex" style="white-space:nowrap;">{{cfg.Language?'目录树':'目录'}}</label>
-     <div id="readOnly" class="readSwitch" v-show="v.tab" :enabled="!v.FixedLock" @click="doIt('lock')">
+     <div id="readOnly" class="readSwitch" v-show="v.archive" :enabled="!v.FixedLock" @click="doIt('lock')">
       <label class="sub" v-show="treeWidth>=(cfg.Language?208:173)">只读</label><div class="track" :class="v.locked?'on':''"><div class="knob"/></div>
      </div>
-     <div id="openDir" class="tool" v-show="treeWidth>=(cfg.Language?236:195)||!v.tab" @click="doIt('folder')"><!--@adddir--></div>
-     <div class="tool" id="closeTab" v-show="v.archive" @click="doIt('close',v.tab)"><!--@close--></div>
+     <div id="openDir" class="tool" v-show="treeWidth>=(cfg.Language?236:195)||!v.tab" @click="doIt('pinPicker')"><!--@adddir--></div>
+     <div class="tool" id="closeTab" v-show="v.archive||v.pinned" @click="doIt('close',v.tab)"><!--@close--></div>
      <div id="treeNew" class="tool" @click="doIt('new')"><!--@plus--></div>
      <div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
@@ -1268,7 +1276,15 @@ button.flat:hover{background:var(--btn-hover);}
    <label v-show="!v.home&&!settings&&!notice&&!busy" class="detail">{{v.description}}</label>
    <div class="rule" v-show="!v.home&&!settings"/><label class="green" v-show="!v.home&&!settings">{{v.estimate}}</label>
   </div>
- <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy&&!settings">
+ <div class="confirmPage" id="keyBox" style="width:100%;height:100%;" v-show="!!keyHelp">
+  <div class="confirmBox lockBox">
+   <div class="row"><!--@lock--><label class="name">压缩包密码</label></div>
+   <label class="sub">{{keyHelp}}</label>
+   <div class="rustInput" style="height:34px;flex:0;width:100%;"><input id="keyInput" class="navInput" v-model="keyText" @submit="doIt('acceptKey')"/></div>
+   <div class="confirmActions"><button class="flat" id="cancelKey" @click="doIt('cancelKey')">取消</button><button id="acceptKey" @click="doIt('acceptKey')">确定</button></div>
+  </div>
+ </div>
+ <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy">
   <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#d44739" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22Z"/><path fill="#ffffff" d="M11 5h2v9h-2z M11 16h2v2h-2z"/></svg>
   <div class="failureCopy flex" @click="doIt('errorDetails')"><label class="failureTitle" :width="300">{{'操作未完成'}}</label><label class="failureMessage" :width="300">{{notice}}</label></div>
   <div id="showFailure" class="aboutLink" @click="doIt('errorDetails')"><label>详细信息</label></div>

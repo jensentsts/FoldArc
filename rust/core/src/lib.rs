@@ -39,6 +39,8 @@ impl Row {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Sort {
+    Modified,
+    Packed,
     Name,
     Size,
     Type,

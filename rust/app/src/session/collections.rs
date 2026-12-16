@@ -1,6 +1,38 @@
 use super::*;
 
 impl Session {
+    /// Native copy and drag share all validation and materialization. A
+    /// temporary export is owned by the session until the receiving app has
+    /// finished reading it. It can never point back into the archive.
+    pub fn outbound(&mut self, row: Option<usize>, c: &Cancel) -> Result<Vec<PathBuf>> {
+        let mut b = self.active().ok_or("没有可复制的项目")?.clone();
+        if let Some(id) = row
+            && !b.selected.contains(&id)
+        {
+            if !b.order.contains(&id) {
+                return Err("条目已更改".into());
+            }
+            b.pick(id, false, false)?;
+        }
+        if b.selected.is_empty() {
+            return Err("请先选择要复制的项目".into());
+        }
+        if let Some(l) = &b.listing {
+            return b.selected.iter().map(|&id| l.entry(id)?.source()).collect();
+        }
+        if b.index.format == Format::Folder {
+            return self.selected_paths();
+        }
+        let tmp = Arc::new(
+            tempfile::Builder::new()
+                .prefix("FoldArc-export-")
+                .tempdir()?,
+        );
+        let paths = b.export_selection(tmp.path(), 2 << 30, c)?;
+        self.exports.push(tmp);
+        Ok(paths)
+    }
+
     pub(super) fn load_shelf(&mut self, key: &str, keep: bool) -> Result<()> {
         let spec = self
             .providers

@@ -196,7 +196,7 @@ impl Window {
         if !self.settings {
             return self.command(Command::new("settings"));
         }
-        Ok(())
+        self.demo_sync()
     }
 
     pub(super) fn attach_providers(&self, cmd: &mut Command) {

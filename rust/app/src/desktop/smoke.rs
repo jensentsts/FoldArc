@@ -95,6 +95,35 @@ fn verify(out: &Path) -> Result<()> {
         return Err("创建草稿失败".into());
     }
     app.shot(out, "draft")?;
+    let draft = app.view["tab"].as_u64().unwrap() as usize;
+    app.ui.set(c"destination", &"交付.zip")?;
+    app.ui.set(c"secret", &"form-one")?;
+    app.command(Command::new("new"))?;
+    app.wait_ready()?;
+    if !app.ui.input(c"secret").is_empty() {
+        return Err("其他草稿继承了密码".into());
+    }
+    app.command(Command {
+        value: "图册".into(),
+        ..Command::new("renameRoot")
+    })?;
+    app.wait_ready()?;
+    if app.get("rootName") != "图册.zip" {
+        return Err("草稿命名失败".into());
+    }
+    app.dispatch(Command {
+        id: app.view["tab"].as_u64().unwrap() as usize,
+        confirmed: true,
+        ..Command::new("close")
+    })?;
+    app.wait_ready()?;
+    if app.view["tab"] != draft
+        || app.ui.input(c"secret") != "form-one"
+        || app.ui.input(c"destination") != "交付.zip"
+    {
+        return Err("草稿设置未恢复".into());
+    }
+    app.ui.set(c"secret", &"")?;
     let target = out.join("Sample.zip");
     app.dispatch(Command {
         paths: vec![target.clone()],
@@ -122,6 +151,13 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "images")?;
     app.click(c"tab4", false)?;
     app.shot(out, "preview-settings")?;
+    let scale = || unsafe { (app.ui.api.gh_img_view_get_zoom)(app.ui.find(c"demoCanvas")) };
+    let start = scale();
+    app.click(c"demoLarger", false)?;
+    if unsafe { (app.ui.api.gh_img_view_get_zoom)(app.ui.find(c"demoCanvas")) } <= start {
+        return Err("缩放示例没有生效".into());
+    }
+    app.click(c"demoReset", false)?;
     app.registry.add(include_bytes!(
         "../../../../docs/examples/hex-preview.faplug"
     ))?;
@@ -164,6 +200,34 @@ fn verify(out: &Path) -> Result<()> {
         return Err("压缩包未放入中转站".into());
     }
     app.shot(out, "station")?;
+    app.command(Command {
+        paths: vec![place.join("Notes.txt")],
+        ..Command::new("new")
+    })?;
+    app.wait_ready()?;
+    app.dispatch(Command {
+        paths: vec![out.join("locked.zip")],
+        password: "sample".into(),
+        ..Command::new("save")
+    })?;
+    app.wait_ready()?;
+    if !app.is("encrypted") {
+        return Err("加密标志未设置".into());
+    }
+    app.click(c"enterKey", false)?;
+    app.shot(out, "password")?;
+    app.click(c"cancelKey", false)?;
+    app.click(c"enterKey", false)?;
+    app.ui.set(c"keyText", &"wrong")?;
+    app.click(c"acceptKey", false)?;
+    if app.challenge.is_none() {
+        return Err("密码错误未保持窗口".into());
+    }
+    app.ui.set(c"keyText", &"sample")?;
+    app.click(c"acceptKey", false)?;
+    if app.challenge.is_some() || app.get("status") != "已验证密码" {
+        return Err("密码重试失败".into());
+    }
     app.ui.check()
 }
 

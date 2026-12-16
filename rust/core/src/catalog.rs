@@ -322,6 +322,25 @@ impl Catalog {
                 .map_err(|_| "目录索引无效")?;
             if count <= ids.len() {
                 ids.truncate(count);
+                if matches!(sort, Sort::Modified | Sort::Packed) {
+                    // Snapshot has already ordered equal values by file name.
+                    // Keep folders first and unknown data last in both directions.
+                    let value = |i: usize| {
+                        if sort == Sort::Modified {
+                            self.info(i).modified
+                        } else {
+                            self.info(i).packed
+                        }
+                    };
+                    ids.sort_by(|&a, &b| {
+                        self.is_dir(b).cmp(&self.is_dir(a)).then_with(|| {
+                            match (value(a), value(b)) {
+                                (Some(x), Some(y)) if descending => y.cmp(&x),
+                                (x, y) => x.is_none().cmp(&y.is_none()).then_with(|| x.cmp(&y)),
+                            }
+                        })
+                    });
+                }
                 return Ok(ids);
             }
             ids.resize(count, 0);

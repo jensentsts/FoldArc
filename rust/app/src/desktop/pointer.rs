@@ -6,13 +6,15 @@ use windows_sys::Win32::{
 };
 #[derive(Default)]
 pub(super) struct Pointer {
-    press: Option<(i32, i32, Vec<PathBuf>)>,
+    press: Option<(i32, i32, usize, Vec<PathBuf>)>,
     hot: Option<usize>,
+    tab: Option<(i32, i32, usize)>,
 }
 impl Pointer {
     pub fn clear(&mut self) {
         self.press = None;
         self.hot = None;
+        self.tab = None;
     }
 }
 impl Rect {
@@ -21,7 +23,7 @@ impl Rect {
     }
 }
 impl Window {
-    fn local_xy(&self, x: i32, y: i32) -> (f32, f32) {
+    pub(super) fn local_xy(&self, x: i32, y: i32) -> (f32, f32) {
         let mut pt = POINT { x, y };
         unsafe {
             ScreenToClient(self.ui.hwnd, &mut pt);
@@ -132,7 +134,16 @@ impl Window {
             }
             if node["op"] == "switch" {
                 let path = PathBuf::from(node["path"].as_str().unwrap_or_default());
-                let mut items = vec!["切换到此压缩包", "新建压缩包", "关闭"];
+                let mut items = vec![
+                    if node["icon"] == "folder" {
+                        "切换到此文件夹"
+                    } else {
+                        "切换到此压缩包"
+                    },
+                    "新建压缩包",
+                    "关闭",
+                    "重命名标签",
+                ];
                 if path.is_absolute() {
                     items.extend(["", "复制路径", "打开所在目录", "属性"]);
                 }
@@ -146,9 +157,24 @@ impl Window {
                         id,
                         ..Command::new("close")
                     }),
-                    5 => shell::copy_text(owner, &path.to_string_lossy()),
-                    6 => self.open_location(path.parent().ok_or("没有上级目录")?.to_owned()),
-                    7 => fileops::properties(&[path]),
+                    4 => {
+                        if self.view["tab"] == id {
+                            self.edit("renameRoot")
+                        } else {
+                            self.command(Command {
+                                id,
+                                ..Command::new("switch")
+                            })?;
+                            self.queued = Some(Command {
+                                value: "renameRoot".into(),
+                                ..Command::new("edit")
+                            });
+                            Ok(())
+                        }
+                    }
+                    6 => shell::copy_text(owner, &path.to_string_lossy()),
+                    7 => self.open_location(path.parent().ok_or("没有上级目录")?.to_owned()),
+                    8 => fileops::properties(&[path]),
                     _ => Ok(()),
                 };
             }
@@ -206,6 +232,7 @@ impl Window {
                     ("复制路径", "copySelectedPaths"),
                 ]);
             } else if self.is("saved") {
+                choices.push(("复制\tCtrl+C", "copyFiles"));
                 choices.extend([("解压到…", "extract"), ("校验压缩包", "test")]);
             }
             if self.cfg["Station"] == true && self.get("shelfID") != "station" {
@@ -254,6 +281,9 @@ impl Window {
             ("复制路径", "copyPath"),
         ]);
         if self.is("local") && !self.is("ShelfTop") {
+            if !self.is("pinned") {
+                items.push(("将文件夹加入工作台", "pin"));
+            }
             items.push(("在资源管理器中打开", "showFolder"));
         }
         let n = shell::menu(owner, &items.iter().map(|t| t.0).collect::<Vec<_>>());
@@ -263,7 +293,13 @@ impl Window {
         Ok(())
     }
     pub(super) fn pointer_event(&mut self, msg: &MSG) -> Result<bool> {
-        if self.settings || self.is("home") || self.editing || self.busy || self.expanded {
+        if self.challenge.is_some()
+            || self.settings
+            || self.is("home")
+            || self.editing
+            || self.busy
+            || self.expanded
+        {
             return Ok(false);
         }
         let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
@@ -274,38 +310,70 @@ impl Window {
             }
             WM_LBUTTONDOWN => {
                 self.pointer.press = None;
-                if self.is("local")
+                self.pointer.tab = self
+                    .hit("tree", x, y, false)
+                    .filter(|n| n["op"] == "switch")
+                    .and_then(|n| n["id"].as_u64())
+                    .map(|id| (msg.pt.x, msg.pt.y, id as usize));
+                if (self.is("local") || self.is("archive"))
                     && msg.wParam & 12 == 0
                     && let Some(row) = self.hit("rows", x, y, false)
                 {
-                    let paths = if row["selected"] == true {
+                    let id = row["id"].as_u64().unwrap_or_default() as usize;
+                    let paths = if self.is("archive") || self.is("ShelfTop") {
+                        Vec::new()
+                    } else if row["selected"] == true {
                         self.selected_paths()
                     } else {
-                        if self.is("ShelfTop") {
-                            return Ok(false);
-                        }
                         vec![self.item_path(row)]
                     };
-                    self.pointer.press = Some((msg.pt.x, msg.pt.y, paths));
+                    self.pointer.press = Some((msg.pt.x, msg.pt.y, id, paths));
                 }
             }
             WM_MOUSEMOVE if msg.wParam & 1 != 0 => {
-                if let Some((px, py, _)) = &self.pointer.press
+                if let Some((px, py, _, _)) = &self.pointer.press
                     && ((msg.pt.x - px).abs() >= unsafe { GetSystemMetrics(SM_CXDRAG) }
                         || (msg.pt.y - py).abs() >= unsafe { GetSystemMetrics(SM_CYDRAG) })
-                    && let Some((_, _, paths)) = self.pointer.press.take()
+                    && let Some((_, _, id, paths)) = self.pointer.press.take()
                 {
                     unsafe {
                         ReleaseCapture();
                         SendMessageW(self.ui.hwnd, WM_CANCELMODE, 0, 0);
                     }
                     if !paths.is_empty() {
-                        ole::start(self.ui.hwnd, &paths, self.is("ShelfTop"))?;
+                        ole::start(self.ui.hwnd, &paths, false)?;
+                    } else if self.is("archive") || self.is("ShelfTop") {
+                        self.command(Command {
+                            id,
+                            ..Command::new("exportDrag")
+                        })?;
                     }
                     return Ok(true);
                 }
             }
-            WM_LBUTTONUP | WM_CANCELMODE => self.pointer.press = None,
+            WM_LBUTTONUP | WM_CANCELMODE => {
+                self.pointer.press = None;
+                if let Some((px, py, id)) = self.pointer.tab.take()
+                    && msg.message == WM_LBUTTONUP
+                    && ((px - msg.pt.x).abs() >= unsafe { GetSystemMetrics(SM_CXDRAG) }
+                        || (py - msg.pt.y).abs() >= unsafe { GetSystemMetrics(SM_CYDRAG) })
+                    && let Some(n) = self.hit("tree", x, y, false)
+                    && n["op"] == "switch"
+                    && n["id"] != id
+                {
+                    let value = n["id"].to_string();
+                    unsafe {
+                        ReleaseCapture();
+                        SendMessageW(self.ui.hwnd, WM_CANCELMODE, 0, 0);
+                    }
+                    self.command(Command {
+                        id,
+                        value,
+                        ..Command::new("reorder")
+                    })?;
+                    return Ok(true);
+                }
+            }
             WM_MOUSEMOVE | WM_MOUSELEAVE => {
                 let next = if msg.message == WM_MOUSELEAVE {
                     None
@@ -333,7 +401,7 @@ impl Window {
     }
     pub(super) fn accept(&mut self, p: ole::Packet) -> Result<()> {
         let (x, y) = self.local_xy(p.x, p.y);
-        if self.settings || self.is("home") {
+        if self.challenge.is_some() || self.settings || self.is("home") {
             return self.dropped(p.paths);
         }
         let tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
@@ -356,6 +424,12 @@ impl Window {
                 return Ok(());
             }
             return self.dropped(p.paths);
+        }
+        if tree && self.is("pinned") && self.hit("tree", x, y, false).is_none() {
+            return self.command(Command {
+                paths: p.paths,
+                ..Command::new("treeDrop")
+            });
         }
         if self.is("local") && !self.is("ShelfTop") {
             let dest = if tree {

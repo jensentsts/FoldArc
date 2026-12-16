@@ -116,7 +116,7 @@ impl Window {
     }
 
     pub(super) fn dropped(&mut self, paths: Vec<PathBuf>) -> Result<()> {
-        if paths.is_empty() {
+        if paths.is_empty() || self.challenge.is_some() {
             return Ok(());
         }
         if self.settings {
@@ -180,16 +180,35 @@ impl Window {
             return Ok(None);
         }
         cmd.op = "save".into();
-        cmd.password = self.ui.input(c"secret");
+        cmd.password = if self.format < 2 {
+            self.ui.input(c"secret")
+        } else {
+            String::new()
+        };
+        if self.is("encrypted") && cmd.password.is_empty() {
+            if !shell::confirm(owner, "原包有加密文件。确定以不加密的方式保存吗？")
+            {
+                return Ok(None);
+            }
+            cmd.allow_plaintext = true;
+        }
         cmd.level = self.level;
         Ok(Some(cmd))
     }
 
     pub(super) fn edit(&mut self, kind: &str) -> Result<()> {
-        if self.is("locked") || self.is("computer") {
+        if (self.is("locked") && kind != "renameRoot") || self.is("computer") {
             return Err("请先打开可编辑的目录或压缩包".into());
         }
         let (label, init) = match kind {
+            "renameRoot" => (
+                if self.is("saved") {
+                    "标签名称"
+                } else {
+                    "压缩包名称"
+                },
+                self.get("rootName"),
+            ),
             "rename" if self.get("name").is_empty() => return Err("请选中一个项目".into()),
             "rename" => ("重命名", self.get("name")),
             "mkdir" => ("新建目录", "新建文件夹"),
@@ -221,8 +240,43 @@ impl Window {
         Ok(())
     }
 
+    pub(super) fn prompt_secret(&mut self, cmd: Command, help: &str) -> Result<()> {
+        self.challenge = Some(cmd);
+        self.ui.set(c"keyText", &"")?;
+        self.ui.set(c"keyHelp", &help)?;
+        self.ui.paint();
+        self.ui.focus(c"keyInput");
+        Ok(())
+    }
+
     pub(super) fn command(&mut self, mut cmd: Command) -> Result<()> {
         let owner = self.ui.hwnd;
+        if self.challenge.is_some() {
+            match cmd.op.as_str() {
+                "esc" | "cancelKey" | "quit" => {
+                    self.challenge = None;
+                    self.resume = None;
+                    self.ui.set(c"keyText", &"")?;
+                    self.ui.set(c"keyHelp", &"")?;
+                    if cmd.op == "quit" {
+                        return self.quit();
+                    }
+                }
+                "acceptKey" => {
+                    let key = self.ui.input(c"keyInput");
+                    if key.is_empty() {
+                        return self.ui.set(c"keyHelp", &"请输入密码");
+                    }
+                    let mut retry = self.challenge.take().ok_or("操作已取消")?;
+                    self.ui.set(c"keyText", &"")?;
+                    self.ui.set(c"keyHelp", &"")?;
+                    retry.password = key;
+                    return self.dispatch(retry);
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
         if cmd.op == "esc" {
             cmd.op = if self.pending.is_some() {
                 "cancel"
@@ -266,6 +320,31 @@ impl Window {
             return Ok(());
         }
         self.notice("")?;
+        if !self.settings
+            && (cmd.op == "password"
+                || self.is("needsPassword")
+                    && (matches!(
+                        cmd.op.as_str(),
+                        "test" | "smart" | "extract" | "lock" | "copyFiles"
+                    ) || cmd.op == "intoShelf" && self.view["selected"] != 0
+                        || cmd.op == "enter"
+                            && self.view["rows"].as_array().is_some_and(|rows| {
+                                rows.iter().any(|row| {
+                                    row["encrypted"] == true
+                                        && if cmd.value == "picked" {
+                                            row["selected"] == true
+                                        } else {
+                                            row["id"] == cmd.id
+                                        }
+                                })
+                            })))
+        {
+            self.resume = (cmd.op != "password").then_some(cmd);
+            return self.prompt_secret(Command::new("password"), "输入密码以读取加密内容");
+        }
+        if self.settings && cmd.op.starts_with("demo") {
+            return self.demo_control(&cmd.op);
+        }
         if cmd.op == "tab" {
             return self.enter_settings(cmd.id);
         }
@@ -351,6 +430,9 @@ impl Window {
                 );
                 return Ok(());
             }
+            "copyFiles" if self.is("archive") || self.view["Shelf"] == 2 => {
+                return self.dispatch(Command::new("exportCopy"));
+            }
             "copyFiles" if self.view["Shelf"] == 1 => return self.restore_history(),
             "copyFiles" | "cutFiles" if self.is("local") => {
                 return fileops::copy(owner as usize, &self.selected_paths(), cmd.op == "cutFiles");
@@ -389,6 +471,7 @@ impl Window {
                     format!("{}    —    叠卷", self.get("title"))
                 };
                 self.ui.title(&title);
+                self.demo_sync()?;
                 if self.settings {
                     self.sync_plugins()?;
                 } else if std::mem::take(&mut self.plugins_changed) {
@@ -547,6 +630,13 @@ impl Window {
                     return Ok(());
                 }
             }
+            "pinPicker" => {
+                let Some(dir) = shell::folder(owner, "将文件夹加入工作台")? else {
+                    return Ok(());
+                };
+                cmd.paths = vec![dir];
+                cmd.op = "pin".into();
+            }
             "folder" | "addDir" | "extract" => {
                 let prompt = match cmd.op.as_str() {
                     "folder" => "打开文件夹",
@@ -586,11 +676,18 @@ impl Window {
                 cmd = saved;
             }
             "close" => {
-                if !self.is("archive") {
+                if cmd.id == 0 {
+                    cmd.id = self.view["tab"].as_u64().unwrap_or_default() as usize;
+                }
+                if cmd.id == 0 {
                     return Ok(());
                 }
-                cmd.id = self.view["tab"].as_u64().unwrap_or(0) as usize;
-                if self.is("dirty") {
+                let dirty = self.view["tree"].as_array().is_some_and(|nodes| {
+                    nodes
+                        .iter()
+                        .any(|n| n["tab"] == true && n["id"] == cmd.id && n["dirty"] == true)
+                });
+                if dirty {
                     if !shell::confirm(owner, "放弃当前压缩包的修改并关闭？") {
                         return Ok(());
                     }

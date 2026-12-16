@@ -134,9 +134,11 @@ impl Session {
         let computer = self.place == Place::Computer;
         let desk = self.place == Place::Desk;
         let archive = matches!(self.place, Place::Archive(..));
+        let pinned = matches!(self.place, Place::Pinned(..));
         let mut v = json!({
             "home":home,"computer":computer,"desk":desk,"archive":archive,
             "canBack":!self.back.is_empty(),"canForward":!self.forward.is_empty(),"canUp":false,
+            "openTabs":self.tabs.iter().map(|t|t.id).collect::<Vec<_>>(),
             "hasDirty":self.tabs.iter().any(|t| t.dirty),
             "status":self.status,"dirty":false,"locked":true,"saved":false,
             "address":"","rows":[],"tree":[],"query":"","kind":"","title":"",
@@ -165,16 +167,32 @@ impl Session {
                 ));
             }
         }
-        if archive || desk || shelf {
+        v["pinned"] = json!(pinned);
+        if archive || desk || shelf || pinned {
             for t in &self.tabs {
-                let active = matches!(self.place, Place::Archive(id, _) if id == t.id);
+                let active =
+                    matches!(self.place,Place::Archive(id,_)|Place::Pinned(id,_) if id==t.id);
                 let label = format!("{}{}", t.title(), if t.dirty { "  •" } else { "" });
                 let tip = if t.nested.is_none() && t.index.location.is_absolute() {
-                    t.index.location.to_string_lossy().into_owned()
+                    t.pinned
+                        .as_ref()
+                        .unwrap_or(&t.index.location)
+                        .to_string_lossy()
+                        .into_owned()
                 } else {
                     String::new()
                 };
-                tree.push(node("switch", t.id, &label, &tip, "zip", active, false));
+                let mut root = node(
+                    "switch",
+                    t.id,
+                    &label,
+                    &tip,
+                    if t.pinned.is_some() { "folder" } else { "zip" },
+                    active,
+                    false,
+                );
+                root["dirty"] = json!(t.dirty);
+                tree.push(root);
                 if active {
                     for &id in t
                         .index
@@ -267,11 +285,18 @@ impl Session {
         }
         let mut pairs = Vec::new();
         let mut crumbs = Vec::new();
-        v["local"] = json!(shelf || matches!(self.place, Place::Folder(_) | Place::Computer));
+        v["local"] =
+            json!(pinned || shelf || matches!(self.place, Place::Folder(_) | Place::Computer));
         if let Some(b) = self.active() {
             let c = &b.index;
             let dir = c.relative(b.dir);
-            let title = if b.dir == ROOT {
+            let title = if pinned {
+                c.location
+                    .file_name()
+                    .unwrap_or(c.location.as_os_str())
+                    .to_string_lossy()
+                    .into_owned()
+            } else if b.dir == ROOT {
                 b.title()
             } else {
                 c.name(b.dir).to_owned()
@@ -303,6 +328,7 @@ impl Session {
             let ids = b.order.iter().skip(b.page * PAGE).take(PAGE);
             rows.extend(ids.map(|&id| row(c, id, b.selected.contains(&id), !b.query.is_empty())));
             v["tab"] = json!(b.id);
+            v["rootName"] = json!(b.title());
             v["title"] = json!(title);
             v["address"] = json!(address);
             v["target"] = if b.nested.is_some() {
@@ -311,6 +337,8 @@ impl Session {
                 json!(c.location)
             };
             v["saved"] = json!(archive && c.location.is_absolute());
+            v["encrypted"] = json!(b.encrypted_member.is_some());
+            v["needsPassword"] = json!(b.encrypted_member.is_some() && b.password.is_empty());
             v["query"] = json!(b.query);
             v["canUp"] =
                 json!(c.format == Format::Folder || b.dir != ROOT || c.location.is_absolute());
@@ -369,6 +397,8 @@ impl Session {
                 Sort::Name => "name",
                 Sort::Size => "size",
                 Sort::Type => "type",
+                Sort::Modified => "modified",
+                Sort::Packed => "packed",
             });
             v["desc"] = json!(b.desc);
             if let Ok(id) = b.selected_one() {

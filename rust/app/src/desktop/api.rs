@@ -108,6 +108,11 @@ table! {
     gh_img_view_clear(H);
     gh_img_view_fit(H);
     gh_img_view_reset(H);
+    gh_img_view_get_zoom(H)->f32;
+    gh_img_view_set_zoom(H,f32);
+    gh_img_view_set_zoom_around(H,f32,f32,f32);
+    gh_img_view_get_pan(H,*mut f32,*mut f32);
+    gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
     debug_scroll_set(H,f32)->i32;
     debug_screenshot(H,Wide)->i32;

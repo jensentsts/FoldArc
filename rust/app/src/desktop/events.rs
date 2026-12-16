@@ -209,8 +209,17 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (api.widget_set_tooltip)(w, wide(tip).as_ptr());
         }
         (api.text_input_set_password)(ui.find(c"secret"), 1);
+        (api.text_input_set_password)(ui.find(c"keyInput"), 1);
         (api.text_area_set_read_only)(ui.find(c"text"), 1);
-        for id in [c"address", c"query", c"editName", c"secret", c"text"] {
+        for id in [
+            c"address",
+            c"query",
+            c"editName",
+            c"secret",
+            c"keyInput",
+            c"destination",
+            c"text",
+        ] {
             (api.widget_on_focus)(ui.find(id), focus, std::ptr::dangling_mut());
             (api.widget_on_blur)(ui.find(id), focus, null_mut());
         }

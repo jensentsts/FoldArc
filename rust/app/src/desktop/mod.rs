@@ -1,9 +1,11 @@
 mod api;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+mod canvas;
 mod controls;
 mod events;
 mod extensions;
 mod fileops;
+mod forms;
 mod history;
 mod host;
 mod layout;
@@ -36,6 +38,7 @@ const REFRESH: usize = 0xFA17;
 const TIMER: usize = 0xFA16;
 
 struct Pending {
+    retry: Option<Command>,
     op: String,
     cancel: Cancel,
 }
@@ -44,6 +47,8 @@ struct Window {
     ui: Ui,
     workers: Workers,
     pending: Option<Pending>,
+    challenge: Option<Command>,
+    resume: Option<Command>,
     queued: Option<Command>,
     view: Value,
     preview: Option<Preview>,
@@ -55,6 +60,8 @@ struct Window {
     dark: bool,
     theme: H,
     nav: Vec<H>,
+    demo: Option<(u32, u32)>,
+    has_image: bool,
     level: Level,
     revealed: bool,
     editing: bool,
@@ -73,6 +80,7 @@ struct Window {
     mode: usize,
     expanded: bool,
     format: usize,
+    outputs: std::collections::HashMap<u64, forms::Output>,
     collapsed: bool,
     last_text: String,
 }
@@ -107,6 +115,8 @@ impl Window {
             pointer: pointer::Pointer::default(),
             workers,
             pending: None,
+            challenge: None,
+            resume: None,
             queued: None,
             view: Value::Null,
             preview: None,
@@ -118,6 +128,8 @@ impl Window {
             dark,
             theme,
             nav,
+            demo: None,
+            has_image: false,
             level: Level::Normal,
             revealed: false,
             editing: false,
@@ -134,6 +146,7 @@ impl Window {
             monitor: None,
             expanded: false,
             format: 0,
+            outputs: Default::default(),
             collapsed: false,
             last_text: String::new(),
         };
@@ -186,20 +199,28 @@ impl Window {
             }
         }
         self.ui.set(c"historyChanged", &false)?;
+        self.has_image = false;
+        if changed
+            || previous != (view["options"] == true)
+            || op == "close" && view["options"] != true
+        {
+            self.leave_output(&view, op)?;
+        }
         self.view = view;
         if self.view["options"] == true && (changed || !previous) {
-            self.prepare_output()?;
+            self.enter_output()?;
+        }
+        if op == "renameRoot" && self.is("draft") {
+            let mut target = PathBuf::from(self.ui.input(c"destination"));
+            target.set_file_name(self.get("rootName"));
+            self.ui.set(
+                c"destination",
+                &layout::output_name(&target, self.format).to_string_lossy(),
+            )?;
         }
         self.layout()?;
         let view = &self.view;
         let ui = &self.ui;
-        if changed {
-            ui.set(c"secret", &"")?;
-            self.revealed = false;
-            unsafe {
-                (ui.api.text_input_set_password)(ui.find(c"secret"), 1);
-            }
-        }
         if self.editing {
             self.editing = false;
             ui.set(c"edit", &"")?;
@@ -280,6 +301,7 @@ impl Window {
                     ui.set(c"note", &note.chars().take(180).collect::<String>())?
                 }
                 Content::Image { w, h, pixels } => {
+                    self.has_image = true;
                     let canvas = ui.find(c"picture");
                     ui.set(c"preview", &"image")?;
                     (ui.api.window_relayout)(ui.win);
@@ -307,8 +329,25 @@ impl Window {
     fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
         self.attach_providers(&mut cmd);
         let op = cmd.op.clone();
+        let retry = matches!(
+            op.as_str(),
+            "open"
+                | "drop"
+                | "enter"
+                | "treeDrop"
+                | "address"
+                | "password"
+                | "test"
+                | "smart"
+                | "extract"
+        )
+        .then(|| {
+            let mut next = cmd.clone();
+            next.password.clear();
+            next
+        });
         let cancel = self.workers.send(cmd)?;
-        self.pending = Some(Pending { op, cancel });
+        self.pending = Some(Pending { op, cancel, retry });
         unsafe {
             SetTimer(self.ui.hwnd, TIMER, 145, None);
         }
@@ -335,12 +374,45 @@ impl Window {
             };
             match item {
                 Answer::Update(frame) => {
+                    if pending.op == "password" {
+                        self.queued = self.resume.take();
+                    }
                     self.draw(*frame, &pending.op)?;
                     self.read_preview();
                 }
+                Answer::Outbound(paths) => {
+                    if pending.op == "exportCopy" {
+                        fileops::copy(self.ui.hwnd as usize, &paths, false)?;
+                    } else if unsafe {
+                        windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1)
+                    } < 0
+                    {
+                        ole::start(self.ui.hwnd, &paths, true)?;
+                    }
+                }
                 Answer::Error(e) => {
                     self.queued = None;
-                    self.notice(&e)?;
+                    let why = e.to_ascii_lowercase();
+                    if let Some(next) = pending.retry
+                        && pending.cancel.check().is_ok()
+                        && !self.quitting
+                        && (pending.op == "password"
+                            || why.contains("password")
+                            || why.contains("密码")
+                            || why.contains("encrypted"))
+                    {
+                        self.prompt_secret(
+                            next,
+                            if pending.op == "password" {
+                                "密码错误或文件损坏，请重试"
+                            } else {
+                                "需要密码才能继续"
+                            },
+                        )?;
+                    } else {
+                        self.resume = None;
+                        self.notice(&e)?;
+                    }
                 }
                 Answer::Preview(..) => unreachable!(),
             }
@@ -404,6 +476,12 @@ impl Window {
                     _ => {}
                 }
                 if msg.hwnd == self.ui.hwnd
+                    && msg.message == WM_MOUSEWHEEL
+                    && self.canvas_wheel(&msg)?
+                {
+                    continue;
+                }
+                if msg.hwnd == self.ui.hwnd
                     && matches!(
                         msg.message,
                         WM_MOUSEMOVE
@@ -431,6 +509,7 @@ impl Window {
                         self.notice(&e.to_string())?;
                     }
                     if self.pending.is_none()
+                        && self.challenge.is_none()
                         && !self.editing
                         && !self.settings
                         && IsIconic(self.ui.hwnd) == 0

@@ -83,6 +83,7 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
 
 pub enum Answer {
     Update(Box<Frame>),
+    Outbound(Vec<std::path::PathBuf>),
     Error(String),
     Preview(u64, Content),
 }
@@ -119,7 +120,11 @@ impl Workers {
                 let apartment = super::fileops::Apartment::new();
                 let mut roots = Vec::new();
                 while let Ok((cmd, cancel)) = requests.recv() {
-                    let result = catch_unwind(AssertUnwindSafe(|| -> Result<Frame> {
+                    let result = catch_unwind(AssertUnwindSafe(|| -> Result<Answer> {
+                        if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
+                            let clicked = (cmd.op == "exportDrag").then_some(cmd.id);
+                            return Ok(Answer::Outbound(state.outbound(clicked, &cancel)?));
+                        }
                         if roots.is_empty()
                             || matches!(cmd.op.as_str(), "computer" | "explore" | "refresh")
                         {
@@ -131,10 +136,10 @@ impl Workers {
                         files.run(address, &mut state, cmd, &cancel)?;
                         let mut frame = state.frame(&roots);
                         super::layout::decorate(&mut frame.view);
-                        Ok(frame)
+                        Ok(Answer::Update(Box::new(frame)))
                     }));
                     let response = match result {
-                        Ok(Ok(frame)) => Answer::Update(Box::new(frame)),
+                        Ok(Ok(answer)) => answer,
                         Ok(Err(e)) => Answer::Error(e.to_string()),
                         Err(_) => Answer::Error("处理此项目时出错，当前视图已保留".into()),
                     };

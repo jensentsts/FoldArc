@@ -88,6 +88,10 @@ fn archive_to_station_then_back_and_reopen() -> Result<()> {
         &c,
     )?;
     session.apply(Command::new("all"), &c)?;
+    let files = session.outbound(None, &c)?;
+    assert_eq!(files.len(), 1);
+    assert_eq!(fs::read(files[0].join("a.txt"))?, b"archive");
+    assert!(files[0].join("空").is_dir());
     session.apply(Command::new("intoShelf"), &c)?;
     let list = s.list()?;
     assert!(list.entry(0)?.source()?.join("空").is_dir());
@@ -152,5 +156,77 @@ fn clipboard_filter_uses_declared_content_and_record_payload() -> Result<()> {
     assert_eq!(session.frame(&[]).view["count"], 1);
     session.apply(Command::new("all"), &c)?;
     assert_eq!(session.frame(&[]).preview.unwrap().bytes(&c)?, b"notes");
+    Ok(())
+}
+
+#[test]
+fn folder_and_draft_roots_keep_their_own_location() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let folder = temp.path().join("工作区");
+    let child = folder.join("子目录");
+    fs::create_dir_all(&child)?;
+    let mut s = Session::default();
+    let c = Cancel::default();
+    s.apply(Command::new("new"), &c)?;
+    s.apply(go("renameRoot", "交付"), &c)?;
+    assert_eq!(s.frame(&[]).view["rootName"], "交付.zip");
+    s.apply(
+        Command {
+            paths: vec![folder.clone()],
+            ..Command::new("treeDrop")
+        },
+        &c,
+    )?;
+    assert_eq!(s.frame(&[]).view["pinned"], true);
+    s.apply(Command::new("enter"), &c)?;
+    assert_eq!(s.local_dir(), Some(child.as_path()));
+    s.apply(
+        Command {
+            id: 1,
+            ..Command::new("switch")
+        },
+        &c,
+    )?;
+    s.apply(
+        Command {
+            id: 2,
+            ..go("reorder", "1")
+        },
+        &c,
+    )?;
+    assert_eq!(s.frame(&[]).view["tree"][0]["id"], 2);
+    s.apply(Command::new("back"), &c)?;
+    assert_eq!(s.local_dir(), Some(child.as_path()));
+    s.apply(Command::new("up"), &c)?;
+    assert_eq!(s.local_dir(), Some(folder.as_path()));
+    s.apply(go("renameRoot", "工作"), &c)?;
+    assert_eq!(s.frame(&[]).view["rootName"], "工作");
+    assert!(folder.is_dir());
+    s.apply(
+        Command {
+            id: 2,
+            ..Command::new("close")
+        },
+        &c,
+    )?;
+    assert_eq!(s.frame(&[]).view["rootName"], "交付.zip");
+    Ok(())
+}
+#[test]
+fn metadata_sort_keeps_folders_first_and_unknowns_last() -> Result<()> {
+    use foldarc_core::{
+        Sort,
+        catalog::{Catalog, ROOT},
+    };
+    let c = Catalog::collection(
+        Path::new("items"),
+        [
+            ("apple", false, 1, 55),
+            ("beta", false, 3, 2),
+            ("folder", true, 0, 7),
+        ],
+    )?;
+    assert_eq!(c.order(ROOT, Sort::Modified, false, "")?, [2, 1, 0]);
+    assert_eq!(c.order(ROOT, Sort::Modified, true, "")?, [2, 0, 1]);
     Ok(())
 }

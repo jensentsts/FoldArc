@@ -107,6 +107,8 @@ impl Window {
                     "按名称排序",
                     "按类型排序",
                     "按大小排序",
+                    "按修改时间排序",
+                    "按压缩后大小排序",
                     "",
                     "紧凑行距",
                 ],
@@ -117,11 +119,11 @@ impl Window {
                     self.persist()?;
                     self.layout()
                 }
-                n @ 6..=8 => self.command(Command {
-                    value: ["name", "type", "size"][n - 6].into(),
+                n @ 6..=10 => self.command(Command {
+                    value: ["name", "type", "size", "modified", "packed"][n - 6].into(),
                     ..Command::new("sort")
                 }),
-                10 => self.preference(0, "compact"),
+                12 => self.preference(0, "compact"),
                 _ => Ok(()),
             }
         }
