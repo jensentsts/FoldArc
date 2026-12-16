@@ -1,6 +1,7 @@
 mod api;
 mod controls;
 mod events;
+mod fileops;
 mod layout;
 mod menus;
 mod shell;

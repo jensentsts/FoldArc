@@ -98,7 +98,27 @@ pub fn decorate(v: &mut Value) {
     }
 }
 
-pub const EXT: [&str; 4] = ["zip", "7z", "tar", "tar.gz"];
+use foldarc_core::formats::{self, CREATE, ORDER};
+pub const EXT: [&str; ORDER.len()] = {
+    let mut out = [""; ORDER.len()];
+    let mut i = 0;
+    while i < ORDER.len() {
+        out[i] = CREATE[ORDER[i]];
+        i += 1;
+    }
+    out
+};
+pub fn position(id: usize) -> usize {
+    ORDER.iter().position(|&v| v == id).unwrap_or(0)
+}
+pub fn output_name(path: &std::path::Path, index: usize) -> PathBuf {
+    let mut out = path.to_path_buf();
+    let stem = formats::stem(path);
+    if !stem.is_empty() {
+        out.set_file_name(format!("{stem}.{}", EXT[index]));
+    }
+    out
+}
 impl Window {
     pub(super) fn prepare_output(&mut self) -> Result<()> {
         let target = self.get("target").to_owned();
@@ -107,7 +127,7 @@ impl Window {
                 .position(|ext| target.to_lowercase().ends_with(&format!(".{ext}")))
                 .unwrap_or(0)
         } else {
-            self.cfg["Format"].as_u64().unwrap_or_default() as usize
+            position(self.cfg["Format"].as_u64().unwrap_or_default() as usize)
         };
         self.ui.set(c"fmt", &self.format)?;
         self.ui.set(c"level", &self.cfg["Level"])?;

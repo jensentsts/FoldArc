@@ -833,9 +833,9 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="pane archivePane settingsInset" v-show="tab==1">
    <label class="h2">新建压缩包</label>
    <div class="panel">
-    <div class="option"><!--@zip--><label class="sub flex">默认格式</label><select class="dropdown" id="formatSelect" v-model="defaultFmt" @change="doIt('pref',$event,'format')"><option>ZIP</option><option>7Z</option><option>TAR</option><option>TAR.GZ</option></select></div>
+    <div class="option"><!--@zip--><label class="sub flex">默认格式</label><select class="dropdown" id="formatSelect" v-model="defaultFmt" @change="doIt('pref',$event,'format')"><option>ZIP</option><option>7Z</option><option>RAR</option><option>ISO</option><option>CBZ</option><option>TAR.ZST</option><option>TAR.GZ</option><option>TAR</option><option>TAR.XZ</option><option>TAR.LZ4</option><option>TAR.BR</option><option>GZ</option><option>XZ</option><option>ZST</option><option>LZ4</option><option>BR</option><option>TAR.BZ2</option><option>BZ2</option><option>TAR.LZMA</option><option>LZMA</option><option>TAR.ZLIB</option><option>ZLIB</option><option>TAR.SZ</option><option>SZ</option></select></div>
     <div class="line" />
-    <div class="option" ><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==1" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
+    <div class="option" ><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==4||cfg.Format==21" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
    </div>
    <label class="caption">解压</label>
    <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
@@ -887,7 +887,7 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="hero" id="heroDrop">
     <custom id="glowDrop" hit-transparent="true" style="position:absolute;left:0;top:0;width:100%;height:100%;"/>
    <div class="text">
-    <label class="green">ZIP   /   7Z   /   TAR   /   TAR.GZ</label>
+    <label class="green">ZIP   /   7Z   /   RAR   /   TAR   /   ZST   /   XZ</label>
     <label class="title">把文件拖到这里</label>
 
     <div style="height:6px;"/>
@@ -900,7 +900,7 @@ button.flat:hover{background:var(--btn-hover);}
     <custom id="glowNew" hit-transparent="true" style="position:absolute;left:0;top:0;width:100%;height:100%;"/>
     <div class="row"><div class="badge"><!--@largebox--></div><div class="flex"/><!--@right--></div>
     <div class="flex"/><label class="h2">新建压缩包</label>
-    <label class="small">ZIP    ·    7Z    ·    TAR    ·    TAR.GZ</label>
+    <label class="small">ZIP    ·    7Z    ·    RAR    ·    ISO</label>
    </div>
    <div class="card" id="explore" @click="doIt('explore')">
     <custom id="glowBrowse" hit-transparent="true" style="position:absolute;left:0;top:0;width:100%;height:100%;"/>
@@ -936,7 +936,7 @@ button.flat:hover{background:var(--btn-hover);}
     <!--@lock--><div id="secretSlot" class="flex" style="height:26px;"><input id="secret" v-model="secret" class="secretInput"/><label hit-transparent="true" class="inputHint" style="top:3px;" v-show="!secret">可选密码</label></div>
     <div class="tool" id="eye" @click="doIt('reveal')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
    </div>
-   <select id="createFormat" class="barSelect" :width="barSize.Format" v-model="fmt" @change="doIt('format',$event)"><option>ZIP</option><option>7Z</option><option>TAR</option><option>TAR.GZ</option></select>
+   <select id="createFormat" class="barSelect" :width="barSize.Format" v-model="fmt" @change="doIt('format',$event)"><option>ZIP</option><option>7Z</option><option>RAR</option><option>ISO</option><option>CBZ</option><option>TAR.ZST</option><option>TAR.GZ</option><option>TAR</option><option>TAR.XZ</option><option>TAR.LZ4</option><option>TAR.BR</option><option>GZ</option><option>XZ</option><option>ZST</option><option>LZ4</option><option>BR</option><option>TAR.BZ2</option><option>BZ2</option><option>TAR.LZMA</option><option>LZMA</option><option>TAR.ZLIB</option><option>ZLIB</option><option>TAR.SZ</option><option>SZ</option></select>
    <select id="level" class="barSelect" :width="barSize.Level" v-model="level" @change="doIt('level',$event)" ><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
    <div class="primary" id="save" v-show="v.options" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
    </div>

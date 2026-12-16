@@ -4,8 +4,12 @@
 
 pub mod archive;
 pub mod catalog;
+pub mod formats;
 mod name;
 pub mod pack;
+mod rar;
+mod stream;
+pub mod templates;
 
 use name::{Search, by_type, natural};
 use std::cmp::Ordering;

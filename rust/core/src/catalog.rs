@@ -68,41 +68,7 @@ impl Drop for Helpers {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Format {
-    Folder,
-    Draft,
-    Zip,
-    SevenZip,
-    Tar,
-    TarGz,
-}
-
-impl Format {
-    pub fn from_path(file: &Path) -> Option<Self> {
-        let name = file.file_name()?.to_str()?.to_ascii_lowercase();
-        if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-            return Some(Self::TarGz);
-        }
-        match name.rsplit_once('.')?.1 {
-            "zip" | "jar" | "apk" | "cbz" => Some(Self::Zip),
-            "7z" => Some(Self::SevenZip),
-            "tar" => Some(Self::Tar),
-            _ => None,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Folder => "本地文件",
-            Self::Draft => "草稿",
-            Self::Zip => "ZIP",
-            Self::SevenZip => "7Z",
-            Self::Tar => "TAR",
-            Self::TarGz => "TAR.GZ",
-        }
-    }
-}
+pub use crate::formats::Format;
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct Stamp {
@@ -150,7 +116,7 @@ impl Catalog {
         let format = if location.is_dir() {
             Format::Folder
         } else {
-            Format::from_path(&location).unwrap_or(Format::Zip)
+            Format::detect(&location)?
         };
         let mut builder = Builder::new(location.clone(), format, stamp);
         if format == Format::Folder {

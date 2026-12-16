@@ -134,3 +134,30 @@ fn save_then_edit_and_switch() -> Result<()> {
     assert_eq!(fs::read_to_string(tmp.path().join("文件.txt"))?, "内容");
     Ok(())
 }
+
+#[test]
+fn local_edit_creates_valid_documents_and_never_overwrites() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let mut s = Session::default();
+    let c = Cancel::default();
+    s.apply(Command::open(vec![temp.path().to_owned()]), &c)?;
+    let edit = |op: &str, value: &str| Command {
+        value: value.into(),
+        ..Command::new(op)
+    };
+    s.apply(edit("mkdir", "目录"), &c)?;
+    for name in ["资料.docx", "表格.xlsx", "演示.pptx", "空压缩包.zip"] {
+        s.apply(edit("newfile", name), &c)?;
+        let path = temp.path().join(name);
+        assert_eq!(s.selected_paths()?.as_slice(), std::slice::from_ref(&path));
+        let zip = zip::ZipArchive::new(std::fs::File::open(&path)?)?;
+        assert_eq!(zip.is_empty(), name.ends_with("zip"));
+        assert!(s.apply(edit("newfile", name), &c).is_err());
+    }
+    assert!(s.apply(edit("rename", "资料.docx"), &c).is_err());
+    assert!(s.apply(edit("rename", "../escape"), &c).is_err());
+    s.apply(edit("rename", "新名称.zip"), &c)?;
+    assert!(temp.path().join("新名称.zip").is_file());
+    assert!(!temp.path().join("空压缩包.zip").exists());
+    Ok(())
+}

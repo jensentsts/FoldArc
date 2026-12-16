@@ -287,6 +287,15 @@ impl Session {
             v["emptyArchive"] = json!(archive && c.is_empty());
             v["allSelected"] = json!(!b.selected.is_empty() && b.selected.len() == b.order.len());
             v["selected"] = json!(b.selected.len());
+            if c.format == Format::Folder {
+                v["paths"] = json!(
+                    b.selected
+                        .iter()
+                        .map(|&id| c.location.join(c.name(id)))
+                        .collect::<Vec<_>>()
+                );
+            }
+
             v["count"] = json!(b.order.len());
             v["page"] = json!(b.page);
             v["pages"] = json!(b.order.len().div_ceil(PAGE).max(1));

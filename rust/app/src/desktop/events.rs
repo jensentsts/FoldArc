@@ -84,6 +84,10 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
             VK_S => action(if down(VK_SHIFT) { "saveAs" } else { "save" }),
             VK_W => action("close"),
             VK_A if !IN_TEXT.get() => action("all"),
+            VK_C if !IN_TEXT.get() => action("copyFiles"),
+            VK_X if !IN_TEXT.get() => action("cutFiles"),
+            VK_V if !IN_TEXT.get() => action("paste"),
+            VK_Z if !IN_TEXT.get() => action("undoDelete"),
             _ => {}
         }
     } else if down(VK_MENU) {
@@ -91,6 +95,7 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
             VK_LEFT => action("back"),
             VK_RIGHT => action("forward"),
             VK_UP => action("up"),
+            VK_RETURN => action("properties"),
             _ => {}
         }
     } else if vk == VK_ESCAPE {
@@ -99,7 +104,11 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
         match vk {
             VK_BACK => action("up"),
             VK_F5 => action("refresh"),
-            VK_DELETE => action("remove"),
+            VK_DELETE => action(if down(VK_SHIFT) {
+                "permanent"
+            } else {
+                "remove"
+            }),
             VK_F2 => push(Event::Action(Command {
                 value: "rename".into(),
                 ..Command::new("edit")

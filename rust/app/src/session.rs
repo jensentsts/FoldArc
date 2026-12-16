@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod frame;
+mod local;
 pub use frame::{Frame, Preview};
 
 pub const PAGE: usize = 96;
@@ -477,7 +478,9 @@ impl Session {
                 }
                 if b.index.format == Format::Folder {
                     let file = b.index.location.join(b.index.name(id));
-                    if b.index.is_dir(id) || Format::from_path(&file).is_some() {
+                    if b.index.is_dir(id)
+                        || (Format::from_path(&file).is_some() && !Format::document(&file))
+                    {
                         self.open(&file, "", cancel)?;
                     } else {
                         self.open_external = Some(file);
@@ -515,11 +518,12 @@ impl Session {
                 if b.draft.is_some() {
                     return Err("请先保存或关闭当前草稿".into());
                 }
-                let path = b.index.relative(b.dir);
-                b.index = Arc::new(Catalog::open(&b.index.location, &b.password, cancel)?);
-                b.counts = counts(&b.index);
-                b.dir = b.index.directory(&path).unwrap_or(ROOT);
-                b.update(true)?;
+                let focus = b
+                    .selected
+                    .iter()
+                    .map(|&id| b.index.name(id).to_owned())
+                    .collect::<Vec<_>>();
+                b.reload(&focus, cancel)?;
             }
             "lock" => {
                 let b = self.book()?;
@@ -533,6 +537,9 @@ impl Session {
             }
             "add" | "mkdir" | "newfile" | "rename" | "remove" => {
                 let b = self.book()?;
+                if b.index.format == Format::Folder {
+                    return b.local_edit(&cmd);
+                }
                 let dir = b.index.relative(b.dir);
                 let full = if dir.is_empty() {
                     cmd.value.clone()

@@ -104,6 +104,8 @@ impl Workers {
             .name("workspace".into())
             .spawn(move || {
                 let mut state = Session::default();
+                let mut files = super::fileops::Files::default();
+                let apartment = super::fileops::Apartment::new();
                 let mut roots = Vec::new();
                 while let Ok((cmd, cancel)) = requests.recv() {
                     let result = catch_unwind(AssertUnwindSafe(|| -> Result<Frame> {
@@ -112,7 +114,10 @@ impl Workers {
                         {
                             roots = shell::locations();
                         }
-                        state.apply(cmd, &cancel)?;
+                        if let Err(e) = &apartment {
+                            return Err(e.to_string().into());
+                        }
+                        files.run(address, &mut state, cmd, &cancel)?;
                         let mut frame = state.frame(&roots);
                         super::layout::decorate(&mut frame.view);
                         Ok(frame)

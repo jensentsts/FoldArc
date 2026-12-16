@@ -1,7 +1,7 @@
 //! Streaming readers. Never construct an output path from a member name
 //! without validation. Selecting a file uses its stream position, not its name.
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
-use flate2::read::MultiGzDecoder;
+use crate::{rar, stream};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Password};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -81,16 +81,6 @@ fn seven_reader(path: &Path, password: &str) -> Result<ArchiveReader<BufReader<F
     Ok(archive)
 }
 
-fn tar_reader(path: &Path, format: Format) -> Result<tar::Archive<Box<dyn Read>>> {
-    let input = BufReader::with_capacity(BUFFER, File::open(path)?);
-    let stream: Box<dyn Read> = if format == Format::TarGz {
-        Box::new(MultiGzDecoder::new(input))
-    } else {
-        Box::new(input)
-    };
-    Ok(tar::Archive::new(stream))
-}
-
 pub(crate) fn scan(
     builder: &mut Builder,
     path: &Path,
@@ -149,8 +139,8 @@ pub(crate) fn scan(
                 )?;
             }
         }
-        Format::Tar | Format::TarGz => {
-            let mut archive = tar_reader(path, format)?;
+        Format::Tar(codec) => {
+            let mut archive = tar::Archive::new(stream::reader(path, codec)?);
             for (ordinal, item) in archive.entries()?.enumerate() {
                 cancel.check()?;
                 if ordinal >= MAX_ITEMS {
@@ -170,6 +160,54 @@ pub(crate) fn scan(
                 )?;
             }
         }
+        Format::Single(codec) => {
+            if path.metadata()?.len() == 0 {
+                return Err("压缩数据为空".into());
+            }
+            let mut input = stream::reader(path, Some(codec))?;
+            let mut size = 0;
+            let mut buf = [0; 65536];
+            loop {
+                cancel.check()?;
+                let n = input.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                size += n as u64;
+                if size > 64 << 30 {
+                    return Err("单文件展开超过 64 GiB".into());
+                }
+            }
+            let mut name = crate::formats::stem(path).to_owned();
+            if Format::from_path(path).is_none() {
+                name.push_str(".out");
+            }
+            component(&name)?;
+            builder.member(
+                &name,
+                false,
+                size,
+                meta(0, Some(path.metadata()?.len()), None, false),
+            )?;
+        }
+        Format::Rar => {
+            let archive = rar::open(path, password)?;
+            for (ordinal, entry) in archive.members().enumerate() {
+                cancel.check()?;
+                let m = entry.meta;
+                if m.is_redirection || m.is_split_before || m.is_split_after {
+                    return Err("不展开 RAR 链接或不完整的分卷".into());
+                }
+                let name = member_path(std::str::from_utf8(&m.name)?, m.is_directory)?;
+                builder.member(
+                    &name,
+                    m.is_directory,
+                    m.unpacked_size,
+                    meta(ordinal, Some(m.packed_size), None, m.is_encrypted),
+                )?;
+            }
+        }
+        Format::Iso | Format::Ar | Format::Cpio => return Err("暂不支持该容器".into()),
         Format::Folder | Format::Draft => return Err("需要压缩包".into()),
     }
     Ok(())
@@ -252,8 +290,8 @@ impl Catalog {
                     }
                 }
             }
-            Format::Tar | Format::TarGz => {
-                let mut archive = tar_reader(&self.location, self.format)?;
+            Format::Tar(codec) => {
+                let mut archive = tar::Archive::new(stream::reader(&self.location, codec)?);
                 for (index, entry) in archive.entries()?.enumerate() {
                     cancel.check()?;
                     let mut entry = entry?;
@@ -303,6 +341,31 @@ impl Catalog {
                     return Err(err);
                 }
             }
+            Format::Single(codec) => {
+                if let Some(id) = pending.remove(&0) {
+                    let mut src = stream::reader(&self.location, Some(codec))?;
+                    check(id, self.name(id), self.size(id), &mut src)?;
+                }
+            }
+            Format::Rar => {
+                let archive = rar::open(&self.location, password)?;
+                for (ordinal, entry) in archive.members().enumerate() {
+                    cancel.check()?;
+                    if let Some(id) = pending.remove(&ordinal) {
+                        let mut src = archive.open_member(ordinal, rar::options(password))?;
+                        check(
+                            id,
+                            std::str::from_utf8(&entry.meta.name)?,
+                            entry.meta.unpacked_size,
+                            &mut src,
+                        )?;
+                        if pending.is_empty() {
+                            break;
+                        }
+                    }
+                }
+            }
+            Format::Iso | Format::Ar | Format::Cpio => return Err("暂不支持该容器".into()),
             Format::Draft => return Err("请通过草稿访问源文件".into()),
             Format::Folder => {
                 for &id in ids {
@@ -419,18 +482,13 @@ impl Catalog {
     }
 
     pub fn suggested_directory(&self, base: &Path) -> PathBuf {
-        let file = self.location.file_stem().unwrap_or_default();
-        let name = if self.format == Format::TarGz {
-            Path::new(file).file_stem().unwrap_or(file)
+        let name = crate::formats::stem(&self.location);
+        let stem = if component(name).is_ok() {
+            name
         } else {
-            file
+            "FoldArc"
         };
-        let stem = if name.is_empty() {
-            "FoldArc".into()
-        } else {
-            name.to_string_lossy()
-        };
-        let mut dest = base.join(stem.as_ref());
+        let mut dest = base.join(stem);
         let mut n = 2;
         while dest.exists() {
             dest = base.join(format!("{stem} ({n})"));

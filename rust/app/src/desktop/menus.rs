@@ -9,7 +9,10 @@ impl Window {
             }
             "spacing" => self.cfg["TiledTight"] = json!(id == 1),
             "level" => self.cfg["Level"] = json!(id.min(3)),
-            "format" => self.cfg["Format"] = json!(id.min(3)),
+            "format" => {
+                self.cfg["Format"] =
+                    json!(foldarc_core::formats::ORDER.get(id).copied().unwrap_or(0))
+            }
             "deleteMode" => self.cfg["DeleteMode"] = json!(id.min(2)),
             "reset" => {
                 self.cfg = layout::defaults();
@@ -36,24 +39,43 @@ impl Window {
             if self.is("locked") || self.is("computer") {
                 return self.command(Command::new("new"));
             }
+            const BLANK: [&str; 11] = [
+                "空压缩包.zip",
+                "文本文档.txt",
+                "文档.md",
+                "Word 文档.docx",
+                "Excel 工作表.xlsx",
+                "PowerPoint 演示文稿.pptx",
+                "表格.csv",
+                "网页.html",
+                "数据.json",
+                "配置.ini",
+                "新建文件",
+            ];
             match shell::menu(
                 self.ui.hwnd,
                 &[
                     "文件夹",
                     "独立压缩包",
                     "",
+                    "空压缩包",
                     "文本文档",
                     "Markdown",
+                    "Word 文档",
+                    "Excel 工作表",
+                    "PowerPoint 演示文稿",
+                    "CSV 表格",
+                    "HTML 网页",
+                    "JSON",
+                    "INI 配置",
                     "其他文件…",
                 ],
             ) {
                 1 => self.edit("mkdir"),
                 2 => self.command(Command::new("new")),
-                n @ 4..=6 => {
+                n @ 4..=14 => {
                     self.edit("newfile")?;
-                    if n == 5 {
-                        self.ui.set(c"newName", &"文档.md")?;
-                    }
+                    self.ui.set(c"newName", &BLANK[n - 4])?;
                     self.ui.focus(c"editName");
                     Ok(())
                 }

@@ -2,6 +2,91 @@ use super::*;
 use std::path::Path;
 
 impl Window {
+    fn selected_paths(&self) -> Vec<PathBuf> {
+        self.view["paths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(PathBuf::from))
+            .collect()
+    }
+    fn transfer_files(
+        &mut self,
+        paths: Vec<PathBuf>,
+        dest: PathBuf,
+        choice: Option<bool>,
+    ) -> Result<()> {
+        if paths.is_empty() {
+            return Err("剪切板中没有文件".into());
+        }
+        if choice.is_none() && paths.iter().all(|p| p.parent() == Some(dest.as_path())) {
+            return Ok(());
+        }
+        let moving = match choice {
+            Some(v) => v,
+            None => match shell::menu(self.ui.hwnd, &["复制", "移动"]) {
+                1 => false,
+                2 => true,
+                _ => return Ok(()),
+            },
+        };
+        if moving && paths.iter().all(|p| p.parent() == Some(dest.as_path())) {
+            return Ok(());
+        }
+        self.dispatch(Command {
+            paths,
+            value: dest.to_string_lossy().into_owned(),
+            ..Command::new(if moving { "moveHere" } else { "copyHere" })
+        })
+    }
+    fn local_delete(&mut self, permanent: bool) -> Result<()> {
+        let paths = self.selected_paths();
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let mut mode = if permanent {
+            2
+        } else {
+            self.cfg["DeleteMode"].as_u64().unwrap_or(0).min(2) as usize
+        };
+        let what = if paths.len() == 1 {
+            paths[0]
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            format!("已选 {} 项", paths.len())
+        };
+        if mode == 0 && self.cfg["QuickDelete"] != true {
+            mode = match shell::message(
+                self.ui.hwnd,
+                &format!("将 {what} 移入回收站？\n\n选「否」可改为永久删除，随后还会再次确认。"),
+                MB_YESNOCANCEL | MB_ICONQUESTION,
+            ) {
+                IDYES => 1,
+                IDNO => 2,
+                _ => return Ok(()),
+            };
+        } else if mode == 1 && !shell::confirm(self.ui.hwnd, &format!("将 {what} 移入回收站？"))
+        {
+            return Ok(());
+        }
+        if mode == 2
+            && !shell::confirm(
+                self.ui.hwnd,
+                &format!("永久删除 {what}？\n将跳过回收站，无法撤销。"),
+            )
+        {
+            return Ok(());
+        }
+        self.dispatch(Command {
+            confirmed: mode == 2,
+            id: mode,
+            paths,
+            ..Command::new("deleteLocal")
+        })
+    }
     pub(super) fn sync_caption(&self) {
         for &button in &self.nav {
             unsafe { (self.ui.api.widget_set_visible)(button, i32::from(!self.settings)) };
@@ -28,6 +113,9 @@ impl Window {
         }
         if self.settings {
             return Err("请先退出设置，再拖入文件".into());
+        }
+        if self.is("local") && !self.is("computer") {
+            return self.transfer_files(paths, PathBuf::from(self.get("target")), None);
         }
         self.command(Command {
             paths,
@@ -178,6 +266,49 @@ impl Window {
             return Ok(());
         }
         match cmd.op.as_str() {
+            "properties" => {
+                if self.is("local") {
+                    let mut paths = self.selected_paths();
+                    if paths.is_empty() && !self.is("computer") {
+                        paths.push(self.get("target").into())
+                    }
+                    return fileops::properties(&paths);
+                }
+                shell::message(
+                    owner,
+                    &format!(
+                        "{}\n{}\n{}  {}",
+                        self.get("previewTitle"),
+                        self.get("address"),
+                        self.get("previewInfo"),
+                        self.get("previewSize")
+                    ),
+                    MB_OK | MB_ICONINFORMATION,
+                );
+                return Ok(());
+            }
+            "copyFiles" | "cutFiles" if self.is("local") => {
+                return fileops::copy(owner as usize, &self.selected_paths(), cmd.op == "cutFiles");
+            }
+            "paste" => {
+                let (paths, cut) = fileops::paste(owner as usize)?;
+                if self.is("local") && !self.is("computer") {
+                    return self.transfer_files(paths, self.get("target").into(), Some(cut));
+                }
+                if paths.is_empty() {
+                    return Err("剪切板中没有文件".into());
+                }
+                cmd.paths = paths;
+                cmd.op = if self.is("options") { "add" } else { "new" }.into();
+            }
+            "deleteLocal" => return self.local_delete(false),
+            "remove" | "permanent" if self.is("local") => {
+                if self.cfg["DisableDeleteKeys"] == true {
+                    return Ok(());
+                }
+                return self.local_delete(cmd.op == "permanent");
+            }
+            "undoDelete" if !self.is("local") => return Ok(()),
             "settings" => {
                 self.settings = !self.settings;
                 self.sync_caption();
@@ -256,10 +387,9 @@ impl Window {
                 return Ok(());
             }
             "format" => {
-                self.format = cmd.id.min(3);
+                self.format = cmd.id.min(layout::EXT.len() - 1);
                 let file = self.ui.input(c"destination");
-                let mut name = PathBuf::from(file.trim_end_matches(".gz"));
-                name.set_extension(layout::EXT[self.format]);
+                let name = layout::output_name(Path::new(&file), self.format);
                 return self.ui.set(c"destination", &name.to_string_lossy());
             }
             "preview" => {
@@ -370,7 +500,8 @@ impl Window {
                     cmd.confirmed = true;
                 }
             }
-            "remove" => {
+            "remove" | "delete" | "permanent" => {
+                cmd.op = "remove".into();
                 if !self.is("archive") || self.is("locked") {
                     return Ok(());
                 }

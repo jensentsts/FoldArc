@@ -160,24 +160,38 @@ pub fn folder(owner: HWND, prompt: &str) -> Result<Option<PathBuf>> {
     }))))
 }
 
-const ARCHIVES: &str = "压缩包\0*.zip;*.7z;*.tar;*.tar.gz;*.tgz\0所有文件\0*.*\0";
-const OUTPUT: &str = "ZIP\0*.zip\x007-Zip\0*.7z\0TAR\0*.tar\0TAR.GZ\0*.tar.gz\0";
+use super::layout::EXT;
+use foldarc_core::formats;
 const ALL: &str = "所有文件\0*.*\0";
-
+fn archive_filter() -> String {
+    let mut patterns = formats::EXTENSIONS
+        .iter()
+        .filter(|e| !e.contains('.'))
+        .map(|e| format!("*.{e}"))
+        .collect::<Vec<_>>();
+    patterns.extend(["*.001".to_string(), "*.z01".to_string()]);
+    let a = patterns.join(";");
+    let photos = "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp;*.ico;*.tif;*.tiff;*.svg;*.qoi";
+    format!("压缩包和图片\0{a};{photos}\0压缩包和文档包\0{a}\0图片\0{photos}\0{ALL}")
+}
 pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathBuf>> {
-    let filter = wide(if save.is_some() {
-        OUTPUT
+    let filter = if save.is_some() {
+        wide(
+            &EXT.iter()
+                .map(|e| format!("{}\0*.{e}\0", e.to_uppercase()))
+                .collect::<String>(),
+        )
     } else if sources {
-        ALL
+        wide(ALL)
     } else {
-        ARCHIVES
-    });
+        wide(&archive_filter())
+    };
     let title = wide(if save.is_some() {
         "保存压缩包"
     } else if sources {
         "添加文件"
     } else {
-        "打开压缩包"
+        "打开文件"
     });
     let mut buf = vec![0u16; 65536];
     let mut index = 1;
@@ -186,18 +200,10 @@ pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathB
             .file_name()
             .unwrap_or_default()
             .to_string_lossy();
-        let stem = name
-            .trim_end_matches(".tar.gz")
-            .trim_end_matches(".zip")
-            .trim_end_matches(".7z")
-            .trim_end_matches(".tar");
-        if name.ends_with(".7z") {
-            index = 2;
-        } else if name.ends_with(".tar") {
-            index = 3;
-        } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-            index = 4;
-        }
+        let stem = formats::stem(Path::new(name.as_ref()));
+        index = formats::output(Path::new(name.as_ref()))
+            .map(|i| super::layout::position(i) as u32 + 1)
+            .unwrap_or(1);
         let init = wide(stem);
         if init.len() >= buf.len() {
             return Err("文件名过长".into());
@@ -246,8 +252,8 @@ pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathB
         .map(OsString::from_wide);
     let mut first = PathBuf::from(parts.next().ok_or("未选择文件")?);
     if save.is_some() {
-        let ext = ["zip", "7z", "tar", "tar.gz"][(dialog.nFilterIndex.clamp(1, 4) - 1) as usize];
-        if foldarc_core::catalog::Format::from_path(&first).is_none() {
+        let ext = EXT[(dialog.nFilterIndex.clamp(1, EXT.len() as u32) - 1) as usize];
+        if formats::output(&first).is_none() {
             first.as_mut_os_string().push(format!(".{ext}"));
         }
         return Ok(vec![first]);

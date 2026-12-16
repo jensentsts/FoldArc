@@ -2,7 +2,7 @@
 //! A failed or cancelled operation cannot replace an existing archive.
 use crate::archive::{component, copy_checked, member_path};
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
-use flate2::{Compression, write::GzEncoder};
+use crate::{formats, rar, stream::Stream};
 use sevenz_rust2::{
     ArchiveEntry, ArchiveWriter, EncoderMethod, Password, encoder_options::AesEncoderOptions,
 };
@@ -18,6 +18,7 @@ enum Source {
     Disk(PathBuf, Stamp),
     Member(usize),
     Empty,
+    Template(&'static [u8]),
 }
 
 #[derive(Clone, Debug)]
@@ -160,6 +161,7 @@ impl Draft {
                 .ok_or("缺少原包")?
                 .preview(*id, limit, password, cancel),
             Source::Empty => Ok(Vec::new()),
+            Source::Template(data) => Ok(data[..data.len().min(limit)].to_vec()),
         }
     }
 
@@ -239,11 +241,16 @@ impl Draft {
         if name.is_empty() {
             return Err("名称不能为空".into());
         }
+        let data = if dir {
+            &[][..]
+        } else {
+            crate::templates::contents(&name)
+        };
         self.items.push(Item {
             name,
             dir,
-            size: 0,
-            source: Source::Empty,
+            size: data.len() as u64,
+            source: Source::Template(data),
         });
         if let Err(err) = self.validate() {
             self.items.pop();
@@ -300,8 +307,15 @@ impl Draft {
     pub fn save(&self, path: &Path, options: Save<'_>, cancel: &Cancel) -> Result<()> {
         cancel.check()?;
         let target = std::path::absolute(path)?;
-        let format =
-            Format::from_path(&target).ok_or("请使用 .zip、.7z、.tar 或 .tar.gz 扩展名")?;
+        let format = Format::from_path(&target).ok_or("不支持此保存格式")?;
+        if formats::output(&target).is_none()
+            && !matches!(format, Format::Tar(_) | Format::Single(_))
+        {
+            return Err("此格式仅供浏览，请另存为其他格式".into());
+        }
+        if matches!(format, Format::Single(_)) && (self.items.len() != 1 || self.items[0].dir) {
+            return Err("此格式只能保存单个文件，请选择 TAR 组合格式".into());
+        }
         if options.replace_original {
             let original = self.original.as_ref().ok_or("新建时不能覆盖已有文件")?;
             if original.location != target
@@ -332,6 +346,7 @@ impl Draft {
                 Source::Member(id) => {
                     originals.insert(*id, item);
                 }
+                Source::Template(data) => writer.append(item, &mut &data[..], &options, cancel)?,
                 Source::Empty => writer.append(item, &mut io::empty(), &options, cancel)?,
                 Source::Disk(path, stamp) => {
                     if item.dir {
@@ -392,8 +407,9 @@ type Sink<'a> = BufWriter<&'a mut File>;
 enum Output<'a> {
     Zip(Box<ZipWriter<Sink<'a>>>),
     Seven(Box<ArchiveWriter<Sink<'a>>>),
-    Tar(tar::Builder<Sink<'a>>),
-    TarGz(Box<tar::Builder<GzEncoder<Sink<'a>>>>),
+    Tar(Box<tar::Builder<Stream<'a>>>),
+    Single(Box<Stream<'a>>),
+    Rar(Sink<'a>),
 }
 
 impl<'a> Output<'a> {
@@ -419,15 +435,16 @@ impl<'a> Output<'a> {
                 Self::Seven(Box::new(w))
             }
             _ if !opts.password.is_empty() => return Err("此格式不支持密码".into()),
-            Format::Tar => Self::Tar(tar::Builder::new(out)),
-            Format::TarGz => {
-                let level = match opts.level {
-                    Level::Fast => Compression::fast(),
-                    Level::Max => Compression::best(),
-                    Level::Normal => Compression::default(),
-                    Level::Store => Compression::none(),
-                };
-                Self::TarGz(Box::new(tar::Builder::new(GzEncoder::new(out, level))))
+            Format::Tar(codec) => Self::Tar(Box::new(tar::Builder::new(Stream::new(
+                out, codec, opts.level,
+            )?))),
+            Format::Single(codec) => {
+                Self::Single(Box::new(Stream::new(out, Some(codec), opts.level)?))
+            }
+            Format::Rar => {
+                let mut out = out;
+                rar::begin(&mut out)?;
+                Self::Rar(out)
             }
             _ => return Err("不支持该输出格式".into()),
         })
@@ -484,7 +501,8 @@ impl<'a> Output<'a> {
                 }
             }
             Self::Tar(w) => tar_item(w, item, &mut input)?,
-            Self::TarGz(w) => tar_item(w, item, &mut input)?,
+            Self::Single(w) => return copy_checked(data, w, item.size, cancel),
+            Self::Rar(w) => rar::append(w, &item.name, item.dir, item.size, &mut input, cancel)?,
         }
         if input.remaining != 0 || input.read(&mut [0])? != 0 {
             return Err("源文件大小发生变化".into());
@@ -496,8 +514,9 @@ impl<'a> Output<'a> {
         match self {
             Self::Zip(w) => w.finish()?.flush()?,
             Self::Seven(w) => w.finish()?.flush()?,
-            Self::Tar(w) => w.into_inner()?.flush()?,
-            Self::TarGz(w) => w.into_inner()?.finish()?.flush()?,
+            Self::Tar(w) => w.into_inner()?.finish()?,
+            Self::Single(w) => w.finish()?,
+            Self::Rar(mut w) => rar::end(&mut w)?,
         }
         Ok(())
     }
