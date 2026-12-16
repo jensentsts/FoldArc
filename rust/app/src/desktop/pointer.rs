@@ -99,11 +99,11 @@ impl FolderPeek {
         // Limit outstanding lookups even when a slow share ignores cancellation.
         static ACTIVE: AtomicUsize = AtomicUsize::new(0);
         if self.due.is_some_and(|due| Instant::now() >= due)
-            && ACTIVE
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                    (n < 2).then_some(n + 1)
-                })
-                .is_ok()
+            && (0..2).any(|n| {
+                ACTIVE
+                    .compare_exchange(n, n + 1, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+            })
         {
             let path = self.path.clone();
             let cancel = self.cancel.clone();
