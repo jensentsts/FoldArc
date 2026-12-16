@@ -18,8 +18,23 @@ pub enum Content {
     Note(String),
 }
 
-fn decode(preview: Preview, plugin: Option<Arc<Package>>, cancel: &Cancel) -> Result<Content> {
-    if let Some(p) = plugin.filter(|p| p.active()) {
+pub enum Renderer {
+    External(Arc<Package>),
+    Included(&'static str),
+}
+fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result<Content> {
+    if let Some(Renderer::Included(ext)) = &plugin {
+        let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
+        if let Some(result) = super::host::render_builtin(ext, input, cancel)? {
+            return Ok(result);
+        }
+        return Ok(Content::Note(
+            "无法生成预览，文件过大或没有可显示内容".into(),
+        ));
+    }
+    if let Some(Renderer::External(p)) = plugin
+        && p.active()
+    {
         let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
         match super::host::render(&p, input, cancel) {
             Ok(Some(result)) => return Ok(result),
@@ -89,7 +104,7 @@ pub enum Answer {
 }
 
 type Request = (Command, Cancel);
-type Read = (u64, Preview, Option<Arc<Package>>, Cancel);
+type Read = (u64, Preview, Option<Renderer>, Cancel);
 pub struct Workers {
     actions: mpsc::SyncSender<Request>,
     pub answers: mpsc::Receiver<Answer>,
@@ -191,7 +206,7 @@ impl Workers {
             .map_err(|_| "工作线程暂不可用")?;
         Ok(cancel)
     }
-    pub fn preview(&mut self, preview: Option<Preview>, plugin: Option<Arc<Package>>) {
+    pub fn preview(&mut self, preview: Option<Preview>, plugin: Option<Renderer>) {
         self.preview.stop();
         self.serial = self.serial.wrapping_add(1);
         self.preview = Cancel::default();

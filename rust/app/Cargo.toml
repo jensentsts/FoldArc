@@ -1,6 +1,6 @@
 [package]
 name = "foldarc"
-version = "1.6.2-rust.1"
+version = "1.6.2-rust.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -21,6 +21,7 @@ encoding_rs = "0.8"
 wasmi = {version="2.0", default-features=false, features=["std","validate","stable"] }
 
 [target.'cfg(windows)'.dependencies]
+roxmltree = "0.20"
 resvg = { version="0.45", default-features=false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff","ico","qoi"] }
 windows-core = "0.62"

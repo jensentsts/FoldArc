@@ -19,6 +19,8 @@ pub(super) fn check(out: &Path) -> Result<()> {
 }
 
 fn verify(out: &Path) -> Result<()> {
+    drop(picker::Picker::new(false)?);
+    drop(picker::Picker::new(true)?);
     let mut app = Window::new(false)?;
     app.profile = out.join("profile");
     app.registry = foldarc::plugins::Registry::load(app.profile.clone());
@@ -44,6 +46,16 @@ fn verify(out: &Path) -> Result<()> {
         return Err("示例目录读取失败".into());
     }
     app.shot(out, "directory")?;
+    app.drag_grip("TreeWidth", 319)?;
+    app.drag_grip("SideWidth", 380)?;
+    app.ui.paint();
+    if app.panel_sizes() != (319, 380) {
+        return Err("侧栏拖动宽度没有更新".into());
+    }
+    app.shot(out, "panels")?;
+    app.cfg["TreeWidth"] = serde_json::json!(0);
+    app.cfg["SideWidth"] = serde_json::json!(0);
+    app.layout()?;
     fs::write(place.join("Another window.txt"), "change")?;
     let limit = Instant::now() + Duration::from_secs(2);
     while !app.watch.as_ref().is_some_and(watch::Watch::changed) {
@@ -96,11 +108,15 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.shot(out, "draft")?;
     let draft = app.view["tab"].as_u64().unwrap() as usize;
+    app.command(Command {
+        value: "10M".into(),
+        ..Command::new("setVolume")
+    })?;
     app.ui.set(c"destination", &"交付.zip")?;
     app.ui.set(c"secret", &"form-one")?;
     app.command(Command::new("new"))?;
     app.wait_ready()?;
-    if !app.ui.input(c"secret").is_empty() {
+    if !app.ui.input(c"secret").is_empty() || app.volume != 0 {
         return Err("其他草稿继承了密码".into());
     }
     app.command(Command {
@@ -118,11 +134,13 @@ fn verify(out: &Path) -> Result<()> {
     })?;
     app.wait_ready()?;
     if app.view["tab"] != draft
+        || app.volume != 10 << 20
         || app.ui.input(c"secret") != "form-one"
         || app.ui.input(c"destination") != "交付.zip"
     {
         return Err("草稿设置未恢复".into());
     }
+    app.set_volume(0)?;
     app.ui.set(c"secret", &"")?;
     let target = out.join("Sample.zip");
     app.dispatch(Command {
@@ -227,6 +245,45 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"acceptKey", false)?;
     if app.challenge.is_some() || app.get("status") != "已验证密码" {
         return Err("密码重试失败".into());
+    }
+    let sketch = out.join("图纸");
+    fs::create_dir(&sketch)?;
+    fs::write(
+        sketch.join("平面图.dxf"),
+        "0\nCIRCLE\n10\n30\n20\n30\n40\n15\n0\nLINE\n10\n10\n20\n10\n11\n50\n21\n50\n0\nEOF\n",
+    )?;
+    app.command(Command::open(vec![sketch]))?;
+    app.wait_ready()?;
+    let id = app.view["rows"][0]["id"].as_u64().ok_or("无法查找图纸")? as usize;
+    app.command(Command {
+        id,
+        ..Command::new("select")
+    })?;
+    app.wait_ready()?;
+    let start = Instant::now();
+    while !app.has_image {
+        app.wait_ready()?;
+        if start.elapsed() > Duration::from_secs(4) {
+            return Err("工程图插件没有返回图像".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    app.shot(out, "engineering")?;
+    app.enter_settings(4)?;
+    app.command(Command {
+        value: "engineering".into(),
+        ..Command::new("pluginToggle")
+    })?;
+    if providers::select("board.dxf", &app.cfg).is_some() {
+        return Err("文件预览开关未停用工程图".into());
+    }
+    app.click(c"tab5", false)?;
+    app.command(Command {
+        value: "engineering".into(),
+        ..Command::new("pluginToggle")
+    })?;
+    if providers::select("board.dxf", &app.cfg).is_none() {
+        return Err("插件开关未启用工程图".into());
     }
     app.ui.check()
 }

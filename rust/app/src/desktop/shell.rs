@@ -163,7 +163,7 @@ pub fn folder(owner: HWND, prompt: &str) -> Result<Option<PathBuf>> {
 use super::layout::EXT;
 use foldarc_core::formats;
 const ALL: &str = "所有文件\0*.*\0";
-fn archive_filter() -> String {
+pub(super) fn archive_filter() -> String {
     let mut patterns = formats::EXTENSIONS
         .iter()
         .filter(|e| !e.contains('.'))

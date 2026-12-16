@@ -96,7 +96,7 @@ fn permitted(s: &str) -> bool {
     !s.is_empty()&&s.len()<=24&&s.as_bytes()[0].is_ascii_alphanumeric()
         &&s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||matches!(b,b'-'|b'_'))
         &&Format::from_path(Path::new(&format!("x.{s}"))).is_none()
-        &&!"exe dll com msi sys reg lnk bat cmd ps1 vbs js scr png jpg jpeg gif bmp tiff webp svg ico heic avif qoi wav mp3 mp4 avi mkv pdf doc docx xls xlsx ppt pptx kicad_pcb kicad_sch dxf gbr faplug".split_whitespace().any(|t|t==s)
+        &&!"exe dll com msi sys reg lnk bat cmd ps1 vbs js scr png jpg jpeg gif bmp tif tiff webp svg ico heic avif qoi wav mp3 mp4 avi mkv pdf doc docx xls xlsx ppt pptx kicad_pcb kicad_sch dxf gbr ger gtl gbl gto gbo odt ods odp faplug".split_whitespace().any(|t|t==s)
 }
 pub fn read(path: &Path) -> Result<Vec<u8>> {
     let mut data = Vec::new();
@@ -196,6 +196,7 @@ fn parse(data: &[u8]) -> Result<(Extension, Vec<u8>)> {
                 | "station"
                 | "libreoffice"
                 | "kicad"
+                | "documents"
                 | "engineering"
                 | "con"
                 | "nul"
@@ -206,7 +207,7 @@ fn parse(data: &[u8]) -> Result<(Extension, Vec<u8>)> {
         || plugin.name().chars().count() > 32
         || matches!(
             plugin.name(),
-            "文件中转站" | "剪切板" | "KiCad" | "LibreOffice" | "工程图"
+            "文件中转站" | "剪切板" | "KiCad" | "LibreOffice" | "Office 文档" | "工程图"
         )
         || !label(version)
         || version.len() > 24

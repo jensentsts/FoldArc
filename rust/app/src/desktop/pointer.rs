@@ -2,12 +2,15 @@ use super::*;
 use api::Rect;
 use std::ffi::{CStr, CString};
 use windows_sys::Win32::{
-    Foundation::POINT, Graphics::Gdi::ScreenToClient, UI::Input::KeyboardAndMouse::ReleaseCapture,
+    Foundation::POINT,
+    Graphics::Gdi::ScreenToClient,
+    UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
 };
 #[derive(Default)]
 pub(super) struct Pointer {
     press: Option<(i32, i32, usize, Vec<PathBuf>)>,
     hot: Option<usize>,
+    resizing: Option<(&'static str, i32, i32)>,
     tab: Option<(i32, i32, usize)>,
 }
 impl Pointer {
@@ -292,7 +295,72 @@ impl Window {
         }
         Ok(())
     }
+    fn grip(&self, x: f32, y: f32) -> Option<(&'static str, i32)> {
+        if y < 114.0 || y > self.height as f32 - 27. {
+            return None;
+        }
+        let (left, right) = self.panel_sizes();
+        if self.tree && (x - left as f32).abs() <= 3.0 {
+            return Some(("TreeWidth", left));
+        }
+        if self.peek && (x - (self.width - right) as f32).abs() <= 3.0 {
+            return Some(("SideWidth", right));
+        }
+        None
+    }
+    pub(super) fn drag_grip(&mut self, key: &str, desired: i32) -> Result<()> {
+        let (left, right) = self.panel_sizes();
+        let (old, min, max) = if key == "TreeWidth" {
+            (
+                left,
+                170,
+                (self.width * 2 / 5)
+                    .min(self.width - if self.peek { right } else { 0 } - 282)
+                    .max(170),
+            )
+        } else {
+            (
+                right,
+                210,
+                (self.width - if self.tree { left } else { 0 } - 282).max(210),
+            )
+        };
+        let value = desired.clamp(min, max);
+        if value != old {
+            self.cfg[key] = serde_json::json!(value);
+            self.layout()?;
+        }
+        Ok(())
+    }
     pub(super) fn pointer_event(&mut self, msg: &MSG) -> Result<bool> {
+        if let Some((key, start, initial)) = self.pointer.resizing {
+            if msg.message == WM_MOUSEMOVE
+                && msg.wParam & 1 != 0
+                && unsafe { GetCapture() } == self.ui.hwnd
+            {
+                let x = self.local_xy(msg.pt.x, msg.pt.y).0.round() as i32;
+                let delta = if key == "TreeWidth" {
+                    x - start
+                } else {
+                    start - x
+                };
+                self.drag_grip(key, initial + delta)?;
+                unsafe {
+                    SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+                }
+                return Ok(true);
+            }
+            if msg.message != WM_MOUSELEAVE {
+                self.pointer.resizing = None;
+                unsafe {
+                    if GetCapture() == self.ui.hwnd {
+                        ReleaseCapture();
+                    }
+                }
+                self.persist()?;
+            }
+            return Ok(true);
+        }
         if self.challenge.is_some()
             || self.settings
             || self.is("home")
@@ -303,6 +371,20 @@ impl Window {
             return Ok(false);
         }
         let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONDOWN)
+            && self.pointer.press.is_none()
+            && self.pointer.tab.is_none()
+            && let Some((key, initial)) = self.grip(x, y)
+        {
+            unsafe {
+                SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+                if msg.message == WM_LBUTTONDOWN {
+                    SetCapture(self.ui.hwnd);
+                    self.pointer.resizing = Some((key, x.round() as i32, initial));
+                }
+            }
+            return Ok(true);
+        }
         match msg.message {
             WM_RBUTTONUP if y >= 118.0 && (!self.peek || !self.bounds(c"picture").inside(x, y)) => {
                 self.context(x, y)?;

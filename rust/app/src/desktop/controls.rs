@@ -149,9 +149,12 @@ impl Window {
         let owner = self.ui.hwnd;
         let input = self.ui.input(c"destination");
         let destination = Path::new(input.trim());
+        cmd.volume = self.volume;
         if cmd.op == "save" && destination.is_absolute() && destination != Path::new(target) {
             cmd.paths.push(destination.to_owned());
         } else if self.is("saved")
+            && self.volume == 0
+            && foldarc_core::volumes::base(Path::new(target)).is_none()
             && self.view["Depth"] == 0
             && cmd.op == "save"
             && destination == Path::new(target)
@@ -186,6 +189,9 @@ impl Window {
             String::new()
         };
         if self.is("encrypted") && cmd.password.is_empty() {
+            if cmd.confirmed {
+                return Err("取消加密时请另存为新文件，或输入保存密码".into());
+            }
             if !shell::confirm(owner, "原包有加密文件。确定以不加密的方式保存吗？")
             {
                 return Ok(None);
@@ -211,6 +217,7 @@ impl Window {
             ),
             "rename" if self.get("name").is_empty() => return Err("请选中一个项目".into()),
             "rename" => ("重命名", self.get("name")),
+            "setVolume" => ("分卷大小", "100 MiB"),
             "mkdir" => ("新建目录", "新建文件夹"),
             _ => ("新建文件", "文本文件.txt"),
         };
@@ -550,6 +557,33 @@ impl Window {
                 }
                 return Ok(());
             }
+            "volumeMenu" => {
+                match shell::menu(
+                    owner,
+                    &[
+                        "不分卷",
+                        "10 MiB",
+                        "100 MiB",
+                        "500 MiB",
+                        "1 GiB",
+                        "4095 MiB",
+                        "",
+                        "自定义…",
+                    ],
+                ) {
+                    8 => return self.edit("setVolume"),
+                    n @ 1..=6 => {
+                        return self.set_volume([0, 10, 100, 500, 1024, 4095][n - 1] << 20);
+                    }
+                    _ => return Ok(()),
+                }
+            }
+            "setVolume" => {
+                let n = foldarc_core::volumes::size(&cmd.value)?;
+                self.set_volume(n)?;
+                self.editing = false;
+                return self.ui.set(c"edit", &"");
+            }
             "format" => {
                 self.format = cmd.id.min(layout::EXT.len() - 1);
                 let file = self.ui.input(c"destination");
@@ -614,18 +648,8 @@ impl Window {
             "shelfAdd" if self.is("ShelfTop") => {
                 return self.dropped(shell::files(owner, None, true)?);
             }
-            "add" if cmd.paths.is_empty() => {
-                match shell::menu(owner, &["添加文件…", "添加文件夹…"]) {
-                    1 => cmd.paths = shell::files(owner, None, true)?,
-                    2 => cmd.paths = shell::folder(owner, "添加文件夹")?.into_iter().collect(),
-                    _ => return Ok(()),
-                }
-                if cmd.paths.is_empty() {
-                    return Ok(());
-                }
-            }
-            "open" if cmd.paths.is_empty() => {
-                cmd.paths = shell::files(owner, None, cmd.op == "add")?;
+            "open" | "add" if cmd.paths.is_empty() => {
+                cmd.paths = picker::choose(owner, cmd.op == "add")?;
                 if cmd.paths.is_empty() {
                     return Ok(());
                 }

@@ -98,6 +98,7 @@ pub struct Info {
 
 #[derive(Debug)]
 pub struct Catalog {
+    pub(crate) volumes: Option<crate::volumes::Backing>,
     pub location: PathBuf,
     pub format: Format,
     pub stamp: Stamp,
@@ -142,9 +143,19 @@ impl Catalog {
         Ok(builder.finish())
     }
 
+    pub(crate) fn stream_path(&self) -> &Path {
+        self.volumes
+            .as_ref()
+            .map_or(self.location.as_path(), |v| v.file.as_path())
+    }
     pub fn open(path: &Path, password: &str, cancel: &Cancel) -> Result<Self> {
         cancel.check()?;
         let location = std::path::absolute(path)?;
+        if let Some(base) = crate::volumes::base(&location)
+            && location.is_file()
+        {
+            return crate::volumes::open(&base, password, cancel);
+        }
         let stamp = Stamp::read(&location)?;
         let format = if location.is_dir() {
             Format::Folder
@@ -358,6 +369,7 @@ impl Builder {
     pub(crate) fn new(location: PathBuf, format: Format, stamp: Stamp) -> Self {
         Self {
             data: Catalog {
+                volumes: None,
                 location,
                 format,
                 stamp,

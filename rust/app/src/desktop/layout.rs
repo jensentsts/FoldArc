@@ -8,6 +8,7 @@ pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
         "Repository":"https://github.com/jensentsts/FoldArc","Changes":[
+            {"Version":"Rust 2","Summary":"加入分卷、嵌套压缩包、预览插件、剪切板历史、中转站和系统拖放。"},
             {"Version":"Rust 1","Summary":"在同一窗口浏览文件夹、编辑多个压缩包，支持 ZIP、7Z、TAR 和 TAR.GZ。"},
             {"Version":"1.6.2","Summary":"优化窗口缩放、文件列表与拖放，支持预览插件。"}],
         "Credits":[{"Icon":"box","Name":"FoldArc","Role":"叠卷源代码","License":"MIT License"},
@@ -88,6 +89,7 @@ pub fn decorate(v: &mut Value) {
         v["summary"] = json!(format!("{} 个驱动器", drives.len()));
     }
     v["drives"] = json!(drives);
+    v["modified"] = json!(v["mtime"].as_u64().map(modified).unwrap_or_default());
     if let Some(rows) = v["rows"].as_array_mut() {
         for r in rows {
             r["modified"] = json!(r["mtime"].as_u64().map(modified).unwrap_or_default());
@@ -118,7 +120,11 @@ pub fn output_name(path: &std::path::Path, index: usize) -> PathBuf {
 }
 impl Window {
     pub(super) fn prepare_output(&mut self) -> Result<()> {
-        let target = self.get("target").to_owned();
+        let path = std::path::Path::new(self.get("target"));
+        let target = foldarc_core::volumes::base(path).map_or_else(
+            || self.get("target").to_owned(),
+            |p| p.to_string_lossy().into_owned(),
+        );
         self.format = if self.is("saved") {
             EXT.iter()
                 .position(|ext| target.to_lowercase().ends_with(&format!(".{ext}")))
@@ -136,14 +142,25 @@ impl Window {
         };
         self.ui.set(c"destination", &dest)
     }
+    pub(super) fn panel_sizes(&self) -> (i32, i32) {
+        let width = self.width;
+        let preferred = |k: &str, default: i32| {
+            self.cfg[k]
+                .as_i64()
+                .filter(|n| *n > 0)
+                .map_or(default, |n| n.min(1600) as i32)
+        };
+        let left = preferred("TreeWidth", (width * 19 / 100).clamp(201, 260))
+            .clamp(170, (width * 2 / 5).max(170));
+        let max_right = (width - if self.tree { left } else { 0 } - 282).max(210);
+        let right =
+            preferred("SideWidth", (width * 23 / 100).clamp(218, 420)).clamp(210, max_right);
+        (left, right)
+    }
     pub(super) fn layout(&self) -> Result<()> {
         let width = self.width;
-        let tree = (width * 19 / 100).clamp(201, 260);
-        let peek = if self.expanded {
-            width
-        } else {
-            (width * 23 / 100).clamp(218, 420)
-        };
+        let (tree, side) = self.panel_sizes();
+        let peek = if self.expanded { width } else { side };
         let area = (width
             - if self.tree { tree + 1 } else { 0 }
             - if self.peek && !self.expanded {
@@ -198,7 +215,7 @@ impl Window {
         let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":100,
             "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":count.div_ceil(cols),"IconSize":if self.mode==3{86}else{60},
             "Drive":{"Columns":drive_cols,"Tile":drive_tile,"Bar":drive_tile-76,"Icon":48,"Height":76}});
-        let bar = json!({"Search":(peek-2).clamp(208,448),"Password":(width-737).clamp(116,850),
+        let bar = json!({"Search":(peek-2).clamp(208,448),"Volume":if width<1000{83}else{110},"Password":(width-857).clamp(80,1050),
             "Format":if width<1000{80}else{104},"Level":if width<1000{83}else{106},"SaveLabel":width>=990});
         self.ui.set(c"windowWidth", &width)?;
         self.ui.set(c"treeWidth", &tree)?;

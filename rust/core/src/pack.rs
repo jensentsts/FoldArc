@@ -51,6 +51,8 @@ pub struct Save<'a> {
     pub password: &'a str,
     pub input_password: &'a str,
     pub replace_original: bool,
+    /// Explicit consent is valid for a separate, unencrypted copy only.
+    pub allow_plaintext: bool,
 }
 
 fn within(name: &str, base: &str) -> bool {
@@ -348,7 +350,8 @@ impl Draft {
         }
         if options.replace_original {
             let original = self.original.as_ref().ok_or("新建时不能覆盖已有文件")?;
-            if original.location != target
+            if original.volumes.is_some()
+                || original.location != target
                 || original.format != format
                 || fs::symlink_metadata(&target)?.is_symlink()
             {
@@ -361,6 +364,7 @@ impl Draft {
         if let Some(c) = &self.original
             && (0..c.len()).any(|id| c.info(id).encrypted)
             && options.password.is_empty()
+            && (!options.allow_plaintext || options.replace_original)
         {
             return Err("原包已加密，请设置输出密码".into());
         }

@@ -11,8 +11,10 @@ mod host;
 mod layout;
 mod menus;
 mod ole;
+mod picker;
 mod pointer;
 mod prefs;
+mod providers;
 mod shell;
 mod smoke;
 mod watch;
@@ -70,6 +72,7 @@ struct Window {
     busy: bool,
     notice: String,
     width: i32,
+    height: i32,
     cfg: Value,
     live: bool,
     monitor: Option<history::Monitor>,
@@ -80,6 +83,7 @@ struct Window {
     mode: usize,
     expanded: bool,
     format: usize,
+    volume: u64,
     outputs: std::collections::HashMap<u64, forms::Output>,
     collapsed: bool,
     last_text: String,
@@ -138,6 +142,7 @@ impl Window {
             busy: false,
             notice: String::new(),
             width: 0,
+            height: 0,
             mode: cfg["Mode"].as_u64().unwrap_or_default() as usize,
             cfg,
             registry: foldarc::plugins::Registry::load(profile.clone()),
@@ -146,6 +151,7 @@ impl Window {
             monitor: None,
             expanded: false,
             format: 0,
+            volume: 0,
             outputs: Default::default(),
             collapsed: false,
             last_text: String::new(),
@@ -153,7 +159,7 @@ impl Window {
         window.ui.set(c"about", &layout::about())?;
         window.apply_preferences()?;
         window.sync_plugins()?;
-        window.resize(1180)?;
+        window.resize(1180, 726)?;
         window.draw(Session::default().frame(&[]), "home")?;
         Ok(window)
     }
@@ -247,6 +253,12 @@ impl Window {
         if self.settings {
             ui.set(c"settings", &false)?;
             self.settings = false;
+            if self.demo.take().is_some() {
+                unsafe {
+                    (ui.api.gh_img_view_clear)(ui.find(c"demoCanvas"));
+                }
+            }
+            self.plugins_changed = false;
             self.sync_caption();
         }
         ui.set(c"v", view)?;
@@ -282,9 +294,14 @@ impl Window {
         } else {
             None
         };
-        let renderer = target
-            .as_ref()
-            .and_then(|v| self.registry.renderer(v.filename()));
+        let renderer = target.as_ref().and_then(|v| {
+            self.registry
+                .renderer(v.filename())
+                .map(worker::Renderer::External)
+                .or_else(|| {
+                    providers::select(v.filename(), &self.cfg).map(worker::Renderer::Included)
+                })
+        });
         self.workers.preview(target, renderer);
     }
 
@@ -434,7 +451,7 @@ impl Window {
         }
         while let Some(event) = events::pop() {
             let result = match event {
-                Event::Resize(width) => self.resize(width),
+                Event::Resize(width, height) => self.resize(width, height),
                 Event::Action(cmd) => self.command(cmd),
                 Event::Drop(paths) => self.dropped(paths),
                 Event::Invalid => Err("无法识别此操作".into()),
@@ -449,7 +466,11 @@ impl Window {
         Ok(())
     }
 
-    fn resize(&mut self, width: i32) -> Result<()> {
+    fn resize(&mut self, width: i32, height: i32) -> Result<()> {
+        if height != self.height {
+            self.height = height;
+            self.ui.set(c"windowHeight", &height)?;
+        }
         if width != self.width {
             self.width = width;
             self.layout()?;

@@ -11,6 +11,7 @@ pub mod pack;
 mod rar;
 mod stream;
 pub mod templates;
+pub mod volumes;
 
 use name::{Search, by_type, natural};
 use std::cmp::Ordering;

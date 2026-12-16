@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 mod collections;
 mod frame;
+mod group;
 mod local;
 mod nested;
 pub use frame::{Frame, Preview};
@@ -39,6 +40,8 @@ pub struct Command {
     pub confirmed: bool,
     #[serde(skip)]
     pub level: Level,
+    #[serde(skip)]
+    pub volume: u64,
 }
 
 impl Command {
@@ -305,6 +308,16 @@ impl Session {
                 Catalog::open(path, "", cancel)?,
                 String::new(),
             )?);
+        } else if let Place::Folder(_) = &next
+            && self.place != next
+            && let Some(b) = &mut self.local
+        {
+            let focus = b
+                .selected
+                .iter()
+                .map(|&i| b.index.name(i).to_owned())
+                .collect::<Vec<_>>();
+            b.reload(&focus, cancel)?;
         }
         if let Place::Pinned(id, path) = &next {
             let b = self
@@ -365,6 +378,31 @@ impl Session {
                 return self.pin(&path, cancel);
             }
             return self.jump(Place::Folder(path), cancel);
+        }
+        if frame::icon(&path.to_string_lossy(), false) == "picture" && path.is_file() {
+            let parent = path.parent().ok_or("无法定位图片所在目录")?;
+            self.open(parent, "", cancel)?;
+            let book = self.book()?;
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or("无法读取图片文件名")?;
+            let id =
+                book.index
+                    .children(ROOT)
+                    .iter()
+                    .copied()
+                    .find(|&id| book.index.name(id) == name)
+                    .or_else(|| {
+                        book.index.children(ROOT).iter().copied().find(|&id| {
+                            cfg!(windows) && book.index.name(id).eq_ignore_ascii_case(name)
+                        })
+                    })
+                    .ok_or("找不到所选图片，请刷新目录")?;
+            book.query.clear();
+            book.pick(id, false, false)?;
+            book.update(false)?;
+            return Ok(());
         }
         if let Some(t) = self.tabs.iter().find(|b| b.index.location == path) {
             return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
@@ -496,6 +534,7 @@ impl Session {
             "treeDrop" => {
                 let inspect = cmd.paths.len() == 1
                     && (cmd.paths[0].is_dir()
+                        || foldarc_core::volumes::base(&cmd.paths[0]).is_some()
                         || Format::from_path(&cmd.paths[0]).is_some()
                             && !Format::document(&cmd.paths[0]));
                 self.execute(
@@ -507,7 +546,9 @@ impl Session {
                 )?;
             }
             "drop" => {
-                let archives = cmd.paths.iter().all(|p| Format::from_path(p).is_some());
+                let archives = cmd.paths.iter().all(|p| {
+                    Format::from_path(p).is_some() || foldarc_core::volumes::base(p).is_some()
+                });
                 let single_dir = cmd.paths.len() == 1 && cmd.paths[0].is_dir();
                 let op = if matches!(self.place, Place::Archive(..))
                     && self.active().is_some_and(|b| !b.locked)
@@ -529,11 +570,12 @@ impl Session {
             "home" => self.place = Place::Home,
             "computer" => self.place = Place::Computer,
             "explore" => {
-                self.place = self
+                let next = self
                     .local
                     .as_ref()
                     .map(|b| Place::Folder(b.index.location.clone()))
-                    .unwrap_or(Place::Computer)
+                    .unwrap_or(Place::Computer);
+                self.jump(next, cancel)?;
             }
             "bench" => {
                 let next = self
@@ -567,6 +609,7 @@ impl Session {
                     }
                     paths.push(PathBuf::from(value));
                 }
+                let first_new = self.tabs.len();
                 let mut errors = Vec::new();
                 let mut first = None;
                 for path in paths {
@@ -581,6 +624,7 @@ impl Session {
                 }
                 cancel.check()?;
                 if let Some(place) = first {
+                    group::arrange(&mut self.tabs[first_new..], cancel)?;
                     self.jump(place, cancel)?;
                     self.status = errors.join(" · ");
                 } else if !errors.is_empty() {
@@ -729,6 +773,7 @@ impl Session {
                         b.index.location.join(b.index.name(id))
                     };
                     if b.index.is_dir(id)
+                        || foldarc_core::volumes::base(&file).is_some()
                         || (Format::from_path(&file).is_some() && !Format::document(&file))
                     {
                         self.open(&file, &cmd.password, cancel)?;
@@ -864,20 +909,28 @@ impl Session {
                 if b.locked {
                     return Err("请先解锁".into());
                 }
-                b.draft.as_ref().ok_or("需要草稿")?.save(
-                    path,
-                    Save {
-                        password: &cmd.password,
-                        input_password: &password,
-                        level: cmd.level,
-                        replace_original: cmd.confirmed,
-                    },
-                    cancel,
-                )?;
-                let result = Catalog::open(path, &cmd.password, &Cancel::default())?;
-                *b = Book::new(b.id, result, cmd.password)?;
+                let draft = b.draft.as_ref().ok_or("需要草稿")?;
+                let opts = Save {
+                    password: &cmd.password,
+                    input_password: &password,
+                    level: cmd.level,
+                    replace_original: cmd.confirmed,
+                    allow_plaintext: cmd.allow_plaintext,
+                };
+                let result = if cmd.volume > 0 {
+                    draft.save_volumes(path, cmd.volume, opts, cancel)?
+                } else {
+                    draft.save(path, opts, cancel)?;
+                    Catalog::open(path, &cmd.password, &Cancel::default())?
+                };
+                let actual = result.location.clone();
+                let mut saved = Book::new(b.id, result, cmd.password)?;
+                if b.index.location.is_absolute() {
+                    saved.alias = b.alias.take();
+                }
+                *b = saved;
                 self.place = Place::Archive(b.id, String::new());
-                self.status = format!("已保存 {}", path.display());
+                self.status = format!("已保存 {}", actual.display());
             }
             "password" => {
                 let b = self.book()?;

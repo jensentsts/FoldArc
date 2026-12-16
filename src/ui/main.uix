@@ -3,12 +3,12 @@
 export default {
  data(){return {
    v:{home:true,rows:[],tree:[],crumbs:[],page:0,pages:1,drives:[]},action:null,serial:0,night:false,
-   settings:false,historyChanged:false,pluginDetail:0,pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
+   settings:false,historyChanged:false,pluginDetail:0,bundled:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    demoZoom:'100%',preview:'',note:'',notice:'',keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
-   level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
+   volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
-   barSize:{Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false
+   barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false
  }},
  methods:{
    doIt(op,id,value){this.action={op:op,id:id||0,value:value||'',serial:++this.serial}},
@@ -856,14 +856,15 @@ button.flat:hover{background:var(--btn-hover);}
   <div class="pane settingsInset" v-show="tab==4">
    <div class="moduleTitle"><label class="h2 flex">文件预览</label><div class="seg" id="previewPlugins" @click="section(5)"><!--@grid--><label class="sub">管理插件</label></div></div>
    <div class="panel">
+    <ScrollView v-show="pluginOptions.length>0" :height="68*Math.min(pluginOptions.length,3)">
+     <div style="padding-right:12px;">
     <div v-for="p in pluginOptions" :key="p.id"><div class="option"><!--@display--><label class="sub flex">{{p.name}}</label><toggle :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/></div><div class="line"/></div>
+     </div>
+    </ScrollView>
     <div class="option"><!--@tune--><label class="sub">滚轮操作</label><label class="detail flex">{{cfg.WheelZoom?'滚轮缩放 · Ctrl + 滚轮滚动':'滚轮滚动 · Ctrl + 滚轮缩放'}}</label><div class="segment">
       <div class="seg" :class="!cfg.WheelZoom?'active':''" @click="doIt('pref',0,'wheel')"><label class="sub">滚动</label></div>
       <div class="seg" :class="cfg.WheelZoom?'active':''" @click="doIt('pref',1,'wheel')"><label class="sub">缩放</label></div>
-    </div></div><div class="line"/>
-    <div class="option"><!--@side--><label class="sub flex">显示预览栏</label><toggle :checked="showPreview" @change="doIt('preview')"/></div>
-    <div class="line"/>
-    <div class="option"><!--@tree--><label class="sub flex">显示目录树</label><toggle :checked="showTree" @change="doIt('tree')"/></div>
+    </div></div>
    </div>
    <div class="panel demoPanel">
     <div class="demoBar"><!--@picture--><label class="sub">操作示例</label><label class="detail flex">试试滚轮和拖动</label>
@@ -914,6 +915,20 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </div>
 
+    <div class="moduleGroup"><label class="moduleGroupTitle">预览插件</label><label class="moduleNote flex">启用后在预览栏生效</label></div>
+    <div class="panel">
+     <div class="pluginItem" v-for="(p,i) in bundled" :key="p.id">
+      <div class="line" v-show="i>0"/>
+      <div class="moduleRow">
+       <div v-if="p.id=='documents'" class="moduleMark officeMark"><!--@text--></div>
+       <div v-if="p.id=='kicad'" class="moduleMark boardMark"><!--@grid--></div>
+       <div v-if="p.id=='engineering'" class="moduleMark stationMark"><!--@sheet--></div>
+       <div class="moduleText"><label class="pluginName">{{p.name}}</label><label class="moduleNote">{{p.summary}}</label></div>
+       <div class="moduleButton" @click="doIt('removePlugin',0,p.id)"><label>{{p.removed?'重新安装':'卸载'}}</label></div>
+       <toggle v-show="!p.removed" :checked="p.on" @change="doIt('pluginToggle',0,p.id)"/>
+      </div>
+     </div>
+    </div>
     <div class="moduleGroup" v-show="pluginRows.length>0"><label class="moduleGroupTitle">已添加</label><label class="moduleNote flex">启用后生效</label></div>
     <div class="panel" v-show="pluginRows.length>0">
      <div class="pluginItem" v-for="(p,i) in pluginRows" :key="p.id">
@@ -1016,6 +1031,7 @@ button.flat:hover{background:var(--btn-hover);}
    <div id="viewMode" v-show="!v.computer&&!v.desk" class="tool viewPicker" :class="viewPanel&&!newPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
    <div class="flex"/>
    <div class="creationTools" v-show="v.options">
+   <div class="seg volumeButton" id="volume" :width="barSize.Volume" @click="doIt('volumeMenu')"><label class="sub flex">{{volume}}</label><!--@down--></div>
    <div id="passwordRow" class="passwordRow" :width="barSize.Password" v-show="fmt==0||fmt==1">
     <!--@lock--><div id="secretSlot" class="flex" style="height:26px;"><input id="secret" v-model="secret" class="secretInput"/><label hit-transparent="true" class="inputHint" style="top:3px;" v-show="!secret">可选密码</label></div>
     <div class="tool" id="eye" @click="doIt('reveal')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
@@ -1274,7 +1290,7 @@ button.flat:hover{background:var(--btn-hover);}
    <label v-show="v.pages>1">{{v.page+1}} / {{v.pages}}</label>
    <div class="rustPage" id="next" v-show="v.pages>1" :enabled="v.page+1<v.pages" @click="doIt('page',v.page+1)"><!--@right--></div>
    <label v-show="!v.home&&!settings&&!notice&&!busy" class="detail">{{v.description}}</label>
-   <div class="rule" v-show="!v.home&&!settings"/><label class="green" v-show="!v.home&&!settings">{{v.estimate}}</label>
+   <div class="rule" v-show="!!v.description&&!!v.estimate"/><label class="green" v-show="!!v.estimate">{{v.estimate}}</label>
   </div>
  <div class="confirmPage" id="keyBox" style="width:100%;height:100%;" v-show="!!keyHelp">
   <div class="confirmBox lockBox">

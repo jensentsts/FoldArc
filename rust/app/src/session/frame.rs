@@ -47,11 +47,13 @@ impl Preview {
     }
 }
 
-fn icon(name: &str, dir: bool) -> &'static str {
+pub(super) fn icon(name: &str, dir: bool) -> &'static str {
     if dir {
         return "folder";
     }
-    if Format::from_path(Path::new(name)).is_some() {
+    if Format::from_path(Path::new(name)).is_some()
+        || foldarc_core::volumes::base(Path::new(name)).is_some()
+    {
         return "zip";
     }
     match name
@@ -61,7 +63,8 @@ fn icon(name: &str, dir: bool) -> &'static str {
         .to_ascii_lowercase()
         .as_str()
     {
-        "png" | "webp" | "jpg" | "jpeg" | "gif" | "bmp" => "picture",
+        "png" | "webp" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "qoi" | "tif" | "tiff"
+        | "svg" => "picture",
         "xlsx" | "xls" | "csv" => "sheet",
         "pptx" | "ppt" => "slide",
         _ => "text",
@@ -143,7 +146,7 @@ impl Session {
             "status":self.status,"dirty":false,"locked":true,"saved":false,
             "address":"","rows":[],"tree":[],"query":"","kind":"","title":"",
             "count":0,"selected":0,"page":0,"pages":1,"tab":0,"name":"",
-            "previewTitle":"","previewInfo":"","previewSize":"","summary":"","sort":"","desc":false
+            "description":"","estimate":"","previewTitle":"","previewInfo":"","previewSize":"","summary":"","sort":"","desc":false
         });
         let mut rows = Vec::new();
         let mut tree = Vec::new();
@@ -404,13 +407,28 @@ impl Session {
             if let Ok(id) = b.selected_one() {
                 v["name"] = json!(c.name(id));
                 v["previewTitle"] = v["name"].clone();
-                v["previewInfo"] = json!(if c.is_dir(id) {
-                    "文件夹"
-                } else if c.info(id).encrypted {
-                    "已加密"
+                v["mtime"] = json!(c.info(id).modified);
+                let type_name = if c.is_dir(id) {
+                    "文件夹".to_string()
                 } else {
-                    "文件"
-                });
+                    let ext = Path::new(c.name(id))
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .filter(|s| s.len() <= 16)
+                        .unwrap_or("文件")
+                        .to_uppercase();
+                    format!(
+                        "{}  ·  {}{}",
+                        ext,
+                        bytes(c.size(id)),
+                        if c.info(id).encrypted {
+                            "  ·  已加密"
+                        } else {
+                            ""
+                        }
+                    )
+                };
+                v["previewInfo"] = json!(type_name);
                 v["previewSize"] = json!(bytes(c.size(id)));
                 if !c.is_dir(id) {
                     preview = Some(Preview {

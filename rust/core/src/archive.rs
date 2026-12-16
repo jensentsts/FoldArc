@@ -245,7 +245,10 @@ pub(crate) fn copy_checked(
 
 impl Catalog {
     pub fn unchanged(&self) -> Result<()> {
-        if Stamp::read(&self.location)? != self.stamp {
+        if let Some(v) = &self.volumes {
+            v.unchanged()?;
+        }
+        if Stamp::read(self.stream_path())? != self.stamp {
             return Err("原文件已更改，请先刷新".into());
         }
         Ok(())
@@ -279,8 +282,8 @@ impl Catalog {
         };
         match self.format {
             Format::Zip => {
-                let mut zip = zip_reader(&self.location)?;
-                let mut body = BufReader::with_capacity(BUFFER, File::open(&self.location)?);
+                let mut zip = zip_reader(self.stream_path())?;
+                let mut body = BufReader::with_capacity(BUFFER, File::open(self.stream_path())?);
                 let options = ZipReadOptions::new()
                     .password((!password.is_empty()).then_some(password.as_bytes()))
                     .enforce_header_consistency(true);
@@ -298,7 +301,7 @@ impl Catalog {
                 }
             }
             Format::Tar(codec) => {
-                let mut archive = tar::Archive::new(stream::reader(&self.location, codec)?);
+                let mut archive = tar::Archive::new(stream::reader(self.stream_path(), codec)?);
                 for (index, entry) in archive.entries()?.enumerate() {
                     cancel.check()?;
                     let mut entry = entry?;
@@ -312,7 +315,7 @@ impl Catalog {
                 }
             }
             Format::SevenZip => {
-                let mut archive = seven_reader(&self.location, password)?;
+                let mut archive = seven_reader(self.stream_path(), password)?;
                 // The decoder visits blocks first, then entries with no block.
                 let blocks = &archive.archive().stream_map.file_block_index;
                 let mut order = [true, false]
@@ -350,12 +353,12 @@ impl Catalog {
             }
             Format::Single(codec) => {
                 if let Some(id) = pending.remove(&0) {
-                    let mut src = stream::reader(&self.location, Some(codec))?;
+                    let mut src = stream::reader(self.stream_path(), Some(codec))?;
                     check(id, self.name(id), self.size(id), &mut src)?;
                 }
             }
             Format::Rar => {
-                let archive = rar::open(&self.location, password)?;
+                let archive = rar::open(self.stream_path(), password)?;
                 for (ordinal, entry) in archive.members().enumerate() {
                     cancel.check()?;
                     if let Some(id) = pending.remove(&ordinal) {
@@ -373,8 +376,8 @@ impl Catalog {
                 }
             }
             Format::Iso | Format::Ar | Format::Cpio => {
-                let mut file = File::open(&self.location)?;
-                let items = crate::containers::list(&self.location, self.format, cancel)?;
+                let mut file = File::open(self.stream_path())?;
+                let items = crate::containers::list(self.stream_path(), self.format, cancel)?;
                 for (ord, e) in items.iter().enumerate() {
                     if let Some(id) = pending.remove(&ord) {
                         check(id, &e.name, e.size, &mut e.reader(&mut file))?;
@@ -497,7 +500,7 @@ impl Catalog {
     }
 
     pub fn suggested_directory(&self, base: &Path) -> PathBuf {
-        let name = crate::formats::stem(&self.location);
+        let name = crate::formats::stem(self.stream_path());
         let stem = if component(name).is_ok() {
             name
         } else {

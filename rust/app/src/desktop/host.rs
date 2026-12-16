@@ -26,7 +26,11 @@ pub fn child() -> Result<()> {
     let mut buffer = vec![0; pkg + len];
     stdin.read_exact(&mut buffer)?;
     let (data, bytes) = buffer.split_at(pkg);
-    let output = plugins::execute(data, bytes)?;
+    let output = if let Some(key) = data.strip_prefix(b"FoldArc.draw/") {
+        super::providers::render(std::str::from_utf8(key)?, bytes).unwrap_or_default()
+    } else {
+        plugins::execute(data, bytes)?
+    };
     io::stdout().lock().write_all(&output)?;
     Ok(())
 }
@@ -88,11 +92,23 @@ pub fn render(p: &Package, bytes: Vec<u8>, c: &Cancel) -> Result<Option<Content>
         return Ok(None);
     };
     let out = invoke(p.bytes.clone(), bytes, c)?;
+    decode(&manifest.output, out)
+}
+pub fn render_builtin(ext: &str, bytes: Vec<u8>, c: &Cancel) -> Result<Option<Content>> {
+    let kind = super::providers::kind(ext)?;
+    let out = invoke(
+        Arc::from(format!("FoldArc.draw/{ext}").into_bytes()),
+        bytes,
+        c,
+    )?;
+    decode(kind, out)
+}
+fn decode(kind: &str, out: Vec<u8>) -> Result<Option<Content>> {
     if out.is_empty() {
         return Ok(None);
     }
-    plugins::validate(&manifest.output, &out)?;
-    if manifest.output == "text" {
+    plugins::validate(kind, &out)?;
+    if kind == "text" {
         return Ok(Some(Content::Text(String::from_utf8(out)?)));
     }
     let w = u32::from_le_bytes(out[..4].try_into()?);

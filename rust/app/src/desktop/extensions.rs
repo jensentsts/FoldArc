@@ -57,6 +57,15 @@ impl Window {
     pub(super) fn sync_plugins(&self) -> Result<()> {
         let mut rows = Vec::new();
         let mut options = Vec::new();
+        let mut bundled = Vec::new();
+        for p in &providers::ITEMS {
+            let r = json!({"id":p.id,"name":p.name,"summary":p.detail,"on":p.enabled(&self.cfg),"removed":self.cfg[p.removed]});
+            if self.cfg[p.removed] != true {
+                options.push(r.clone());
+            }
+            bundled.push(r);
+        }
+        self.ui.set(c"bundled", &bundled)?;
         for p in &self.registry.entries {
             let e = &p.plugin;
             let detail = if p.enabled && !p.active() {
@@ -99,7 +108,27 @@ impl Window {
     pub(super) fn plugin_action(&mut self, cmd: &Command) -> Result<()> {
         let key = cmd.value.as_str();
         let owner = self.ui.hwnd;
+        let provider = providers::ITEMS.iter().find(|p| p.id == key);
         match cmd.op.as_str() {
+            "pluginToggle"
+                if let Some(p) = provider
+                    && self.cfg[p.removed] != true =>
+            {
+                self.cfg[p.option] = json!(!p.enabled(&self.cfg));
+            }
+            "removePlugin" if let Some(p) = provider => {
+                let installed = self.cfg[p.removed] != true;
+                if installed
+                    && !shell::confirm(
+                        owner,
+                        &format!("卸载「{}」？\n可随时离线重新安装。", p.name),
+                    )
+                {
+                    return Ok(());
+                }
+                self.cfg[p.removed] = json!(installed);
+                self.cfg[p.option] = json!(false);
+            }
             "addPlugin" => return self.install_plugins(shell::files(owner, None, true)?),
             "reloadPlugins" => self.registry.reload(),
             "removePlugin" if matches!(key, "station" | "clipboard") => {

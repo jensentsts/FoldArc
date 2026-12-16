@@ -3,6 +3,52 @@ use foldarc_core::catalog::{Cancel, Result};
 use std::fs;
 
 #[test]
+fn image_open_selects_the_right_page_and_keeps_back_history() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    for n in 0..100 {
+        fs::write(tmp.path().join(format!("{n}.txt")), [])?;
+    }
+    let file = tmp.path().join("z.PNG");
+    fs::write(&file, b"image")?;
+    let mut s = Session::default();
+    let cancel = Cancel::default();
+    s.apply(Command::open(vec![file]), &cancel)?;
+    let frame = s.frame(&[]);
+    assert_eq!(frame.view["page"], 1);
+    assert_eq!(frame.view["selected"], 1);
+    assert_eq!(frame.preview.unwrap().filename(), "z.PNG");
+    s.apply(Command::new("back"), &cancel)?;
+    assert_eq!(s.frame(&[]).view["home"], true);
+    Ok(())
+}
+#[test]
+fn batch_groups_matching_trees_and_preserves_prior_tabs() -> Result<()> {
+    use foldarc_core::pack::{Draft, Save};
+    let tmp = tempfile::tempdir()?;
+    let cancel = Cancel::default();
+    let mut session = Session::default();
+    session.apply(Command::new("new"), &cancel)?;
+    let mut batch = Vec::new();
+    for (name, dirs) in [
+        ("v1", ["src", "docs", "test"]),
+        ("other", ["photos", "trip", "food"]),
+        ("v2", ["src", "docs", "test"]),
+    ] {
+        let path = tmp.path().join(format!("{name}.zip"));
+        let mut draft = Draft::default();
+        for dir in dirs {
+            draft.create(&format!("{name}/{dir}"), true)?;
+        }
+        draft.save(&path, Save::default(), &cancel)?;
+        batch.push(path);
+    }
+    session.apply(Command::open(batch), &cancel)?;
+    let view = session.frame(&[]).view;
+    assert_eq!(view["openTabs"], serde_json::json!([1, 2, 4, 3]));
+    assert_eq!(view["tab"], 2);
+    Ok(())
+}
+#[test]
 fn navigation_lock_and_failed_operation() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let file = tmp.path().join("进度.txt");

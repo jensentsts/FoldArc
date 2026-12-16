@@ -25,6 +25,8 @@ pub fn defaults() -> Value {
         "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false,
         "HideTree":false,"HidePreview":false,"Mode":0,"WheelZoom":false,"Checker":false,"Smooth":true,
         "StationSize":3,"HistorySize":2,"HistoryDays":2,"StationDays":2,"Storage":0,
+        "Documents":true,"Engineering":true,"KiCad":true,
+        "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
         "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true})
 }
 pub fn read(dir: &Path) -> Value {

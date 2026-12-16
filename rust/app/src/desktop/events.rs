@@ -13,7 +13,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 pub enum Event {
     Action(Command),
-    Resize(i32),
+    Resize(i32, i32),
     Drop(Vec<PathBuf>),
     Invalid,
 }
@@ -27,7 +27,7 @@ pub fn pop() -> Option<Event> {
 }
 fn push(event: Event) {
     QUEUE.with_borrow_mut(|q| match (event, q.back_mut()) {
-        (Event::Resize(w), Some(Event::Resize(prev))) => *prev = w,
+        (Event::Resize(w, h), Some(Event::Resize(prev, prev_h))) => (*prev, *prev_h) = (w, h),
         (Event::Drop(files), Some(Event::Drop(batch))) => batch.extend(files),
         (event, _) => q.push_back(event),
     });
@@ -61,9 +61,9 @@ extern "C" fn dropped(_: H, path: *const u16, _: *mut c_void) {
         push(Event::Drop(vec![PathBuf::from(OsString::from_wide(path))]));
     }
 }
-extern "C" fn resize(_: H, width: i32, _: i32, _: *mut c_void) {
-    if width > 0 {
-        push(Event::Resize(width));
+extern "C" fn resize(_: H, width: i32, height: i32, _: *mut c_void) {
+    if width > 0 && height > 0 {
+        push(Event::Resize(width, height));
     }
 }
 extern "C" fn close(_: H, _: *mut c_void) -> i32 {
