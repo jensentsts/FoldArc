@@ -1,6 +1,7 @@
 //! One owner for mutations. Preview reads are cancellable, and never keep a
 //! queue of obsolete image buffers while the selection moves.
 use super::shell;
+use foldarc::plugins::Package;
 use foldarc::session::{Command, Frame, Preview, Session};
 use foldarc_core::catalog::{Cancel, Result};
 use std::io::Cursor;
@@ -17,7 +18,18 @@ pub enum Content {
     Note(String),
 }
 
-fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
+fn decode(preview: Preview, plugin: Option<Arc<Package>>, cancel: &Cancel) -> Result<Content> {
+    if let Some(p) = plugin.filter(|p| p.active()) {
+        let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
+        match super::host::render(&p, input, cancel) {
+            Ok(Some(result)) => return Ok(result),
+            Ok(None) => {}
+            Err(_) => {
+                cancel.check()?;
+                p.pause();
+            }
+        }
+    }
     let bytes = preview.bytes(cancel)?;
     cancel.check()?;
     if !preview.is_image() {
@@ -52,8 +64,11 @@ fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
     if img.width().max(img.height()) > 1600 {
         img = img.thumbnail(1600, 1600);
     }
-    let mut buf = img.into_rgba8();
+    let buf = img.into_rgba8();
     let (w, h) = buf.dimensions();
+    Ok(rgba(buf.into_raw(), w, h))
+}
+pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
     for p in buf.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         let alpha = p[3] as u16;
@@ -63,11 +78,7 @@ fn decode(preview: Preview, cancel: &Cancel) -> Result<Content> {
             }
         }
     }
-    Ok(Content::Image {
-        w,
-        h,
-        pixels: buf.into_raw(),
-    })
+    Content::Image { w, h, pixels: buf }
 }
 
 pub enum Answer {
@@ -77,7 +88,7 @@ pub enum Answer {
 }
 
 type Request = (Command, Cancel);
-type Read = (u64, Preview, Cancel);
+type Read = (u64, Preview, Option<Arc<Package>>, Cancel);
 pub struct Workers {
     actions: mpsc::SyncSender<Request>,
     pub answers: mpsc::Receiver<Answer>,
@@ -141,8 +152,9 @@ impl Workers {
             .spawn(move || {
                 while signals.recv().is_ok() {
                     let task = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
-                    if let Some((id, preview, cancel)) = task {
-                        let result = catch_unwind(AssertUnwindSafe(|| decode(preview, &cancel)));
+                    if let Some((id, preview, plugin, cancel)) = task {
+                        let result =
+                            catch_unwind(AssertUnwindSafe(|| decode(preview, plugin, &cancel)));
                         if cancel.check().is_err() {
                             continue;
                         }
@@ -174,12 +186,12 @@ impl Workers {
             .map_err(|_| "工作线程暂不可用")?;
         Ok(cancel)
     }
-    pub fn preview(&mut self, preview: Option<Preview>) {
+    pub fn preview(&mut self, preview: Option<Preview>, plugin: Option<Arc<Package>>) {
         self.preview.stop();
         self.serial = self.serial.wrapping_add(1);
         self.preview = Cancel::default();
         *self.next.lock().unwrap_or_else(|e| e.into_inner()) =
-            preview.map(|p| (self.serial, p, self.preview.clone()));
+            preview.map(|p| (self.serial, p, plugin, self.preview.clone()));
         let _ = self.notify.try_send(());
     }
     pub fn current(&self, id: u64) -> bool {

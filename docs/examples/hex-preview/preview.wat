@@ -1,0 +1,31 @@
+(module
+  ;; Bytes 0..15 contain the digit table. The host appends the input after
+  ;; our memory, so the output at byte 64 cannot overwrite it.
+  (memory (export "memory") 1)
+  (data (i32.const 0) "0123456789ABCDEF")
+  (global $pos (mut i32) (i32.const 64))
+  (func $put (param $b i32)
+    (i32.store8 (global.get $pos) (local.get $b))
+    (global.set $pos (i32.add (global.get $pos) (i32.const 1))))
+  (func $digit (param $x i32)
+    (call $put (i32.load8_u (i32.and (local.get $x) (i32.const 15)))))
+  (func $hex (param $x i32)
+    (call $digit (i32.shr_u (local.get $x) (i32.const 4)))
+    (call $digit (local.get $x)))
+  (func (export "preview") (param $ptr i32) (param $len i32) (result i64)
+    (local $i i32)
+    (if (i32.eqz (local.get $len)) (then (return (i64.const 0))))
+    (loop $bytes
+      (if (i32.eqz (i32.and (local.get $i) (i32.const 7)))
+        (then
+          (call $hex (i32.shr_u (local.get $i) (i32.const 8)))
+          (call $hex (local.get $i))
+          (call $put (i32.const 58))))
+      (call $put (i32.const 32))
+      (call $hex (i32.load8_u (i32.add (local.get $ptr) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (if (i32.eqz (i32.and (local.get $i) (i32.const 7))) (then (call $put (i32.const 10))))
+      (br_if $bytes (i32.and (i32.lt_u (local.get $i) (local.get $len))
+                             (i32.lt_u (local.get $i) (i32.const 512)))))
+    (i64.or (i64.const 0x4000000000)
+            (i64.extend_i32_u (i32.sub (global.get $pos) (i32.const 64))))))

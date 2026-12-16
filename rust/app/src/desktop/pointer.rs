@@ -119,6 +119,17 @@ impl Window {
             .or_else(|| self.hit("drives", x, y, false))
         {
             let id = node["id"].as_u64().unwrap_or_default() as usize;
+            if node["op"] == "shelf" {
+                let key = node["path"].as_str().unwrap_or_default().to_owned();
+                return match shell::menu(owner, &["打开", "插件设置"]) {
+                    1 => self.command(Command {
+                        value: key,
+                        ..Command::new("shelf")
+                    }),
+                    2 => self.enter_settings(5),
+                    _ => Ok(()),
+                };
+            }
             if node["op"] == "switch" {
                 let path = PathBuf::from(node["path"].as_str().unwrap_or_default());
                 let mut items = vec!["切换到此压缩包", "新建压缩包", "关闭"];
@@ -197,12 +208,25 @@ impl Window {
             } else if self.is("saved") {
                 choices.extend([("解压到…", "extract"), ("校验压缩包", "test")]);
             }
+            if self.cfg["Station"] == true && self.get("shelfID") != "station" {
+                choices.push(("放入中转站", "intoShelf"));
+            }
+            if self.is("ShelfTop") {
+                choices.retain(|(_, op)| *op != "cutFiles");
+            }
             if local || !self.is("locked") {
                 choices.push(("", ""));
                 if !multi {
                     choices.push(("重命名\tF2", "renameItem"));
                 }
-                choices.push(("删除\tDel", if local { "deleteLocal" } else { "remove" }));
+                choices.push((
+                    if self.is("ShelfTop") {
+                        "移除记录\tDel"
+                    } else {
+                        "删除\tDel"
+                    },
+                    if local { "deleteLocal" } else { "remove" },
+                ));
             }
             choices.extend([("", ""), ("属性\tAlt+Enter", "properties")]);
             let n = shell::menu(owner, &choices.iter().map(|t| t.0).collect::<Vec<_>>());
@@ -218,7 +242,9 @@ impl Window {
             return self.command(Command::new("up"));
         }
         let mut items = vec![("查看与排序", "viewMenu"), ("刷新\tF5", "refresh")];
-        if !self.is("locked") {
+        if self.view["Shelf"] == 2 {
+            items.extend([("放入文件…", "shelfAdd"), ("粘贴\tCtrl+V", "paste")]);
+        } else if !self.is("locked") && !self.is("ShelfTop") {
             items.extend([("新建…", "newMenu"), ("粘贴\tCtrl+V", "paste")]);
         }
         items.extend([
@@ -227,7 +253,7 @@ impl Window {
             ("反选", "invert"),
             ("复制路径", "copyPath"),
         ]);
-        if self.is("local") {
+        if self.is("local") && !self.is("ShelfTop") {
             items.push(("在资源管理器中打开", "showFolder"));
         }
         let n = shell::menu(owner, &items.iter().map(|t| t.0).collect::<Vec<_>>());
@@ -255,6 +281,9 @@ impl Window {
                     let paths = if row["selected"] == true {
                         self.selected_paths()
                     } else {
+                        if self.is("ShelfTop") {
+                            return Ok(false);
+                        }
                         vec![self.item_path(row)]
                     };
                     self.pointer.press = Some((msg.pt.x, msg.pt.y, paths));
@@ -270,7 +299,9 @@ impl Window {
                         ReleaseCapture();
                         SendMessageW(self.ui.hwnd, WM_CANCELMODE, 0, 0);
                     }
-                    ole::start(self.ui.hwnd, &paths, false)?;
+                    if !paths.is_empty() {
+                        ole::start(self.ui.hwnd, &paths, self.is("ShelfTop"))?;
+                    }
                     return Ok(true);
                 }
             }
@@ -306,7 +337,27 @@ impl Window {
             return self.dropped(p.paths);
         }
         let tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
-        if self.is("local") {
+        if tree
+            && let Some(node) = self.hit("tree", x, y, false)
+            && node["op"] == "shelf"
+        {
+            let key = node["path"].as_str().unwrap_or_default().to_owned();
+            if key == self.get("shelfID") && p.paths == self.selected_paths() {
+                return Ok(());
+            }
+            return self.command(Command {
+                value: key,
+                paths: p.paths,
+                ..Command::new("intoShelf")
+            });
+        }
+        if self.is("ShelfTop") && !tree {
+            if p.paths == self.selected_paths() {
+                return Ok(());
+            }
+            return self.dropped(p.paths);
+        }
+        if self.is("local") && !self.is("ShelfTop") {
             let dest = if tree {
                 self.hit("tree", x, y, false)
             } else if self.is("computer") {

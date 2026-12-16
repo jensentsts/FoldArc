@@ -40,6 +40,14 @@ impl Window {
         })
     }
     pub(super) fn local_delete(&mut self, permanent: bool) -> Result<()> {
+        if self.is("ShelfTop") {
+            if self.view["selected"] != 0
+                && shell::confirm(self.ui.hwnd, "移除所选记录及其副本？\n原位置的文件将保留。")
+            {
+                return self.dispatch(Command::new("remove"));
+            }
+            return Ok(());
+        }
         let paths = self.selected_paths();
         if paths.is_empty() {
             return Ok(());
@@ -112,9 +120,19 @@ impl Window {
             return Ok(());
         }
         if self.settings {
-            return Err("请先退出设置，再拖入文件".into());
+            if self.section == 5 {
+                return self.install_plugins(paths);
+            }
+            return Err("请切换到插件页添加插件，或退出设置后拖入文件".into());
         }
         if self.is("local") && !self.is("computer") {
+            if self.is("ShelfTop") {
+                return self.command(Command {
+                    paths,
+                    value: self.get("shelfID").into(),
+                    ..Command::new("intoShelf")
+                });
+            }
             return self.transfer_files(paths, PathBuf::from(self.get("target")), None);
         }
         self.command(Command {
@@ -248,10 +266,35 @@ impl Window {
             return Ok(());
         }
         self.notice("")?;
+        if cmd.op == "tab" {
+            return self.enter_settings(cmd.id);
+        }
+        if self.settings
+            && matches!(
+                cmd.op.as_str(),
+                "addPlugin"
+                    | "removePlugin"
+                    | "pluginToggle"
+                    | "pluginFolder"
+                    | "pluginPref"
+                    | "reloadPlugins"
+            )
+        {
+            return self.plugin_action(&cmd);
+        }
+        if self.is("ShelfTop")
+            && !self.settings
+            && matches!(
+                cmd.op.as_str(),
+                "newMenu" | "cutFiles" | "undoDelete" | "showFolder" | "systemFolder"
+            )
+        {
+            return Ok(());
+        }
         if self.settings
             && !matches!(
                 cmd.op.as_str(),
-                "tab"
+                "shelf"
                     | "pref"
                     | "changes"
                     | "license"
@@ -308,11 +351,15 @@ impl Window {
                 );
                 return Ok(());
             }
+            "copyFiles" if self.view["Shelf"] == 1 => return self.restore_history(),
             "copyFiles" | "cutFiles" if self.is("local") => {
                 return fileops::copy(owner as usize, &self.selected_paths(), cmd.op == "cutFiles");
             }
             "paste" => {
                 let (paths, cut) = fileops::paste(owner as usize)?;
+                if self.is("ShelfTop") {
+                    return self.dropped(paths);
+                }
                 if self.is("local") && !self.is("computer") {
                     return self.transfer_files(paths, self.get("target").into(), Some(cut));
                 }
@@ -342,6 +389,11 @@ impl Window {
                     format!("{}    —    叠卷", self.get("title"))
                 };
                 self.ui.title(&title);
+                if self.settings {
+                    self.sync_plugins()?;
+                } else if std::mem::take(&mut self.plugins_changed) {
+                    return self.dispatch(Command::new("providers"));
+                }
                 return Ok(());
             }
             "github" => {
@@ -350,7 +402,13 @@ impl Window {
                     Path::new("https://github.com/jensentsts/FoldArc/tree/rust"),
                 );
             }
-            "tab" => return self.ui.set(c"tab", &cmd.id),
+
+            "pref" if cmd.value == "reset" => {
+                self.plugins_changed = true;
+                self.preference(cmd.id, &cmd.value)?;
+                self.monitor_history()?;
+                return self.sync_plugins();
+            }
             "pref" => return self.preference(cmd.id, &cmd.value),
             "aboutLink" | "changes" => {
                 return shell::open_external(
@@ -469,6 +527,9 @@ impl Window {
             "cancelEdit" => {
                 self.editing = false;
                 return self.ui.set(c"edit", &"");
+            }
+            "shelfAdd" if self.is("ShelfTop") => {
+                return self.dropped(shell::files(owner, None, true)?);
             }
             "add" if cmd.paths.is_empty() => {
                 match shell::menu(owner, &["添加文件…", "添加文件夹…"]) {

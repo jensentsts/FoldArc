@@ -20,6 +20,8 @@ pub(super) fn check(out: &Path) -> Result<()> {
 
 fn verify(out: &Path) -> Result<()> {
     let mut app = Window::new(false)?;
+    app.profile = out.join("profile");
+    app.registry = foldarc::plugins::Registry::load(app.profile.clone());
     unsafe {
         (app.ui.api.window_prepare_rt)(app.ui.win);
     }
@@ -120,6 +122,27 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "images")?;
     app.click(c"tab4", false)?;
     app.shot(out, "preview-settings")?;
+    app.registry.add(include_bytes!(
+        "../../../../docs/examples/hex-preview.faplug"
+    ))?;
+    app.registry.add(include_bytes!(
+        "../../../../docs/examples/review-shelf.json"
+    ))?;
+    app.registry.enable("review-desk", true)?;
+    app.registry.enable("hex-preview", true)?;
+    let p = app.registry.renderer("test.bin").ok_or("插件未匹配")?;
+    if !matches!(host::render(&p,vec![0,255],&Cancel::default())?,Some(Content::Text(s)) if s.to_lowercase().contains("ff"))
+    {
+        return Err("外部预览插件返回值错误".into());
+    }
+    app.click(c"tab5", false)?;
+    app.shot(out, "plugins")?;
+    app.click(c"p2settings", false)?;
+    app.shot(out, "station-options")?;
+    app.click(c"Storage1", false)?;
+    if app.cfg["Storage"] != 1 {
+        return Err("插件存放方式未保存".into());
+    }
 
     app.click(c"settingsBack", false)?;
     app.click(c"closeTab", false)?;
@@ -131,6 +154,16 @@ fn verify(out: &Path) -> Result<()> {
     if !app.is("archive") || !app.is("locked") {
         return Err("拖入压缩包失败".into());
     }
+    app.click(c"station", false)?;
+    app.command(Command {
+        value: "station".into(),
+        ..Command::new("shelf")
+    })?;
+    app.wait_ready()?;
+    if !app.is("ShelfTop") || app.view["count"] != 1 {
+        return Err("压缩包未放入中转站".into());
+    }
+    app.shot(out, "station")?;
     app.ui.check()
 }
 

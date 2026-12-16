@@ -109,6 +109,39 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// Manual collections have a display name and stable ordinal per item.
+    /// Their storage, including external references, belongs to the provider.
+    pub fn collection<'a>(
+        location: &Path,
+        rows: impl IntoIterator<Item = (&'a str, bool, u64, u64)>,
+    ) -> Result<Self> {
+        let mut builder = Builder::new(
+            location.to_owned(),
+            Format::Folder,
+            Stamp {
+                size: 0,
+                modified: None,
+            },
+        );
+        for (ordinal, (name, dir, size, time)) in rows.into_iter().enumerate() {
+            archive::component(name)?;
+            builder.push(
+                ROOT,
+                name,
+                dir,
+                size,
+                Info {
+                    ordinal,
+                    parent: ROOT,
+                    packed: None,
+                    modified: Some(time),
+                    encrypted: false,
+                },
+            )?;
+        }
+        Ok(builder.finish())
+    }
+
     pub fn open(path: &Path, password: &str, cancel: &Cancel) -> Result<Self> {
         cancel.check()?;
         let location = std::path::absolute(path)?;

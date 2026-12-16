@@ -9,6 +9,7 @@ pub struct Frame {
 
 #[derive(Clone)]
 pub struct Preview {
+    record: Option<crate::shelf::Record>,
     catalog: Arc<Catalog>,
     draft: Option<Arc<Draft>>,
     password: String,
@@ -19,10 +20,19 @@ impl Preview {
     pub fn is_image(&self) -> bool {
         icon(self.catalog.name(self.id), false) == "picture"
     }
+    pub fn filename(&self) -> &str {
+        self.catalog.name(self.id)
+    }
     pub fn bytes(&self, cancel: &Cancel) -> Result<Vec<u8>> {
         let limit = if self.is_image() { 24 << 20 } else { 96 << 10 };
         if self.is_image() && self.catalog.size(self.id) > limit as u64 {
             return Err("图片较大，已暂停预览".into());
+        }
+        self.prefix(limit, cancel)
+    }
+    pub fn prefix(&self, limit: usize, cancel: &Cancel) -> Result<Vec<u8>> {
+        if let Some(r) = &self.record {
+            return r.read_prefix(limit, cancel);
         }
         if let Some(draft) = &self.draft {
             draft.preview(
@@ -136,7 +146,26 @@ impl Session {
         let mut rows = Vec::new();
         let mut tree = Vec::new();
         let mut preview = None;
-        if archive || desk {
+        let shelf = matches!(self.place, Place::Shelf(_));
+        v["ShelfTop"] = json!(shelf);
+        v["Shelf"] = json!(0);
+        v["shelfID"] = json!("");
+        v["clipFormat"] = json!("");
+        if !home {
+            for (i, s) in self.providers.iter().enumerate() {
+                let active = matches!(&self.place,Place::Shelf(id) if *id==s.id);
+                tree.push(node(
+                    "shelf",
+                    i,
+                    &s.name,
+                    &s.id,
+                    if s.history() { "paste" } else { "station" },
+                    active,
+                    false,
+                ));
+            }
+        }
+        if archive || desk || shelf {
             for t in &self.tabs {
                 let active = matches!(self.place, Place::Archive(id, _) if id == t.id);
                 let label = format!("{}{}", t.title(), if t.dirty { "  •" } else { "" });
@@ -238,7 +267,7 @@ impl Session {
         }
         let mut pairs = Vec::new();
         let mut crumbs = Vec::new();
-        v["local"] = json!(matches!(self.place, Place::Folder(_) | Place::Computer));
+        v["local"] = json!(shelf || matches!(self.place, Place::Folder(_) | Place::Computer));
         if let Some(b) = self.active() {
             let c = &b.index;
             let dir = c.relative(b.dir);
@@ -249,7 +278,9 @@ impl Session {
             };
             let mut address = b.address();
             v["Depth"] = json!(b.nested.as_ref().map_or(0, |n| n.depth));
-            if archive {
+            if shelf {
+                address = String::new();
+            } else if archive {
                 crumbs.push(json!({"name":b.title(),"path":format!("{address}!/")}));
                 let mut part = String::new();
                 for name in dir.split('/').filter(|p| !p.is_empty()) {
@@ -292,7 +323,37 @@ impl Session {
             v["emptyArchive"] = json!(archive && c.is_empty());
             v["allSelected"] = json!(!b.selected.is_empty() && b.selected.len() == b.order.len());
             v["selected"] = json!(b.selected.len());
-            if c.format == Format::Folder {
+            if let Some(l) = &b.listing {
+                v["paths"] = json!(self.selected_paths().unwrap_or_default());
+                v["title"] = json!(l.spec.name);
+                v["address"] = json!(l.spec.name);
+                v["target"] = json!("");
+                v["canUp"] = json!(false);
+                v["kind"] = json!(l.spec.name);
+                v["Shelf"] = json!(if l.spec.history() { 1 } else { 2 });
+                v["shelfID"] = json!(l.spec.id);
+                v["shelfKind"] = json!(b.kind);
+                v["shelfDays"] = json!(b.days);
+                v["shelfUsage"] = json!(format!(
+                    "{} / {} MiB  ·  {} 天",
+                    bytes(l.usage),
+                    l.spec.mib,
+                    l.spec.days
+                ));
+                for item in &mut rows {
+                    let r = &l.list[item["id"].as_u64().unwrap_or_default() as usize];
+                    if r.kind() == "text" && !r.summary().is_empty() {
+                        item["name"] =
+                            json!(r.summary().split_whitespace().collect::<Vec<_>>().join(" "));
+                    }
+                    if r.is_reference() {
+                        item["type"] = json!(format!(
+                            "{} · 引用",
+                            item["type"].as_str().unwrap_or_default()
+                        ));
+                    }
+                }
+            } else if c.format == Format::Folder {
                 v["paths"] = json!(
                     b.selected
                         .iter()
@@ -323,6 +384,7 @@ impl Session {
                 v["previewSize"] = json!(bytes(c.size(id)));
                 if !c.is_dir(id) {
                     preview = Some(Preview {
+                        record: b.listing.as_ref().and_then(|l| l.list.get(id)).cloned(),
                         catalog: c.clone(),
                         draft: b.draft.clone(),
                         password: b.password.clone(),
@@ -351,9 +413,28 @@ impl Session {
                 };
                 v["previewSize"] = json!(bytes(value));
             }
+            if let Some(l) = &b.listing {
+                if b.selected.is_empty() {
+                    v["previewTitle"] = json!(l.spec.name);
+                    v["previewInfo"] = v["shelfUsage"].clone();
+                    if l.broken > 0 {
+                        v["status"] = json!(format!("已跳过 {} 条损坏记录", l.broken));
+                    }
+                } else if let Ok(id) = b.selected_one() {
+                    let r = &l.list[id];
+                    v["clipFormat"] = json!(r.format());
+                    v["previewInfo"] = json!(if r.is_reference() {
+                        "引用 · 原文件"
+                    } else if l.spec.history() {
+                        r.format()
+                    } else {
+                        "独立副本"
+                    });
+                }
+            }
             if b.selected.is_empty() {
                 let (files, folders) = b.counts;
-                let at_root = b.dir == ROOT && b.query.is_empty();
+                let at_root = b.dir == ROOT && b.query.is_empty() && !shelf;
                 let (files, folders) = if at_root {
                     (files, folders)
                 } else {

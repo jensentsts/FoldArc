@@ -372,7 +372,7 @@ impl Files {
                         "已还原到原位置"
                     }
                     "deleteLocal" => {
-                        if cmd.paths != state.selected_paths()? {
+                        if state.local_dir().is_none() || cmd.paths != state.selected_paths()? {
                             return Err("选择已变动，请重试".into());
                         }
                         self.transfer(owner, &cmd, cancel)?;
@@ -494,16 +494,20 @@ pub fn copy(owner: usize, paths: &[PathBuf], cut: bool) -> Result<()> {
     clipboard.put(effect(), &(if cut { 2u32 } else { 1u32 }).to_le_bytes())
 }
 pub fn paste(owner: usize) -> Result<(Vec<PathBuf>, bool)> {
-    use windows_sys::Win32::UI::Shell::DragQueryFileW;
     let clipboard = Clipboard::open(owner)?;
     let cut = clipboard
         .bytes(effect(), 64)
         .is_some_and(|b| b.first() == Some(&2));
+    Ok((clipboard_paths()?, cut))
+}
+pub fn clipboard_paths() -> Result<Vec<PathBuf>> {
+    use windows_sys::Win32::UI::Shell::DragQueryFileW;
     let mut paths = Vec::new();
+    let mut remaining = 1 << 20;
     unsafe {
         let h = GetClipboardData(15);
         if h.is_null() {
-            return Ok((paths, false));
+            return Ok(paths);
         }
         let n = DragQueryFileW(h, u32::MAX, std::ptr::null_mut(), 0);
         if n > 16384 {
@@ -511,9 +515,10 @@ pub fn paste(owner: usize) -> Result<(Vec<PathBuf>, bool)> {
         }
         for i in 0..n {
             let len = DragQueryFileW(h, i, std::ptr::null_mut(), 0);
-            if len == 0 || len > 32767 {
+            if len == 0 || len > 32767 || len > remaining {
                 return Err("剪切板路径无效".into());
             }
+            remaining -= len;
             let mut path = vec![0; len as usize + 1];
             if DragQueryFileW(h, i, path.as_mut_ptr(), len + 1) != len {
                 return Err("读取剪切板文件失败".into());
@@ -521,5 +526,5 @@ pub fn paste(owner: usize) -> Result<(Vec<PathBuf>, bool)> {
             paths.push(PathBuf::from(OsString::from_wide(&path[..len as usize])));
         }
     }
-    Ok((paths, cut))
+    Ok(paths)
 }

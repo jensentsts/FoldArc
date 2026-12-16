@@ -88,6 +88,9 @@ impl Session {
         if b.index.format != Format::Folder || b.selected.is_empty() {
             return Err("请选择本地文件或目录".into());
         }
+        if let Some(l) = &b.listing {
+            return b.selected.iter().map(|&id| l.entry(id)?.source()).collect();
+        }
         let mut items = Vec::with_capacity(b.selected.len());
         for &id in b.selected.iter() {
             let name = b.index.name(id);
@@ -112,7 +115,7 @@ impl Session {
     }
     pub fn local_dir(&self) -> Option<&Path> {
         self.active()
-            .filter(|b| b.index.format == Format::Folder)
+            .filter(|b| b.index.format == Format::Folder && b.listing.is_none())
             .map(|b| b.index.location.as_path())
     }
 }

@@ -1,5 +1,6 @@
 //! Window-independent state. History stores locations, never complete listings.
 //! Each view owns its own order and selection; navigation between tabs is cheap.
+use crate::shelf::{Listing, Shelf};
 use foldarc_core::Sort;
 use foldarc_core::catalog::{Cancel, Catalog, Format, ROOT, Result};
 use foldarc_core::pack::{Draft, Level, Save};
@@ -8,6 +9,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod collections;
 mod frame;
 mod local;
 mod nested;
@@ -23,6 +25,8 @@ pub struct Command {
     pub value: String,
     #[serde(skip)]
     pub paths: Vec<PathBuf>,
+    #[serde(skip)]
+    pub providers: Option<Arc<Vec<Shelf>>>,
     #[serde(skip)]
     pub password: String,
     #[serde(skip)]
@@ -53,6 +57,9 @@ impl Command {
 #[derive(Clone)]
 struct Book {
     nested: Option<nested::Nested>,
+    listing: Option<Arc<Listing>>,
+    kind: String,
+    days: u32,
     counts: (usize, usize),
     id: usize,
     index: Arc<Catalog>,
@@ -75,6 +82,9 @@ impl Book {
         let order = index.order(ROOT, Sort::Name, false, "")?;
         Ok(Self {
             nested: None,
+            listing: None,
+            kind: String::new(),
+            days: 0,
             counts: counts(&index),
             id,
             index: Arc::new(index),
@@ -102,10 +112,33 @@ impl Book {
     }
 
     fn update(&mut self, reset: bool) -> Result<()> {
-        self.order = Arc::new(
+        self.order = Arc::new(if let Some(l) = &self.listing {
+            let query = self.query.to_lowercase();
+            let mut ids = if l.spec.history() && self.sort == Sort::Name && !self.desc {
+                (0..l.list.len()).collect()
+            } else {
+                self.index.order(ROOT, self.sort, self.desc, "")?
+            };
+            let cutoff = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                .saturating_sub(u64::from(self.days) * 86400);
+            ids.retain(|&id| {
+                let r = &l.list[id];
+                (self.days == 0 || r.created() >= cutoff)
+                    && (self.kind.is_empty()
+                        || self.kind == r.kind()
+                        || self.kind == "file" && r.kind() == "folder")
+                    && (query.is_empty()
+                        || r.name().to_lowercase().contains(&query)
+                        || r.summary().to_lowercase().contains(&query))
+            });
+            ids
+        } else {
             self.index
-                .order(self.dir, self.sort, self.desc, &self.query)?,
-        );
+                .order(self.dir, self.sort, self.desc, &self.query)?
+        });
         self.page = 0;
         if reset {
             self.selected = Arc::default();
@@ -182,6 +215,7 @@ enum Place {
     Home,
     Computer,
     Folder(PathBuf),
+    Shelf(String),
     Desk,
     Archive(usize, String),
 }
@@ -197,6 +231,8 @@ pub struct Session {
     back: VecDeque<Place>,
     forward: Vec<Place>,
     local: Option<Book>,
+    collection: Option<Book>,
+    providers: Arc<Vec<Shelf>>,
     tabs: Vec<Book>,
     exports: Vec<Arc<tempfile::TempDir>>,
     next: usize,
@@ -208,6 +244,7 @@ pub struct Session {
 impl Session {
     fn active(&self) -> Option<&Book> {
         match self.place {
+            Place::Shelf(_) => self.collection.as_ref(),
             Place::Folder(_) => self.local.as_ref(),
             Place::Archive(id, _) => self.tabs.iter().find(|book| book.id == id),
             _ => None,
@@ -216,6 +253,7 @@ impl Session {
 
     fn book(&mut self) -> Result<&mut Book> {
         match self.place {
+            Place::Shelf(_) => self.collection.as_mut(),
             Place::Folder(_) => self.local.as_mut(),
             Place::Archive(id, _) => self.tabs.iter_mut().find(|book| book.id == id),
             _ => None,
@@ -224,6 +262,9 @@ impl Session {
     }
 
     fn jump(&mut self, next: Place, cancel: &Cancel) -> Result<()> {
+        if let Place::Shelf(id) = &next {
+            self.load_shelf(id, false)?;
+        }
         if let Place::Folder(path) = &next
             && self
                 .local
@@ -311,9 +352,20 @@ impl Session {
     /// load leaves the original screen, history, selections and drafts intact.
     pub fn apply(&mut self, command: Command, cancel: &Cancel) -> Result<()> {
         let mut next = self.clone();
+        if let Some(list) = command.providers.clone() {
+            next.providers = list;
+            let valid = |p: &Place| !matches!(p,Place::Shelf(id) if !next.providers.iter().any(|s|&s.id==id));
+            next.back.retain(&valid);
+            next.forward.retain(&valid);
+            if !valid(&next.place) {
+                next.place = Place::Desk;
+                next.collection = None;
+            }
+        }
         next.open_external = None;
         next.status.clear();
-        let record = !matches!(command.op.as_str(), "back" | "forward" | "close");
+        let record = self.place == next.place
+            && !matches!(command.op.as_str(), "back" | "forward" | "close");
         next.execute(command, cancel)?;
         if record && self.place != next.place {
             if next.back.len() == 256 {
@@ -329,6 +381,21 @@ impl Session {
     fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
         cancel.check()?;
         match cmd.op.as_str() {
+            "shelf" => self.jump(Place::Shelf(cmd.value), cancel)?,
+            "providers" => {}
+            "intoShelf" => self.deposit(&cmd, cancel)?,
+            "shelfFilter" => {
+                let b = self.book()?;
+                if b.listing.is_none() {
+                    return Err("请先打开收集区".into());
+                }
+                if cmd.value == "days" {
+                    b.days = cmd.id as u32;
+                } else {
+                    b.kind = cmd.value;
+                }
+                b.update(true)?;
+            }
             "treeDrop" => {
                 let inspect = cmd.paths.len() == 1
                     && (cmd.paths[0].is_dir()
@@ -432,6 +499,7 @@ impl Session {
                 self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel)?;
             }
             "close" => self.close(cmd.id, cmd.confirmed, cancel)?,
+            "up" if matches!(self.place, Place::Shelf(_)) => self.place = Place::Desk,
             "up" => {
                 let b = self.book()?;
                 if b.dir == ROOT {
@@ -499,7 +567,11 @@ impl Session {
                     return Err("条目已更改".into());
                 }
                 if b.index.format == Format::Folder {
-                    let file = b.index.location.join(b.index.name(id));
+                    let file = if let Some(l) = &b.listing {
+                        l.entry(id)?.source()?
+                    } else {
+                        b.index.location.join(b.index.name(id))
+                    };
                     if b.index.is_dir(id)
                         || (Format::from_path(&file).is_some() && !Format::document(&file))
                     {
@@ -535,6 +607,12 @@ impl Session {
                 b.update(false)?;
             }
             "refresh" if self.place == Place::Computer => {}
+            "refresh" if matches!(self.place, Place::Shelf(_)) => {
+                let Place::Shelf(id) = self.place.clone() else {
+                    unreachable!()
+                };
+                self.load_shelf(&id, true)?;
+            }
             "refresh" => {
                 let b = self.book()?;
                 if b.draft.is_some() {
@@ -546,6 +624,9 @@ impl Session {
                     .map(|&id| b.index.name(id).to_owned())
                     .collect::<Vec<_>>();
                 b.reload(&focus, cancel)?;
+            }
+            "lock" if !matches!(self.place, Place::Archive(..)) => {
+                return Err("请先打开压缩包".into());
             }
             "lock" => {
                 let b = self.book()?;
@@ -559,6 +640,15 @@ impl Session {
             }
             "add" | "mkdir" | "newfile" | "rename" | "remove" => {
                 let b = self.book()?;
+                if let Some(l) = &b.listing {
+                    let key = l.spec.id.clone();
+                    match cmd.op.as_str() {
+                        "rename" => l.entry(b.selected_one()?)?.rename(&cmd.value)?,
+                        "remove" => l.remove(&b.selected.iter().copied().collect::<Vec<_>>())?,
+                        _ => return Err("收集区不支持此操作".into()),
+                    }
+                    return self.load_shelf(&key, true);
+                }
                 if b.index.format == Format::Folder {
                     return b.local_edit(&cmd);
                 }
@@ -600,11 +690,7 @@ impl Session {
                 if b.selected.is_empty() {
                     return Err("请先选择要压缩的文件或目录".into());
                 }
-                let files = b
-                    .selected
-                    .iter()
-                    .map(|&id| b.index.location.join(b.index.name(id)))
-                    .collect::<Vec<_>>();
+                let files = self.selected_paths()?;
                 self.create(&files, cancel)?;
             }
             "save" => {

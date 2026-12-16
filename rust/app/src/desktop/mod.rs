@@ -2,7 +2,10 @@ mod api;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 mod controls;
 mod events;
+mod extensions;
 mod fileops;
+mod history;
+mod host;
 mod layout;
 mod menus;
 mod ole;
@@ -45,6 +48,8 @@ struct Window {
     view: Value,
     preview: Option<Preview>,
     settings: bool,
+    section: usize,
+    plugins_changed: bool,
     tree: bool,
     peek: bool,
     dark: bool,
@@ -59,7 +64,10 @@ struct Window {
     notice: String,
     width: i32,
     cfg: Value,
+    live: bool,
+    monitor: Option<history::Monitor>,
     profile: PathBuf,
+    registry: foldarc::plugins::Registry,
     watch: Option<watch::Watch>,
     pointer: pointer::Pointer,
     mode: usize,
@@ -103,6 +111,8 @@ impl Window {
             view: Value::Null,
             preview: None,
             settings: false,
+            section: 0,
+            plugins_changed: false,
             tree: cfg["HideTree"] != true,
             peek: cfg["HidePreview"] != true,
             dark,
@@ -118,7 +128,10 @@ impl Window {
             width: 0,
             mode: cfg["Mode"].as_u64().unwrap_or_default() as usize,
             cfg,
+            registry: foldarc::plugins::Registry::load(profile.clone()),
             profile,
+            live: false,
+            monitor: None,
             expanded: false,
             format: 0,
             collapsed: false,
@@ -126,6 +139,7 @@ impl Window {
         };
         window.ui.set(c"about", &layout::about())?;
         window.apply_preferences()?;
+        window.sync_plugins()?;
         window.resize(1180)?;
         window.draw(Session::default().frame(&[]), "home")?;
         Ok(window)
@@ -157,19 +171,21 @@ impl Window {
         let location_changed = self.view["address"] != view["address"];
         if location_changed {
             self.pointer.clear();
-            self.watch = if view["local"] == true && view["computer"] != true {
-                view["target"].as_str().and_then(watch::Watch::folder)
-            } else {
-                None
-            };
+            self.watch =
+                if view["local"] == true && view["computer"] != true && view["ShelfTop"] != true {
+                    view["target"].as_str().and_then(watch::Watch::folder)
+                } else {
+                    None
+                };
             unsafe {
-                if self.watch.is_some() {
+                if self.watch.is_some() || view["Shelf"] == 1 {
                     SetTimer(self.ui.hwnd, REFRESH, 310, None);
                 } else {
                     KillTimer(self.ui.hwnd, REFRESH);
                 }
             }
         }
+        self.ui.set(c"historyChanged", &false)?;
         self.view = view;
         if self.view["options"] == true && (changed || !previous) {
             self.prepare_output()?;
@@ -240,11 +256,15 @@ impl Window {
     }
 
     fn read_preview(&mut self) {
-        self.workers.preview(if self.peek {
+        let target = if self.peek {
             self.preview.clone()
         } else {
             None
-        });
+        };
+        let renderer = target
+            .as_ref()
+            .and_then(|v| self.registry.renderer(v.filename()));
+        self.workers.preview(target, renderer);
     }
 
     fn show(&mut self, content: Content) -> Result<()> {
@@ -284,7 +304,8 @@ impl Window {
         Ok(())
     }
 
-    fn dispatch(&mut self, cmd: Command) -> Result<()> {
+    fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
+        self.attach_providers(&mut cmd);
         let op = cmd.op.clone();
         let cancel = self.workers.send(cmd)?;
         self.pending = Some(Pending { op, cancel });
@@ -365,6 +386,10 @@ impl Window {
     }
 
     fn run(&mut self, paths: Vec<PathBuf>) -> Result<()> {
+        self.live = true;
+        if let Err(e) = self.monitor_history() {
+            self.notice(&format!("无法启动剪切板记录 · {e}"))?;
+        }
         if !paths.is_empty() {
             self.dispatch(Command::open(paths))?;
         }
@@ -402,6 +427,9 @@ impl Window {
                     }
                 }
                 if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == REFRESH {
+                    if let Err(e) = self.history_tick() {
+                        self.notice(&e.to_string())?;
+                    }
                     if self.pending.is_none()
                         && !self.editing
                         && !self.settings
@@ -437,6 +465,9 @@ pub fn failure(error: &str) {
 }
 
 pub fn run() -> Result<()> {
+    if std::env::args_os().nth(1).is_some_and(|s| s == host::FLAG) {
+        std::process::exit(if host::child().is_ok() { 0 } else { 2 });
+    }
     let _com = fileops::Apartment::new()?;
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|a| a == "--check-ui") {

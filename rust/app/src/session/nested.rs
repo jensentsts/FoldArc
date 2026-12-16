@@ -15,7 +15,7 @@ impl Book {
             |n| n.address.clone(),
         )
     }
-    fn export_file(&self, id: usize, path: &Path, c: &Cancel) -> Result<()> {
+    pub(super) fn export_file(&self, id: usize, path: &Path, c: &Cancel) -> Result<()> {
         if self.index.is_dir(id) || self.index.size(id) > 8 << 30 {
             return Err("请选择 8 GiB 以内的单个文件，较大文件请使用解压到".into());
         }

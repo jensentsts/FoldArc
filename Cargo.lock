@@ -430,6 +430,7 @@ dependencies = [
  "tempfile",
  "time",
  "wasmi",
+ "wasmparser",
  "windows",
  "windows-core",
  "windows-sys",
