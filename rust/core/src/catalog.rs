@@ -43,12 +43,20 @@ impl Helpers {
         if wanted == 0 {
             return Self(0);
         }
-        let old = SPARE
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |free| {
-                Some(free.saturating_sub(wanted))
-            })
-            .unwrap_or(0);
-        Self(old.min(wanted))
+        let mut available = SPARE.load(Ordering::Acquire);
+        while available != 0 {
+            let take = available.min(wanted);
+            match SPARE.compare_exchange_weak(
+                available,
+                available - take,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Self(take),
+                Err(current) => available = current,
+            }
+        }
+        Self(0)
     }
 }
 

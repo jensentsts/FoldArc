@@ -72,6 +72,7 @@ table! {
     window_on_drop(H,DropPath,Data);
     window_focus_widget(H,H);
     titlebar_set_title(H,Wide);
+    widget_set_visible(H,i32);
     titlebar_set_icon_pixels(H,*const c_void,i32,i32);
     titlebar_add_caption_button(H,Wide)->H;
     titlebar_caption_button_set_svg(H,Text);

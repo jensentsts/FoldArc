@@ -2,6 +2,11 @@ use super::*;
 use std::path::Path;
 
 impl Window {
+    pub(super) fn sync_caption(&self) {
+        for &button in &self.nav {
+            unsafe { (self.ui.api.widget_set_visible)(button, i32::from(!self.settings)) };
+        }
+    }
     pub(super) fn quit(&mut self) -> Result<()> {
         if let Some(p) = &self.pending {
             self.queued = None;
@@ -175,6 +180,7 @@ impl Window {
         match cmd.op.as_str() {
             "settings" => {
                 self.settings = !self.settings;
+                self.sync_caption();
                 self.ui.set(c"settings", &self.settings)?;
                 let title = if self.settings {
                     "设置    ·    叠卷".to_owned()

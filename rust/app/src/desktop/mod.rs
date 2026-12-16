@@ -42,6 +42,7 @@ struct Window {
     peek: bool,
     dark: bool,
     theme: H,
+    nav: Vec<H>,
     level: Level,
     revealed: bool,
     editing: bool,
@@ -61,7 +62,7 @@ struct Window {
 impl Window {
     fn new(dark: bool) -> Result<Self> {
         let ui = Ui::create(PAGE, dark)?;
-        let theme = events::connect(&ui, dark)?;
+        let (theme, nav) = events::connect(&ui, dark)?;
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
         let mut window = Self {
@@ -76,6 +77,7 @@ impl Window {
             peek: true,
             dark,
             theme,
+            nav,
             level: Level::Normal,
             revealed: false,
             editing: false,
@@ -121,6 +123,7 @@ impl Window {
         let changed =
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
         let previous = self.view["options"] == true;
+        let location_changed = self.view["address"] != view["address"];
         self.view = view;
         if self.view["options"] == true && (changed || !previous) {
             self.prepare_output()?;
@@ -140,7 +143,7 @@ impl Window {
             ui.set(c"edit", &"")?;
         }
         let reset = !matches!(op, "select" | "all" | "lock" | "test" | "extract" | "smart")
-            || self.view["address"] != view["address"];
+            || location_changed;
         if reset || self.settings {
             let short = view["title"].as_str().unwrap_or("叠卷");
             ui.title(&if view["home"] == true {
@@ -159,6 +162,7 @@ impl Window {
         if self.settings {
             ui.set(c"settings", &false)?;
             self.settings = false;
+            self.sync_caption();
         }
         ui.set(c"v", view)?;
         if reset {

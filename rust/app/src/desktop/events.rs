@@ -138,7 +138,7 @@ pub fn icon(ui: &Ui, h: H, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn connect(ui: &Ui, dark: bool) -> Result<H> {
+pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
     let api = &ui.api;
     let bar = ui.find(c"caption");
     let mut logo =
@@ -148,6 +148,7 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<H> {
         pixel.swap(0, 2);
     }
     let mut theme = 0;
+    let mut nav = Vec::with_capacity(4);
     unsafe {
         (api.titlebar_set_icon_pixels)(
             bar,
@@ -159,6 +160,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<H> {
             let h = (api.titlebar_add_caption_button)(bar, null());
             if op == "theme" {
                 theme = h;
+            } else {
+                nav.push(h);
             }
             icon(ui, h, if op == "theme" && dark { "sun" } else { name })?;
             (api.widget_set_tooltip)(h, wide(tip).as_ptr());
@@ -208,5 +211,5 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<H> {
         (api.window_on_resize)(ui.win, resize, null_mut());
         (api.page_watch)(ui.page, c"action".as_ptr(), changed, null_mut());
     }
-    Ok(theme)
+    Ok((theme, nav))
 }

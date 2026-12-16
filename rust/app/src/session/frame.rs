@@ -203,7 +203,37 @@ impl Session {
                     });
                     rows.push(n.clone());
                 }
+                // Build the visible path from the current location. Never enumerate
+                // unrelated folders or trigger a network lookup to draw the sidebar.
+                let route = match &self.place {
+                    Place::Folder(current) if icon == "drive" => current.strip_prefix(path).ok(),
+                    _ => None,
+                };
+                n["open"] = json!(active || route.is_some());
                 tree.push(n);
+                if let Some(route) = route {
+                    let mut cursor = path.clone();
+                    let mut parts = route.iter().peekable();
+                    let mut depth = 1;
+                    while let Some(part) = parts.next() {
+                        cursor.push(part);
+                        depth = (depth + 1).min(6);
+                        let leaf = parts.peek().is_none();
+                        let mut item = node(
+                            "address",
+                            tree.len(),
+                            &part.to_string_lossy(),
+                            &cursor.to_string_lossy(),
+                            "folder",
+                            leaf,
+                            true,
+                        );
+                        item["indent"] = json!(format!("indent{depth}"));
+                        item["branch"] = json!(!leaf);
+                        item["open"] = json!(!leaf);
+                        tree.push(item);
+                    }
+                }
             }
         }
         let mut pairs = Vec::new();
