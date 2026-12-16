@@ -226,8 +226,11 @@ impl Index {
                         return Err("Joliet 文件名不完整".into());
                     }
                     String::from_utf16(
-                        &raw.chunks_exact(2)
-                            .map(|p| u16::from_be_bytes([p[0], p[1]]))
+                        &raw.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .copied()
+                            .map(u16::from_be_bytes)
                             .collect::<Vec<_>>(),
                     )?
                 } else {
