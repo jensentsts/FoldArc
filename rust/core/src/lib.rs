@@ -42,6 +42,7 @@ impl Row {
 pub enum Sort {
     Modified,
     Packed,
+    Ratio,
     Name,
     Size,
     Type,

@@ -32,6 +32,8 @@ pub struct Packet {
 const DRAG_TIMER: usize = 0xFA34;
 thread_local! {
     static QUEUE: RefCell<Vec<Packet>> = const { RefCell::new(Vec::new()) };
+    static KEYS: Cell<u32> = const { Cell::new(0) };
+    static SOURCES: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
     static HOVER: Cell<Option<(RawWindow, i32, i32)>> = const { Cell::new(None) };
     static ORIGIN: RefCell<Option<(RawWindow, String)>> = const { RefCell::new(None) };
     static MODAL: Cell<*mut Window> = const { Cell::new(std::ptr::null_mut()) };
@@ -58,6 +60,21 @@ pub(super) fn hover(hwnd: RawWindow) -> Option<(i32, i32)> {
         .get()
         .and_then(|(h, x, y)| (h == hwnd).then_some((x, y)))
 }
+pub(super) fn with_sources<T>(
+    hwnd: RawWindow,
+    f: impl FnOnce(&[PathBuf], u32, Option<&str>) -> T,
+) -> T {
+    let origin = local_origin(hwnd);
+    SOURCES.with(|s| f(&s.borrow(), KEYS.get(), origin.as_deref()))
+}
+fn local_origin(hwnd: RawWindow) -> Option<String> {
+    ORIGIN.with(|o| {
+        o.borrow()
+            .as_ref()
+            .filter(|(h, _)| *h == hwnd)
+            .map(|(_, p)| p.clone())
+    })
+}
 fn track(hwnd: RawWindow, pt: &POINTL) {
     let old = HOVER.replace(Some((hwnd, pt.x, pt.y)));
     if old.is_none_or(|(h, _, _)| h != hwnd) {
@@ -70,8 +87,13 @@ fn track(hwnd: RawWindow, pt: &POINTL) {
 fn stop(hwnd: RawWindow) {
     if hover(hwnd).is_some() {
         HOVER.set(None);
+        SOURCES.with(|s| s.take());
         unsafe {
-            KillTimer(hwnd, DRAG_TIMER);
+            // A suspended source does not pump our WAKE message until the
+            // system drag finishes. Let one final tick clear its hover state.
+            if MODAL.get().is_null() {
+                KillTimer(hwnd, DRAG_TIMER);
+            }
             PostMessageW(hwnd, super::worker::WAKE, 0, 0);
         }
     }
@@ -82,7 +104,9 @@ fn stop(hwnd: RawWindow) {
 // use their ordinary message pumps, and IDropTarget never calls UI code.
 unsafe extern "system" fn tick(hwnd: RawWindow, _: u32, _: usize, _: u32) {
     if hover(hwnd).is_none() {
-        return;
+        unsafe {
+            KillTimer(hwnd, DRAG_TIMER);
+        }
     }
     let ptr = MODAL.replace(std::ptr::null_mut());
     if ptr.is_null() {
@@ -102,11 +126,11 @@ unsafe extern "system" fn tick(hwnd: RawWindow, _: u32, _: usize, _: u32) {
     MODAL.set(ptr);
 }
 
-fn collect(obj: &IDataObject) -> WinResult<Vec<PathBuf>> {
+fn collect(obj: &IDataObject, limit: u32) -> WinResult<Vec<PathBuf>> {
     unsafe {
         let array: IShellItemArray = SHCreateShellItemArrayFromDataObject(obj)?;
         let count = array.GetCount()?;
-        if count == 0 || count > 65536 {
+        if count == 0 || count > limit {
             return Err(E_INVALIDARG.into());
         }
         (0..count)
@@ -165,11 +189,17 @@ impl IDropTarget_Impl for Target_Impl {
                 let _ = h.DragEnter(self.hwnd, obj, &point(pt), *effect);
             }
         }
+        // Resolve a small selection once, never on each DragOver. The full
+        // payload is always read afresh and validated when the button is released.
+        if self.can_copy.get() {
+            let paths = collect(obj, 128).unwrap_or_default();
+            SOURCES.with(|s| s.replace(paths));
+        }
         self.DragOver(keys, pt, effect)
     }
     fn DragOver(
         &self,
-        _: MODIFIERKEYS_FLAGS,
+        keys: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> WinResult<()> {
@@ -177,6 +207,7 @@ impl IDropTarget_Impl for Target_Impl {
             return Err(E_INVALIDARG.into());
         }
         if self.can_copy.get() {
+            KEYS.set(if self.can_move.get() { keys.0 } else { 8 });
             track(self.hwnd.0, pt);
         }
         unsafe {
@@ -216,7 +247,7 @@ impl IDropTarget_Impl for Target_Impl {
         unsafe {
             *effect = DROPEFFECT_NONE;
             if self.can_copy.replace(false)
-                && let Ok(paths) = collect(obj)
+                && let Ok(paths) = collect(obj, 65536)
             {
                 let packet = Packet {
                     paths,
@@ -226,12 +257,7 @@ impl IDropTarget_Impl for Target_Impl {
                     // even if Shift is pressed or a move prompt would be offered.
                     keys: if self.can_move.get() { keys.0 } else { 8 },
                     hwnd: self.hwnd.0,
-                    origin: ORIGIN.with(|o| {
-                        o.borrow()
-                            .as_ref()
-                            .filter(|(h, _)| *h == self.hwnd.0)
-                            .map(|(_, p)| p.clone())
-                    }),
+                    origin: local_origin(self.hwnd.0),
                 };
                 QUEUE.with(|q| q.borrow_mut().push(packet));
                 *effect = DROPEFFECT_COPY;
@@ -340,6 +366,50 @@ impl Registration {
         Ok(())
     }
 
+    pub(super) fn verify_folder_drop(
+        &self,
+        window: &mut Window,
+        pos: (f32, f32),
+        paths: &[PathBuf],
+        out: &std::path::Path,
+    ) -> Result<()> {
+        use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
+        let data = fileops::data(paths)?;
+        let scale = unsafe { (window.ui.api.window_dpi_scale)(window.ui.win) };
+        let mut loc = Pixel {
+            x: (pos.0 * scale).round() as i32,
+            y: (pos.1 * scale).round() as i32,
+        };
+        if unsafe { ClientToScreen(window.ui.hwnd, &mut loc) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let pt = POINTL { x: loc.x, y: loc.y };
+        let mut effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+        unsafe {
+            self.1
+                .DragEnter(&data, MODIFIERKEYS_FLAGS(0), pt, &mut effect)?;
+        }
+        for (keys, stem) in [(0, "drop-choice"), (4, "drop-move"), (8, "drop-copy")] {
+            unsafe {
+                self.1.DragOver(MODIFIERKEYS_FLAGS(keys), pt, &mut effect)?;
+            }
+            window.shot(out, stem)?;
+            if !window.bounds(c"dropMark").inside(pos.0, pos.1)
+                || window.bounds(c"dropHint").r < 90.
+                || KEYS.get() != keys
+            {
+                return Err(format!("原生拖放提示与目标或修饰键不符 {keys}").into());
+            }
+        }
+        unsafe {
+            self.1.Drop(&data, MODIFIERKEYS_FLAGS(8), pt, &mut effect)?;
+        }
+        window.wait_ready()?;
+        if effect != DROPEFFECT_COPY || hover(window.ui.hwnd).is_some() {
+            return Err("松手后仍在拖动".into());
+        }
+        Ok(())
+    }
     pub fn register(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<Self> {
         let hwnd = HWND(hwnd);
         unsafe {
@@ -575,7 +645,7 @@ mod tests {
         for (n, dpi) in [(1, 96), (2, 144), (2, 192)] {
             let data = fileops::data(&paths[..n])?;
             assert!(drag_image(&data, &paths[..n], n == 2, dpi, false));
-            verify_paths(&collect(&data)?, &paths[..n])?;
+            verify_paths(&collect(&data, 65536)?, &paths[..n])?;
         }
         Ok(())
     }

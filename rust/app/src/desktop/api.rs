@@ -112,6 +112,8 @@ table! {
     titlebar_set_title_weight(H,i32);
     widget_set_rect(H,Rect);
     custom_on_draw(H,Draw,Data);
+    draw_fill_rect(Data,Rect,Color);
+    draw_text_ex(Data,Wide,Rect,Color,f32,i32,i32);
     draw_bitmap(Data,*const u8,i32,i32,i32,Rect);
     draw_polyline(Data,*const Point,i32,Color,f32,i32);
     draw_fill_quad(Data,*const Point,Color);

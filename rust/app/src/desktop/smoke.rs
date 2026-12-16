@@ -115,6 +115,8 @@ fn verify(out: &Path) -> Result<()> {
         return Err("返回上一级失败".into());
     }
     app.verify_feedback(out, &place)?;
+    app.verify_columns(out)?;
+    app.verify_drop_hint(out, &test_target)?;
     app.verify_file_selection()?;
     app.verify_marquee(out)?;
     app.click(c"all", false)?;
@@ -181,6 +183,9 @@ fn verify(out: &Path) -> Result<()> {
     if app.get("status") != "校验通过" {
         return Err("测试压缩包失败".into());
     }
+    app.preference(5, "column")?;
+    app.shot(out, "savings")?;
+    app.preference(5, "column")?;
     app.click(c"readOnly", false)?;
     if app.is("locked") {
         return Err("只读开关无效".into());
@@ -334,6 +339,7 @@ fn verify(out: &Path) -> Result<()> {
     app.verify_outline(out)?;
     app.verify_media(out)?;
     app.verify_virtual_list(out)?;
+    app.verify_roots(out)?;
     app.verify_preview_head(out)?;
     let request = launch_request(vec!["--pack".into(), place.clone().into_os_string()])
         .ok_or("右键压缩入口无响应")?;
@@ -496,11 +502,7 @@ impl Window {
                 return Err(std::io::Error::last_os_error().into());
             }
             msg.pt = pt;
-            if self.marquee_key(&msg)?
-                || self.route_navigation(&msg)?
-                || self.motion_event(&msg)?
-                || !self.pointer_event(&msg)?
-            {
+            if self.interaction(&msg)? || self.motion_event(&msg)? || !self.pointer_event(&msg)? {
                 return Err(format!("DPI {dpi} 框选事件未抵达文件列表 {message}").into());
             }
             self.wait_ready()?;

@@ -154,60 +154,30 @@ impl Window {
             preferred("SideWidth", (width * 23 / 100).clamp(218, 420)).clamp(210, max_right);
         (left, right)
     }
-    pub(super) fn layout(&self) -> Result<()> {
+    pub(super) fn column_area(&self) -> i32 {
         let width = self.width;
-        let (tree, side) = self.panel_sizes();
-        let peek = if self.expanded { width } else { side };
-        let area = (width
+        let (tree, peek) = self.panel_sizes();
+        (width
             - if self.tree { tree + 1 } else { 0 }
             - if self.peek && !self.expanded {
                 peek + 1
             } else {
                 0
             })
-        .max(260);
+        .max(260)
+    }
+    pub(super) fn layout(&self) -> Result<()> {
+        let width = self.width;
+        let (tree, side) = self.panel_sizes();
+        let peek = if self.expanded { width } else { side };
+        let area = self.column_area();
         let tight = self.cfg["TiledTight"] == true;
         let compact = self.cfg["Compact"] == true;
-        let mut sizes = [0, 74, 98, 98, 152];
-        let hidden = self.cfg["HiddenColumns"].as_u64().unwrap_or(0);
-        for (i, s) in sizes.iter_mut().enumerate() {
-            if hidden & (1 << i) != 0 {
-                *s = 0;
-            }
-        }
+        let table = self.table();
+        let slots = table.slots(self);
+        let first = table.first();
         let zoom = self.cfg["Zoom"].as_i64().unwrap_or(100).clamp(70, 160) as i32;
-        self.ui.set(
-            c"shownCols",
-            &[
-                true,
-                hidden & 2 == 0,
-                hidden & 4 == 0,
-                hidden & 8 == 0 && self.cfg["HidePacked"] != true,
-                hidden & 16 == 0,
-            ],
-        )?;
-        if self.is("local") || self.cfg["HidePacked"] == true {
-            sizes[3] = 0;
-        }
-        for i in [4, 3, 1, 2] {
-            if self.mode == 1 || area - sizes.iter().sum::<i32>() < 260 {
-                sizes[i] = 0;
-            }
-        }
-        sizes[0] = area - 86 - sizes.iter().sum::<i32>();
-        let mut slots = Vec::new();
-        for (i, (key, title)) in [
-            ("name", "名称"),
-            ("type", "类型"),
-            ("size", "大小"),
-            ("packed", "压缩后"),
-            ("modified", "修改时间"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            slots.push(json!({"Key":key,"Title":title,"Width":sizes[i]}));
-        }
+        self.ui.set(c"shownCols", &table.visible)?;
         let tile = self.tile_width() as i32;
         let h = match self.mode {
             2 => 110,
@@ -230,7 +200,7 @@ impl Window {
         let (top, mounted, end) = self.virtual_padding(cols, h);
         let drive_cols = ((area - 18) / 244).max(1);
         let drive_tile = ((area - 20) / drive_cols).clamp(230, 302);
-        let grid = json!({"Slots":slots,"First":0,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":zoom,
+        let grid = json!({"Slots":slots,"First":first,"Mode":self.mode,"Height":h,"Gap":if tight{0}else{4},"Zoom":zoom,
             "HintInset":if self.is("canUp"){h}else{0},"Tile":tile,"TileRows":mounted,"Top":top,"End":end,"IconSize":(if self.mode==3{86}else{60})*zoom/100,
             "Drive":{"Columns":drive_cols,"Tile":drive_tile,"Bar":drive_tile-76,"Icon":48,"Height":76}});
         let bar = json!({"Search":(peek-2).clamp(208,448),"Volume":if width<1000{83}else{110},"Password":(width-857).clamp(80,1050),
@@ -240,6 +210,7 @@ impl Window {
         self.ui.set(c"side", &peek)?;
         self.ui.set(c"barSize", &bar)?;
         self.ui.set(c"grid", &grid)?;
+        self.configure_glide(&grid);
         Ok(())
     }
 }

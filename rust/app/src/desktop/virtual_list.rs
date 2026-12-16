@@ -1,10 +1,13 @@
 //! Keep the native ScrollView full height. Only the complete lines around
 //! its viewport have live controls. The optional parent occupies slot zero.
 use super::*;
+mod glide;
 use std::{cell::Cell, path::Path};
 
 #[derive(Default)]
 pub(super) struct Viewport {
+    glide: glide::Glide,
+    sync_worker: Cell<bool>,
     geometry: Cell<(usize, i32)>,
     anchor: Cell<Option<f32>>,
 }
@@ -83,7 +86,20 @@ impl Window {
         }
         self.scroll_to(y);
     }
-    pub(super) fn mount_rows(&mut self, mut view: Value) -> Result<()> {
+    pub(super) fn mount_rows(&mut self, view: Value) -> Result<()> {
+        // Coalesce thumb jumps. A late reply must never replace the
+        // controls under the pointer with a now off-screen slice.
+        if !self.current_slice(&view) {
+            self.viewport.sync_worker.set(true);
+            return Ok(());
+        }
+        self.viewport.sync_worker.set(false);
+        if self.current_slice(&self.view) {
+            return Ok(());
+        }
+        self.bind_slice(view)
+    }
+    fn bind_slice(&mut self, mut view: Value) -> Result<()> {
         let y = self.scroll_top();
         for field in ["start", "rows", "page"] {
             self.view[field] = view[field].take();
@@ -123,6 +139,14 @@ impl Window {
         let start = self.index("start");
         let len = self.view["rows"].as_array().map_or(0, Vec::len);
         let (id, limit) = slice(first, visible, cols, lead, total);
+        if self.viewport.sync_worker.get() {
+            // A pointer-down may have mounted the rows before the worker.
+            return self.dispatch(Command {
+                id,
+                value: limit.to_string(),
+                ..Command::new("viewport")
+            });
+        }
         if (id, limit) == (start, len) {
             return Ok(());
         }
@@ -209,6 +233,9 @@ impl Window {
                 }
                 let slot = pos + usize::from(self.is("canUp"));
                 self.scroll_to((slot / cols) as f32 * h);
+                if pos == 10016 || pos == 0 {
+                    self.verify_glide(out, pos)?;
+                }
                 self.wait_ready()?;
                 let start = self.index("start");
                 let len = self.view["rows"].as_array().map_or(0, Vec::len);
@@ -241,6 +268,11 @@ impl Window {
                         )
                         .into());
                     }
+                    self.scroll_to(0.);
+                    self.wait_ready()?;
+                    self.scroll_to(y);
+                    self.verify_glide(out, pos)?;
+                    self.wait_ready()?;
                     self.command(Command::new("none"))?;
                     self.wait_ready()?;
                 }

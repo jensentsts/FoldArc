@@ -334,9 +334,11 @@ impl Shelf {
             .root
             .join(format!("item-{}", name.trim_start_matches(".new-")));
         // A Windows indexer can briefly hold a child without delete sharing.
-        // Retry only the atomic publish. Never repeat a copy or a quota purge.
+        // A freshly copied archive can stay open for longer than 250 ms.
+        // Bound retries to ~2 s on the worker, and retry only the atomic
+        // publish. Never repeat a copy or a quota purge.
         #[cfg(windows)]
-        for millis in [8, 16, 32, 64, 128] {
+        for millis in [8, 16, 32, 64, 128, 256, 384, 512, 600] {
             match fs::rename(path, &dest) {
                 Ok(()) => return Ok(()),
                 Err(e)

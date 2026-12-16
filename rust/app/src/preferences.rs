@@ -21,13 +21,16 @@ pub fn profile() -> Result<PathBuf> {
     Ok(dir.ok_or("无法定位配置目录")?.join("FoldArc-Rust"))
 }
 pub fn defaults() -> Value {
-    json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
+    let mut cfg = json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
         "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false,
         "HideTree":false,"HidePreview":false,"Zoom":100,"HiddenColumns":0,"Mode":0,"WheelZoom":false,"Checker":false,"Smooth":true,
         "StationSize":3,"HistorySize":2,"HistoryDays":2,"StationDays":2,"Storage":0,
         "Documents":true,"Engineering":true,"KiCad":true,"TempRoot":"",
         "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
-        "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true})
+        "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true});
+    cfg["ColumnOrder"] = json!([0, 1, 2, 3, 4, 5]);
+    cfg["ColumnWidths"] = json!([0, 0, 0, 0, 0, 0]);
+    cfg
 }
 pub fn read(dir: &Path) -> Value {
     let path = dir.join("settings.json");
@@ -40,6 +43,15 @@ pub fn read(dir: &Path) -> Value {
         for (key, val) in cfg.as_object_mut().unwrap() {
             let item = &saved[key];
             if key == "TempRoot" && item.as_str().is_some_and(valid_root)
+                || key == "ColumnOrder"
+                    && item.as_array().is_some_and(|a| {
+                        matches!(a.len(), 5 | 6) && (0..a.len()).all(|i| a.contains(&json!(i)))
+                    })
+                || key == "ColumnWidths"
+                    && item.as_array().is_some_and(|a| {
+                        matches!(a.len(), 5 | 6)
+                            && a.iter().all(|n| n.as_u64().is_some_and(|v| v <= 1800))
+                    })
                 || val.is_boolean() && item.is_boolean()
                 || val.is_number()
                     && item.as_u64().is_some_and(|n| {
@@ -54,7 +66,17 @@ pub fn read(dir: &Path) -> Value {
                         }
                     })
             {
-                *val = item.clone()
+                *val = item.clone();
+                if matches!(key.as_str(), "ColumnOrder" | "ColumnWidths")
+                    && let Some(a) = val.as_array_mut()
+                    && a.len() == 5
+                {
+                    a.push(if key == "ColumnOrder" {
+                        json!(5)
+                    } else {
+                        json!(0)
+                    });
+                }
             }
         }
     }
@@ -354,6 +376,23 @@ pub mod cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn savings_migrates_five_column_profiles() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path();
+        write(
+            dir,
+            &json!({"ColumnOrder":[3,2,1,0,4],"ColumnWidths":[150,0,0,90,0]}),
+        )?;
+        let mut cfg = read(dir);
+        assert_eq!(cfg["ColumnOrder"], json!([3, 2, 1, 0, 4, 5]));
+        assert_eq!(cfg["ColumnWidths"], json!([150, 0, 0, 90, 0, 0]));
+        cfg["HiddenColumns"] = json!(32);
+        cfg["ColumnOrder"] = json!([5, 3, 2, 1, 0, 4]);
+        write(dir, &cfg)?;
+        assert_eq!(read(dir), cfg);
+        Ok(())
+    }
     #[test]
     fn invalid_fields_are_ignored_and_secrets_stay_in_memory() -> Result<()> {
         let root = tempfile::tempdir()?;

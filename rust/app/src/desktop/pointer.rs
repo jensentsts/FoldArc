@@ -1,5 +1,7 @@
 use super::*;
+mod drop_hint;
 mod marquee;
+mod roots;
 use api::Rect;
 use std::{
     path::Path,
@@ -9,15 +11,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
-
-fn crossed(hwnd: windows_sys::Win32::Foundation::HWND, origin: (i32, i32), pt: POINT) -> bool {
-    unsafe {
-        let dpi = GetDpiForWindow(hwnd).max(96);
-        pt.x.abs_diff(origin.0) >= GetSystemMetricsForDpi(SM_CXDRAG, dpi).max(1) as u32
-            || pt.y.abs_diff(origin.1) >= GetSystemMetricsForDpi(SM_CYDRAG, dpi).max(1) as u32
-    }
-}
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 
 // A drop into the source directory or onto a dragged folder is a cancellation.
 // This rule applies to drag gestures only. Clipboard paste keeps its own semantics.
@@ -148,9 +142,10 @@ pub(super) struct Pointer {
     cancelled_by_escape: bool,
     hot: Option<usize>,
     dwell: Option<Dwell>,
+    hint: Option<drop_hint::Hint>,
     peek: Option<FolderPeek>,
     resizing: Option<(&'static str, i32, i32)>,
-    tab: Option<(i32, i32, usize)>,
+    tab: Option<roots::RootDrag>,
 }
 impl Pointer {
     pub(super) fn dragging(&self) -> bool {
@@ -159,7 +154,7 @@ impl Pointer {
     pub fn clear(&mut self) {
         self.gesture = None;
         self.hot = None;
-        self.tab = None;
+        // Keep capture ownership until Window::hide_root releases it.
     }
 }
 impl Rect {
@@ -195,6 +190,9 @@ impl Window {
     // Read live geometry. A repeated child must never be cached across
     // navigation or scrolling, even while a Shell menu is open.
     pub(super) fn hit(&self, group: &str, x: f32, y: f32, tight: bool) -> Option<&Value> {
+        self.hit_box(group, x, y, tight).map(|(row, _)| row)
+    }
+    fn hit_box(&self, group: &str, x: f32, y: f32, tight: bool) -> Option<(&Value, Rect)> {
         let (parent, prefix) = match group {
             "tree" if self.tree => (c"treeScroll", "nodeHit"),
             "drives" if self.is("computer") => (c"driveScroll", "driveHit"),
@@ -228,14 +226,14 @@ impl Window {
                         .chars()
                         .map(|c| if c.is_ascii() { 7.6 } else { 14.0 })
                         .sum::<f32>();
-                    if x - rect.l > 86.0 + w {
+                    if !self.table().name_hit(x - self.bounds(parent).l, w + 12.) {
                         return None;
                     }
                 } else if (x - (rect.r + rect.l) / 2.0).abs() > (rect.r - rect.l) * 0.41 {
                     return None;
                 }
             }
-            return Some(row);
+            return Some((row, rect));
         }
         None
     }
@@ -411,34 +409,9 @@ impl Window {
                     self.capture_list(g);
                     return Ok(true);
                 }
-                self.pointer.tab = self
-                    .hit("tree", x, y, false)
-                    .filter(|n| n["op"] == "switch")
-                    .and_then(|n| n["id"].as_u64())
-                    .map(|id| (msg.pt.x, msg.pt.y, id as usize));
+                return Ok(self.begin_root(x, y));
             }
             WM_MOUSEMOVE if msg.wParam & 1 != 0 => {}
-            WM_LBUTTONUP | WM_CANCELMODE => {
-                if let Some((px, py, id)) = self.pointer.tab.take()
-                    && msg.message == WM_LBUTTONUP
-                    && crossed(self.ui.hwnd, (px, py), msg.pt)
-                    && let Some(n) = self.hit("tree", x, y, false)
-                    && n["op"] == "switch"
-                    && n["id"] != id
-                {
-                    let value = n["id"].to_string();
-                    unsafe {
-                        ReleaseCapture();
-                        SendMessageW(self.ui.hwnd, WM_CANCELMODE, 0, 0);
-                    }
-                    self.command(Command {
-                        id,
-                        value,
-                        ..Command::new("reorder")
-                    })?;
-                    return Ok(true);
-                }
-            }
             WM_MOUSEMOVE | WM_MOUSELEAVE => {
                 let next = if msg.message == WM_MOUSELEAVE {
                     None
@@ -506,6 +479,11 @@ impl Window {
         Ok(())
     }
     pub(super) fn drag_tick(&mut self) -> Result<()> {
+        self.drag_navigation()?;
+        self.update_drop_hint()
+    }
+    fn drag_navigation(&mut self) -> Result<()> {
+        self.root_tick();
         self.marquee_tick()?;
         let point = ole::hover(self.ui.hwnd);
         if point.is_none() && ole::queued(self.ui.hwnd) {
@@ -599,75 +577,6 @@ impl Window {
             }
         }
         self.route_drop(p, preview)
-    }
-    fn route_drop(&mut self, p: ole::Packet, preview: Option<PathBuf>) -> Result<()> {
-        let (x, y) = self.local_xy(p.x, p.y);
-        if self.challenge.is_some() || self.settings || self.is("home") {
-            return self.dropped(p.paths);
-        }
-        let tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
-        if tree
-            && let Some(node) = self.hit("tree", x, y, false)
-            && node["op"] == "shelf"
-        {
-            let key = node["path"].as_str().unwrap_or_default().to_owned();
-            if p.origin.as_deref() == Some(&format!("shelf:{key}")) {
-                return Ok(());
-            }
-            return self.command(Command {
-                value: key,
-                paths: p.paths,
-                ..Command::new("intoShelf")
-            });
-        }
-        if tree && self.is("workspace") {
-            return self.command(Command {
-                paths: p.paths,
-                ..Command::new("treeDrop")
-            });
-        }
-        if p.origin.as_ref() == Some(&self.drag_origin())
-            && (self.is("archive") || self.is("ShelfTop"))
-        {
-            return Ok(());
-        }
-        if self.is("local") && !self.is("ShelfTop") {
-            let dest = if tree {
-                self.tree_dir(x, y)
-            } else if preview.is_some() && self.bounds(c"files").inside(x, y) {
-                preview
-            } else {
-                let row = if self.is("computer") {
-                    self.hit("drives", x, y, false)
-                } else {
-                    self.hit("rows", x, y, false)
-                        .filter(|r| r["icon"] == "folder")
-                };
-                row.map(|r| self.item_path(r)).filter(|p| p.is_absolute())
-            };
-            if dest.is_none() && (tree || self.is("computer")) {
-                return Ok(());
-            }
-            let dst = dest.unwrap_or_else(|| PathBuf::from(self.get("target")));
-            if same_location(&p.paths, &dst) {
-                return Ok(());
-            }
-            let op = if p.keys & 8 != 0 {
-                Some(false)
-            } else if p.keys & 4 != 0 {
-                Some(true)
-            } else {
-                None
-            };
-            return self.transfer_files(p.paths, dst, op);
-        }
-        if tree {
-            return self.command(Command {
-                paths: p.paths,
-                ..Command::new("treeDrop")
-            });
-        }
-        self.dropped(p.paths)
     }
 }
 

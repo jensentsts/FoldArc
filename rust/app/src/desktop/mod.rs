@@ -1,6 +1,7 @@
 mod api;
 mod archive_preview;
 mod cache;
+mod columns;
 mod dialog;
 mod media;
 mod motion;
@@ -60,6 +61,7 @@ struct Pending {
 }
 
 struct Window {
+    columns: columns::Columns,
     viewport: virtual_list::Viewport,
     cache_job: std::cell::RefCell<Option<cache::Job>>,
     media: media::Player,
@@ -143,6 +145,7 @@ impl Window {
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
         let mut window = Self {
+            columns: Default::default(),
             viewport: Default::default(),
             cache_job: Default::default(),
             media: media::Player::default(),
@@ -202,6 +205,7 @@ impl Window {
         };
         window.install_motion();
         window.hide_marquee();
+        window.hide_root();
         window.show_release(0)?;
         window.apply_preferences()?;
         window.sync_plugins()?;
@@ -224,11 +228,16 @@ impl Window {
             view,
             preview,
             external,
+            glide,
         } = frame;
+        self.viewport.set_source(glide);
         let changed =
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
         let previous = self.view["options"] == true;
         let location_changed = self.view["address"] != view["address"];
+        if changed || location_changed {
+            self.hide_root();
+        }
         if location_changed {
             self.context_target = None;
             self.hide_marquee();
@@ -529,7 +538,20 @@ impl Window {
         Ok(())
     }
 
+    fn interaction(&mut self, msg: &MSG) -> Result<bool> {
+        if matches!(
+            msg.message,
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP
+        ) {
+            self.mount_glide_click(msg)?;
+        }
+        if self.column_event(msg)? || self.root_event(msg)? || self.marquee_key(msg)? {
+            return Ok(true);
+        }
+        self.route_navigation(msg)
+    }
     fn pump(&mut self) -> Result<()> {
+        self.check_columns()?;
         self.poll_cache()?;
         self.poll_sidebar()?;
         if let Err(e) = self.drag_tick() {
@@ -625,20 +647,10 @@ impl Window {
                     _ => {}
                 }
                 if msg.hwnd == self.ui.hwnd {
-                    if self
-                        .marquee_key(&msg)
-                        .and_then(|handled| {
-                            if handled {
-                                Ok(true)
-                            } else {
-                                self.route_navigation(&msg)
-                            }
-                        })
-                        .unwrap_or_else(|e| {
-                            let _ = self.notice(&e.to_string());
-                            true
-                        })
-                    {
+                    if self.interaction(&msg).unwrap_or_else(|e| {
+                        let _ = self.notice(&e.to_string());
+                        true
+                    }) {
                         self.pump()?;
                         continue;
                     }

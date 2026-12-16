@@ -18,7 +18,7 @@ mod navigation;
 mod nested;
 mod preview_summary;
 mod viewport;
-pub use frame::{Frame, Preview};
+pub use frame::{Frame, GlideSource, Preview};
 use navigation::Visit;
 
 pub const PAGE: usize = 96;
@@ -895,6 +895,7 @@ impl Session {
                     "type" => Sort::Type,
                     "modified" => Sort::Modified,
                     "packed" => Sort::Packed,
+                    "ratio" => Sort::Ratio,
                     _ => Sort::Name,
                 };
                 b.desc = key == b.sort && !b.desc;

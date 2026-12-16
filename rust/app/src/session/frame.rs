@@ -2,6 +2,7 @@ use super::*;
 use serde_json::{Value, json};
 
 pub struct Frame {
+    pub glide: Option<GlideSource>,
     pub view: Value,
     pub preview: Option<Preview>,
     pub external: Option<PathBuf>,
@@ -134,7 +135,7 @@ fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
         s => s,
     };
     json!({"op":"enter","id":id,"name":display,"type":kind,"size":size,
-        "mark":if checked{"✓"}else{""},"iconName":icon_name,"packed":c.info(id).packed.map(bytes).unwrap_or_default(),"mtime":c.info(id).modified,
+        "mark":if checked{"✓"}else{""},"iconName":icon_name,"ratio":c.savings(id).map_or_else(||"\u{2014}".to_owned(),|s|format!("{s:.1}%")),"packed":c.info(id).packed.map(bytes).unwrap_or_default(),"mtime":c.info(id).modified,
         "icon":icon(name,dir),"selected":checked,"path":"","encrypted":c.info(id).encrypted})
 }
 
@@ -200,16 +201,38 @@ fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, le
 
 impl Book {
     fn visible_rows(&self) -> Vec<Value> {
-        let ids = self.order.iter().skip(self.start).take(self.limit);
+        GlideSource::from(self).rows(self.start, self.limit)
+    }
+}
+
+/// Share the exact order and selection with the scroll canvas. The UI can
+/// paint an arbitrary visible range before the worker replies, without
+/// copying the directory or retaining the book's password and draft.
+pub struct GlideSource {
+    index: Arc<Catalog>,
+    order: Arc<Vec<usize>>,
+    selected: Arc<BTreeSet<usize>>,
+    listing: Option<Arc<Listing>>,
+    search: bool,
+}
+
+impl From<&Book> for GlideSource {
+    fn from(book: &Book) -> Self {
+        Self {
+            index: book.index.clone(),
+            order: book.order.clone(),
+            selected: book.selected.clone(),
+            listing: book.listing.clone(),
+            search: !book.query.is_empty(),
+        }
+    }
+}
+
+impl GlideSource {
+    pub fn rows(&self, start: usize, limit: usize) -> Vec<Value> {
+        let ids = self.order.iter().skip(start).take(limit);
         let mut rows: Vec<_> = ids
-            .map(|&id| {
-                row(
-                    &self.index,
-                    id,
-                    self.selected.contains(&id),
-                    !self.query.is_empty(),
-                )
-            })
+            .map(|&id| row(&self.index, id, self.selected.contains(&id), self.search))
             .collect();
         if let Some(l) = &self.listing {
             for item in &mut rows {
@@ -242,6 +265,7 @@ impl Session {
             view["rows"] = Value::Array(b.visible_rows());
         }
         Frame {
+            glide: None,
             view,
             preview: None,
             external: None,
@@ -519,6 +543,7 @@ impl Session {
                 Sort::Type => "type",
                 Sort::Modified => "modified",
                 Sort::Packed => "packed",
+                Sort::Ratio => "ratio",
             });
             v["desc"] = json!(b.desc);
             if let Ok(id) = b.selected_one() {
@@ -669,6 +694,7 @@ impl Session {
         v["rows"] = Value::Array(rows);
         v["tree"] = Value::Array(tree);
         Frame {
+            glide: self.active().map(GlideSource::from),
             view: v,
             preview,
             external: self.open_external.clone(),

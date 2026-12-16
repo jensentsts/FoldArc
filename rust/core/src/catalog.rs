@@ -213,6 +213,20 @@ impl Catalog {
     pub fn name(&self, id: usize) -> &str {
         std::str::from_utf8(&self.names[self.rows[id].range()]).expect("names originate from str")
     }
+    /// Packed and original bytes for entries with a meaningful savings ratio.
+    fn ratio_parts(&self, id: usize) -> Option<(u64, u64)> {
+        let size = self.size(id);
+        if self.is_dir(id) || size == 0 {
+            return None;
+        }
+        Some((self.info(id).packed?, size))
+    }
+
+    pub fn savings(&self, id: usize) -> Option<f64> {
+        self.ratio_parts(id)
+            .map(|(packed, size)| 100. - 100. * packed as f64 / size as f64)
+    }
+
     pub fn size(&self, id: usize) -> u64 {
         self.rows[id].bytes
     }
@@ -333,7 +347,21 @@ impl Catalog {
                 .map_err(|_| "目录索引无效")?;
             if count <= ids.len() {
                 ids.truncate(count);
-                if matches!(sort, Sort::Modified | Sort::Packed) {
+                if sort == Sort::Ratio {
+                    // Compare exact fractions. Larger packed fractions save less.
+                    ids.sort_by(|&a, &b| {
+                        self.is_dir(b).cmp(&self.is_dir(a)).then_with(|| {
+                            match (self.ratio_parts(a), self.ratio_parts(b)) {
+                                (Some((p, n)), Some((q, m))) => {
+                                    let cmp = (u128::from(q) * u128::from(n))
+                                        .cmp(&(u128::from(p) * u128::from(m)));
+                                    if descending { cmp.reverse() } else { cmp }
+                                }
+                                (x, y) => x.is_none().cmp(&y.is_none()),
+                            }
+                        })
+                    });
+                } else if matches!(sort, Sort::Modified | Sort::Packed) {
                     // Snapshot has already ordered equal values by file name.
                     // Keep folders first and unknown data last in both directions.
                     let value = |i: usize| {
@@ -465,4 +493,46 @@ impl Builder {
         }
         self.data
     }
+}
+
+#[test]
+fn savings_order_handles_overhead_and_unknown_sizes() -> Result<()> {
+    let mut b = Builder::new(
+        PathBuf::new(),
+        Format::Zip,
+        Stamp {
+            size: 0,
+            modified: None,
+        },
+    );
+    for (ordinal, (name, size, packed)) in [
+        ("a", 100, Some(80)),
+        ("b", 1000, Some(200)),
+        ("c", 10, Some(11)),
+        ("d", 0, Some(1)),
+        ("e", 50, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        b.member(
+            name,
+            false,
+            size,
+            Info {
+                ordinal,
+                parent: ROOT,
+                packed,
+                modified: None,
+                encrypted: false,
+            },
+        )?;
+    }
+    let c = b.finish();
+    assert_eq!(c.savings(0), Some(20.));
+    assert_eq!(c.savings(2), Some(-10.));
+    assert_eq!(c.savings(3), None);
+    assert_eq!(c.order(ROOT, Sort::Ratio, false, "")?, [2, 0, 1, 3, 4]);
+    assert_eq!(&c.order(ROOT, Sort::Ratio, true, "")?[..3], &[1, 0, 2]);
+    Ok(())
 }

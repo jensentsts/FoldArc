@@ -13,10 +13,12 @@ impl Window {
             }
             "columnsReset" => {
                 self.cfg["HiddenColumns"] = json!(0);
+                self.cfg["ColumnOrder"] = json!([0, 1, 2, 3, 4, 5]);
+                self.cfg["ColumnWidths"] = json!([0, 0, 0, 0, 0, 0]);
                 self.cfg["HidePacked"] = json!(false);
             }
             "column" if id == 3 => self.cfg["HidePacked"] = json!(self.cfg["HidePacked"] != true),
-            "column" if matches!(id, 1 | 2 | 4) => {
+            "column" if matches!(id, 1 | 2 | 4 | 5) => {
                 self.cfg["HiddenColumns"] =
                     json!(self.cfg["HiddenColumns"].as_u64().unwrap_or_default() ^ (1u64 << id));
             }
@@ -164,7 +166,7 @@ impl Window {
             self.tree_focused = false;
         }
     }
-    fn panel_xy(&self, msg: &MSG) -> (f32, f32) {
+    pub(super) fn panel_xy(&self, msg: &MSG) -> (f32, f32) {
         let dpi = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) }.max(0.5);
         (
             msg.lParam as i16 as f32 / dpi,

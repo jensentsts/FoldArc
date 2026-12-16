@@ -193,7 +193,7 @@ impl Window {
             g.drag = Some(Drag {
                 id,
                 selected,
-                name: x - files.l <= 74. + name_width,
+                name: self.mode >= 2 || self.table().name_hit(x - files.l, name_width),
                 tile: self.mode >= 2,
                 path: self.item_path(row),
             });
@@ -261,6 +261,9 @@ impl Window {
         }
         Ok(())
     }
+    pub(in crate::desktop) fn suppress_escape_repeats(&mut self) {
+        self.pointer.cancelled_by_escape = true;
+    }
     pub(in crate::desktop) fn marquee_key(&mut self, msg: &MSG) -> Result<bool> {
         if msg.message == WM_TIMER && msg.wParam == EDGE_TIMER {
             if unsafe { GetCapture() } == self.ui.hwnd {
@@ -286,7 +289,7 @@ impl Window {
         }
         match msg.message {
             WM_KEYDOWN if msg.wParam == 27 => {
-                self.pointer.cancelled_by_escape = true;
+                self.suppress_escape_repeats();
                 self.abort_marquee()?;
             }
             WM_KEYDOWN | WM_MOUSEWHEEL => {}

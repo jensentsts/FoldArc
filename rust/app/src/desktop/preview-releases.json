@@ -1,5 +1,68 @@
 [
   {
+    "version": "1.6.2-rust.8",
+    "title": [
+      "表头、拖放与长列表",
+      "Columns, drops and long lists",
+      "列の調整とドラッグ操作"
+    ],
+    "summary": [
+      "拖动表头调宽换序，拖入文件时预先显示操作和目标。",
+      "Resize or move columns and see the destination before dropping files.",
+      "列の幅や順番を変更し、ドロップ前に操作と保存先を確認できます。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "表头",
+          "Columns",
+          "列の調整"
+        ],
+        "body": [
+          "拖动列间分隔线调宽，双击恢复自动宽度。拖动列名换序，按 Esc 取消。查看压缩包时可显示「节省空间」列。",
+          "Drag a divider to resize or double-click it for automatic width. Drag a heading to reorder. Esc cancels. Enable Savings to compare archive entries.",
+          "境界をドラッグして幅を変更し、ダブルクリックで自動幅に戻します。見出しをドラッグして移動し、Esc で中止できます。書庫では削減率も表示できます。"
+        ]
+      },
+      {
+        "topic": [
+          "拖入文件夹",
+          "Drop targets",
+          "ドロップ先"
+        ],
+        "body": [
+          "目标文件夹会高亮。按 Ctrl 复制，按 Shift 移动，不按键则在松手后选择。只读来源仅允许复制。",
+          "Hover to highlight the folder. Hold Ctrl to copy or Shift to move, or choose after dropping. Read-only sources can only be copied.",
+          "フォルダーを強調表示します。Ctrl でコピー、Shift で移動、キーなしならドロップ後に選択します。読み取り専用の項目はコピーのみです。"
+        ]
+      },
+      {
+        "topic": [
+          "文件工作台",
+          "Workspace",
+          "ワークスペース"
+        ],
+        "body": [
+          "拖动根节点时，插入线标明新的位置。停在目录树上沿或下沿可继续滚动。",
+          "An insertion line shows the new root position. Hold a root at either edge of the tree to scroll.",
+          "ワークスペースのルートを移動すると挿入先が表示されます。ツリーの上下端で自動スクロールします。"
+        ]
+      },
+      {
+        "topic": [
+          "快速滚动",
+          "Fast scrolling",
+          "高速スクロール"
+        ],
+        "body": [
+          "快速跨过多屏时先画出文件名和选中状态，停下或点击时恢复完整列表。",
+          "When you jump across many rows, file names and selection appear first. Full rows return on pause or click.",
+          "高速移動中はファイル名と選択状態を先に表示し、停止またはクリックで通常の一覧に戻ります。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.7",
     "title": [
       "连续滚动与框选",

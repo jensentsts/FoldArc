@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   openWith:false,classicVerb:false,trail:[],selectionBox:{x:0,y:0,w:0,h:0},
+   openWith:false,classicVerb:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
@@ -10,7 +10,7 @@ export default {
    volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Top:0,End:0,Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
-   barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,shownCols:[true,true,true,true,true]
+   barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,dropColumn:-1,shownCols:[true,true,true,true,true,false]
  }},
  methods:{
    doIt(op,id,value){this.action={op:op,id:id||0,value:value||'',serial:++this.serial}},
@@ -258,6 +258,20 @@ button.flat:hover{background:var(--btn-hover);}
 .detail{font-size:12px;color:var(--fg-3);white-space:nowrap;}
 .singleHint{flex-direction:row;align-items:center;gap:6px;}
 .dragGhost{position:absolute;left:0;top:0;width:216px;height:54px;}
+.rootInsert{position:absolute;background:#3776e4;border-radius:1px;}
+.rootReceive{position:absolute;border:2px solid #3776e4;border-radius:6px;background:#3776e426;}
+.rootGhost{position:absolute;width:176px;height:30px;padding:0 10px;justify-content:center;background:#2655a8;border-radius:6px;}
+.rootGhost label{font-size:13px;color:white;white-space:nowrap;}
+.dropMark{position:absolute;border:1px solid #3575e5;background:#3776e421;border-radius:5px;}
+.night .dropMark{border-color:#8bb9ff;background:#69a7ff25;}
+.dropHint{position:absolute;height:32px;padding:0 10px;justify-content:center;border-radius:7px;border:1px solid #a7c5f9;background:#f6faff;}
+.dropHint label{color:#154ba3;font-size:13px;white-space:nowrap;text-overflow:ellipsis;}
+.night .dropHint{background:#1e304a;border-color:#5478a6;}
+.night .dropHint label{color:#c6e4ff;}
+.dropHint.denied{background:#fff4f1;border-color:#d8afa4;}
+.dropHint.denied label{color:#983927;}
+.night .dropHint.denied{background:#412b2a;border-color:#9d685e;}
+.night .dropHint.denied label{color:#ffccc3;}
 .marquee{position:absolute;left:0;top:0;width:1px;height:1px;border:1px solid #3776e4;background:#3776e428;}
 .browser{flex:1;min-height:0;flex-direction:row;gap:0;}
 .grid{min-width:0;border-top:0;}
@@ -475,6 +489,9 @@ button.flat:hover{background:var(--btn-hover);}
 .night .sortIndicator{color:#cacaca;}
 .hdr:hover{background:#e1e9f7;}
 .night .hdr:hover{background:#363636;}
+.hdr.active,.hdr.active:hover{background:#bfd8ff;}
+.night .hdr.active,.night .hdr.active:hover{background:#315888;}
+.hdr.active .colDivider{background:#3385ed;width:2px;}
 .colDivider{background:#cfd7e4;width:1px;height:26px;}
 .night .colDivider{background:#484848;}
 .cellBox{flex-direction:row;padding:0 8px 0 0;gap:0;align-items:center;min-width:0;}
@@ -1270,7 +1287,7 @@ button.flat:hover{background:var(--btn-hover);}
 
     <div class="rowStack" id="steadyRows" :class="grid.Zoom>155?'zoomXL':grid.Zoom>120?'zoomL':grid.Zoom<90?'zoomS':cfg.Compact?'dense':'flatrow'">
 
-     <div id="topGap" :height="grid.Top" v-show="grid.Top>0"/>
+     <custom hit-transparent="true" id="topGap" :height="grid.Top" v-show="grid.Top>0"/>
      <div class="detailRows" v-show="grid.Mode<2">
      <div class="itemSlot" id="parentSlot" :height="grid.Height" v-show="v.canUp&&v.start==0&&grid.Mode<2">
       <div id="parent" @click="doIt('selectParent')" class="entry" :class="parentPicked?'chosen parentPicked':hoverFile==-1?'parentHot':''" @dblclick="doIt('up')" :height="grid.Height-grid.Gap">
@@ -1293,11 +1310,12 @@ button.flat:hover{background:var(--btn-hover);}
         <div class="itemTint slide" v-show="r.iconName=='slide'"><!--@slide--></div>
         <div class="itemTint file" v-show="r.iconName=='file'"><!--@file--></div>
        </div>
-             <div class="cellBox" v-show="grid.Slots[0].Width>0" :width="grid.Slots[0].Width"><label class="fileCell" :class="r.selected?'filename pickedTitle':'filename'">{{r.name}}</label></div>
-       <div class="cellBox" v-show="grid.Slots[1].Width>0" :width="grid.Slots[1].Width"><label class="fileCell" :class="'sub'">{{r.type}}</label></div>
-       <div class="cellBox" v-show="grid.Slots[2].Width>0" :width="grid.Slots[2].Width"><label class="fileCell" :class="'sub'">{{r.size}}</label></div>
-       <div class="cellBox" v-show="grid.Slots[3].Width>0" :width="grid.Slots[3].Width"><label class="fileCell" :class="'sub'">{{r.packed}}</label></div>
-       <div class="cellBox" v-show="grid.Slots[4].Width>0" :width="grid.Slots[4].Width"><label class="fileCell" :class="'sub'">{{r.modified}}</label></div></div>
+             <div class="cellBox" v-show="grid.Slots[0].Width>0" :width="grid.Slots[0].Width"><label class="fileCell" :class="grid.Slots[0].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[0].Key]}}</label></div>
+       <div class="cellBox" v-show="grid.Slots[1].Width>0" :width="grid.Slots[1].Width"><label class="fileCell" :class="grid.Slots[1].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[1].Key]}}</label></div>
+       <div class="cellBox" v-show="grid.Slots[2].Width>0" :width="grid.Slots[2].Width"><label class="fileCell" :class="grid.Slots[2].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[2].Key]}}</label></div>
+       <div class="cellBox" v-show="grid.Slots[3].Width>0" :width="grid.Slots[3].Width"><label class="fileCell" :class="grid.Slots[3].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[3].Key]}}</label></div>
+       <div class="cellBox" v-show="grid.Slots[4].Width>0" :width="grid.Slots[4].Width"><label class="fileCell" :class="grid.Slots[4].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[4].Key]}}</label></div>
+       <div class="cellBox" v-show="grid.Slots[5].Width>0" :width="grid.Slots[5].Width"><label class="fileCell" :class="grid.Slots[5].Key=='name'?(r.selected?'filename pickedTitle':'filename'):'sub'">{{r[grid.Slots[5].Key]}}</label></div></div>
      </div>
      </div>
      <div class="tiles" id="tileGrid" v-show="grid.Mode>=2" :height="grid.TileRows*grid.Height">
@@ -1325,7 +1343,7 @@ button.flat:hover{background:var(--btn-hover);}
       </div>
      </div>
 
-     <div id="endGap" :height="grid.End" v-show="grid.End>0"/>
+     <custom hit-transparent="true" id="endGap" :height="grid.End" v-show="grid.End>0"/>
     </div>
     </div>
    </ScrollView>
@@ -1446,6 +1464,7 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
     <div class="viewLine" v-show="!v.local">
      <div class="viewPick" id="viewCol3" @click="doIt('pref',3,'column')"><div class="viewMark" :class="shownCols[3]?'on':''"><div class="viewCheck" v-show="shownCols[3]"><!--@check--></div></div><label>{{v.draft?'原位置':'压缩后'}}</label></div>
+     <div class="viewPick" id="viewCol5" v-show="v.saved" @click="doIt('pref',5,'column')"><div class="viewMark" :class="shownCols[5]?'on':''"><div class="viewCheck" v-show="shownCols[5]"><!--@check--></div></div><label>节省空间</label></div>
     </div>
     <div class="viewCut"/>
     <div class="viewHead">
@@ -1461,6 +1480,7 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
     <div class="viewLine" v-show="!v.local&&!v.draft">
      <div class="viewFoot orderButton flex" id="viewSortPacked" :class="v.sort=='packed'?'orderOn':''" @click="doIt('viewOrder',1,'packed')"><label>压缩后</label></div>
+     <div class="viewFoot orderButton flex" id="viewSortRatio" v-show="v.saved" :class="v.sort=='ratio'?'orderOn':''" @click="doIt('viewOrder',1,'ratio')"><label>节省空间</label></div>
     </div>
 
    </div>
@@ -1508,6 +1528,10 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="confirmActions"><button class="flat" id="cancelKey" @click="doIt('cancelKey')">取消</button><button id="acceptKey" @click="doIt('acceptKey')">确定</button></div>
   </div>
  </div>
+ <div id="rootMarker" :class="rootDrop.h>3?'rootReceive':'rootInsert'" hit-transparent="true" :left="rootDrop.x" :top="rootDrop.y" :width="rootDrop.w" :height="rootDrop.h" v-show="rootDrop.w>0"/>
+ <div id="rootGhost" class="rootGhost" hit-transparent="true" :left="rootDrop.gx" :top="rootDrop.gy" v-show="!!rootDrop.name"><label>{{rootDrop.name}}</label></div>
+ <div id="dropMark" class="dropMark" hit-transparent="true" :left="dragTip.x" :top="dragTip.y" :width="dragTip.w" :height="dragTip.h" v-show="dragTip.w>0"/>
+ <div id="dropHint" class="dropHint" :class="dragTip.bad?'denied':''" hit-transparent="true" :left="dragTip.tx" :top="dragTip.ty" :width="dragTip.tw" v-show="!!dragTip.text"><label>{{dragTip.text}}</label></div>
  <div id="marquee" class="marquee" hit-transparent="true" :left="selectionBox.x" :top="selectionBox.y" :width="selectionBox.w" :height="selectionBox.h" v-show="selectionBox.w>0"/>
  <div class="failure" id="errorBanner" :left="(windowWidth-538)/2" :top="windowHeight-108" v-show="!!notice&&!busy&&!dialog&&!edit&&!keyHelp">
   <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#d44739" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22Z"/><path fill="#ffffff" d="M11 5h2v9h-2z M11 16h2v2h-2z"/></svg>
