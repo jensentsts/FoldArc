@@ -172,7 +172,40 @@ pub(super) fn archive_filter() -> String {
     format!("压缩包和图片\0{a};{photos}\0压缩包和文档包\0{a}\0图片\0{photos}\0{ALL}")
 }
 pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathBuf>> {
-    let filter = if save.is_some() {
+    file_dialog(owner, save, sources, None)
+}
+
+pub(super) fn viewer_program(owner: HWND) -> Result<Option<PathBuf>> {
+    let mut selected = converter_file(owner, "外部看图 · 当前会话", &["*.exe"])?;
+    let Some(path) = selected.pop() else {
+        return Ok(None);
+    };
+    if !selected.is_empty()
+        || !path.is_absolute()
+        || path.to_string_lossy().starts_with(r"\\")
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        || !path.is_file()
+    {
+        return Err("请选择对应的预览程序".into());
+    }
+    Ok(Some(path))
+}
+
+pub(super) fn converter_file(owner: HWND, title: &str, names: &[&str]) -> Result<Vec<PathBuf>> {
+    file_dialog(owner, None, false, Some((title, names)))
+}
+
+fn file_dialog(
+    owner: HWND,
+    save: Option<&str>,
+    sources: bool,
+    converter: Option<(&str, &[&str])>,
+) -> Result<Vec<PathBuf>> {
+    let filter = if let Some((title, names)) = converter {
+        wide(&format!("{title}\0{}\0", names.join(";")))
+    } else if save.is_some() {
         wide(
             &EXT.iter()
                 .map(|e| format!("{}\0*.{e}\0", e.to_uppercase()))
@@ -183,7 +216,9 @@ pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathB
     } else {
         wide(&archive_filter())
     };
-    let title = wide(if save.is_some() {
+    let title = wide(if let Some((title, _)) = converter {
+        title
+    } else if save.is_some() {
         "保存压缩包"
     } else if sources {
         "添加文件"
@@ -222,7 +257,12 @@ pub fn files(owner: HWND, save: Option<&str>, sources: bool) -> Result<Vec<PathB
             | if save.is_some() {
                 0
             } else {
-                OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST
+                OFN_FILEMUSTEXIST
+                    | if converter.is_some() {
+                        0
+                    } else {
+                        OFN_ALLOWMULTISELECT
+                    }
             },
         ..Default::default()
     };

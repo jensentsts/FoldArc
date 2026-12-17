@@ -5,10 +5,10 @@ export default {
    modernAvailable:false,modernStatus:'',removeModern:false,zipStable:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
-   playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
-   pdfPage:0,pdfPages:0,pdfTurning:false,pageDraft:'',
-   demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
-   volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
+   animated:false,playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
+   pdfPage:0,pdfPages:0,sheetName:"",pdfTurning:false,pageDraft:'',
+   demoZoom:'100%',ctx:{},outline:null,mdLines:null,mdSource:false,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
+   volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,gallery:false,photoTitle:'',photoSize:'',photoNumber:'',hasNext:false,hasPrev:false,viewerName:'',
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Top:0,End:0,Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
    barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,dropColumn:-1,shownCols:[true,true,true,true,true,false]
@@ -304,20 +304,25 @@ button.flat:hover{background:var(--btn-hover);}
 .gripLine{width:1px;flex:1;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
 
-.lookNav,.lookSteps{flex-direction:row;align-items:center;gap:8px;}
-.lookNav{flex:1;min-width:0;}
-.lookSteps{margin-left:12px;border-radius:8px;background:#e5eaf1;gap:4px;padding:1px 3px;}
-.night .lookSteps{background:#343434;}
+.lookNav,.lookSteps,.lookTools,.lookMeta{flex-direction:row;align-items:center;gap:8px;min-width:0;}
+.lookNav,.lookWing{flex:1;}
+.lookTools{justify-content:flex-end;gap:6px;}
+.lookSteps{gap:4px;}
+.lookMeta{justify-content:center;gap:9px;}
+.columnHead .lookName{min-width:0;flex-shrink:1;font-size:15px;font-weight:600;color:var(--fg);white-space:nowrap;}
+.columnHead .lookDetail{flex-shrink:0;font-size:12px;font-weight:400;color:var(--fg-2);white-space:nowrap;}
+.columnHead .lookCount{font-size:12px;font-weight:400;color:var(--fg-2);}
+.columnHead .pageNumber{text-align:center;}
+.pageSteps,.pageSide,.sheetCaption{flex-direction:row;align-items:center;gap:6px;min-width:0;}
+.pageSide{flex:1;}
+.sheetCaption,.sheetCaption label{flex-shrink:1;min-width:0;white-space:nowrap;}
 .looking .columnHead{height:42px;gap:8px;padding:0 14px;}
 .looking .columnHead .tool{width:27px;height:27px;}
 .looking .columnHead .glyph{width:16px;height:16px;}
 .looking .appArt{height:156px;}
 .looking .appArt .glyph{width:92px;height:92px;}
-.looking .pInfo{padding:10px 18px;align-items:center;}
-.looking .pInfo label{text-align:center;}
 .looking .pBody{align-items:center;}
 .looking .pNote{text-align:center;}
-.looking .pTitle{font-size:16px;}
 .rootHead{gap:2px;padding:0 5px 0 10px;}
 .readSwitch{height:26px;flex-direction:row;align-items:center;gap:5px;padding:0 4px;cursor:pointer;border-radius:5px;}
 .readSwitch:hover{background:rgba(128,144,160,0.14);}
@@ -430,6 +435,11 @@ button.flat:hover{background:var(--btn-hover);}
 .night .cols,.night .columnHead{background:#222222;border-bottom:1px solid #353535;}
 .cols label,.columnHead label{color:#40536b;}
 .night .cols label,.night .columnHead label{color:#cedbea;}
+.columnHead .lookName{color:#1c293b;}
+.night .columnHead .lookName{color:#f2f3f5;}
+.columnHead .lookDetail,.columnHead .lookCount{color:#617081;}
+.night .columnHead .lookDetail,.night .columnHead .lookCount{color:#a5afbc;}
+.columnHead.previewPages{border-top:1px solid var(--border-subtle);border-bottom:0;}
 .gripLine,.rule{background:#dfe4ec;}
 .night .gripLine,.night .rule{background:#353535;}
 .grip:hover .gripLine,.night .grip:hover .gripLine{background:#4687ee;}
@@ -907,7 +917,7 @@ button.flat:hover{background:var(--btn-hover);}
    <label class="caption">解压</label>
    <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
   </div>
-  <div class="pane settingsInset" v-show="tab==2">
+  <ScrollView id="viewerScroll" class="scroll" v-show="tab==2"><div class="pane settingsInset">
    <div class="moduleTitle"><label class="h2 flex">看图</label></div>
    <div class="panel">
     <div class="option"><!--@picture--><label class="sub flex">打开时适应窗口</label><toggle :checked="cfg.AutoFit" @change="doIt('pref',0,'autoFit')"/></div>
@@ -916,7 +926,19 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="line"/>
     <div class="option"><!--@tune--><label class="sub flex">平滑缩放</label><toggle :checked="cfg.Smooth" @change="doIt('pref',0,'smooth')"/></div>
    </div>
-  </div>
+    <label class="caption">连续看图</label>
+   <div class="panel">
+    <div class="option"><!--@photoLine--><label class="sub flex">双击使用内置看图</label><toggle id="internalViewer" :checked="cfg.InternalViewer" @change="doIt('pref',0,'internalViewer')"/></div>
+    <div class="line"/>
+    <div class="option"><!--@loop--><label class="sub flex">循环翻页</label><toggle id="loopPics" :checked="cfg.Loop" @change="doIt('pref',0,'loop')"/></div>
+    <div class="line"/>
+    <div class="option"><!--@quick--><label class="sub flex">预读相邻图片</label><toggle id="prefetch" :checked="cfg.Prefetch" @change="doIt('pref',0,'prefetch')"/></div>
+   </div>
+   <label class="caption">{{'外部看图'}} · {{'当前会话'}}</label>
+   <div class="panel"><div class="option"><!--@external--><label class="sub flex">{{viewerName||'系统默认'}}</label>
+    <div id="pickViewer" class="tool" @click="doIt('viewer')"><!--@folder--></div><div id="resetViewer" class="tool" @click="doIt('resetviewer')"><!--@restore--></div>
+   </div></div>
+  </div></ScrollView>
   <ScrollView id="tempScroll" class="scroll" v-show="tab==3"><div class="pane cachePane settingsInset">
    <label class="h2">压缩包密码</label>
    <div class="panel"><div class="option"><!--@lock--><div id="pwdSlot" class="flex" style="height:36px;"><input class="wideInput" id="pwd" v-model="pwdText" @submit="doIt('cacheOpen')"/><label hit-transparent="true" class="inputHint" style="top:8px;" v-show="!pwdText">仅本次打开</label></div><div class="tool" id="pwdEye" @click="doIt('cacheEye',cacheReveal?0:1)"><div class="iconSlot" v-show="!cacheReveal"><!--@eye--></div><div class="iconSlot" v-show="cacheReveal"><!--@eyeOff--></div></div><div class="primary" id="passwordOpen" @click="doIt('cacheOpen')"><!--@folder--><label>打开</label></div></div></div>
@@ -987,6 +1009,7 @@ button.flat:hover{background:var(--btn-hover);}
       <div class="option"><label class="minorLabel">保留时间</label><div id="HistoryDays0" class="seg" :class="cfg.HistoryDays==0?'active':''" @click="doIt('pluginPref',0,'HistoryDays')"><label class="sub">1 天</label></div><div id="HistoryDays1" class="seg" :class="cfg.HistoryDays==1?'active':''" @click="doIt('pluginPref',1,'HistoryDays')"><label class="sub">7 天</label></div><div id="HistoryDays2" class="seg" :class="cfg.HistoryDays==2?'active':''" @click="doIt('pluginPref',2,'HistoryDays')"><label class="sub">30 天</label></div><div id="HistoryDays3" class="seg" :class="cfg.HistoryDays==3?'active':''" @click="doIt('pluginPref',3,'HistoryDays')"><label class="sub">90 天</label></div></div>
       <div class="line"/>
       <div class="option"><label class="small flex">移除记录不会删除原位置的文件</label>
+       <div id="import-clipboard" class="moduleButton" v-show="cfg.History" @click="doIt('importHistory',0,'clipboard')"><!--@folder--><label>导入旧版记录</label></div>
        <div class="moduleButton" v-show="cfg.History" @click="doIt('pluginFolder',0,'clipboard')"><!--@folder--><label>存储目录</label></div>
        <div class="moduleButton" @click="doIt('removePlugin',0,'clipboard')"><!--@trash--><label>卸载</label></div>
       </div>
@@ -1005,6 +1028,7 @@ button.flat:hover{background:var(--btn-hover);}
       <div class="option"><label class="minorLabel">保留时间</label><div id="StationDays0" class="seg" :class="cfg.StationDays==0?'active':''" @click="doIt('pluginPref',0,'StationDays')"><label class="sub">1 天</label></div><div id="StationDays1" class="seg" :class="cfg.StationDays==1?'active':''" @click="doIt('pluginPref',1,'StationDays')"><label class="sub">7 天</label></div><div id="StationDays2" class="seg" :class="cfg.StationDays==2?'active':''" @click="doIt('pluginPref',2,'StationDays')"><label class="sub">30 天</label></div><div id="StationDays3" class="seg" :class="cfg.StationDays==3?'active':''" @click="doIt('pluginPref',3,'StationDays')"><label class="sub">90 天</label></div></div>
       <div class="line"/>
       <div class="option"><label class="small flex">移除记录不会删除原位置的文件</label>
+       <div id="import-station" class="moduleButton" v-show="cfg.Station" @click="doIt('importHistory',0,'station')"><!--@folder--><label>导入旧版记录</label></div>
        <div class="moduleButton" v-show="cfg.Station" @click="doIt('pluginFolder',0,'station')"><!--@folder--><label>存储目录</label></div>
        <div class="moduleButton" @click="doIt('removePlugin',0,'station')"><!--@trash--><label>卸载</label></div>
       </div>
@@ -1038,6 +1062,15 @@ button.flat:hover{background:var(--btn-hover);}
         <label class="minorLabel">{{p.output}}</label>
         <label class="moduleNote">独立进程 · 最多读取</label><label class="moduleNote flex">{{p.limit}}</label>
         <div class="moduleButton" :id="'previewRemove-'+p.id" @click="doIt('removePlugin',0,p.id)"><!--@trash--><label>卸载</label></div>
+       </div>
+       <div class="option" v-show="p.tool&&p.on">
+        <label class="moduleNote flex">{{p.path}}</label>
+        <div class="moduleButton" :id="'converterPick-'+p.id" @click="doIt('pluginPref',3,p.id)"><label>{{p.pick}}</label></div>
+        <div class="moduleButton" :id="'converterAuto-'+p.id" @click="doIt('pluginPref',4,p.id)"><label>自动检测</label></div>
+       </div>
+       <div class="option" v-show="p.tool&&p.on">
+        <div class="seg" :class="p.full?'':'active'" @click="doIt('pluginPref',5,p.id)"><label class="sub">内置预览</label></div>
+        <div class="seg" :id="'converterUse-'+p.id" :class="p.full?'active':''" @click="doIt('pluginPref',6,p.id)"><label class="sub">{{p.tool}}</label></div>
        </div>
       </div>
      </div>
@@ -1270,6 +1303,7 @@ button.flat:hover{background:var(--btn-hover);}
         <div class="rootDot" v-show="n.dirty"/>
        </div>
       </div>
+      <button id="moreDirs" class="flat" v-show="v.MoreDirs&&!collapsed" @click="doIt('moreDirs')">显示更多目录</button>
      </div>
     </ScrollView>
    </div>
@@ -1339,8 +1373,8 @@ button.flat:hover{background:var(--btn-hover);}
       </div>
       <div class="itemSlot iconSlotWrap" id="firstTile" v-show="r.id>=0" v-for="(r,slot) in (grid.Mode>=2?v.rows:[])" :key="slot" :width="grid.Tile" :height="grid.Height">
       <div class="fileTile" :id="'hit'+r.id" :class="(r.mark?'chosen ':'')+(grid.Mode==3?'bigTile':'mediumTile')" @click="doIt('select',r.id)" @dblclick="doIt('enter',r.id)" :width="grid.Tile-grid.Gap" :height="grid.Height-grid.Gap">
-       <img :src="peekExpanded?'':(r.Thumb||'')" object-fit="contain" v-show="!!r.Thumb" :width="grid.Tile-grid.Gap-16" :height="r.Thumb&&r.Thumb.startsWith('type-')?grid.IconSize:grid.Height-grid.Gap-38"/>
-       <div class="itemIcon" v-show="!r.Thumb">
+       <img :src="peekExpanded?'':(r.Tile||r.Thumb||'')" object-fit="contain" v-show="!!r.Tile||!!r.Thumb" :width="grid.Tile-grid.Gap-16" :height="!r.Tile&&r.Thumb&&r.Thumb.startsWith('type-')?grid.IconSize:grid.Height-grid.Gap-38"/>
+       <div class="itemIcon" v-show="!r.Tile&&!r.Thumb">
         <div class="itemTint dir" v-show="r.iconName=='dir'"><!--@folder--></div>
         <div class="itemTint archive" v-show="r.iconName=='archive'"><!--@zip--></div>
         <div class="itemTint app" v-show="r.iconName=='app'"><!--@app--></div>
@@ -1383,24 +1417,57 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
    <div id="previewGrip" class="grip" v-show="!!showPreview && !peekExpanded"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="side" :class="peekExpanded?'looking':''" v-show="!!showPreview||peekExpanded">
-    <div class="columnHead">
+    <div class="columnHead" id="previewBar">
      <label class="flex" v-show="!peekExpanded">预览</label>
-     <div id="copyPreview" class="tool" v-show="(preview=='text')" @click="doIt('copyPreview')"><!--@copy--></div>
-     <div id="peekFit" class="tool" v-show="preview=='image'" @click="doIt('fit')"><!--@fit--></div>
-     <div id="peekActual" class="tool" v-show="preview=='image'" @click="doIt('actual')"><!--@actual--></div>
-     <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
-     <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('preview')"><!--@close--></div>
-     <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div></div>
+     <div id="galleryBack" class="tool" v-show="gallery" @click="doIt('collapsePeek')"><!--@list--></div>
+     <label class="sub flex" v-show="gallery">{{photoTitle}}</label>
+     <label class="detail" v-show="gallery">{{photoSize}}</label>
+     <div class="lookNav" v-show="peekExpanded&&!gallery">
+      <label v-show="!hasPrev&&!hasNext">快速查看</label>
+      <div class="lookSteps" v-show="hasPrev||hasNext">
+       <div id="lookPrev" class="tool" :enabled="hasPrev" :class="hasPrev?'':'off'" @click="doIt('turnPhoto',0)"><!--@left--></div>
+       <label class="lookCount">{{photoNumber}}</label>
+       <div id="lookNext" class="tool" :enabled="hasNext" :class="hasNext?'':'off'" @click="doIt('turnPhoto',1)"><!--@right--></div>
+      </div>
+     </div>
+     <div class="lookMeta" id="lookMeta" v-show="peekExpanded&&!gallery" :width="Math.max(100,side-412)">
+      <label class="lookName" id="lookName">{{v.previewTitle}}</label>
+      <label class="lookDetail" id="lookDetail" v-show="!!v.previewInfo&&side>=660">{{v.previewInfo}}</label>
+     </div>
+     <div class="lookTools" :class="peekExpanded&&!gallery?'lookWing':''">
+      <div id="itemProperties" class="tool" v-show="!gallery&&peekExpanded&&v.selected" @click="doIt('properties')"><!--@info--></div>
+      <div id="openPreview" class="tool" v-show="!gallery&&v.canOpenFile" @click="doIt('openPreview')"><!--@external--></div>
+      <div id="markdownSource" class="tool" :class="mdSource?'active':''" v-show="preview=='text'&&!!mdLines" @click="mdSource=!mdSource"><!--@text--></div>
+      <div id="copyPreview" class="tool" v-show="(preview=='text')" @click="doIt('copyPreview')"><!--@copy--></div>
+      <div id="peekFit" class="tool" v-show="preview=='image'" @click="doIt('fit')"><!--@fit--></div>
+      <div id="peekActual" class="tool" v-show="preview=='image'" @click="doIt('actual')"><!--@actual--></div>
+      <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
+      <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('preview')"><!--@close--></div>
+      <div id="rotate" class="tool" v-show="gallery&&preview=='image'" @click="doIt('rotate')"><!--@rotate--></div>
+      <div class="tool" id="lookClose" v-show="peekExpanded&&!gallery" @click="doIt('collapsePeek')"><!--@close--></div>
+     </div>
+    </div>
     <!--PREVIEW_HEAD-->
-    <div class="columnHead" v-show="pdfPages>1"><div class="flex"/>
-     <div id="prevPreviewPage" class="tool" :class="pdfPage>1&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage>1?pdfPage-1:0)"><!--@left--></div>
-     <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="sub"> / {{pdfPages}}</label>
-     <div id="nextPreviewPage" class="tool" :class="pdfPage<pdfPages&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage+1)"><!--@right--></div><div class="flex"/></div>
-    <!--MEDIA_PREVIEW-->
     <!--ARCHIVE_OUTLINE-->
     <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>
-    <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="(preview=='text')" />
+    <!--MEDIA_PREVIEW-->
+    <!--MARKDOWN_PREVIEW-->
+    <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="preview=='text'&&(!mdLines||mdSource)" />
     <!--PREVIEW_BODY-->
+    <div id="previewPager" class="columnHead previewPages" v-show="pdfPages>1||!!sheetName">
+     <div class="pageSide"><div class="sheetCaption" v-show="!!sheetName"><!--@sheet--><label class="lookCount" id="sheetCaption">{{sheetName}}</label></div></div>
+     <div class="pageSteps" v-show="pdfPages>1">
+      <div id="prevPreviewPage" class="tool" :enabled="pdfPage>1&&!pdfTurning" :class="pdfPage>1&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage>1?pdfPage-1:0)"><!--@left--></div>
+      <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="lookCount"> / {{pdfPages}}</label>
+      <div id="nextPreviewPage" class="tool" :enabled="pdfPage<pdfPages&&!pdfTurning" :class="pdfPage<pdfPages&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage+1)"><!--@right--></div>
+     </div>
+     <div class="pageSide"/>
+    </div>
+    <div class="columnHead" v-show="gallery"><div class="flex"/>
+     <div id="galleryPrev" class="tool" :enabled="hasPrev" :class="hasPrev?'':'off'" @click="doIt('turnPhoto',0)"><!--@left--></div>
+     <label class="sub">{{photoNumber}}</label>
+     <div id="galleryNext" class="tool" :enabled="hasNext" :class="hasNext?'':'off'" @click="doIt('turnPhoto',1)"><!--@right--></div><div class="flex"/>
+    </div>
    </div>
   </div>
  </div>

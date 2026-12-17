@@ -21,8 +21,10 @@ impl Drop for Apartment {
 
 pub(in crate::desktop) struct PdfSource {
     pub(super) bytes: Arc<Vec<u8>>,
+    pub(super) office: Option<u8>,
     pub page: u32,
     pub pages: u32,
+    pub sheet: String,
     pub turning: bool,
     pub width: u32,
     pub height: u32,
@@ -30,28 +32,60 @@ pub(in crate::desktop) struct PdfSource {
 }
 // Keep the Windows PDF runtime out of the Core UI process, including at shutdown.
 pub(super) fn render(bytes: Arc<Vec<u8>>, number: u32, cancel: &Cancel) -> Result<Content> {
+    render_page(bytes, number, cancel, None)
+}
+
+// Only the built-in Office provider can supply a page kind. Plugin manifests
+// have no access to the page channel or its larger pixel buffer.
+pub(super) fn render_page(
+    bytes: Arc<Vec<u8>>,
+    number: u32,
+    cancel: &Cancel,
+    office: Option<u8>,
+) -> Result<Content> {
     if bytes.len() > LIMIT || number == 0 {
         return Err("无效 PDF".into());
     }
-    let mut data =
-        super::super::host::pipe(Arc::from(number.to_le_bytes()), bytes.clone(), cancel, true)?;
+    let mut header = number.to_le_bytes().to_vec();
+    if let Some(kind) = office {
+        if bytes.len() > foldarc::plugins::CAP {
+            return Err("预览输入超过上限".into());
+        }
+        header.push(kind);
+    }
+    let mut data = super::super::host::pipe(header.into(), bytes.clone(), cancel, true)?;
     if data.len() < 12 {
         return Err("PDF 页面无效".into());
     }
     let w = u32::from_le_bytes(data[0..4].try_into()?);
     let h = u32::from_le_bytes(data[4..8].try_into()?);
     let pages = u32::from_le_bytes(data[8..12].try_into()?);
-    if !(1..=EDGE).contains(&w)
-        || !(1..=EDGE).contains(&h)
-        || data.len() != 12 + (w * h * 4) as usize
-        || pages < number
-        || pages > 1_000_000
-    {
+    if !(1..=EDGE).contains(&w) || !(1..=EDGE).contains(&h) || pages < number || pages > 1_000_000 {
         return Err("PDF 页面无效".into());
     }
+    let pixel_end = 12 + (w * h * 4) as usize;
+    let sheet = if office == Some(2) {
+        let tail = data
+            .get(pixel_end..)
+            .filter(|s| (1..=400).contains(&s.len()))
+            .ok_or("无效工作表名")?;
+        std::str::from_utf8(tail)?
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(100)
+            .collect::<String>()
+    } else {
+        if data.len() != pixel_end {
+            return Err("PDF 页面无效".into());
+        }
+        String::new()
+    };
+    data.truncate(pixel_end);
     data.drain(..12);
-    let pdf = (pages > 1).then(|| PdfSource {
+    let pdf = Some(PdfSource {
         bytes,
+        office,
+        sheet,
         page: number,
         pages,
         turning: false,
@@ -150,6 +184,8 @@ pub(in crate::desktop) fn render_local(
     {
         *pdf = Some(PdfSource {
             bytes,
+            office: None,
+            sheet: String::new(),
             page: number,
             pages,
             turning: false,
@@ -217,7 +253,8 @@ mod tests {
             assert!(Arc::ptr_eq(&source.bytes, &bytes));
             assert_eq!((w, h), dimensions);
             source.displayed -= Duration::from_secs(1);
-            let limit = source.pan_limit(1., 600.);
+            assert!(source.top_offset(0.1, 600.) < 0.);
+            let limit = source.top_offset(1., 600.);
             assert!(limit > 0.);
             assert_eq!(source.wheel_target(0., limit, 1.), None);
             assert_eq!(source.wheel_target(0., limit, -1.), None);

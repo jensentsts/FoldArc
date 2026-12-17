@@ -134,6 +134,42 @@ impl Window {
         }
         Ok(())
     }
+    // Refit only canvases that still follow the pane. A zoom chosen by
+    // the user must survive a resize. A document follows its available width.
+    pub(super) fn fit_after_layout(&self) {
+        if !self.has_image || !self.follow_size || self.settings || !(self.peek || self.expanded) {
+            return;
+        }
+        let a = &self.ui.api;
+        let w = self.ui.find(c"picture");
+        unsafe {
+            (a.window_relayout)(self.ui.win);
+            if let Some(doc) = &self.pdf {
+                let r = (a.widget_get_rect)(w);
+                let width = r.r - r.l;
+                if width <= 1. || doc.width == 0 {
+                    return;
+                }
+                let z = (a.gh_img_view_get_zoom)(w);
+                let mut x = 0.;
+                let mut y = 0.;
+                (a.gh_img_view_get_pan)(w, &mut x, &mut y);
+                let height = r.b - r.t;
+                let previous = doc.top_offset(z, self.page_height.replace(height));
+                let relative = if previous > 0. {
+                    (y / previous).clamp(-1., 1.)
+                } else {
+                    1.
+                };
+                (a.gh_img_view_set_zoom)(w, width / doc.width as f32);
+                let limit = doc.top_offset((a.gh_img_view_get_zoom)(w), height);
+                (a.gh_img_view_set_pan)(w, 0., if limit <= 0. { limit } else { relative * limit });
+            } else {
+                (a.gh_img_view_fit)(w);
+            }
+            (a.window_invalidate)(self.ui.win);
+        }
+    }
     pub(super) fn canvas_wheel(&mut self, msg: &MSG) -> Result<bool> {
         if self.challenge.is_some() || self.editing || self.busy {
             return Ok(false);
@@ -159,6 +195,9 @@ impl Window {
         let zoom = (self.cfg["WheelZoom"] == true) ^ (msg.wParam & 8 != 0);
         unsafe {
             if zoom {
+                if !demo {
+                    self.follow_size = false;
+                }
                 // Core UI ScreenToImage subtracts the widget center itself.
                 // The anchor is in client DIPs, including the canvas offset.
                 (a.gh_img_view_set_dpi_scale)(w, (a.window_dpi_scale)(self.ui.win));
@@ -175,11 +214,17 @@ impl Window {
                 if msg.wParam & 4 != 0 {
                     px += steps * 48.;
                 } else if !demo && let Some(pdf) = &self.pdf {
-                    let limit = pdf.pan_limit((a.gh_img_view_get_zoom)(w), r.b - r.t);
-                    if let Some(page) = pdf.wheel_target(py, limit, steps) {
+                    let top = pdf.top_offset((a.gh_img_view_get_zoom)(w), r.b - r.t);
+                    let limit = top.max(0.);
+                    if let Some(page) =
+                        pdf.wheel_target(if limit == 0. { 0. } else { py }, limit, steps)
+                    {
                         let mut cmd = Command::new("previewPage");
                         cmd.id = page as usize;
                         self.turn_pdf(&cmd)?;
+                        return Ok(true);
+                    }
+                    if limit == 0. {
                         return Ok(true);
                     }
                     py = (py + steps * 64.).clamp(-limit, limit);

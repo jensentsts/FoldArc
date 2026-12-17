@@ -55,6 +55,7 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.shot(out, "directory")?;
     app.verify_sidebar(out)?;
+    app.verify_tree_pages(out)?;
     app.verify_dpi(out)?;
     app.verify_navigation(&place, out)?;
     app.verify_context(out)?;
@@ -248,6 +249,21 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"lang0", false)?;
     app.click(c"tab2", false)?;
     app.shot(out, "images")?;
+    for (id, field) in [
+        (c"internalViewer", "InternalViewer"),
+        (c"loopPics", "Loop"),
+        (c"prefetch", "Prefetch"),
+    ] {
+        let original = app.cfg[field].clone();
+        app.click(id, false)?;
+        if app.cfg[field] == original {
+            return Err(format!("看图开关 {field} 未响应").into());
+        }
+        app.click(id, false)?;
+        if app.cfg[field] != original {
+            return Err(format!("看图开关 {field} 未还原").into());
+        }
+    }
     app.click(c"tab4", false)?;
     app.shot(out, "preview-settings")?;
     let scale = || unsafe { (app.ui.api.gh_img_view_get_zoom)(app.ui.find(c"demoCanvas")) };
@@ -276,6 +292,7 @@ fn verify(out: &Path) -> Result<()> {
     app.verify_plugin_details(out)?;
     app.click(c"p2settings", false)?;
     app.shot(out, "station-options")?;
+    app.verify_import(out)?;
     app.click(c"Storage1", false)?;
     if app.cfg["Storage"] != 1 {
         return Err("插件存放方式未保存".into());
@@ -297,8 +314,16 @@ fn verify(out: &Path) -> Result<()> {
         ..Command::new("shelf")
     })?;
     app.wait_ready()?;
-    if !app.is("ShelfTop") || app.view["count"] != 1 {
-        return Err("压缩包未放入中转站".into());
+    if !app.is("ShelfTop")
+        || app.view["count"] != 2
+        || !app.view["rows"].as_array().is_some_and(|rows| {
+            ["交接单.txt", "Sample.zip"].iter().all(|name| {
+                rows.iter()
+                    .any(|r| r["name"].as_str().is_some_and(|s| s.contains(name)))
+            })
+        })
+    {
+        return Err(format!("导入后应同时保留旧记录和新增压缩包 {:?}", app.view["rows"]).into());
     }
     app.shot(out, "station")?;
     app.command(Command::new("all"))?;
@@ -306,7 +331,7 @@ fn verify(out: &Path) -> Result<()> {
     app.command(Command::new("deleteLocal"))?;
     app.shot(out, "station-remove")?;
     app.click(c"cancelChoice", false)?;
-    if app.view["count"] != 1 || app.dialog.is_some() {
+    if app.view["count"] != 2 || app.dialog.is_some() {
         return Err("取消移除记录失败".into());
     }
     app.command(Command {
@@ -377,6 +402,8 @@ fn verify(out: &Path) -> Result<()> {
         return Err("插件开关未启用工程图".into());
     }
     app.click(c"settingsBack", false)?;
+    app.verify_gallery(out)?;
+    app.verify_markdown(out)?;
     app.verify_pdf_pages(out)?;
     app.verify_outline(out)?;
     app.verify_media(out)?;
@@ -392,6 +419,7 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.shot(out, "explorer-pack")?;
     app.verify_editor_review(out)?;
+    app.verify_batch_review(out)?;
     app.ui.check()
 }
 
@@ -445,6 +473,128 @@ impl Window {
         if self.pdf.as_ref().is_none_or(|p| p.page != 2 || p.turning) {
             return Err("PDF 越界跳转".into());
         }
+        let dir = out.join("工作表");
+        fs::create_dir(&dir)?;
+        let mut book = zip::ZipWriter::new(fs::File::create(dir.join("年度计划.xlsx"))?);
+        use std::io::Write;
+        let options = zip::write::SimpleFileOptions::default();
+        book.start_file("[Content_Types].xml", options)?;
+        book.write_all(br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+            <Default Extension="xml" ContentType="application/xml"/>
+            <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+            <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+            <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+        </Types>"#)?;
+        book.start_file("_rels/.rels", options)?;
+        book.write_all(br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="book" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+        </Relationships>"#)?;
+        book.start_file("xl/workbook.xml", options)?;
+        book.write_all(r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+            <sheets><sheet name="预算" sheetId="1" r:id="r1"/><sheet name="交付清单" sheetId="2" r:id="r2"/></sheets>
+        </workbook>"#.as_bytes())?;
+        book.start_file("xl/_rels/workbook.xml.rels", options)?;
+        book.write_all(br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+            <Relationship Id="r2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/>
+        </Relationships>"#)?;
+        for n in 1..=2 {
+            book.start_file(
+                format!("xl/worksheets/sheet{n}.xml"),
+                zip::write::SimpleFileOptions::default(),
+            )?;
+            write!(
+                book,
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>项目</t></is></c><c r="B1" t="inlineStr"><is><t>第 {n} 季度</t></is></c></row>"#
+            )?;
+            for row in 2..12 {
+                write!(
+                    book,
+                    r#"<row r="{row}"><c r="A{row}" t="inlineStr"><is><t>阶段 {row}</t></is></c><c r="B{row}"><v>{}</v></c></row>"#,
+                    row * 100 * n
+                )?;
+            }
+            book.write_all(b"</sheetData></worksheet>")?;
+        }
+        drop(book.finish()?);
+        let long_name = "超长文件名 - 年度数据对比以及后续的安排计划书 - 评审整理电子表格 2026-12 - 最终修订稿.xlsx";
+        fs::copy(dir.join("年度计划.xlsx"), dir.join(long_name))?;
+        self.command(Command::open(vec![dir]))?;
+        self.wait_ready()?;
+        let id = self.view["rows"][0]["id"].as_u64().ok_or("工作表不可见")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        wait_page(self, 1)?;
+        let check_origin = |window: &Window| -> Result<()> {
+            let doc = window.pdf.as_ref().ok_or("找不到工作表")?;
+            let canvas = window.ui.find(c"picture");
+            let r = window.bounds(c"picture");
+            let mut x = 0.;
+            let mut y = 0.;
+            let z = unsafe {
+                (window.ui.api.gh_img_view_get_pan)(canvas, &mut x, &mut y);
+                (window.ui.api.gh_img_view_get_zoom)(canvas)
+            };
+            let left = x + (r.r - r.l - doc.width as f32 * z) / 2.;
+            let top = y + (r.b - r.t - doc.height as f32 * z) / 2.;
+            if left.abs() > 1. || top.abs() > 1. {
+                return Err(format!("工作表原点偏移 {left},{top}").into());
+            }
+            Ok(())
+        };
+        check_origin(self)?;
+        self.shot(out, "sheet-sidebar")?;
+        self.command(Command::new("expandPeek"))?;
+        check_origin(self)?;
+        let width = self.bounds(c"picture");
+        let scaled = unsafe { (self.ui.api.gh_img_view_get_zoom)(self.ui.find(c"picture")) }
+            * self.pdf.as_ref().ok_or("未载入工作表")?.width as f32;
+        if (scaled - (width.r - width.l)).abs() > 2. {
+            return Err(format!("展开后未适应视口 {} / {}", scaled, width.r - width.l).into());
+        }
+        let title = self.bounds(c"lookName");
+        let detail = self.bounds(c"lookDetail");
+        let pager = self.bounds(c"previewPager");
+        let bar = self.bounds(c"previewBar");
+        if title.r <= title.l
+            || detail.r <= detail.l
+            || title.r >= detail.l
+            || (title.t + title.b - detail.t - detail.b).abs() > 3.
+            || (title.l + detail.r - bar.l - bar.r).abs() > 4.
+            || (width.t - bar.b).abs() > 2.
+            || (width.b - pager.t).abs() > 2.
+            || pager.b - pager.t < 28.
+        {
+            return Err("展开预览的名称、详情、正文或底部页码错位".into());
+        }
+        self.shot(out, "sheet-first")?;
+        self.click(c"nextPreviewPage", false)?;
+        wait_page(self, 2)?;
+        if self.pdf.as_ref().map(|p| p.sheet.as_str()) != Some("交付清单") {
+            return Err("页码与工作表名称不同步".into());
+        }
+        check_origin(self)?;
+        self.shot(out, "sheet-next")?;
+        self.click(c"lookNext", false)?;
+        wait_page(self, 1)?;
+        let title = self.bounds(c"lookName");
+        let detail = self.bounds(c"lookDetail");
+        if self.get("name") != long_name
+            || self.pdf.as_ref().map(|p| p.sheet.as_str()) != Some("预算")
+            || title.l <= self.bounds(c"lookNext").r
+            || title.r >= detail.l
+            || detail.r >= self.bounds(c"itemProperties").l
+            || (title.t + title.b - detail.t - detail.b).abs() > 3.
+        {
+            return Err("切换文档时表名未重置或长标题与按钮重叠".into());
+        }
+        check_origin(self)?;
+        self.shot(out, "sheet-long-title")?;
+        self.command(Command::new("collapsePeek"))?;
+        check_origin(self)?;
         Ok(())
     }
 

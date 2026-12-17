@@ -2,8 +2,10 @@ use super::*;
 use serde_json::{Value, json};
 
 pub struct Frame {
+    pub local_children: Option<Arc<Vec<PathBuf>>>,
     pub edit_probe: Option<EditProbe>,
     pub glide: Option<GlideSource>,
+    pub tiles: Option<TileSource>,
     pub view: Value,
     pub preview: Option<Preview>,
     pub external: Option<PathBuf>,
@@ -11,6 +13,8 @@ pub struct Frame {
 
 #[derive(Clone)]
 pub struct Preview {
+    album: Option<Arc<Album>>,
+    position: usize,
     record: Option<crate::shelf::Record>,
     catalog: Arc<Catalog>,
     draft: Option<Arc<Draft>>,
@@ -18,7 +22,34 @@ pub struct Preview {
     id: usize,
 }
 
+// Build the picture sequence on the session worker only when the viewer
+// opens. The side pane never scans the directory or holds an extra order.
+struct Album {
+    ids: Vec<usize>,
+    listing: Option<Arc<Listing>>,
+}
+
 impl Preview {
+    pub fn sequence(&self) -> Option<(usize, usize)> {
+        self.album.as_ref().map(|a| (self.position, a.ids.len()))
+    }
+    pub fn at(&self, pos: usize) -> Option<Self> {
+        let album = self.album.as_ref()?;
+        let id = *album.ids.get(pos)?;
+        Some(Self {
+            position: pos,
+            id,
+            record: album.listing.as_ref().and_then(|l| l.list.get(id)).cloned(),
+            ..self.clone()
+        })
+    }
+    pub fn side_preview(&self) -> Self {
+        Self {
+            album: None,
+            position: 0,
+            ..self.clone()
+        }
+    }
     pub fn local_archive_path(&self) -> Option<PathBuf> {
         (self.catalog.format == Format::Folder && self.record.is_none() && self.draft.is_none())
             .then(|| self.catalog.location.join(self.filename()))
@@ -143,72 +174,129 @@ fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
 
 /// Keep the trail to the current folder visible even when a directory contains
 /// thousands of siblings. Expanded siblings are read from the existing index.
-fn book_tree(
-    tree: &mut Vec<Value>,
-    book: &Book,
-    parent: usize,
-    depth: usize,
-    left: &mut usize,
-) -> bool {
-    if depth > 40 || *left == 0 {
-        return true;
-    }
+fn book_tree(tree: &mut Vec<Value>, book: &Book) -> bool {
     let catalog = &book.index;
-    let mut trail = book.dir;
-    while trail != ROOT && catalog.info(trail).parent != parent {
-        trail = catalog.info(trail).parent;
+    let mut route = std::collections::HashMap::new();
+    let mut id = book.dir;
+    while id != ROOT {
+        let parent = catalog.info(id).parent;
+        route.insert(parent, id);
+        id = parent;
     }
-    let ids = catalog.children(parent);
-    let mut folders = ids.iter().copied().filter(|&id| catalog.is_dir(id));
-    let mut visible: Vec<_> = folders.by_ref().take(96).collect();
-    let mut truncated = folders.any(|id| id != trail);
-    if trail != ROOT && !visible.contains(&trail) {
-        visible.push(trail);
-    }
-    visible.sort_by_cached_key(|&id| catalog.name(id).to_lowercase());
-    for id in visible {
-        if *left == 0 && trail != id {
-            truncated = true;
-            continue;
-        }
-        *left = left.saturating_sub(1);
-        let open = book
-            .branches
-            .get(&catalog.relative(id))
-            .copied()
-            .unwrap_or(id == trail);
-        let branch = catalog.children(id).iter().any(|&i| catalog.is_dir(i));
-        let mut row = node(
-            "enter",
-            id,
-            catalog.name(id),
-            "",
-            "folder",
-            id == book.dir,
-            true,
-        );
-        row["indent"] = json!(format!("indent{}", depth.min(8)));
-        row["branch"] = json!(branch);
-        row["branchPath"] = if catalog.format == Format::Folder {
-            json!(catalog.location.join(catalog.name(id)))
-        } else {
-            json!(format!("{}!/{}", book.address(), catalog.relative(id)))
-        };
-        row["open"] = json!(open && branch);
-        tree.push(row);
-        if branch && open {
-            if trail == id && *left == 0 {
-                *left = 1;
+    // Keep only one cursor per open ancestor, even for very deep archives.
+    let mut left = book.tree_limit;
+    let mut more = false;
+    let mut stack = Vec::new();
+    let mut parent = ROOT;
+    loop {
+        let dirs = book.directories(parent);
+        let focus = route
+            .get(&parent)
+            .and_then(|id| dirs.iter().position(|d| d == id));
+        let range = tree::window(dirs.len(), focus, left);
+        more |= range.len() < dirs.len();
+        stack.push((dirs, range, focus));
+        loop {
+            let depth = stack.len();
+            let Some((dirs, range, focus)) = stack.last_mut() else {
+                return more;
+            };
+            if left == 0 && range.start < range.end {
+                if let Some(pos) = focus.filter(|pos| range.contains(pos)) {
+                    more |= range.len() > 1;
+                    *range = pos..pos + 1;
+                } else {
+                    more = true;
+                    *range = 0..0;
+                }
             }
-            truncated |= book_tree(tree, book, id, depth + 1, left);
+            let Some(pos) = range.next() else {
+                stack.pop();
+                continue;
+            };
+            left = left.saturating_sub(1);
+            let id = dirs[pos];
+            let path = catalog.relative(id);
+            let branch = catalog.children(id).iter().any(|&i| catalog.is_dir(i));
+            let open = branch
+                && book
+                    .branches
+                    .get(&path)
+                    .copied()
+                    .unwrap_or(Some(pos) == *focus);
+            let mut row = node(
+                "enter",
+                id,
+                catalog.name(id),
+                "",
+                "folder",
+                id == book.dir,
+                true,
+            );
+            row["indent"] = json!(format!("indent{}", depth.min(8)));
+            row["branch"] = json!(branch);
+            row["branchPath"] = if catalog.format == Format::Folder {
+                json!(catalog.location.join(&path))
+            } else {
+                json!(format!("{}!/{path}", book.address()))
+            };
+            row["open"] = json!(open);
+            tree.push(row);
+            if open {
+                parent = id;
+                break;
+            }
         }
     }
-    truncated
 }
 
 impl Book {
     fn visible_rows(&self) -> Vec<Value> {
         GlideSource::from(self).rows(self.start, self.limit)
+    }
+}
+
+/// Separate from the scroll layer, which only needs names and order.
+#[derive(Clone)]
+pub struct TileSource {
+    index: Arc<Catalog>,
+    listing: Option<Arc<Listing>>,
+    draft: Option<Arc<Draft>>,
+    password: String,
+}
+impl From<&Book> for TileSource {
+    fn from(b: &Book) -> Self {
+        Self {
+            index: b.index.clone(),
+            listing: b.listing.clone(),
+            draft: b.draft.clone(),
+            password: b.password.clone(),
+        }
+    }
+}
+impl TileSource {
+    pub fn same_content(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.index, &other.index)
+            && self.password == other.password
+            && match (&self.draft, &other.draft) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+    pub fn picture(&self, id: usize) -> Option<Preview> {
+        if id >= self.index.len() || icon(self.index.name(id), self.index.is_dir(id)) != "picture" {
+            return None;
+        }
+        Some(Preview {
+            id,
+            position: 0,
+            album: None,
+            catalog: self.index.clone(),
+            password: self.password.clone(),
+            draft: self.draft.clone(),
+            record: self.listing.as_ref().and_then(|l| l.list.get(id)).cloned(),
+        })
     }
 }
 
@@ -248,7 +336,9 @@ impl GlideSource {
                     item["name"] =
                         json!(r.summary().split_whitespace().collect::<Vec<_>>().join(" "));
                 }
-                if r.is_reference() {
+                if r.unresolved() {
+                    item["type"] = json!("引用已失效");
+                } else if r.is_reference() {
                     item["type"] = json!(format!(
                         "{} · 引用",
                         item["type"].as_str().unwrap_or_default()
@@ -272,8 +362,10 @@ impl Session {
             view["rows"] = Value::Array(b.visible_rows());
         }
         Frame {
+            local_children: None,
             edit_probe: None,
             glide: None,
+            tiles: None,
             view,
             preview: None,
             external: None,
@@ -354,7 +446,7 @@ impl Session {
                 root["branch"] = json!(t.index.children(ROOT).iter().any(|&id| t.index.is_dir(id)));
                 tree.push(root);
                 if open {
-                    tree_truncated |= book_tree(&mut tree, t, ROOT, 1, &mut 192);
+                    tree_truncated |= book_tree(&mut tree, t);
                 }
             }
         } else if !home {
@@ -518,8 +610,17 @@ impl Session {
             v["kind"] = json!(c.format.label());
             v["dirty"] = json!(b.dirty);
             v["locked"] = json!(archive && b.locked);
-            if archive && let Some(copy) = &b.external_edit {
+            if archive && let Some(copy) = b.focused_copy() {
+                v["editCopies"] =
+                    Value::Array(b.external_edits.iter().map(|c| c.view(b)).collect());
                 v["editCopy"] = copy.view(b);
+                if b.external_edits.len() > 1 {
+                    v["editTicket"] = json!(b.edit_ticket());
+                }
+                v["reuseEdit"] = json!(
+                    b.selected_one()
+                        .is_ok_and(|id| v["editCopy"]["member"] == b.index.relative(id))
+                );
             }
             v["options"] = json!(archive && !b.locked);
             v["draft"] = json!(archive && !c.location.is_absolute());
@@ -570,6 +671,9 @@ impl Session {
             if let Ok(id) = b.selected_one() {
                 v["name"] = json!(c.name(id));
                 v["previewTitle"] = v["name"].clone();
+                v["canOpenFile"] = json!(
+                    !c.is_dir(id) && Session::check_external_type(Path::new(c.name(id))).is_ok()
+                );
                 v["mtime"] = json!(c.info(id).modified);
                 let type_name = if c.is_dir(id) {
                     "文件夹".to_string()
@@ -594,7 +698,26 @@ impl Session {
                 v["previewInfo"] = json!(type_name);
                 v["previewSize"] = json!(bytes(c.size(id)));
                 if !c.is_dir(id) {
+                    let mut album = None;
+                    let mut position = 0;
+                    if self.album_requested && icon(c.name(id), false) == "picture" {
+                        let ids: Vec<_> = b
+                            .order
+                            .iter()
+                            .copied()
+                            .filter(|&i| icon(c.name(i), c.is_dir(i)) == "picture")
+                            .collect();
+                        if let Some(pos) = ids.iter().position(|&i| i == id) {
+                            position = pos;
+                            album = Some(Arc::new(Album {
+                                ids,
+                                listing: b.listing.clone(),
+                            }));
+                        }
+                    }
                     preview = Some(Preview {
+                        album,
+                        position,
                         record: b.listing.as_ref().and_then(|l| l.list.get(id)).cloned(),
                         catalog: c.clone(),
                         draft: b.draft.clone(),
@@ -634,7 +757,9 @@ impl Session {
                 } else if let Ok(id) = b.selected_one() {
                     let r = &l.list[id];
                     v["clipFormat"] = json!(r.format());
-                    v["previewInfo"] = json!(if r.is_reference() {
+                    v["previewInfo"] = json!(if r.unresolved() {
+                        "引用已失效"
+                    } else if r.is_reference() {
                         "引用 · 原文件"
                     } else if l.spec.history() {
                         r.format()
@@ -713,17 +838,20 @@ impl Session {
         v["crumbs"] = Value::Array(crumbs);
         v["pairs"] = Value::Array(pairs);
         v["rows"] = Value::Array(rows);
-        if tree_truncated && v["status"] == "" {
+        v["MoreDirs"] =
+            json!(tree_truncated && self.active().is_some_and(|b| b.tree_limit < tree::MAX_ROWS));
+        if tree_truncated && v["MoreDirs"] != true && v["status"] == "" {
             v["status"] = json!("目录树仅显示部分文件夹，可在文件列表中查看其余文件夹");
         }
         v["tree"] = Value::Array(tree);
         Frame {
-            edit_probe: self
+            local_children: self
                 .active()
-                .filter(|_| archive)
-                .and_then(|b| b.external_edit.as_ref())
-                .map(|copy| copy.probe()),
+                .filter(|_| pinned || matches!(self.place, Place::Folder(_)))
+                .map(Book::local_children),
+            edit_probe: self.active().filter(|_| archive).and_then(Book::edit_probe),
             glide: self.active().map(GlideSource::from),
+            tiles: self.active().map(TileSource::from),
             view: v,
             preview,
             external: self.open_external.clone(),
@@ -738,15 +866,24 @@ mod tree_tests {
     #[test]
     fn tree_reports_omitted_siblings_and_keeps_current_folder() -> Result<()> {
         let tmp = tempfile::tempdir()?;
-        for n in 0..98 {
+        for n in 0..250 {
             std::fs::create_dir(tmp.path().join(n.to_string()))?;
         }
         let index = Catalog::open(tmp.path(), "", &Cancel::default())?;
         let mut book = Book::new(1, index, String::new())?;
-        book.dir = book.index.children(ROOT)[97];
+        book.dir = book.index.directory("249").unwrap();
         let mut tree = Vec::new();
-        assert!(book_tree(&mut tree, &book, ROOT, 1, &mut 192));
-        assert_eq!(tree.len(), 97);
+        assert!(book_tree(&mut tree, &book));
+        assert_eq!(tree.len(), 120);
+        assert_eq!(tree[0]["name"], "130");
+        book.tree_limit += 120;
+        tree.clear();
+        assert!(book_tree(&mut tree, &book));
+        assert_eq!(tree.len(), 240);
+        book.tree_limit += 120;
+        tree.clear();
+        assert!(!book_tree(&mut tree, &book));
+        assert_eq!(tree.len(), 250);
         assert!(tree.iter().any(|r| r["active"] == true));
         Ok(())
     }

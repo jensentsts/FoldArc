@@ -299,6 +299,9 @@ impl Window {
         if value != old {
             self.cfg[key] = serde_json::json!(value);
             self.layout()?;
+            if key == "SideWidth" {
+                self.fit_after_layout();
+            }
         }
         Ok(())
     }

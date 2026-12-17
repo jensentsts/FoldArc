@@ -135,6 +135,8 @@ table! {
     gh_img_view_set_preview(H,H,*const c_void,u32,u32,u32);
     gh_img_view_clear(H);
     gh_img_view_fit(H);
+    gh_img_view_set_rotation(H,i32);
+    gh_img_view_get_rotation(H)->i32;
     gh_img_view_reset(H);
     gh_img_view_get_zoom(H)->f32;
     gh_img_view_set_zoom(H,f32);

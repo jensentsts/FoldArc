@@ -21,11 +21,27 @@ pub fn child() -> Result<()> {
     let pkg = u32::from_le_bytes(head[..4].try_into()?) as usize;
     let len = u32::from_le_bytes(head[4..].try_into()?) as usize;
     if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("pdf")) {
-        if pkg != 4 || len > super::worker::pdf::LIMIT {
+        if !matches!(pkg, 4 | 5) || len > super::worker::pdf::LIMIT || pkg == 5 && len > CAP {
             return Err("PDF 数据过大".into());
         }
         let mut number = [0; 4];
         stdin.read_exact(&mut number)?;
+        if pkg == 5 {
+            let mut kind = [0];
+            stdin.read_exact(&mut kind)?;
+            let mut bytes = vec![0; len];
+            stdin.read_exact(&mut bytes)?;
+            let sheet =
+                super::providers::office::render(kind[0], &bytes, u32::from_le_bytes(number))?;
+            let mut out = io::stdout().lock();
+            for n in [sheet.w, sheet.h, sheet.count] {
+                out.write_all(&n.to_le_bytes())?;
+            }
+            out.write_all(&sheet.pixels)?;
+            // Only the worksheet provider adds a bounded UTF-8 caption.
+            out.write_all(sheet.sheet.as_bytes())?;
+            return Ok(());
+        }
         let mut bytes = vec![0; len];
         stdin.read_exact(&mut bytes)?;
         let Content::Image { w, h, pixels, pdf } = super::worker::pdf::render_local(
@@ -84,7 +100,7 @@ pub(super) fn pipe(
     let result = (|| -> Result<Vec<u8>> {
         let mut writer = proc.stdin.take().ok_or("无法连接预览输入")?;
         let mut reader = proc.stdout.take().ok_or("无法连接预览输出")?.take(if pdf {
-            1600 * 1600 * 4 + 13
+            1600 * 1600 * 4 + 13 + 400
         } else {
             MAX_RESULT + 1
         });

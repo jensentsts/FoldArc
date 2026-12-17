@@ -13,6 +13,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod go_import;
+pub use go_import::GoImportReport;
+
 const MAX_ENTRIES: usize = 512;
 const MAX_OBJECTS: usize = 50000;
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +49,8 @@ struct Meta {
 pub struct Record {
     meta: Meta,
     base: PathBuf,
+    // View-only state, never written back to the private receipt.
+    observed: Option<Observation>,
 }
 #[derive(Clone, Debug)]
 pub struct Listing {
@@ -82,13 +87,19 @@ fn real_dir(p: &Path) -> Result<()> {
 }
 #[cfg(windows)]
 fn identity(p: &Path) -> Result<String> {
-    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::*;
     let file = File::options()
         .access_mode(FILE_READ_ATTRIBUTES)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .open(p)?;
+    handle_identity(&file)
+}
+#[cfg(windows)]
+fn handle_identity(file: &File) -> Result<String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::*;
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
         || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
@@ -107,21 +118,46 @@ fn identity(p: &Path) -> Result<String> {
 }
 #[cfg(unix)]
 fn identity(p: &Path) -> Result<String> {
+    Ok(unix_identity(&ordinary(p)?))
+}
+#[cfg(unix)]
+fn handle_identity(file: &File) -> Result<String> {
+    Ok(unix_identity(&file.metadata()?))
+}
+#[cfg(unix)]
+fn unix_identity(m: &fs::Metadata) -> String {
     use std::os::unix::fs::MetadataExt;
-    let m = ordinary(p)?;
-    Ok(format!("{}:{}:{:?}", m.dev(), m.ino(), m.created().ok()))
+    format!("{}:{}:{:?}", m.dev(), m.ino(), m.created().ok())
 }
 #[cfg(not(any(unix, windows)))]
 fn identity(_: &Path) -> Result<String> {
     Err("当前平台不支持引用".into())
 }
 
+#[cfg(not(any(unix, windows)))]
+fn handle_identity(_: &File) -> Result<String> {
+    Err("当前平台不支持引用".into())
+}
+
+#[derive(Clone, Debug)]
+enum Observation {
+    Available { path: PathBuf, bytes: u64 },
+    Unresolved,
+}
+
+const RENAME_SCAN: usize = 1024;
+
 impl Reference {
+    fn inspect(&self, path: &Path, dir: bool) -> Option<u64> {
+        let meta = ordinary(path).ok()?;
+        (meta.is_dir() == dir && identity(path).ok()? == self.identity).then_some(if dir {
+            0
+        } else {
+            meta.len()
+        })
+    }
     fn resolve(&self, dir: bool) -> Result<PathBuf> {
-        let matches = |p: &Path| {
-            ordinary(p).is_ok_and(|m| m.is_dir() == dir)
-                && identity(p).is_ok_and(|s| s == self.identity)
-        };
+        let matches = |p: &Path| self.inspect(p, dir).is_some();
         if !self.path.is_absolute() {
             return Err("引用不是绝对路径".into());
         }
@@ -131,7 +167,7 @@ impl Reference {
         if let Some(parent) = self.path.parent()
             && let Ok(list) = fs::read_dir(parent)
         {
-            for entry in list.take(1024).flatten() {
+            for entry in list.take(RENAME_SCAN).flatten() {
                 if matches(&entry.path()) {
                     return Ok(entry.path());
                 }
@@ -167,8 +203,24 @@ impl Record {
     pub fn is_dir(&self) -> bool {
         self.meta.dir
     }
+    pub fn unresolved(&self) -> bool {
+        matches!(self.observed, Some(Observation::Unresolved))
+    }
+    fn display_bytes(&self) -> u64 {
+        match &self.observed {
+            Some(Observation::Available { bytes, .. }) => *bytes,
+            Some(Observation::Unresolved) => 0,
+            None => self.meta.bytes,
+        }
+    }
     pub fn source(&self) -> Result<PathBuf> {
         if let Some(reference) = &self.meta.link {
+            if let Some(Observation::Available { path, .. }) = &self.observed
+                && path != &reference.path
+                && reference.inspect(path, self.meta.dir).is_some()
+            {
+                return Ok(path.clone());
+            }
             return reference.resolve(self.meta.dir);
         }
         real_dir(&self.base)?;
@@ -186,7 +238,15 @@ impl Record {
         c.check()?;
         let path = self.source()?;
         let mut buf = Vec::new();
-        File::open(path)?.take(max as u64).read_to_end(&mut buf)?;
+        let file = File::open(path)?;
+        // The path can change between resolution and open. Check the actual
+        // handle before reading even the first byte of a replacement.
+        if let Some(link) = &self.meta.link
+            && handle_identity(&file)? != link.identity
+        {
+            return Err("原文件已移动、删除或替换，请重新放入".into());
+        }
+        file.take(max as u64).read_to_end(&mut buf)?;
         c.check()?;
         Ok(buf)
     }
@@ -205,12 +265,60 @@ impl Record {
 }
 
 impl Listing {
+    // Only an explicitly opened shelf inspects external files. Quota checks,
+    // package installation and metadata enumeration remain local to the store.
+    pub(crate) fn observe_references(&mut self, cancel: &Cancel) -> Result<()> {
+        use std::collections::HashMap;
+        let mut scans = HashMap::<PathBuf, HashMap<String, PathBuf>>::new();
+        let mut left = RENAME_SCAN;
+        for record in &mut self.list {
+            let Some(link) = &record.meta.link else {
+                continue;
+            };
+            cancel.check()?;
+            let dir = record.meta.dir;
+            record.observed = Some(Observation::Unresolved);
+            if let Some(bytes) = link.inspect(&link.path, dir) {
+                record.observed = Some(Observation::Available {
+                    path: link.path.clone(),
+                    bytes,
+                });
+                continue;
+            }
+            let Some(parent) = link.path.parent() else {
+                continue;
+            };
+            if left > 0 && !scans.contains_key(parent) {
+                let known = scans.entry(parent.to_owned()).or_default();
+                if let Ok(entries) = fs::read_dir(parent) {
+                    for entry in entries.take(left) {
+                        cancel.check()?;
+                        left -= 1;
+                        let Ok(entry) = entry else { continue };
+                        let path = entry.path();
+                        if let Ok(key) = identity(&path) {
+                            known.insert(key, path);
+                        }
+                    }
+                }
+            }
+            if let Some(path) = scans.get(parent).and_then(|m| m.get(&link.identity))
+                && let Some(bytes) = link.inspect(path, dir)
+            {
+                record.observed = Some(Observation::Available {
+                    path: path.clone(),
+                    bytes,
+                });
+            }
+        }
+        Ok(())
+    }
     pub fn catalog(&self) -> Result<Catalog> {
         Catalog::collection(
             &self.spec.root,
             self.list
                 .iter()
-                .map(|r| (r.name(), r.is_dir(), r.meta.bytes, r.created())),
+                .map(|r| (r.name(), r.is_dir(), r.display_bytes(), r.created())),
         )
     }
     pub fn entry(&self, id: usize) -> Result<&Record> {
@@ -281,7 +389,13 @@ impl Shelf {
                 let m: Meta = serde_json::from_slice(&fs::read(&path)?)?;
                 component(&m.name)?;
                 component(&m.leaf)?;
-                if m.link.is_some() && self.id != "station" {
+                if let Some(link) = &m.link
+                    && (self.id != "station"
+                        || !link.path.is_absolute()
+                        || link.identity.is_empty()
+                        || link.path.starts_with(&self.root)
+                        || self.root.starts_with(&link.path))
+                {
                     return Err("当前收集区不允许外部引用".into());
                 }
                 Ok(m)
@@ -291,7 +405,11 @@ impl Shelf {
                     if meta.link.is_none() {
                         out.usage = out.usage.saturating_add(meta.bytes);
                     }
-                    out.list.push(Record { meta, base });
+                    out.list.push(Record {
+                        meta,
+                        base,
+                        observed: None,
+                    });
                 }
                 Err(_) => out.broken += 1,
             }
@@ -302,8 +420,11 @@ impl Shelf {
     fn reclaim(&self, requested: u64) -> Result<u64> {
         let mut listing = self.list()?;
         let cutoff = now().saturating_sub(u64::from(self.days) * 86400);
+        listing
+            .list
+            .sort_by_cached_key(|r| std::cmp::Reverse(r.retained_since()));
         while let Some(item) = listing.list.last() {
-            if item.created() >= cutoff
+            if item.retained_since() >= cutoff
                 && (!self.history()
                     || listing.list.len() < MAX_ENTRIES
                         && listing.usage.saturating_add(requested) <= self.limit())

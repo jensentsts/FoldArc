@@ -31,13 +31,14 @@ impl Session {
         Ok(paths)
     }
 
-    pub(super) fn load_shelf(&mut self, key: &str, keep: bool) -> Result<()> {
+    pub(super) fn load_shelf(&mut self, key: &str, keep: bool, cancel: &Cancel) -> Result<()> {
         let spec = self
             .providers
             .iter()
             .find(|s| s.id == key)
             .ok_or("此插件已关闭或卸载")?;
-        let listing = spec.list()?;
+        let mut listing = spec.list()?;
+        listing.observe_references(cancel)?;
         let mut b = Book::new(0, listing.catalog()?, String::new())?;
         b.listing = Some(Arc::new(listing));
         b.locked = false;
@@ -111,7 +112,7 @@ impl Session {
             )?;
             self.status = "已加入剪切板历史".into();
             if matches!(&self.place, Place::Shelf(id) if id == key) {
-                self.load_shelf(key, true)?;
+                self.load_shelf(key, true, c)?;
             }
             return Ok(());
         }
@@ -141,7 +142,7 @@ impl Session {
         let count = spec.import(&paths, volatile, c)?;
         self.status = format!("已放入{}  ·  {count} 项", spec.name);
         if matches!(&self.place,Place::Shelf(id) if id==key) {
-            self.load_shelf(key, true)?;
+            self.load_shelf(key, true, c)?;
         }
         Ok(())
     }

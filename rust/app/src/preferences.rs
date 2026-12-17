@@ -28,6 +28,9 @@ pub fn defaults() -> Value {
         "Documents":true,"Engineering":true,"KiCad":true,"TempRoot":"",
         "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
         "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true});
+    cfg["InternalViewer"] = json!(false);
+    cfg["Loop"] = json!(true);
+    cfg["Prefetch"] = json!(true);
     cfg["ColumnOrder"] = json!([0, 1, 2, 3, 4, 5]);
     cfg["ColumnWidths"] = json!([0, 0, 0, 0, 0, 0]);
     cfg

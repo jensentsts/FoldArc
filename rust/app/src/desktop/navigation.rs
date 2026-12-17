@@ -237,7 +237,10 @@ impl Window {
             self.is("local"),
         ];
         let locale = self.locale();
-        let title = self.get("title");
+        let title = self
+            .gallery
+            .as_ref()
+            .map_or_else(|| self.get("title"), |g| g.filename());
         let key = format!("{flags:?}{locale}{title}");
         if *self.caption_state.borrow() == key {
             return;
@@ -389,6 +392,21 @@ impl Window {
         let key = msg.wParam as u16;
         if key == VK_ESCAPE && self.expanded {
             self.command(Command::new("collapsePeek"))?;
+            return Ok(true);
+        }
+        if self.expanded && !down(VK_CONTROL) && !down(VK_MENU) {
+            let to = match key {
+                VK_LEFT | VK_UP | VK_PRIOR => 0,
+                VK_RIGHT | VK_DOWN | VK_NEXT => 1,
+                VK_HOME => 2,
+                VK_END => 3,
+                0x52 if self.gallery.is_some() => {
+                    self.rotate_photo()?;
+                    return Ok(true);
+                }
+                _ => return Ok(false),
+            };
+            self.step_photo(to)?;
             return Ok(true);
         }
         if self.is("computer") || self.is("desk") {

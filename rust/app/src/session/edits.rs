@@ -15,6 +15,8 @@ type Hash = [u8; 32];
 pub(super) struct Copy {
     file: PathBuf,
     member: String,
+    reopened: bool,
+    missing: bool,
     catalog: Arc<Catalog>,
     initial: Hash,
     reviewed: Option<Hash>,
@@ -132,6 +134,7 @@ fn retire(file: File, path: &Path) -> Result<()> {
 /// Read-only background observation. Never carries a draft or a live handle.
 #[derive(Clone)]
 pub struct EditProbe {
+    others: Vec<EditProbe>,
     path: PathBuf,
     initial: Hash,
     reviewed: Option<Hash>,
@@ -143,9 +146,21 @@ pub struct EditReview {
     digest: Hash,
 }
 
+impl EditReview {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 pub type Stamp = (u64, std::time::SystemTime);
 
 impl EditProbe {
+    pub fn into_group(mut self) -> Vec<Self> {
+        let mut rest = std::mem::take(&mut self.others);
+        rest.insert(0, self);
+        rest
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -210,10 +225,20 @@ impl EditProbe {
 impl Copy {
     pub(super) fn probe(&self) -> EditProbe {
         EditProbe {
+            others: Vec::new(),
             path: self.file.clone(),
             initial: self.initial,
             reviewed: self.reviewed,
         }
+    }
+
+    fn review(&mut self, cancel: &Cancel) -> Result<()> {
+        self.reviewed = inspect(&self.file, &mut std::io::sink(), cancel)
+            .ok()
+            .map(|(_, h)| h);
+        cancel.check()?;
+        self.missing = self.reviewed.is_none() && matches!(self.file.try_exists(), Ok(false));
+        Ok(())
     }
 
     fn verified(&self, output: &mut impl Write, changed: bool, cancel: &Cancel) -> Result<File> {
@@ -227,20 +252,120 @@ impl Copy {
     }
 
     pub(super) fn view(&self, b: &Book) -> serde_json::Value {
-        serde_json::json!({"path":self.file,"blocked":self.reviewed.is_none(),
+        serde_json::json!({"path":self.file,"member":self.member,"missing":self.missing,"blocked":self.reviewed.is_none(),
             "conflict":!Arc::ptr_eq(&b.index,&self.catalog),"changed":self.reviewed.is_some_and(|h| h!=self.initial)})
     }
 }
 
 impl Book {
+    // The selected member takes priority. A selection outside the pending
+    // copies still permits review, including when a member was renamed.
+    pub(super) fn focused_copy(&self) -> Option<&Copy> {
+        let pending = &self.external_edits;
+        if pending.is_empty() {
+            return None;
+        }
+        self.selected_one()
+            .ok()
+            .and_then(|id| {
+                let member = self.index.relative(id);
+                pending.iter().find(|c| c.member == member)
+            })
+            .or_else(|| pending.first())
+    }
+    pub(super) fn edit_probe(&self) -> Option<EditProbe> {
+        let mut first = self.focused_copy()?.probe();
+        first.others = self
+            .external_edits
+            .iter()
+            .filter(|c| c.file != first.path)
+            .map(Copy::probe)
+            .collect();
+        Some(first)
+    }
+    // Bind a dialog to both the exact member set and the reviewed versions.
+    // A response from a different tab or an earlier review cannot authorize
+    // a newer working copy.
+    pub(super) fn edit_ticket(&self) -> String {
+        let mut hash = Sha256::new();
+        for copy in &self.external_edits {
+            let path = copy.file.as_os_str().as_encoded_bytes();
+            hash.update(path.len().to_le_bytes());
+            hash.update(path);
+            hash.update(copy.initial);
+            hash.update([u8::from(copy.reviewed.is_some()), u8::from(copy.missing)]);
+            if let Some(h) = copy.reviewed {
+                hash.update(h)
+            }
+        }
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, hash.finalize())
+    }
+
+    fn review_all(&mut self, cancel: &Cancel) -> Result<()> {
+        for copy in &mut self.external_edits {
+            cancel.check()?;
+            copy.review(cancel)?;
+        }
+        Ok(())
+    }
+
+    fn finish_all(&mut self, apply: bool, cancel: &Cancel) -> Result<bool> {
+        let mut locked = Vec::new();
+        let mut staged = Vec::new();
+        for copy in &self.external_edits {
+            cancel.check()?;
+            let changed = copy.reviewed.is_some_and(|h| h != copy.initial);
+            if changed {
+                if !apply || !Arc::ptr_eq(&copy.catalog, &self.index) {
+                    return Err("草稿已变化，请另存或保留副本".into());
+                }
+                let dir = cache::work(Kind::Preview)?;
+                let path = dir
+                    .path()
+                    .join(copy.file.file_name().ok_or("缓存路径无效")?);
+                let mut out = File::create_new(&path)?;
+                locked.push(copy.verified(&mut out, true, cancel)?);
+                out.sync_all()?;
+                staged.push((copy.member.clone(), path, dir));
+            } else {
+                locked.push(copy.verified(&mut std::io::sink(), false, cancel)?);
+            }
+        }
+        if apply && staged.is_empty() {
+            return Err("副本已变化，请重新检查".into());
+        }
+        // Session::apply executes against a detached transaction. Until
+        // refresh_draft succeeds, no original working file has been retired.
+        for (member, path, dir) in staged {
+            cancel.check()?;
+            let draft = self.editable()?;
+            draft.remove(std::slice::from_ref(&member));
+            draft.add(member.rsplit_once('/').map_or("", |p| p.0), &[path], cancel)?;
+            self.snapshots.push(Arc::new(dir));
+        }
+        if apply {
+            self.refresh_draft()?;
+        }
+        cancel.check()?;
+        // Cleanup is post-commit. Never roll back a complete draft after
+        // deleting even one reviewed copy. Keep failed removals tracked.
+        for (copy, file) in std::mem::take(&mut self.external_edits)
+            .into_iter()
+            .zip(locked)
+        {
+            if retire(file, &copy.file).is_err() {
+                self.external_edits.push(copy);
+            }
+        }
+        Ok(self.external_edits.is_empty())
+    }
     pub(super) fn require_review(&self) -> Result<()> {
-        if self.external_edit.is_some() {
+        if !self.external_edits.is_empty() {
             return Err("请先检查修改（Ctrl+Shift+E）".into());
         }
         Ok(())
     }
-    fn start_edit(&mut self, cancel: &Cancel) -> Result<PathBuf> {
-        self.require_review()?;
+    fn start_edit(&mut self, cancel: &Cancel, allow_plaintext: bool) -> Result<PathBuf> {
         if self.locked || self.draft.is_none() {
             return Err("当前为只读，请先解锁".into());
         }
@@ -251,15 +376,32 @@ impl Book {
         if self.index.size(id) > LIMIT {
             return Err("编辑副本不能超过 512 MiB".into());
         }
+        let member = self.index.relative(id);
+        if let Some(copy) = self.external_edits.iter_mut().find(|c| c.member == member) {
+            if !Arc::ptr_eq(&copy.catalog, &self.index) {
+                return Err("草稿已变化，请另存或保留副本".into());
+            }
+            regular(copy.file.parent().ok_or("缓存路径无效")?, true)?;
+            regular(&copy.file, false).map_err(|_| "编辑副本不可用，请检查修改")?;
+            copy.missing = false;
+            copy.reopened = true;
+            copy.reviewed = None;
+            return Ok(copy.file.clone());
+        }
+        if self.encrypted_member.is_some() && !allow_plaintext {
+            return Err("编辑副本会以明文存入临时目录。".into());
+        }
         let dir = cache::work(Kind::Preview)?;
         let file = dir.path().join(leaf);
         self.export_file(id, &file, cancel)?;
         let (_, initial) = inspect(&file, &mut std::io::sink(), cancel)?;
         // Persist across shutdown/crashes. Only an explicit review retires it.
         let _ = dir.keep();
-        self.external_edit = Some(Copy {
+        self.external_edits.push(Copy {
             file: file.clone(),
-            member: self.index.relative(id),
+            member,
+            reopened: false,
+            missing: false,
             catalog: self.index.clone(),
             initial,
             reviewed: None,
@@ -272,17 +414,8 @@ impl Session {
     pub(super) fn copy_roots(&self) -> String {
         self.tabs
             .iter()
-            .filter_map(|t| {
-                Some(
-                    t.external_edit
-                        .as_ref()?
-                        .file
-                        .parent()?
-                        .parent()?
-                        .display()
-                        .to_string(),
-                )
-            })
+            .flat_map(|t| &t.external_edits)
+            .filter_map(|copy| Some(copy.file.parent()?.parent()?.display().to_string()))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>()
@@ -294,11 +427,69 @@ impl Session {
         }
         let b = self.book()?;
         if cmd.op == "externalEdit" {
-            self.open_external = Some(b.start_edit(cancel)?);
+            self.open_external = Some(b.start_edit(cancel, cmd.allow_plaintext)?);
             self.status = "保存并关闭文档后，请检查修改（Ctrl+Shift+E）".into();
             return Ok(());
         }
-        let mut copy = b.external_edit.take().ok_or("没有待检查的编辑副本")?;
+        if matches!(
+            cmd.op.as_str(),
+            "reviewEdits" | "applyEdits" | "cleanEdits" | "keepEdits"
+        ) {
+            if b.external_edits.len() < 2 {
+                return Err("没有待检查的编辑副本".into());
+            }
+            if cmd.op == "reviewEdits" {
+                return b.review_all(cancel);
+            }
+            if cmd.value != b.edit_ticket() {
+                return Err("副本已变化，请重新检查".into());
+            }
+            if cmd.op == "keepEdits" {
+                let root = b
+                    .external_edits
+                    .iter()
+                    .find_map(|c| c.file.parent()?.parent())
+                    .map(Path::to_path_buf);
+                b.external_edits.clear();
+                self.open_external = root.filter(|dir| regular(dir, true).is_ok());
+                self.status = "编辑副本已保留".into();
+                return Ok(());
+            }
+            let apply = cmd.op == "applyEdits";
+            self.status = if !b.finish_all(apply, cancel)? {
+                "请先检查修改（Ctrl+Shift+E）"
+            } else if apply {
+                "已写入草稿，请保存压缩包"
+            } else {
+                "已清理编辑副本"
+            }
+            .into();
+            return Ok(());
+        }
+        // A response belongs to the exact copy shown in the dialog. Never
+        // substitute another tab's selection for a late editor observation.
+        let target = if cmd.op == "launchFailed"
+            && let Some(path) = cmd.paths.first()
+        {
+            path.as_path()
+        } else if let Some(r) = &cmd.edit_review {
+            r.path()
+        } else if !cmd.value.is_empty()
+            && matches!(
+                cmd.op.as_str(),
+                "reviewEdit" | "applyEdit" | "keepEdit" | "cleanEdit" | "exportEdit"
+            )
+        {
+            Path::new(&cmd.value)
+        } else {
+            &b.focused_copy().ok_or("没有待检查的编辑副本")?.file
+        };
+        let pos = b
+            .external_edits
+            .iter()
+            .position(|c| c.file == target)
+            .ok_or("没有待检查的编辑副本")?;
+        let mut copy = b.external_edits.remove(pos);
         let path = &copy.file;
         if let Some(review) = cmd.edit_review {
             if &review.path != path || review.digest == copy.initial {
@@ -309,25 +500,30 @@ impl Session {
         }
         match cmd.op.as_str() {
             "reviewEdit" => {
-                copy.reviewed = inspect(path, &mut std::io::sink(), cancel)
-                    .ok()
-                    .map(|(_, h)| h);
-                cancel.check()?;
-                b.external_edit = Some(copy);
+                copy.review(cancel)?;
+                b.external_edits.insert(pos, copy);
             }
             "launchFailed" => {
-                if let Ok((file, h)) = inspect(path, &mut std::io::sink(), cancel)
+                if !copy.reopened
+                    && let Ok((file, h)) = inspect(path, &mut std::io::sink(), cancel)
                     && h == copy.initial
                     && retire(file, path).is_ok()
                 {
                     self.status = "系统未能打开此项目".into();
                 } else {
-                    b.external_edit = Some(copy);
+                    b.external_edits.insert(pos, copy);
                     self.status = "打开失败，请检查修改（Ctrl+Shift+E）".into();
                 }
             }
             "keepEdit" => {
-                self.open_external = path.parent().map(Path::to_path_buf);
+                if matches!(path.try_exists(), Ok(false)) {
+                    self.status = "找不到文件或文件夹".into();
+                    return Ok(());
+                }
+                self.open_external = path
+                    .parent()
+                    .filter(|dir| regular(dir, true).is_ok())
+                    .map(Path::to_path_buf);
                 self.status = format!("已保留副本 {}", path.display());
             }
             "cleanEdit" => {
@@ -349,6 +545,14 @@ impl Session {
                 draft.remove(std::slice::from_ref(&copy.member));
                 draft.add(parent, &[saved], cancel)?;
                 b.refresh_draft()?;
+                // Only this verified member changed. Rebase siblings from
+                // the same generation, never an already-conflicting copy.
+                for sibling in &mut b.external_edits {
+                    if Arc::ptr_eq(&sibling.catalog, &copy.catalog) && sibling.member != copy.member
+                    {
+                        sibling.catalog = b.index.clone();
+                    }
+                }
                 b.snapshots.push(Arc::new(snapshot));
                 retire(file, path)?;
                 self.status = "已写入草稿，请保存压缩包".into();

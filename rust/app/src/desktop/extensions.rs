@@ -64,12 +64,18 @@ impl Window {
             let formats = formats.join(" · ");
             row["more"] = json!(formats.len() > 48);
             row["formats"] = json!(formats);
-            row["output"] = json!(self.tr(if output == "text" {
+            row["output"] = json!(self.tr(if row["id"] == "documents" && row["full"] != true {
+                "版式与正文"
+            } else if output == "text" {
                 "文本预览"
             } else {
                 "图像预览"
             }));
-            row["limit"] = json!(format!("{} KiB", plugins::CAP / 1024));
+            row["limit"] = if row["full"] == true {
+                json!("32 MiB")
+            } else {
+                json!(format!("{} KiB", plugins::CAP / 1024))
+            };
             if toggle && row["removed"] != true {
                 options.push(row.clone());
             }
@@ -79,9 +85,24 @@ impl Window {
             let Some(ext) = p.extensions.first() else {
                 continue;
             };
-            let output = providers::kind(ext)?;
-            let row = json!({"id":p.id,"name":self.tr(p.name),"summary":self.tr(p.detail),
+            let grant = &self.grants[p.id];
+            let full = p.enabled(&self.cfg) && grant.allowed;
+            let output = if full { "rgba" } else { providers::kind(ext)? };
+            let mut row = json!({"id":p.id,"name":self.tr(p.name),"summary":self.tr(p.detail),
                 "on":p.enabled(&self.cfg),"removed":self.cfg[p.removed]});
+            if let Some(tool) = p.tool() {
+                row["tool"] = json!(tool);
+                row["full"] = json!(full);
+                if full {
+                    row["summary"] = json!(tool);
+                }
+                row["path"] = json!(if grant.path.is_empty() {
+                    self.tr("内置预览")
+                } else {
+                    &grant.path
+                });
+                row["pick"] = json!(self.tr(p.prompt()));
+            }
             add_preview(
                 row,
                 p.extensions
@@ -146,12 +167,86 @@ impl Window {
             },
         )
     }
+    fn set_converter(
+        &mut self,
+        p: &'static providers::Provider,
+        path: String,
+        allowed: bool,
+    ) -> Result<()> {
+        let grant = providers::converter::Grant { path, allowed };
+        p.save(&self.profile, &grant)?;
+        self.grants.insert(p.id, grant);
+        self.plugins_changed = true;
+        self.sync_plugins()
+    }
+
+    fn converter_action(&mut self, p: &'static providers::Provider, op: usize) -> Result<()> {
+        if self.section != 5
+            || !self.settings
+            || self.tool_panel != p.id
+            || !p.enabled(&self.cfg)
+            || p.tool().is_none()
+        {
+            return Err("无法识别此插件操作".into());
+        }
+        let grant = &self.grants[p.id];
+        match op {
+            3 => {
+                let paths = shell::converter_file(self.ui.hwnd, self.tr(p.prompt()), p.names())?;
+                if paths.is_empty() {
+                    return Ok(());
+                }
+                if paths.len() != 1 || !p.valid(&paths[0]) {
+                    return Err("请选择对应的预览程序".into());
+                }
+                self.set_converter(p, paths[0].to_string_lossy().into_owned(), false)
+            }
+            4 => {
+                let path = p.detect();
+                self.set_converter(
+                    p,
+                    path.as_ref()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    false,
+                )?;
+                if path.is_none() {
+                    return Err("未找到预览程序".into());
+                }
+                Ok(())
+            }
+            5 => self.set_converter(p, grant.path.clone(), false),
+            6 => {
+                if !p.valid(std::path::Path::new(&grant.path)) {
+                    return Err("未找到预览程序".into());
+                }
+                let selected = grant.clone();
+                self.ask("plugin", ["允许外部预览？", &grant.path.clone(),
+                    "该程序将读取完整文件（最多 32 MiB），以当前用户权限运行。请仅授权可信程序。"],
+                    ["允许", "", "", ""], move |w, which| {
+                        if which == 1 && w.settings && w.section == 5 && w.tool_panel == p.id
+                            && p.enabled(&w.cfg) && p.enabled(&foldarc::preferences::read(&w.profile))
+                            && p.grant(&w.profile) == selected {
+                            return w.set_converter(p, selected.path, true);
+                        }
+                        w.sync_plugins()
+                    })
+            }
+            _ => Err("无法识别此插件操作".into()),
+        }
+    }
+
     pub(super) fn plugin_action(&mut self, cmd: &Command) -> Result<()> {
         let key = cmd.value.as_str();
         let owner = self.ui.hwnd;
         let provider = providers::ITEMS.iter().find(|p| p.id == key);
         match cmd.op.as_str() {
             "pluginPref" if provider.is_some() || self.registry.get(key).is_ok() => {
+                if cmd.id >= 3
+                    && let Some(p) = provider
+                {
+                    return self.converter_action(p, cmd.id);
+                }
                 // Opening a details pane never changes a grant or starts a renderer.
                 if cmd.id == 2 {
                     let (name, formats) = if let Some(p) = provider {
@@ -163,6 +258,11 @@ impl Window {
                     return self.info(&name, &formats.to_ascii_uppercase(), "支持格式");
                 }
                 let active = cmd.id == 1 && provider.is_none_or(|p| self.cfg[p.removed] != true);
+                self.tool_panel = if active {
+                    key.to_string()
+                } else {
+                    String::new()
+                };
                 return self
                     .ui
                     .set(c"pluginDetail", &if active { json!(key) } else { json!(0) });
@@ -171,6 +271,9 @@ impl Window {
                 if let Some(p) = provider
                     && self.cfg[p.removed] != true =>
             {
+                if p.tool().is_some() && p.enabled(&self.cfg) {
+                    self.set_converter(p, self.grants[p.id].path.clone(), false)?;
+                }
                 self.cfg[p.option] = json!(!p.enabled(&self.cfg));
             }
             "removePlugin" if let Some(p) = provider => {
@@ -182,6 +285,9 @@ impl Window {
                         "可随时离线重新安装。",
                         "卸载",
                     );
+                }
+                if p.tool().is_some() {
+                    self.set_converter(p, String::new(), false)?;
                 }
                 self.cfg[p.removed] = json!(installed);
                 self.cfg[p.option] = json!(false);
@@ -252,6 +358,20 @@ impl Window {
                 };
                 self.cfg[key] = json!(cmd.id.min(max));
             }
+            "importHistory" if matches!(key, "station" | "clipboard") => {
+                if !self.providers().iter().any(|p| p.id == key) {
+                    return Err("请先启用此插件".into());
+                }
+                let title = if key == "station" {
+                    "选择旧版 station-v1 目录"
+                } else {
+                    "选择旧版 clipboard-v1 目录"
+                };
+                let Some(path) = shell::folder(owner, self.tr(title))? else {
+                    return Ok(());
+                };
+                return self.confirm_import(key, path);
+            }
             "pluginFolder" => {
                 let spec = self
                     .providers()
@@ -264,6 +384,7 @@ impl Window {
             _ => return Err("无法识别此插件操作".into()),
         }
         if matches!(cmd.op.as_str(), "removePlugin" | "reloadPlugins") {
+            self.tool_panel.clear();
             self.ui.set(c"pluginDetail", &0)?;
         }
         self.persist()?;
@@ -277,6 +398,11 @@ impl Window {
             self.show_release(0)?;
         }
         self.section = index;
+        if index == 5 {
+            for p in &providers::ITEMS {
+                self.grants.insert(p.id, p.grant(&self.profile));
+            }
+        }
         self.explorer_status()?;
         self.cache_sync()?;
         self.ui.set(c"tab", &index)?;
@@ -289,6 +415,116 @@ impl Window {
         self.demo_sync()
     }
 
+    fn confirm_import(&mut self, key: &str, path: PathBuf) -> Result<()> {
+        let key = key.to_owned();
+        let detail = path.to_string_lossy().into_owned();
+        let help = if key == "station" {
+            "只复制旧版存储中的文件，不导入引用。源目录保持不变。"
+        } else {
+            "只复制文本和图片，不恢复附加格式。源目录保持不变。"
+        };
+        self.ask(
+            "plugin",
+            ["导入旧版记录？", &detail, help],
+            ["导入", "", "", ""],
+            move |w, choice| {
+                if choice != 1 {
+                    return Ok(());
+                }
+                w.dispatch(Command {
+                    value: key,
+                    paths: vec![path],
+                    confirmed: true,
+                    ..Command::new("importHistory")
+                })
+            },
+        )
+    }
+    pub(super) fn import_result(&mut self, report: &foldarc::shelf::GoImportReport) -> Result<()> {
+        let mut summary = format!(
+            "{} {}    ·    {} {}    ·    {} {}",
+            self.tr("已导入"),
+            report.imported,
+            self.tr("重复"),
+            report.duplicates,
+            self.tr("跳过"),
+            report.skipped.len()
+        );
+        if report.omitted_formats > 0 {
+            summary.push_str(&format!(
+                "\n{} {}",
+                self.tr("未导入的附加格式"),
+                report.omitted_formats
+            ));
+        }
+        if let Some(reason) = report.skipped.first() {
+            summary.push_str(&format!("\n{reason}"));
+        }
+        let note = if report.truncated {
+            "已达到本次读取上限，部分记录未检查。"
+        } else {
+            "旧版数据保持不变。"
+        };
+        self.info("导入结果", &summary, note)
+    }
+    pub(super) fn verify_import(&mut self, out: &std::path::Path) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let path = out.join("station-v1");
+        let name = "交接单.txt";
+        let payload = b"receipt";
+        let digest = Sha256::digest(name.as_bytes());
+        use std::fmt::Write;
+        let mut receipt = String::new();
+        for byte in digest {
+            write!(receipt, "{byte:02x}")?;
+        }
+        let folder = path.join("records").join(receipt);
+        std::fs::create_dir_all(&folder)?;
+        std::fs::create_dir(path.join("files"))?;
+        let stamp = time::OffsetDateTime::now_utc()
+            .format(&time::format_description::well_known::Rfc3339)?;
+        std::fs::write(
+            folder.join("entry.json"),
+            serde_json::to_vec(
+                &json!({"Name":name,"Kind":"文件","Key":"","Bytes":payload.len(),"Created":stamp}),
+            )?,
+        )?;
+        let original = path.join("files").join(name);
+        std::fs::write(&original, payload)?;
+        let shelf = self
+            .providers()
+            .into_iter()
+            .find(|p| p.id == "station")
+            .ok_or("中转站未启用")?;
+        let n = shelf.list()?.list.len();
+        for (attempt, choice) in [0, 1, 1].into_iter().enumerate() {
+            self.confirm_import("station", path.clone())?;
+            if attempt == 0 {
+                self.shot(out, "import-confirm")?;
+            }
+            self.command(Command {
+                id: choice,
+                ..Command::new("answer")
+            })?;
+            self.wait_ready()?;
+            if choice == 1 {
+                if self.dialog.is_none() {
+                    return Err("导入结果未显示".into());
+                }
+                if attempt == 1 {
+                    self.shot(out, "import-result")?;
+                }
+                self.command(Command {
+                    id: 1,
+                    ..Command::new("answer")
+                })?;
+            }
+            if shelf.list()?.list.len() != n + choice || std::fs::read(&original)? != payload {
+                return Err("导入重复或旧版文件被改写".into());
+            }
+        }
+        Ok(())
+    }
     pub(super) fn verify_plugin_details(&mut self, out: &std::path::Path) -> Result<()> {
         self.click(c"previewSettings-documents", false)?;
         self.ui.paint();
@@ -303,12 +539,22 @@ impl Window {
             return Err("文档插件设置没有独立展开".into());
         }
         self.shot(out, "plugin-details")?;
+        let scroll = self.ui.find(c"pluginsScroll");
+        unsafe {
+            (self.ui.api.debug_scroll_set)(scroll, 280.);
+        }
+        self.ui.paint();
         self.click(c"previewSettings-kicad", false)?;
         self.ui.paint();
         if visible(self, c"previewDetails-documents") || !visible(self, c"previewDetails-kicad") {
             return Err("插件设置切换失败".into());
         }
+        self.shot(out, "kicad-details")?;
         self.click(c"previewSettings-kicad", false)?;
+        unsafe {
+            (self.ui.api.debug_scroll_set)(scroll, 0.);
+        }
+        self.ui.paint();
         self.click(c"previewSettings-documents", false)?;
         self.click(c"previewRemove-documents", false)?;
         if self.dialog.is_none() || !providers::ITEMS[0].enabled(&self.cfg) {

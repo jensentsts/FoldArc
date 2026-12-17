@@ -46,4 +46,10 @@ python -m zipfile -c example.faplug manifest.json preview.wasm
 
 至少测试空输入、截断输入、损坏数据和大文件。运行时有 8 MiB 线性内存限额、指令预算及约 2.5 秒的独立进程超时。返回越界、解码异常或超时会暂停插件。可以在插件页刷新后重试。宿主根据已授权包的 SHA-256 值检查文件是否被替换，这不能证明作者身份。
 
-审核实现可参阅 [清单检查与执行](../rust/app/src/plugins.rs)、[授权存储](../rust/app/src/plugins/registry.rs) 和 [预览进程](../rust/app/src/desktop/host.rs)。随应用编译的文档和工程图解析器用相同的输入输出上限和子进程。第三方清单不能通过声明同名 ID 获得内置能力。
+审核实现可参阅 [清单检查与执行](../rust/app/src/plugins.rs)、[授权存储](../rust/app/src/plugins/registry.rs) 和 [预览进程](../rust/app/src/desktop/host.rs)。第三方清单不能通过声明同名 ID 获得内置能力。WebAssembly 插件只能使用本文列出的接口，拿不到文件系统路径、外部程序或进程句柄。
+
+## Windows 本地预览
+
+内置 Office 分页由宿主在单独的预览进程中完成，输入不超过 256 KiB，输出长边不超过 1600 像素。表格预览使用简化网格，表名由宿主显示在翻页栏中。
+
+用户可以单独授权本机的 LibreOffice 或 KiCad CLI。宿主只把支持格式的临时副本交给指定程序，输入上限 32 MiB，等待上限 15 秒。程序路径或文件标识发生变化后要重新授权。Windows 作业对象限制运行时间和资源，外部程序仍有当前用户的访问权限。仅授权可信的本机程序。实现见 [外部转换](../rust/app/src/desktop/providers/converter.rs)。

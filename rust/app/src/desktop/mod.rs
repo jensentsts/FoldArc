@@ -1,8 +1,10 @@
+mod animation;
 mod api;
 mod archive_preview;
 mod cache;
 mod columns;
 mod dialog;
+mod markdown;
 mod media;
 mod motion;
 mod navigation;
@@ -18,6 +20,7 @@ mod extensions;
 mod feedback;
 mod fileops;
 mod forms;
+mod gallery;
 mod history;
 mod host;
 mod icons;
@@ -70,6 +73,7 @@ struct Window {
     columns: columns::Columns,
     viewport: virtual_list::Viewport,
     cache_job: std::cell::RefCell<Option<cache::Job>>,
+    animation: Option<animation::Timeline>,
     media: media::Player,
     ui: Ui,
     workers: Workers,
@@ -79,6 +83,8 @@ struct Window {
     queued: Option<Command>,
     view: Value,
     preview: Option<Preview>,
+    gallery: Option<gallery::Gallery>,
+    viewer: Option<PathBuf>,
     pdf: Option<worker::PdfSource>,
     outline: Option<Box<archive_preview::Outline>>,
     motion: motion::Motion,
@@ -92,6 +98,8 @@ struct Window {
     overwrite_ok: std::collections::HashSet<PathBuf>,
     settings: bool,
     section: usize,
+    tool_panel: String,
+    grants: std::collections::HashMap<&'static str, providers::converter::Grant>,
     plugins_changed: bool,
     tree: bool,
     peek: bool,
@@ -100,6 +108,8 @@ struct Window {
     nav: Vec<H>,
     demo: Option<(u32, u32)>,
     has_image: bool,
+    follow_size: bool,
+    page_height: std::cell::Cell<f32>,
     level: Level,
     initial_level: Level,
     revealed: bool,
@@ -160,6 +170,7 @@ impl Window {
             columns: Default::default(),
             viewport: Default::default(),
             cache_job: Default::default(),
+            animation: None,
             media: media::Player::default(),
             ui,
             watch: None,
@@ -171,6 +182,8 @@ impl Window {
             queued: None,
             view: Value::Null,
             preview: None,
+            gallery: None,
+            viewer: None,
             pdf: None,
             outline: None,
             motion: motion::Motion::default(),
@@ -185,6 +198,11 @@ impl Window {
             overwrite_ok: Default::default(),
             settings: false,
             section: 0,
+            tool_panel: String::new(),
+            grants: providers::ITEMS
+                .iter()
+                .map(|p| (p.id, p.grant(&profile)))
+                .collect(),
             plugins_changed: false,
             tree: cfg["HideTree"] != true,
             peek: cfg["HidePreview"] != true,
@@ -193,6 +211,8 @@ impl Window {
             nav,
             demo: None,
             has_image: false,
+            follow_size: false,
+            page_height: std::cell::Cell::default(),
             level: Level::Normal,
             initial_level: Level::Normal,
             revealed: false,
@@ -243,14 +263,34 @@ impl Window {
         if op == "viewport" {
             return self.mount_rows(frame.view);
         }
+        // A sidebar change leaves the adjacent viewport and preview intact.
+        if matches!(op, "branch" | "moreDirs" | "foldArchive") {
+            let mut incoming = frame.view;
+            for key in ["tree", "MoreDirs", "status"] {
+                self.view[key] = incoming[key].take();
+            }
+            self.workers.icons.decorate(&mut self.view);
+            self.ui.set(c"v", &self.view)?;
+            self.ui.paint();
+            return Ok(());
+        }
         let Frame {
+            local_children,
             edit_probe,
             view,
             preview,
             external,
             glide,
+            tiles,
         } = frame;
+        self.workers.icons.tile_source(&self.ui, tiles);
         self.viewport.set_source(glide);
+        if self.gallery.is_some() || self.expanded && !matches!(op, "focusPrev" | "focusNext") {
+            self.gallery = None;
+            self.expanded = false;
+            self.ui.set(c"peekExpanded", &false)?;
+            self.ui.set(c"gallery", &false)?;
+        }
         let changed =
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
         let previous = self.view["options"] == true;
@@ -302,7 +342,7 @@ impl Window {
         }
         let old_y = self.scroll_top();
         self.layout()?;
-        self.update_sidebar(location_changed, op)?;
+        self.update_sidebar(location_changed, op, local_children)?;
         self.workers.icons.decorate(&mut self.view);
         let view = &self.view;
         let ui = &self.ui;
@@ -329,7 +369,6 @@ impl Window {
                 | "mount"
                 | "eject"
                 | "refresh"
-                | "branch"
         ) || location_changed;
         ui.set(c"parentPicked", &view["parentPicked"])?;
         if reset {
@@ -358,16 +397,28 @@ impl Window {
         self.last_text.clear();
         self.outline = None;
         self.preview = preview;
+        if self
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.sequence().is_some())
+        {
+            self.open_gallery()?;
+        } else if self.expanded {
+            self.update_pager()?;
+        }
         self.request_preview()?;
         self.ui.paint();
         self.size_trail()?;
         self.restore_viewport(op, reset, old_y);
         if let Some(path) = external
-            && let Err(err) = shell::open_external(self.ui.hwnd, &path)
+            && let Err(err) = self.launch_file(&path, op)
         {
             if op == "externalEdit" {
                 self.queued = None;
-                return self.dispatch(Command::new("launchFailed"));
+                return self.dispatch(Command {
+                    paths: vec![path],
+                    ..Command::new("launchFailed")
+                });
             }
             return Err(err);
         }
@@ -380,9 +431,13 @@ impl Window {
             self.sync_pdf()?;
         }
         self.has_image = false;
+        self.follow_size = false;
+        self.clear_animation()?;
         self.media.clear(&self.ui)?;
         let ui = &self.ui;
         ui.set(c"preview", &"")?;
+        ui.set(c"mdLines", &Value::Null)?;
+        ui.set(c"mdSource", &false)?;
         ui.set(c"outline", &Value::Null)?;
         ui.set(c"note", &"")?;
         unsafe {
@@ -393,6 +448,11 @@ impl Window {
     }
 
     fn read_preview(&mut self) {
+        if let Some(g) = &self.gallery {
+            self.workers
+                .photo(g.request(self.cfg["Loop"] == true, self.cfg["Prefetch"] == true));
+            return;
+        }
         let target = if self.peek || self.expanded {
             self.preview.clone()
         } else {
@@ -403,7 +463,13 @@ impl Window {
                 .renderer(v.filename())
                 .map(worker::Renderer::External)
                 .or_else(|| {
-                    providers::select(v.filename(), &self.cfg).map(worker::Renderer::Included)
+                    providers::select(v.filename(), &self.cfg).map(|ext| {
+                        let grant = providers::converter::provider(ext)
+                            .and_then(|p| self.grants.get(p.id))
+                            .cloned()
+                            .unwrap_or_default();
+                        worker::Renderer::Included(ext, self.profile.clone(), grant)
+                    })
                 })
         });
         self.workers.preview(target, renderer);
@@ -413,10 +479,24 @@ impl Window {
         let ui = &self.ui;
         unsafe {
             match content {
+                Content::Animation(g) => return self.show_animation(g),
                 Content::Media(data) => self.media.set(&self.ui, data)?,
                 Content::Outline(outline) => {
                     self.outline = Some(outline);
                     self.show_outline()?;
+                }
+                Content::Markdown(s, lines, partial) => {
+                    if !lines.is_empty() {
+                        ui.set(c"mdLines", &lines)?;
+                    }
+                    ui.set(c"preview", &"text")?;
+                    (ui.api.text_area_set_text)(ui.find(c"text"), wide(&s).as_ptr());
+                    self.last_text = s;
+                    if partial {
+                        ui.set(c"note", &"预览已截取")?;
+                    }
+                    (ui.api.window_relayout)(ui.win);
+                    (ui.api.debug_scroll_set)(ui.find(c"markdownScroll"), 0.);
                 }
                 Content::Text(s) => {
                     ui.set(c"preview", &"text")?;
@@ -434,11 +514,15 @@ impl Window {
                     ui.set(c"note", &note.chars().take(180).collect::<String>())?
                 }
                 Content::Image { w, h, pixels, pdf } => {
+                    self.photo_size(w, h)?;
                     let canvas = ui.find(c"picture");
                     let previous = self.pdf.as_ref().map(|p| {
                         let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
                         (p.page, zoom * p.width as f32)
                     });
+                    if previous.is_none() {
+                        self.follow_size = pdf.is_some() || self.cfg["AutoFit"] == true;
+                    }
                     if pdf.is_some() {
                         self.pdf = pdf;
                         self.sync_pdf()?;
@@ -461,9 +545,11 @@ impl Window {
                         let width = previous.map_or(r.r - r.l, |(_, width)| width);
                         (ui.api.gh_img_view_set_zoom)(canvas, width.max(1.) / w as f32);
                         let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
-                        let y = pdf.pan_limit(zoom, r.b - r.t);
-                        let reverse = previous.is_some_and(|(page, _)| page > pdf.page);
-                        (ui.api.gh_img_view_set_pan)(canvas, 0., if reverse { -y } else { y });
+                        self.page_height.set(r.b - r.t);
+                        let y = pdf.top_offset(zoom, r.b - r.t);
+                        let x = ((w as f32 * zoom - (r.r - r.l)) / 2.).min(0.);
+                        let reverse = y > 0. && previous.is_some_and(|(page, _)| page > pdf.page);
+                        (ui.api.gh_img_view_set_pan)(canvas, x, if reverse { -y } else { y });
                     } else if self.cfg["AutoFit"] == true {
                         (ui.api.gh_img_view_fit)(canvas);
                     } else {
@@ -477,6 +563,7 @@ impl Window {
     }
 
     fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
+        cmd.internal_viewer = !cmd.open_in_system && self.cfg["InternalViewer"] == true;
         cmd.reveal_output = self.live
             && self.cfg["Reveal"] == true
             && matches!(
@@ -551,11 +638,19 @@ impl Window {
                         self.queued = self.resume.take();
                     }
                     self.draw(*frame, &pending.op)?;
-                    if pending.op == "reviewEdit" && !self.quitting {
+                    if matches!(pending.op.as_str(), "reviewEdit" | "reviewEdits") && !self.quitting
+                    {
                         self.queued = None;
-                        self.review_edit()?;
+                        if pending.op == "reviewEdits" {
+                            self.review_edits()?;
+                        } else {
+                            self.review_edit()?;
+                        }
                     }
-                    if pending.op != "viewport" {
+                    if !matches!(
+                        pending.op.as_str(),
+                        "viewport" | "branch" | "moreDirs" | "foldArchive"
+                    ) {
                         self.read_preview();
                     }
                 }
@@ -564,6 +659,12 @@ impl Window {
                     // outputs are published. Errors keep the normal window open.
                     self.closed = true;
                     return Ok(());
+                }
+                Answer::Imported(report) => {
+                    self.plugins_changed = true;
+                    if !self.quitting {
+                        self.import_result(&report)?;
+                    }
                 }
                 Answer::Explorer(open_defaults) => {
                     self.explorer_status()?;
@@ -687,8 +788,14 @@ impl Window {
             self.notice(&e.to_string())?;
         }
         self.update_viewport()?;
+        if !self.viewport.coasting() && !self.busy && !self.settings && !self.expanded {
+            self.workers
+                .icons
+                .tiles(&self.ui, &mut self.view, self.mode >= 2)?;
+        }
         self.sync_caption();
         self.sync_motion()?;
+        self.tick_animation()?;
         if let Err(e) = self.tick_media() {
             self.media.clear(&self.ui)?;
             self.notice(&e.to_string())?;
@@ -697,7 +804,8 @@ impl Window {
     }
 
     fn resize(&mut self, width: i32, height: i32) -> Result<()> {
-        if !self.panel.is_empty() && (width != self.width || height != self.height) {
+        let resized = width != self.width || height != self.height;
+        if !self.panel.is_empty() && resized {
             self.close_panel()?;
         }
         if height != self.height {
@@ -710,6 +818,9 @@ impl Window {
             self.ui.paint();
             self.size_trail()?;
         }
+        if resized {
+            self.fit_after_layout();
+        }
         Ok(())
     }
 
@@ -719,6 +830,7 @@ impl Window {
         // Do not consume a watch notification while the gesture still
         // refers to the old sort order. Poll it after commit/cancellation.
         if self.pointer.dragging()
+            || self.expanded
             || self.editing
             || self.modal_open()
             || !self.panel.is_empty()

@@ -1,6 +1,7 @@
 //! One owner for mutations. Preview reads are cancellable, and never keep a
 //! queue of obsolete image buffers while the selection moves.
 mod delimited;
+use super::markdown;
 pub(super) mod pdf;
 use super::shell;
 use foldarc::plugins::Package;
@@ -16,9 +17,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 pub const WAKE: u32 = WM_APP + 481;
 pub enum Content {
+    Animation(super::animation::Timeline),
     Media(super::media::Source),
     Outline(Box<super::archive_preview::Outline>),
     Text(String),
+    Markdown(String, Vec<markdown::Line>, bool),
     Image {
         w: u32,
         h: u32,
@@ -30,11 +33,53 @@ pub enum Content {
 
 pub enum Renderer {
     External(Arc<Package>),
-    Included(&'static str),
+    Included(
+        &'static str,
+        std::path::PathBuf,
+        super::providers::converter::Grant,
+    ),
 }
 fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result<Content> {
-    if let Some(Renderer::Included(ext)) = &plugin {
+    if preview.sequence().is_some()
+        && std::path::Path::new(preview.filename())
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("svg"))
+    {
+        let bytes = preview.prefix(foldarc::plugins::CAP, cancel)?;
+        if bytes.len() as u64 != preview.size() {
+            return Err("预览输入超过上限".into());
+        }
+        return super::host::render_builtin("svg", bytes, cancel)?
+            .ok_or_else(|| "无法读取图片".into());
+    }
+    if let Some(Renderer::Included(ext, profile, grant)) = &plugin {
+        use super::providers::converter;
+        if let Some(p) = converter::provider(ext)
+            && profile.is_absolute()
+            && !p.enabled(&foldarc::preferences::read(profile))
+        {
+            return Ok(Content::Note(String::new()));
+        }
+        if grant.allowed
+            && preview.size() <= pdf::LIMIT as u64
+            && let Some(p) = converter::provider(ext)
+            && p.grant(profile) == *grant
+            && p.valid(std::path::Path::new(&grant.path))
+            && let Ok(bytes) = preview.prefix(pdf::LIMIT, cancel)
+            && bytes.len() as u64 == preview.size()
+            && let Ok(data) = converter::convert(profile, ext, grant, &bytes, cancel)
+            && let Ok(result) = pdf::render(Arc::new(data), 1, cancel)
+        {
+            return Ok(result);
+        }
+        cancel.check()?;
         let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
+        if let Some(kind) = super::providers::office::kind(ext)
+            && input.len() as u64 == preview.size()
+            && let Ok(page) = pdf::render_page(Arc::new(input.clone()), 1, cancel, Some(kind))
+        {
+            return Ok(page);
+        }
         if let Some(result) = super::host::render_builtin(ext, input, cancel)? {
             return Ok(result);
         }
@@ -82,7 +127,15 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             Content::Note("无法预览 PDF 首页，文件可能损坏、加密或系统不支持".into())
         }));
     }
-    let bytes = preview.bytes(cancel)?;
+    let full = preview.sequence().is_some();
+    let bytes = if full {
+        if preview.size() > 96 << 20 {
+            return Err("图片较大，已暂停预览".into());
+        }
+        preview.prefix(96 << 20, cancel)?
+    } else {
+        preview.bytes(cancel)?
+    };
     cancel.check()?;
     if !preview.is_image() {
         let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
@@ -105,6 +158,11 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
         };
         let text = text.replace('\0', "�");
         let delimiter = match extension.as_deref() {
+            Some("md" | "markdown" | "mdx") => {
+                let (lines, partial) =
+                    markdown::render(&text, preview.size() > bytes.len() as u64, cancel)?;
+                return Ok(Content::Markdown(text, lines, partial));
+            }
             Some("csv") => ',',
             Some("tsv") => '\t',
             _ => return Ok(Content::Text(text)),
@@ -114,6 +172,12 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             &text, delimiter, partial, cancel,
         )?));
     }
+    if extension.as_deref() == Some("gif") && preview.size() <= 16 << 20 {
+        if let Some(g) = super::animation::decode(&bytes, cancel) {
+            return Ok(Content::Animation(g));
+        }
+        cancel.check()?;
+    }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(16384);
@@ -122,7 +186,10 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
     reader.limits(limits);
     let mut img = reader.decode()?;
     cancel.check()?;
-    if img.width().max(img.height()) > 1600 {
+    if full && u64::from(img.width()) * u64::from(img.height()) > (24 << 20) {
+        return Err("图片较大，已暂停预览".into());
+    }
+    if !full && img.width().max(img.height()) > 1600 {
         img = img.thumbnail(1600, 1600);
     }
     let buf = img.into_rgba8();
@@ -148,6 +215,7 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
 }
 
 pub enum Answer {
+    Imported(foldarc::shelf::GoImportReport),
     Packed,
     Explorer(bool),
     Update(Box<Frame>),
@@ -159,7 +227,8 @@ pub enum Answer {
 type Request = (Command, Cancel);
 enum Input {
     File(Box<Preview>, Option<Renderer>),
-    Page(Arc<Vec<u8>>, u32),
+    Page(Arc<Vec<u8>>, u32, Option<u8>),
+    Photo(Box<super::gallery::Request>),
 }
 type Read = (u64, Input, Cancel);
 pub struct Workers {
@@ -216,6 +285,24 @@ impl Workers {
                             return Ok(Answer::Explorer(
                                 cmd.op == "updateAssociations" && cmd.id == 1,
                             ));
+                        }
+                        if cmd.op == "importHistory" {
+                            let shelf = cmd
+                                .providers
+                                .as_ref()
+                                .and_then(|items| {
+                                    items.iter().find(|p| {
+                                        p.id == cmd.value
+                                            && matches!(p.id.as_str(), "clipboard" | "station")
+                                    })
+                                })
+                                .ok_or("请先启用此插件")?;
+                            let source = cmd
+                                .paths
+                                .first()
+                                .filter(|_| cmd.confirmed)
+                                .ok_or("未选择目录")?;
+                            return Ok(Answer::Imported(shelf.import_go_v1(source, &cancel)?));
                         }
                         if cmd.op == "shellPack" {
                             super::shell_actions::pack_beside(&cmd.paths, &cmd.value, &cancel)?;
@@ -287,9 +374,22 @@ impl Workers {
                 while signals.recv().is_ok() {
                     let task = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
                     if let Some((id, input, cancel)) = task {
+                        let mut ahead = None;
                         let result = catch_unwind(AssertUnwindSafe(|| match input {
+                            Input::Photo(req) => {
+                                let result = req
+                                    .take()
+                                    .map(Ok)
+                                    .unwrap_or_else(|| decode(req.photo.clone(), None, &cancel));
+                                if matches!(result, Ok(Content::Image { .. })) {
+                                    ahead = Some(req);
+                                }
+                                result
+                            }
                             Input::File(preview, plugin) => decode(*preview, plugin, &cancel),
-                            Input::Page(bytes, page) => pdf::render(bytes, page, &cancel),
+                            Input::Page(bytes, page, office) => {
+                                pdf::render_page(bytes, page, &cancel, office)
+                            }
                         }));
                         if cancel.check().is_err() {
                             continue;
@@ -303,6 +403,13 @@ impl Workers {
                             break;
                         }
                         post(address);
+                        if let Some(req) = ahead {
+                            // Publish the requested frame first. There is never a
+                            // queue of stale prefetch jobs ahead of a new request.
+                            let _ = catch_unwind(AssertUnwindSafe(|| {
+                                req.fill(&cancel, |photo| decode(photo, None, &cancel));
+                            }));
+                        }
                     }
                 }
             })?;
@@ -326,8 +433,11 @@ impl Workers {
     pub fn preview(&mut self, preview: Option<Preview>, plugin: Option<Renderer>) {
         self.enqueue(preview.map(|p| Input::File(Box::new(p), plugin)));
     }
+    pub(super) fn photo(&mut self, request: super::gallery::Request) {
+        self.enqueue(Some(Input::Photo(Box::new(request))));
+    }
     pub(super) fn turn(&mut self, source: &PdfSource, page: u32) {
-        self.enqueue(Some(Input::Page(source.bytes.clone(), page)));
+        self.enqueue(Some(Input::Page(source.bytes.clone(), page, source.office)));
     }
     fn enqueue(&mut self, input: Option<Input>) {
         self.preview.stop();

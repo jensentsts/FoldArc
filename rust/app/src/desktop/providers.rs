@@ -2,6 +2,8 @@
 //! package. Only the preview child invokes a renderer. No filename or host
 //! callbacks are passed. Renderer IDs are not a permission granted by a manifest.
 use super::Result;
+pub mod converter;
+pub mod office;
 use foldarc::plugins;
 use resvg::tiny_skia::{self as sk, Transform};
 use serde_json::Value;
@@ -22,8 +24,11 @@ pub const ITEMS: [Provider; 3] = [
     Provider {
         id: "documents",
         name: "Office 文档",
-        detail: "Word、表格与演示文稿 · 提取正文",
-        extensions: &["docx", "xlsx", "pptx", "odt", "ods", "odp"],
+        detail: "Word · Excel · PowerPoint · Visio",
+        extensions: &[
+            "docx", "xlsx", "pptx", "odt", "ods", "odp", "ppt", "pps", "ppsx", "potx", "doc",
+            "dotx", "xls", "xltx", "vsd", "vsdx",
+        ],
         option: "Documents",
         removed: "DocumentsRemoved",
     },
@@ -138,9 +143,9 @@ fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
         .file_names()
         .filter_map(|row| row.ok().map(|s| s.into_owned()))
         .filter(|p| match ext {
-            "docx" => *p == "word/document.xml",
-            "xlsx" => p.starts_with("xl/worksheets/sheet") && p.ends_with(".xml"),
-            "pptx" => p.starts_with("ppt/slides/slide") && p.ends_with(".xml"),
+            "docx" | "dotx" => *p == "word/document.xml",
+            "xlsx" | "xltx" => p.starts_with("xl/worksheets/sheet") && p.ends_with(".xml"),
+            "pptx" | "ppsx" | "potx" => p.starts_with("ppt/slides/slide") && p.ends_with(".xml"),
             _ => *p == "content.xml",
         })
         .collect();
@@ -161,7 +166,7 @@ fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
         ..Default::default()
     };
     let mut shared = Vec::new();
-    if ext == "xlsx"
+    if matches!(ext, "xlsx" | "xltx")
         && let Ok(raw) = read("xl/sharedStrings.xml")
     {
         let doc = roxmltree::Document::parse_with_options(&raw, opts())?;
@@ -203,7 +208,7 @@ fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
                     break 'parts;
                 }
                 text.push_str(s);
-                if ext == "xlsx" {
+                if matches!(ext, "xlsx" | "xltx") {
                     text.push('\t');
                 }
             }

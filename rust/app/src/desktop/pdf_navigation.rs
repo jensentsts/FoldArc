@@ -1,8 +1,10 @@
 use super::{Command, Result, Window, events};
 
 impl super::worker::PdfSource {
-    pub(super) fn pan_limit(&self, zoom: f32, span: f32) -> f32 {
-        ((self.height as f32 * zoom - span) / 2.).max(0.)
+    // Core UI centers the bitmap. Keep the sign for a short document so
+    // the page starts at the top even in a very tall or narrow inspector.
+    pub(super) fn top_offset(&self, zoom: f32, span: f32) -> f32 {
+        (self.height as f32 * zoom - span) / 2.
     }
 
     pub(super) fn wheel_target(&self, y: f32, limit: f32, steps: f32) -> Option<u32> {
@@ -34,6 +36,10 @@ impl Window {
             .unwrap_or_default();
         self.ui.set(c"pdfPage", &page)?;
         self.ui.set(c"pdfPages", &pages)?;
+        self.ui.set(
+            c"sheetName",
+            &self.pdf.as_ref().map_or("", |p| p.sheet.as_str()),
+        )?;
         self.ui.set(c"pdfTurning", &turning)?;
         self.ui.set(
             c"pageDraft",

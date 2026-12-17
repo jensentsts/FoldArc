@@ -127,6 +127,7 @@ impl Window {
             "updateMenu" | "updateModern" => "正在更新右键菜单…",
             "updateZipPreview" | "switchZipPreview" => "正在更新 ZIP 预览…",
             "updateAssociations" => "正在更新文件关联…",
+            "importHistory" => "正在导入旧版记录…",
             "deleteLocal" | "remove" => "正在删除…",
             "copyHere" => "正在复制",
             "moveHere" => "正在移动…",

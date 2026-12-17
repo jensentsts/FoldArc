@@ -1,20 +1,23 @@
 //! Expand only requested folders. Never enumerate a drive or follow links
 //! from a mouse-move handler. Keep slow devices off the UI and session threads.
 use super::*;
+use foldarc::session::tree::{MAX_ROWS, PAGE, window};
 use serde_json::json;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::mpsc,
 };
-const MAX_VISIBLE: usize = 200;
-type Children = Vec<PathBuf>;
+type Children = std::sync::Arc<Vec<PathBuf>>;
 type Enumerator = (mpsc::SyncSender<(PathBuf, bool)>, mpsc::Receiver<Outcome>);
 type Outcome = (PathBuf, std::io::Result<Children>);
 
 #[derive(Default)]
 pub(super) struct Sidebar {
     base: Vec<Value>,
+    extra: usize,
+    limits: HashMap<PathBuf, usize>,
+    pin: Option<usize>,
     current: PathBuf,
     cache: HashMap<PathBuf, Children>,
     opened: HashSet<PathBuf>,
@@ -26,22 +29,21 @@ pub(super) struct Sidebar {
 fn children(dir: &Path) -> std::io::Result<Children> {
     use std::os::windows::fs::MetadataExt;
     let mut list = Vec::new();
-    for entry in std::fs::read_dir(dir)?.take(8192).flatten() {
+    for entry in std::fs::read_dir(dir)?.flatten() {
         let Ok(meta) = entry.metadata() else { continue };
         if meta.is_dir() && meta.file_attributes() & (2 | 4 | 1024) == 0 {
             list.push(entry.path());
-            if list.len() == 512 {
+            if list.len() == 100_000 {
                 break;
             }
         }
     }
-    list.sort_by_cached_key(|p| {
-        p.file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_lowercase()
+    list.sort_unstable_by(|a, b| {
+        let a = a.file_name().unwrap_or_default().to_string_lossy();
+        let b = b.file_name().unwrap_or_default().to_string_lossy();
+        foldarc_core::natural(a.as_bytes(), b.as_bytes())
     });
-    Ok(list)
+    Ok(std::sync::Arc::new(list))
 }
 impl Sidebar {
     fn request(&mut self, dir: PathBuf, hwnd: usize, automatic: bool) -> Result<()> {
@@ -88,45 +90,83 @@ impl Sidebar {
         }
         Ok(())
     }
-    fn expand(&self, mut row: Value, out: &mut Vec<Value>, depth: usize) {
-        let p = PathBuf::from(row["path"].as_str().unwrap_or_default());
-        let active = self.current == p;
-        let on_route = self.current.starts_with(&p);
-        let mut kids = self.cache.get(&p).cloned().unwrap_or_default();
-        let next = self
-            .current
-            .strip_prefix(&p)
-            .ok()
-            .and_then(|s| s.iter().next())
-            .map(|part| p.join(part));
-        if let Some(child) = &next
-            && !kids.contains(child)
-        {
-            kids.push(child.clone())
-        }
-        let branch = depth < 48 && (!kids.is_empty() || !self.cache.contains_key(&p));
-        let opened = branch && !self.folded.contains(&p) && (on_route || self.opened.contains(&p));
-        row["branch"] = json!(branch);
-        row["open"] = json!(opened);
-        row["active"] = json!(active);
-        row["indent"] = json!(format!("indent{}", depth.min(8)));
-        out.push(row);
-        if !opened {
-            return;
-        }
-        for path in kids {
-            if out.len() >= MAX_VISIBLE && Some(&path) != next.as_ref() {
-                continue;
+    fn expand(&self, root: Value, out: &mut Vec<Value>, left: &mut usize, more: &mut bool) {
+        // Depth-first traversal without recursing on the UI thread. Only
+        // materialize rows as they become visible, not every cached child.
+        let mut stack = Vec::new();
+        let mut row = root;
+        let mut depth = usize::from(self.pin.is_none());
+        loop {
+            let p = PathBuf::from(row["path"].as_str().unwrap_or_default());
+            let on_route = self.current.starts_with(&p);
+            let kids = self.cache.get(&p).map_or(&[][..], |v| v.as_slice());
+            let next = self
+                .current
+                .strip_prefix(&p)
+                .ok()
+                .and_then(|s| s.iter().next())
+                .map(|part| p.join(part));
+            let branch = next.is_some() || !kids.is_empty() || !self.cache.contains_key(&p);
+            let opened =
+                branch && !self.folded.contains(&p) && (on_route || self.opened.contains(&p));
+            row["branch"] = json!(branch);
+            row["open"] = json!(opened);
+            row["active"] = json!(self.current == p);
+            if depth > 0 {
+                row["indent"] = json!(format!("indent{}", depth.min(8)));
             }
-            let Some(name) = path.file_name() else {
-                continue;
-            };
-            let child = json!({"name":name.to_string_lossy(),"path":path.to_string_lossy(),"icon":"folder","op":"address","id":out.len(),"child":true});
-            self.expand(child, out, depth + 1);
+            out.push(row);
+            if opened {
+                let focus = next
+                    .as_ref()
+                    .map(|path| kids.iter().position(|d| d == path).unwrap_or(kids.len()));
+                let len = kids.len() + usize::from(focus == Some(kids.len()));
+                let limit = self.limits.get(&p).copied().unwrap_or(PAGE);
+                let range = window(len, focus, (*left).min(limit));
+                *more |= range.len() < len;
+                stack.push((kids, range, focus, next, depth + 1));
+            }
+            loop {
+                let Some((kids, range, focus, next, level)) = stack.last_mut() else {
+                    return;
+                };
+                if *left == 0 && range.start < range.end {
+                    if let Some(pos) = focus.filter(|pos| range.contains(pos)) {
+                        *more |= range.len() > 1;
+                        *range = pos..pos + 1;
+                    } else {
+                        *more = true;
+                        *range = 0..0;
+                    }
+                }
+                let Some(i) = range.next() else {
+                    stack.pop();
+                    continue;
+                };
+                let Some(path) = kids.get(i).or(next.as_ref()) else {
+                    continue;
+                };
+                let Some(name) = path.file_name() else {
+                    continue;
+                };
+                *left = left.saturating_sub(1);
+                depth = *level;
+                let op = if self.pin.is_some() {
+                    "pinnedDir"
+                } else {
+                    "address"
+                };
+                row = json!({"name":name.to_string_lossy(),"path":path.to_string_lossy(),
+                    "branchPath":path.to_string_lossy(),"icon":"folder","op":op,
+                    "id":self.pin.unwrap_or(out.len()),"child":true});
+                break;
+            }
         }
     }
-    fn render(&self, collapsed: bool) -> Value {
+    fn render(&self, collapsed: bool, view: &mut Value) {
         let mut out = Vec::new();
+        let mut left = PAGE + self.extra;
+        let mut more = false;
         for row in &self.base {
             match row["icon"].as_str() {
                 Some("pc") => {
@@ -135,11 +175,29 @@ impl Sidebar {
                     pc["open"] = json!(!collapsed);
                     out.push(pc);
                 }
-                Some("drive") => self.expand(row.clone(), &mut out, 1),
+                Some("drive") => self.expand(row.clone(), &mut out, &mut left, &mut more),
+                Some("folder") if self.pin.is_some() && row["focused"] == true => {
+                    self.expand(row.clone(), &mut out, &mut left, &mut more)
+                }
                 _ => out.push(row.clone()),
             }
         }
-        Value::Array(out)
+        view["MoreDirs"] = json!(more && PAGE + self.extra < MAX_ROWS);
+        if more && view["MoreDirs"] != true && view["status"] == "" {
+            view["status"] = json!("目录树仅显示部分文件夹，可在文件列表中查看其余文件夹");
+        }
+        view["tree"] = Value::Array(out);
+    }
+    fn more(&mut self) {
+        self.extra = (self.extra + PAGE).min(MAX_ROWS - PAGE);
+        for dir in self.cache.keys() {
+            if !self.folded.contains(dir)
+                && (self.current.starts_with(dir) || self.opened.contains(dir))
+            {
+                let limit = self.limits.entry(dir.clone()).or_insert(PAGE);
+                *limit = (*limit + PAGE).min(MAX_ROWS);
+            }
+        }
     }
     fn remember(&mut self, dir: PathBuf, items: Children) {
         if self.cache.len() >= 48 && !self.cache.contains_key(&dir) {
@@ -149,6 +207,7 @@ impl Sidebar {
             }
             self.opened.retain(|p| self.cache.contains_key(p));
             self.folded.retain(|p| self.cache.contains_key(p));
+            self.limits.retain(|p, _| self.cache.contains_key(p));
         }
         self.cache.insert(dir, items);
     }
@@ -156,9 +215,31 @@ impl Sidebar {
 
 impl Window {
     fn manager_tree(&self) -> bool {
-        self.is("local") && !self.is("workspace") && !self.is("ShelfTop")
+        self.is("pinned") || self.is("local") && !self.is("workspace") && !self.is("ShelfTop")
     }
-    pub(super) fn update_sidebar(&mut self, changed: bool, op: &str) -> Result<()> {
+    pub(super) fn collapse_local_dirs(&mut self) -> Result<()> {
+        self.collapsed = false;
+        self.ui.set(c"collapsed", &false)?;
+        let model = &mut self.sidebar;
+        model.opened.clear();
+        model.limits.clear();
+        model.extra = 0;
+        model.folded.clear();
+        model
+            .folded
+            .extend(model.current.ancestors().map(Path::to_path_buf));
+        self.sync_sidebar(false)
+    }
+    pub(super) fn more_local_dirs(&mut self) -> Result<()> {
+        self.sidebar.more();
+        self.sync_sidebar(false)
+    }
+    pub(super) fn update_sidebar(
+        &mut self,
+        changed: bool,
+        op: &str,
+        local_children: Option<Children>,
+    ) -> Result<()> {
         if changed && self.collapsed {
             self.collapsed = false;
             self.ui.set(c"collapsed", &false)?;
@@ -167,7 +248,11 @@ impl Window {
             return Ok(());
         }
         let current = PathBuf::from(self.get("target"));
+        let pin = self
+            .is("pinned")
+            .then(|| self.view["tab"].as_u64().unwrap_or_default() as usize);
         let model = &mut self.sidebar;
+        model.pin = pin;
         model.base = self.view["tree"]
             .as_array()
             .into_iter()
@@ -179,20 +264,21 @@ impl Window {
             model.folded.retain(|path| !current.starts_with(path));
             model.current = current.clone();
         }
-        if current.is_absolute() && self.view["query"] == "" && self.view["page"] == 0 {
-            let folders = self.view["rows"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|r| r["icon"] == "folder")
-                .filter_map(|r| r["name"].as_str())
-                .map(|name| current.join(name))
-                .collect();
+        if let Some(folders) = local_children {
             model.remember(current.clone(), folders);
         }
         if self.live && self.tree && current.is_absolute() && (changed || op == "refresh") {
+            let root = model
+                .base
+                .iter()
+                .find(|n| n["focused"] == true)
+                .and_then(|n| n["path"].as_str())
+                .map(PathBuf::from);
             // Only read previously unseen parents of local fixed drives.
             for parent in current.ancestors().skip(1).take(4) {
+                if root.as_ref().is_some_and(|p| !parent.starts_with(p)) {
+                    break;
+                }
                 if !model.cache.contains_key(parent)
                     || op == "refresh" && Some(parent) == current.parent()
                 {
@@ -200,14 +286,14 @@ impl Window {
                 }
             }
         }
-        self.view["tree"] = model.render(self.collapsed);
+        model.render(self.collapsed, &mut self.view);
         Ok(())
     }
     fn sync_sidebar(&mut self, follow: bool) -> Result<()> {
         if !self.manager_tree() {
             return Ok(());
         }
-        self.view["tree"] = self.sidebar.render(self.collapsed);
+        self.sidebar.render(self.collapsed, &mut self.view);
         self.workers.icons.decorate(&mut self.view);
         self.ui.set(c"v", &self.view)?;
         self.ui.paint();
@@ -227,6 +313,7 @@ impl Window {
             return Ok(());
         }
         let mut changed = false;
+        let mut follow = false;
         while let Some((dir, items)) = self
             .sidebar
             .worker
@@ -235,7 +322,10 @@ impl Window {
         {
             self.sidebar.loading.remove(&dir);
             match items {
+                // The current directory has an authoritative session snapshot.
+                Ok(_) if dir == self.sidebar.current => {}
                 Ok(items) => {
+                    follow |= self.sidebar.current.starts_with(&dir);
                     changed |= self.sidebar.current.starts_with(&dir)
                         || self.sidebar.opened.contains(&dir);
                     self.sidebar.remember(dir, items);
@@ -248,7 +338,7 @@ impl Window {
             }
         }
         if changed {
-            self.sync_sidebar(true)?;
+            self.sync_sidebar(follow)?;
         }
         Ok(())
     }
@@ -273,6 +363,66 @@ impl Window {
             (self.ui.api.debug_scroll_set)(self.ui.find(c"treeScroll"), y);
         }
         self.ui.paint();
+    }
+    pub(super) fn verify_tree_pages(&mut self, out: &Path) -> Result<()> {
+        use std::time::{Duration, Instant};
+        let restore = PathBuf::from(self.get("target"));
+        let fixture = tempfile::tempdir_in(out)?;
+        // A normal absolute path keeps drive ancestors identical to the manager.
+        let dir = fixture.path().join("TreePages");
+        std::fs::create_dir(&dir)?;
+        for i in 0..250 {
+            std::fs::create_dir(dir.join(format!("folder{i}")))?;
+        }
+        std::fs::create_dir(dir.join("folder0").join("inside"))?;
+        self.command(Command::open(vec![dir.clone()]))?;
+        self.wait_ready()?;
+        let find = |w: &Window, name: &str| {
+            w.view["tree"]
+                .as_array()?
+                .iter()
+                .position(|n| n["name"] == name)
+        };
+        if self.view["count"] != 250 || !self.is("MoreDirs") || find(self, "folder249").is_some() {
+            return Err("目录树首屏分页错误".into());
+        }
+        let scroll = self.ui.find(c"treeScroll");
+        for _ in 0..2 {
+            self.ui.paint();
+            unsafe {
+                (self.ui.api.debug_scroll_set)(scroll, 20000.);
+            }
+            self.ui.paint();
+            self.click(c"moreDirs", false)?;
+        }
+        if self.is("MoreDirs") || find(self, "folder249").is_none() {
+            return Err("目录树加载更多失败".into());
+        }
+        self.shot(out, "tree-pages")?;
+        self.follow_tree();
+        let i = find(self, "folder0").ok_or("目录树首个分支丢失")?;
+        let fold = std::ffi::CString::new(format!("foldHit{i}"))?;
+        self.click(&fold, false)?;
+        let start = Instant::now();
+        while !self.sidebar.loading.is_empty() {
+            self.wait_ready()?;
+            self.poll_sidebar()?;
+            if start.elapsed() > Duration::from_secs(5) {
+                return Err("目录树后台展开超时".into());
+            }
+            std::thread::yield_now();
+        }
+        if find(self, "inside").is_none() || self.view["count"] != 250 {
+            return Err("展开其他分支改变了文件列表".into());
+        }
+        self.shot(out, "tree-sibling")?;
+        self.click(&fold, false)?;
+        if find(self, "inside").is_some() || Path::new(self.get("target")) != dir {
+            return Err("目录树分支折叠失败".into());
+        }
+        self.collapse_local_dirs()?;
+        self.command(Command::open(vec![restore]))?;
+        self.wait_ready()
     }
     pub(super) fn verify_sidebar(&mut self, out: &Path) -> Result<()> {
         let address = self.get("target").to_owned();
@@ -315,17 +465,17 @@ impl Window {
         }
         let id = row["id"].as_u64().unwrap_or_default() as usize;
         match row["op"].as_str() {
-            Some("computer") => self.command(Command::new("collapse")),
+            Some("computer") => self.command(Command::new("foldComputer")),
             Some("switch") if row["focused"] != true => self.command(Command {
                 id,
                 ..Command::new("switch")
             }),
-            Some("switch" | "enter") => self.command(Command {
+            Some("switch" | "enter") if !self.is("pinned") => self.command(Command {
                 id,
                 value: if row["tab"] == true { "root" } else { "member" }.to_string(),
                 ..Command::new("branch")
             }),
-            Some("address") => {
+            Some("address" | "switch" | "pinnedDir") => {
                 let path = PathBuf::from(row["path"].as_str().unwrap_or_default());
                 if !path.is_absolute() {
                     return Ok(());
@@ -334,8 +484,10 @@ impl Window {
                     self.sidebar.opened.remove(&path);
                     self.sidebar.folded.insert(path);
                 } else {
-                    self.sidebar
-                        .request(path.clone(), self.ui.hwnd as usize, false)?;
+                    if !self.sidebar.cache.contains_key(&path) || path != self.sidebar.current {
+                        self.sidebar
+                            .request(path.clone(), self.ui.hwnd as usize, false)?;
+                    }
                     self.sidebar.folded.remove(&path);
                     self.sidebar.opened.insert(path);
                 }
@@ -343,5 +495,70 @@ impl Window {
             }
             _ => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::*;
+
+    #[test]
+    fn local_pages_keep_the_active_path_and_independent_folds() {
+        let root = PathBuf::from(r"E:\");
+        let mut model = Sidebar::default();
+        model.base.push(json!({"icon":"drive","path":root}));
+        model.current = root.join("249").join("inner");
+        model.remember(
+            root.clone(),
+            std::sync::Arc::new((0..250).map(|i| root.join(i.to_string())).collect()),
+        );
+        let sibling = root.join("130");
+        model.opened.insert(sibling.clone());
+        model.remember(
+            sibling.clone(),
+            std::sync::Arc::new((0..250).map(|i| sibling.join(i.to_string())).collect()),
+        );
+        let mut v = json!({});
+        model.render(false, &mut v);
+        assert_eq!(v["MoreDirs"], true);
+        assert_eq!(v["tree"][1]["name"], "130");
+        assert_eq!(
+            v["tree"].as_array().unwrap().last().unwrap()["active"],
+            true
+        );
+        model.folded.insert(sibling.clone());
+        model.more();
+        model.more();
+        model.render(false, &mut v);
+        assert_eq!(v["MoreDirs"], false);
+        assert_eq!(v["tree"].as_array().unwrap().len(), 252);
+        assert_eq!(v["tree"][131]["open"], false);
+        assert_eq!(v["tree"][251]["active"], true);
+        model.folded.remove(&sibling);
+        model.render(false, &mut v);
+        assert_eq!(v["tree"][131]["open"], true);
+        assert_eq!(v["MoreDirs"], true);
+    }
+
+    #[test]
+    fn pin_uses_its_own_root_and_can_follow_a_deep_path() {
+        let root = PathBuf::from(r"E:\pin");
+        let mut model = Sidebar {
+            pin: Some(9),
+            ..Default::default()
+        };
+        model
+            .base
+            .push(json!({"icon":"folder","focused":true,"path":root}));
+        model.current = root;
+        for _ in 0..150 {
+            model.current.push("x");
+        }
+        let mut v = json!({});
+        model.render(false, &mut v);
+        assert_eq!(v["tree"][150]["active"], true);
+        assert_eq!(v["tree"][150]["op"], "pinnedDir");
+        assert_eq!(v["tree"][150]["id"], 9);
+        assert_eq!(v["MoreDirs"], false);
     }
 }

@@ -452,6 +452,9 @@ impl Window {
         if self.settings || self.modal_open() || self.is("home") {
             return Ok(());
         }
+        if self.animation.is_some() {
+            return self.animation_command(cmd);
+        }
         // The untagged Space action still opens Quick Look on other files.
         if cmd.op == "playMedia"
             && cmd.value.is_empty()

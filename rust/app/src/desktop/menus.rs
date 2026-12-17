@@ -47,6 +47,9 @@ impl Window {
                     "checker" => "Checker",
                     "smooth" => "Smooth",
                     "autoFit" => "AutoFit",
+                    "internalViewer" => "InternalViewer",
+                    "loop" => "Loop",
+                    "prefetch" => "Prefetch",
                     "wheel" => {
                         self.cfg["WheelZoom"] = json!(id == 1);
                         "WheelZoom"

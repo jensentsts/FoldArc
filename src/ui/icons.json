@@ -1,5 +1,7 @@
 {
   "paths": {
+    "photoLine": "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",
+    "rotate": "M20 9a8 8 0 1 0 0 6M20 4v5h-5",
     "drive": "M3 13l3-9h12l3 9M3 13h18v7H3zM6 16.5h1m3 0h1",    "list": "M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12",    "minus": "M6 12h12",    "sort": "M8 20V4M4 8l4-4 4 4M16 4v16m-4-4 4 4 4-4",
     "workbench": "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 4v16M12 9h6m-6 5h4",
     "info": "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM11 11h1v5h1M12 7.5v.3",

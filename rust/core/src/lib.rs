@@ -14,7 +14,8 @@ mod stream;
 pub mod templates;
 pub mod volumes;
 
-use name::{Search, by_type, natural};
+pub use name::natural;
+use name::{Search, by_type};
 use std::cmp::Ordering;
 
 pub const DIRECTORY: u32 = 1 << 31;

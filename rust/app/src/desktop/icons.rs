@@ -21,6 +21,7 @@ use windows_sys::{
     core::GUID,
 };
 
+mod tiles;
 const SIDE: i32 = 32;
 const CACHE: usize = 384;
 const BATCH: usize = 48;
@@ -41,6 +42,7 @@ pub(super) struct Icons {
     cache: HashMap<String, Option<Registered>>,
     labels: HashMap<String, String>,
     loading: bool,
+    tiles: tiles::Tiles,
 }
 
 impl Icons {
@@ -79,10 +81,12 @@ impl Icons {
             cache: HashMap::new(),
             labels: HashMap::new(),
             loading: false,
+            tiles: tiles::Tiles::default(),
         }
     }
 
     pub(super) fn decorate(&mut self, view: &mut Value) -> bool {
+        self.tiles.dirty = true;
         if view["home"] == true || !view.is_object() {
             return false;
         }

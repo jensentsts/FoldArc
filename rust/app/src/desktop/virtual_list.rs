@@ -64,7 +64,7 @@ fn slice(first: usize, visible: usize, cols: usize, lead: usize, total: usize) -
 }
 
 impl Window {
-    fn index(&self, key: &str) -> usize {
+    pub(super) fn index(&self, key: &str) -> usize {
         self.view[key].as_u64().unwrap_or_default() as usize
     }
     pub(super) fn tile_width(&self) -> f32 {

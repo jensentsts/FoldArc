@@ -318,6 +318,20 @@ impl Window {
         if self.dialog.is_some() {
             return self.answer(&cmd);
         }
+        // A gallery page is independent of the list selection. Never send a
+        // hidden list's Delete / Rename / Cut action to a different file.
+        if self.gallery.is_some() && !self.settings {
+            match cmd.op.as_str() {
+                "quit" | "theme" | "settings" | "cancel" | "dismiss" | "errorDetails"
+                | "playMedia" | "restartMedia" | "seekMedia" | "rotate" | "fit" | "actual"
+                | "collapsePeek" | "turnPhoto" | "esc" => {}
+                "back" | "up" => return self.set_expanded(false),
+                "manager" | "bench" | "home" | "resume" | "explore" | "open" => {
+                    self.set_expanded(false)?
+                }
+                _ => return Ok(()),
+            }
+        }
         if self.editing && cmd.op == "esc" {
             cmd.op = "cancelEdit".to_string();
         }
@@ -411,6 +425,8 @@ impl Window {
                 "cancelEdit"
             } else if self.settings {
                 "settings"
+            } else if self.expanded {
+                "collapsePeek"
             } else if events::in_pdf()
                 || self.pdf.as_ref().is_some_and(|p| p.turning) && !events::in_text()
             {
@@ -484,6 +500,20 @@ impl Window {
             }
             return Ok(());
         }
+        if cmd.op == "openPreview" {
+            if !self.is("canOpenFile") || self.gallery.is_some() || self.view["selected"] != 1 {
+                return Ok(());
+            }
+            if self.is("local") && !self.is("ShelfTop") {
+                let paths = self.selected_paths();
+                if let [path] = paths.as_slice() {
+                    return shell::open_external(owner, path);
+                }
+            }
+            cmd.op = "enter".into();
+            cmd.value = "picked".into();
+            cmd.open_in_system = true;
+        }
         if cmd.op == "enter" && cmd.value == "picked" && self.is("parentPicked") {
             cmd = Command::new("up");
         }
@@ -530,6 +560,7 @@ impl Window {
                 "addPlugin"
                     | "removePlugin"
                     | "pluginToggle"
+                    | "importHistory"
                     | "pluginFolder"
                     | "pluginPref"
                     | "reloadPlugins"
@@ -550,6 +581,8 @@ impl Window {
             && !matches!(
                 cmd.op.as_str(),
                 "shelf"
+                    | "viewer"
+                    | "resetviewer"
                     | "pref"
                     | "changes"
                     | "license"
@@ -692,17 +725,10 @@ impl Window {
                 self.layout()?;
                 return self.ui.set(c"showTree", &self.tree);
             }
-            "expandPeek" | "collapsePeek" => {
-                self.expanded = cmd.op == "expandPeek";
-                self.ui.set(c"peekExpanded", &self.expanded)?;
-                self.layout()?;
-                if !self.peek {
-                    self.request_preview()?;
-                    self.read_preview();
-                }
-                self.ui.paint();
-                return Ok(());
-            }
+            "expandPeek" | "collapsePeek" => return self.set_expanded(cmd.op == "expandPeek"),
+            "turnPhoto" => return self.step_photo(cmd.id),
+            "rotate" => return self.rotate_photo(),
+            "viewer" | "resetviewer" => return self.pick_viewer(cmd.op == "resetviewer"),
             "copyPreview" => return shell::copy_text(owner, &self.last_text),
             "pickDrive" => return self.ui.set(c"drivePicked", &(cmd.id + 1)),
             "systemFolder" => {
@@ -719,8 +745,11 @@ impl Window {
                 return shell::open_external(owner, Path::new("shell:RecycleBinFolder"));
             }
             "binProperties" => return fileops::bin_properties(),
+            "moreDirs" if self.is("local") => return self.more_local_dirs(),
             "expand" => return self.fold_tree(cmd.id),
-            "collapse" => {
+            "collapse" if self.is("local") => return self.collapse_local_dirs(),
+            "collapse" if self.is("archive") => return self.dispatch(Command::new("foldArchive")),
+            "collapse" | "foldComputer" => {
                 self.collapsed = !self.collapsed;
                 self.ui.set(c"collapsed", &self.collapsed)?;
                 if let Some(rows) = self.view["tree"].as_array_mut() {
@@ -800,6 +829,7 @@ impl Window {
                 return Ok(());
             }
             "fit" | "actual" => {
+                self.follow_size = cmd.op == "fit" && self.pdf.is_none();
                 let apply = if cmd.op == "fit" {
                     self.ui.api.gh_img_view_fit
                 } else {
@@ -873,6 +903,9 @@ impl Window {
                 }
             }
             "smart" | "test" => cmd.password = self.ui.input(c"secret"),
+            "save" | "saveAs" | "lock" | "discardLock" if self.view["editCopy"].is_object() => {
+                return self.review_pending();
+            }
             "lock" if !self.is("locked") && self.is("dirty") && !cmd.confirmed => {
                 let name = self.get("rootName").to_owned();
                 let saved = self.is("saved");
@@ -894,10 +927,27 @@ impl Window {
                     },
                 );
             }
+            "externalEdit"
+                if self.is("encrypted")
+                    && !self.is("locked")
+                    && self.view["selected"] == 1
+                    && !self.is("reuseEdit") =>
+            {
+                let name = self.get("previewTitle").to_owned();
+                return self.ask(
+                    "externalEdit",
+                    ["打开明文副本？", &name, "编辑副本会以明文存入临时目录。"],
+                    ["打开副本", "", "", ""],
+                    move |w, n| {
+                        if n == 1 {
+                            cmd.allow_plaintext = true;
+                            w.dispatch(cmd)?;
+                        }
+                        Ok(())
+                    },
+                );
+            }
             "save" | "saveAs" => {
-                if self.view["editCopy"].is_object() {
-                    return self.dispatch(Command::new("reviewEdit"));
-                }
                 let Some(saved) = self.save(cmd)? else {
                     return Ok(());
                 };
@@ -909,6 +959,9 @@ impl Window {
                 }
                 if cmd.id == 0 {
                     return Ok(());
+                }
+                if self.view["tab"] == cmd.id && self.view["editCopy"].is_object() {
+                    return self.review_pending();
                 }
                 let dirty = self.view["tree"].as_array().is_some_and(|nodes| {
                     nodes

@@ -13,6 +13,11 @@ foldarc-cli test ARCHIVE
 foldarc-cli extract ARCHIVE NEW_DIRECTORY
 foldarc-cli smart ARCHIVE [PARENT_DIRECTORY]
 foldarc-cli read ARCHIVE ID
+foldarc-cli import-go-shelf clipboard|station SOURCE DESTINATION
+  SOURCE is a Go v1 store containing records/ and files/. DESTINATION is the
+  Rust shelf directory. Imports verified text/PNG and current station file
+  snapshots (no original digest). Paths become text. Extra formats are omitted.
+  Existing records are never purged. No plugins are installed or enabled.
 Use --spanned for .z01 + .zip. RAR uses storage unless --max selects the external RAR CLI.
 Passwords are read from FOLDARC_PASSWORD. Output files are never overwritten.";
 
@@ -29,6 +34,20 @@ pub fn run(mut args: Vec<OsString>) -> Result<()> {
     match command {
         "--help" | "-h" => writeln!(out, "FoldArc {VERSION} · Rust\n{USAGE}")?,
         "--version" | "-V" => writeln!(out, "FoldArc {VERSION} · Rust")?,
+        "import-go-shelf" if args.len() == 3 => {
+            let id = args[0].to_str().ok_or(USAGE)?;
+            let shelf = crate::shelf::Shelf {
+                id: id.into(),
+                name: id.into(),
+                root: PathBuf::from(&args[2]),
+                mib: 256,
+                days: 30,
+                storage: 1,
+            };
+            let report = shelf.import_go_v1(Path::new(&args[1]), &cancel)?;
+            serde_json::to_writer(&mut out, &report)?;
+            writeln!(out)?;
+        }
         "pack" => {
             let level = match args.first().and_then(|x| x.to_str()) {
                 Some("--fast") => Level::Fast,

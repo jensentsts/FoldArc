@@ -163,8 +163,9 @@
  <menuitem id="1190" @click="doIt('context',0,'pluginSettings')"><!--@gear--><label>插件设置</label></menuitem>
 </menu>
 <menu id="ctx_member" defer-items="true">
- <menuitem id="1280" v-if="!v.locked&&ctx.single&&!ctx.folder&&!v.editCopy" shortcut="Ctrl+E" @click="doIt('context',0,'externalEdit')"><!--@rename--><label>外部编辑</label></menuitem>
+ <menuitem id="1280" v-if="!v.locked&&ctx.single&&!ctx.folder" shortcut="Ctrl+E" @click="doIt('context',0,'externalEdit')"><!--@rename--><label>外部编辑</label></menuitem>
  <menuitem id="1281" v-if="v.editCopy" shortcut="Ctrl+Shift+E" @click="doIt('context',0,'reviewEdit')"><!--@verify--><label>检查修改</label></menuitem>
+ <menuitem id="1283" v-if="v.editTicket" @click="doIt('context',0,'reviewEdits')"><!--@verify--><label>检查全部修改</label></menuitem>
  <menuitem id="1191" v-if="ctx.single" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开</label></menuitem>
  <menuitem id="1192" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
  <menuitem id="1193" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@copy--><label>复制</label></menuitem>
@@ -181,6 +182,7 @@
 </menu>
 <menu id="ctx_archiveEmpty" defer-items="true">
  <menuitem id="1282" v-if="v.editCopy" shortcut="Ctrl+Shift+E" @click="doIt('context',0,'reviewEdit')"><!--@verify--><label>检查修改</label></menuitem>
+ <menuitem id="1284" v-if="v.editTicket" @click="doIt('context',0,'reviewEdits')"><!--@verify--><label>检查全部修改</label></menuitem>
  <menuitem id="1202" v-if="v.locked" @click="doIt('context',0,'lock')"><!--@lock--><label>解锁编辑</label></menuitem>
  <menuitem id="1203" v-if="!v.locked" @click="doIt('context',0,'newMenu')"><!--@newCircle--><label>新建…</label></menuitem>
  <menuitem id="1204" v-if="!v.locked" @click="doIt('context',0,'add')"><!--@plus--><label>添加文件或文件夹…</label></menuitem>

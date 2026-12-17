@@ -773,6 +773,14 @@ mod tests {
     #[test]
     #[ignore = "requires 13 GiB free temporary space and 7z"]
     fn zip64_large_spanned_interop() -> Result<()> {
+        check_large_spanned("")
+    }
+    #[test]
+    #[ignore = "requires 13 GiB free temporary space and 7z"]
+    fn zip64_encrypted_spanned_interop() -> Result<()> {
+        check_large_spanned("zip64-test")
+    }
+    fn check_large_spanned(password: &str) -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let large = tmp.path().join("a.bin");
         let small = tmp.path().join("b.txt");
@@ -790,24 +798,27 @@ mod tests {
             1 << 30,
             Save {
                 level: Level::Store,
+                password,
                 ..Default::default()
             },
             &c,
         )?;
         let end = End::read(&mut File::open(&base)?)?;
         assert_eq!((end.disk, end.first, end.count), (4, 4, 2));
-        let status = std::process::Command::new(
+        let mut verifier = std::process::Command::new(
             std::env::var_os("FOLDARC_7Z").unwrap_or_else(|| "7z".into()),
-        )
-        .arg("t")
-        .arg(&base)
-        .status()?;
+        );
+        verifier.arg("t");
+        if !password.is_empty() {
+            verifier.arg(format!("-p{password}"));
+        }
+        let status = verifier.arg(&base).status()?;
         assert!(status.success());
-        let cat = Catalog::open(&base.with_extension("z01"), "", &c)?;
+        let cat = Catalog::open(&base.with_extension("z01"), password, &c)?;
         assert_eq!(cat.size(0), U32 + 12348);
-        cat.verify("", &c)?;
+        cat.verify(password, &c)?;
         let mut bytes = Vec::new();
-        cat.write_member(1, &mut bytes, "", &c)?;
+        cat.write_member(1, &mut bytes, password, &c)?;
         assert_eq!(bytes, b"after 4 GiB");
         Ok(())
     }

@@ -1,5 +1,92 @@
 [
   {
+    "version": "1.6.2-rust.15",
+    "title": [
+      "连续看图与批量审阅",
+      "Image viewer and batch review",
+      "連続表示と一括確認"
+    ],
+    "summary": [
+      "在压缩包内连续看图、审阅多份修改，按需导入旧版记录。",
+      "Browse pictures inside archives, review several edits and import older records.",
+      "書庫内の画像を連続表示。複数の編集や旧版の記録も扱えます。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "看图与快速查看",
+          "Images and Quick Look",
+          "画像とクイック表示"
+        ],
+        "body": [
+          "图标视图显示照片缩略图。启用内置看图后，用方向键翻图，按 R 旋转，按 Esc 返回。空格展开快速查看。GIF 支持暂停和定位。",
+          "Grid views show photo thumbnails. Enable the viewer to browse with arrows, rotate with R and return with Esc. Space opens Quick Look. GIFs support pause and seek.",
+          "グリッドにサムネイルを表示。内蔵ビューアで矢印キーで移動、R で回転、Esc で戻ります。スペースでクイック表示。GIF の一時停止とシークに対応。"
+        ]
+      },
+      {
+        "topic": [
+          "快速查看布局",
+          "Quick Look layout",
+          "クイック表示の配置"
+        ],
+        "body": [
+          "展开后，文件名、格式和大小显示在同一行。工作表从左上角开始显示，表名和页码移到底栏。",
+          "Expanded previews show the file name, format and size on one line. Worksheets start at the top left, with the sheet name and page controls below.",
+          "拡大時は名前・形式・サイズを一行に表示。表は左上から描画し、シート名とページ操作を下部にまとめました。"
+        ]
+      },
+      {
+        "topic": [
+          "外部编辑",
+          "External editing",
+          "外部編集"
+        ],
+        "body": [
+          "在同一个压缩包里编辑多份文件。右键选择「检查全部修改」，核对无误再写入草稿。原包仍需单独确认保存。",
+          "Edit several files from one archive. Choose Review all edits in the context menu before applying them to the draft. Save the archive separately.",
+          "同じ書庫のファイルを複数編集できます。「すべての変更を確認」から下書きに反映し、書庫は別途保存します。"
+        ]
+      },
+      {
+        "topic": [
+          "目录树",
+          "Folder tree",
+          "フォルダーツリー"
+        ],
+        "body": [
+          "分别展开文件夹和压缩包里的多个分支，按需加载更多同级目录，右侧仍停留在原位置。",
+          "Expand multiple branches in folders and archives and load more siblings without leaving the current list.",
+          "一覧を移動せずに、フォルダーや書庫の複数の枝を展開し、同じ階層の続きを読み込めます。"
+        ]
+      },
+      {
+        "topic": [
+          "文档预览",
+          "Document previews",
+          "文書プレビュー"
+        ],
+        "body": [
+          "Markdown 可切换原文。内置预览能翻阅部分表格、演示稿和 Visio 简图。需要外部转换时，在插件中单独授权 LibreOffice 或 KiCad。",
+          "Switch Markdown to source view. Page through basic spreadsheets, slide decks and Visio diagrams. Authorize LibreOffice or KiCad separately for external conversion.",
+          "Markdown の原文表示と、表計算・スライド・Visio の簡易ページ表示に対応。外部変換には LibreOffice または KiCad の許可が必要です。"
+        ]
+      },
+      {
+        "topic": [
+          "旧版记录",
+          "Older records",
+          "旧版の記録"
+        ],
+        "body": [
+          "在插件设置中导入旧版剪切板文本、PNG 和中转站支持的文件副本。重复导入会去重，旧目录保持不变。",
+          "Import supported clipboard text, PNGs and stored files in Plugins. Repeated imports skip duplicates and leave the source intact.",
+          "プラグイン設定から旧版のテキスト・PNG・対応ファイルのコピーを読み込めます。重複を除き、元の記録は変更しません。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.14",
     "title": [
       "自动审阅与多页预览",

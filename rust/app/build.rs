@@ -26,6 +26,11 @@ fn main() {
     markup = markup
         .replace("<!--PREVIEW_HEAD-->", header)
         .replace("<!--PREVIEW_BODY-->", body);
+    println!("cargo:rerun-if-changed=../../src/ui/markdown.uix");
+    markup = markup.replace(
+        "<!--MARKDOWN_PREVIEW-->",
+        include_str!("../../src/ui/markdown.uix"),
+    );
     println!("cargo:rerun-if-changed=../../src/ui/media.uix");
     markup = markup.replace(
         "<!--MEDIA_PREVIEW-->",

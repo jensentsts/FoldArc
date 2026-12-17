@@ -19,8 +19,9 @@ mod local;
 mod navigation;
 mod nested;
 mod preview_summary;
+pub mod tree;
 mod viewport;
-pub use frame::{Frame, GlideSource, Preview};
+pub use frame::{Frame, GlideSource, Preview, TileSource};
 use navigation::Visit;
 
 pub const PAGE: usize = 96;
@@ -45,6 +46,10 @@ pub struct Command {
     pub allow_plaintext: bool,
     #[serde(skip)]
     pub reveal_output: bool,
+    #[serde(skip)]
+    pub internal_viewer: bool,
+    #[serde(skip)]
+    pub open_in_system: bool,
     #[serde(skip)]
     pub smart_source: Option<PathBuf>,
     #[serde(skip)]
@@ -81,7 +86,7 @@ impl Command {
 #[derive(Clone)]
 struct Book {
     nested: Option<nested::Nested>,
-    external_edit: Option<edits::Copy>,
+    external_edits: Vec<edits::Copy>,
     snapshots: Vec<Arc<tempfile::TempDir>>,
     alias: Option<String>,
     pinned: Option<PathBuf>,
@@ -109,6 +114,8 @@ struct Book {
     selected: Arc<BTreeSet<usize>>,
     anchor: Option<usize>,
     // Store expansion by member path so rebuilding a draft cannot retarget a fold.
+    tree_limit: usize,
+    folders: Arc<std::sync::Mutex<tree::Folders>>,
     branches: Arc<std::collections::BTreeMap<String, bool>>,
 }
 
@@ -117,7 +124,7 @@ impl Book {
         let order = index.order(ROOT, Sort::Name, false, "")?;
         Ok(Self {
             nested: None,
-            external_edit: None,
+            external_edits: Vec::new(),
             snapshots: Vec::new(),
             alias: None,
             pinned: None,
@@ -150,6 +157,8 @@ impl Book {
             marquee: None,
             selected: Arc::default(),
             anchor: None,
+            tree_limit: tree::PAGE,
+            folders: Arc::default(),
             branches: Arc::default(),
         })
     }
@@ -329,6 +338,7 @@ pub struct Session {
     last_tab: usize,
     pub status: String,
     pub open_external: Option<PathBuf>,
+    album_requested: bool,
 }
 
 impl Session {
@@ -369,7 +379,7 @@ impl Session {
             if self.place == next {
                 return Ok(());
             }
-            self.load_shelf(id, false)?;
+            self.load_shelf(id, false, cancel)?;
             if let Some(rows) = self.shelves.get(id).and_then(|v| v.rows.as_ref())
                 && let Some(book) = self.collection.as_mut()
             {
@@ -465,7 +475,9 @@ impl Session {
             let parent = path.parent().ok_or("无法定位图片所在目录")?;
             self.open(parent, "", cancel)?;
             let book = self.book()?;
-            return book.focus_child(&path);
+            book.focus_child(&path)?;
+            self.album_requested = true;
+            return Ok(());
         }
         if let Some(t) = self.tabs.iter().find(|b| b.index.owns_source(&path)) {
             return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
@@ -557,6 +569,7 @@ impl Session {
             }
         }
         next.open_external = None;
+        next.album_requested = false;
         next.status.clear();
         let record = self.place == next.place
             && !matches!(command.op.as_str(), "back" | "forward" | "close");
@@ -579,8 +592,10 @@ impl Session {
     }
 
     fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
-        if matches!(cmd.op.as_str(), "save" | "discardLock" | "lock" | "refresh")
-            && let Some(b) = self.active()
+        if matches!(
+            cmd.op.as_str(),
+            "save" | "saveAs" | "discardLock" | "lock" | "refresh"
+        ) && let Some(b) = self.active()
         {
             b.require_review()?;
         }
@@ -594,7 +609,8 @@ impl Session {
         cancel.check()?;
         match cmd.op.as_str() {
             "externalEdit" | "reviewEdit" | "applyEdit" | "keepEdit" | "exportEdit"
-            | "cleanEdit" | "launchFailed" => return self.external_action(cmd, cancel),
+            | "cleanEdit" | "launchFailed" | "reviewEdits" | "applyEdits" | "cleanEdits"
+            | "keepEdits" => return self.external_action(cmd, cancel),
             "pin" => {
                 let path = cmd
                     .paths
@@ -756,6 +772,30 @@ impl Session {
                 let b = self.tabs.remove(src);
                 self.tabs.insert(dst, b);
             }
+            "foldArchive" => {
+                let book = self.book()?;
+                book.tree_limit = tree::PAGE;
+                let folds = Arc::make_mut(&mut book.branches);
+                folds.clear();
+                if book.dir != ROOT {
+                    let mut id = book.dir;
+                    while book.index.info(id).parent != ROOT {
+                        id = book.index.info(id).parent;
+                    }
+                    folds.insert(book.index.relative(id), false);
+                }
+            }
+            "moreDirs" => {
+                let book = self.book()?;
+                book.tree_limit = (book.tree_limit + tree::PAGE).min(tree::MAX_ROWS);
+            }
+            "pinnedDir" => {
+                let book = self
+                    .active()
+                    .filter(|b| b.id == cmd.id)
+                    .ok_or("标签已切换")?;
+                self.jump(Place::Pinned(book.id, PathBuf::from(&cmd.value)), cancel)?;
+            }
             "branch" => {
                 let book = self.book()?;
                 let root = cmd.value == "root";
@@ -888,7 +928,13 @@ impl Session {
                 if id >= b.index.len() {
                     return Err("条目已更改".into());
                 }
-                if b.index.format == Format::Folder {
+                if cmd.internal_viewer
+                    && frame::icon(b.index.name(id), b.index.is_dir(id)) == "picture"
+                {
+                    b.pick(id, false, false)?;
+                    b.reveal_focus();
+                    self.album_requested = true;
+                } else if b.index.format == Format::Folder {
                     let file = if let Some(l) = &b.listing {
                         l.entry(id)?.source()?
                     } else {
@@ -939,7 +985,7 @@ impl Session {
                 let Place::Shelf(id) = self.place.clone() else {
                     unreachable!()
                 };
-                self.load_shelf(&id, true)?;
+                self.load_shelf(&id, true, cancel)?;
             }
             "refresh" => {
                 let b = self.book()?;
@@ -999,7 +1045,7 @@ impl Session {
                         "remove" => l.remove(&b.selected.iter().copied().collect::<Vec<_>>())?,
                         _ => return Err("收集区不支持此操作".into()),
                     }
-                    return self.load_shelf(&key, true);
+                    return self.load_shelf(&key, true, cancel);
                 }
                 if b.index.format == Format::Folder {
                     return b.local_edit(&cmd);

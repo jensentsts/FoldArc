@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 // Match FoldArc's byte order, not the host locale. Only ASCII letters
 // ignore case in the first pass. Numeric runs never go through an integer.
 #[inline]
-pub(crate) fn natural(left: &[u8], right: &[u8]) -> Ordering {
+pub fn natural(left: &[u8], right: &[u8]) -> Ordering {
     // Scans and exports often share a long prefix. Never split a number
     // at a block boundary: "...19" must sort before "...101".
     let mut start = 0;
