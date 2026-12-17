@@ -408,7 +408,7 @@ impl Canvas {
             GdiFlush();
             std::slice::from_raw_parts(self.bits, (self.w * self.h * 4) as usize).to_vec()
         };
-        for pixel in out.chunks_exact_mut(4) {
+        for pixel in out.as_chunks_mut::<4>().0 {
             pixel[3] = 255;
         }
         Ok(Page {
@@ -834,7 +834,7 @@ mod tests {
             ..
         } = render(3, &diagram, 1)?;
         assert!(w <= 1600 && h <= 1600 && count == 1);
-        assert!(pixels.chunks_exact(4).any(|p| p[0] < 230));
+        assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[0] < 230));
         Ok(())
     }
     #[test]
