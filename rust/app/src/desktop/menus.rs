@@ -35,7 +35,9 @@ impl Window {
             }
             "deleteMode" => self.cfg["DeleteMode"] = json!(id.min(2)),
             "reset" => {
-                self.cfg = layout::defaults();
+                let mut defaults = layout::defaults();
+                providers::copy_preview_options(&self.cfg, &mut defaults);
+                self.cfg = defaults;
                 self.mode = 0;
                 self.tree = true;
                 self.peek = true;

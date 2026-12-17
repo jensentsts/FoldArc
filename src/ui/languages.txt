@@ -109,7 +109,8 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
 拖入 JSON 清单即可添加|Drop a JSON manifest here|JSON マニフェストをドロップ
 拖入 .faplug 或 JSON 文件|Drop a .faplug or JSON file|.faplug または JSON ファイルをドロップ
-启用后在预览栏生效|Enable to use in the preview pane|有効にするとプレビューに反映されます
+预览已关闭|Previews off|プレビューはオフです
+停用后隐藏对应的预览设置|Disabling a plugin hides its preview settings|無効にすると対応するプレビュー設定が非表示になります
 选择程序|Choose program|プログラムを選択
 自动检测|Auto-detect|自動検出
 轻量预览|Basic preview|簡易プレビュー

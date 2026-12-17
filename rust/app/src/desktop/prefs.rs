@@ -7,7 +7,10 @@ impl Window {
         if self.profile.as_os_str().is_empty() {
             return Ok(());
         }
-        preferences::write(&self.profile, &self.cfg)
+        // A layout change in another window must not restore a disabled provider.
+        let mut saved = self.cfg.clone();
+        providers::copy_preview_options(&preferences::read(&self.profile), &mut saved);
+        preferences::write(&self.profile, &saved)
     }
     pub(super) fn apply_preferences(&self) -> Result<()> {
         preferences::cache::configure(&self.cfg);

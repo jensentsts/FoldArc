@@ -78,7 +78,7 @@ impl Extension {
         matches!(self,Self::Preview(s) if s.extensions.iter().any(|v|v.eq_ignore_ascii_case(ext)))
     }
 }
-fn identifier(id: &str) -> bool {
+pub(crate) fn identifier(id: &str) -> bool {
     id.len() <= 32
         && id.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && id

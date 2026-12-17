@@ -60,27 +60,38 @@ impl Window {
         let mut previews = Vec::new();
         // Registry grants still decide what can run. This list just describes
         // the renderers and their existing grants to both settings pages.
-        let mut add_preview = |mut row: Value, formats: Vec<String>, output: &str, toggle: bool| {
-            let formats = formats.join(" · ");
-            row["more"] = json!(formats.len() > 48);
-            row["formats"] = json!(formats);
-            row["output"] = json!(self.tr(if row["id"] == "documents" && row["full"] != true {
-                "版式与正文"
-            } else if output == "text" {
-                "文本预览"
-            } else {
-                "图像预览"
-            }));
-            row["limit"] = if row["full"] == true {
-                json!("32 MiB")
-            } else {
-                json!(format!("{} KiB", plugins::CAP / 1024))
+        let mut add_preview =
+            |mut row: Value,
+             formats: Vec<String>,
+             output: &str,
+             control: providers::PreviewControl<'_>| {
+                row["on"] = json!(control.active);
+                let formats = formats.join(" · ");
+                row["more"] = json!(formats.len() > 48);
+                row["formats"] = json!(formats);
+                row["output"] =
+                    json!(self.tr(if row["id"] == "documents" && row["full"] != true {
+                        "版式与正文"
+                    } else if output == "text" {
+                        "文本预览"
+                    } else {
+                        "图像预览"
+                    }));
+                row["limit"] = if row["full"] == true {
+                    json!("32 MiB")
+                } else {
+                    json!(format!("{} KiB", plugins::CAP / 1024))
+                };
+                let renders = control.renders(&self.cfg);
+                row["muted"] = json!(control.registered() && !renders);
+                if control.registered() {
+                    options.push(json!({
+                        "id":control.id, "name":row["name"],
+                        "summary":row["summary"], "on":renders
+                    }));
+                }
+                previews.push(row);
             };
-            if toggle && row["removed"] != true {
-                options.push(row.clone());
-            }
-            previews.push(row);
-        };
         for p in &providers::ITEMS {
             let Some(ext) = p.extensions.first() else {
                 continue;
@@ -89,7 +100,7 @@ impl Window {
             let full = p.enabled(&self.cfg) && grant.allowed;
             let output = if full { "rgba" } else { providers::kind(ext)? };
             let mut row = json!({"id":p.id,"name":self.tr(p.name),"summary":self.tr(p.detail),
-                "on":p.enabled(&self.cfg),"removed":self.cfg[p.removed]});
+                "removed":self.cfg[p.removed]});
             if let Some(tool) = p.tool() {
                 row["tool"] = json!(tool);
                 row["full"] = json!(full);
@@ -110,7 +121,7 @@ impl Window {
                     .map(|ext| ext.to_ascii_uppercase())
                     .collect(),
                 output,
-                true,
+                p.control(&self.cfg),
             );
         }
         for p in &self.registry.entries {
@@ -121,7 +132,9 @@ impl Window {
                 e.description()
             };
             let row = json!({"id":e.id(),"name":e.name(),"summary":detail,"on":p.active(),"removed":false});
-            if let Extension::Preview(manifest) = e {
+            if let Extension::Preview(manifest) = e
+                && let Some(control) = providers::PreviewControl::package(p)
+            {
                 add_preview(
                     row,
                     manifest
@@ -130,7 +143,7 @@ impl Window {
                         .map(|ext| ext.to_ascii_uppercase())
                         .collect(),
                     &manifest.output,
-                    manifest.toggle,
+                    control,
                 );
             } else {
                 rows.push(row);
@@ -236,11 +249,56 @@ impl Window {
         }
     }
 
+    pub(super) fn refresh_preview_controls(&mut self) -> bool {
+        if self.profile.as_os_str().is_empty() {
+            return false;
+        }
+        let saved = foldarc::preferences::read(&self.profile);
+        let changed = providers::copy_preview_options(&saved, &mut self.cfg);
+        let grants_changed = self.registry.sync_grants();
+        if changed || grants_changed {
+            self.workers.preview(None, None);
+            self.plugins_changed = true;
+        }
+        changed || grants_changed
+    }
+
     pub(super) fn plugin_action(&mut self, cmd: &Command) -> Result<()> {
         let key = cmd.value.as_str();
         let owner = self.ui.hwnd;
         let provider = providers::ITEMS.iter().find(|p| p.id == key);
+        // A stale UI event must never become a grant or an install command.
+        let expected_section = if cmd.op == "previewOption" { 4 } else { 5 };
+        if !self.settings || self.section != expected_section {
+            return Ok(());
+        }
+        if self.refresh_preview_controls()
+            && matches!(
+                cmd.op.as_str(),
+                "pluginToggle" | "removePlugin" | "previewOption"
+            )
+        {
+            return self.sync_plugins();
+        }
         match cmd.op.as_str() {
+            "previewOption" => {
+                let control = provider.map(|p| p.control(&self.cfg)).or_else(|| {
+                    self.registry
+                        .get(key)
+                        .ok()
+                        .and_then(|pkg| providers::PreviewControl::package(pkg))
+                });
+                if cmd.id > 1 || !control.is_some_and(|c| c.registered()) {
+                    return self.sync_plugins();
+                }
+                let ids = self.cfg["MutedPreviews"]
+                    .as_array_mut()
+                    .ok_or("无效的插件选项")?;
+                ids.retain(|id| id != key);
+                if cmd.id == 0 {
+                    ids.push(json!(key));
+                }
+            }
             "pluginPref" if provider.is_some() || self.registry.get(key).is_ok() => {
                 if cmd.id >= 3
                     && let Some(p) = provider
@@ -271,10 +329,13 @@ impl Window {
                 if let Some(p) = provider
                     && self.cfg[p.removed] != true =>
             {
+                if cmd.id > 1 || p.enabled(&self.cfg) == (cmd.id == 1) {
+                    return self.sync_plugins();
+                }
                 if p.tool().is_some() && p.enabled(&self.cfg) {
                     self.set_converter(p, self.grants[p.id].path.clone(), false)?;
                 }
-                self.cfg[p.option] = json!(!p.enabled(&self.cfg));
+                self.cfg[p.option] = json!(cmd.id == 1);
             }
             "removePlugin" if let Some(p) = provider => {
                 let installed = self.cfg[p.removed] != true;
@@ -344,6 +405,9 @@ impl Window {
             "pluginToggle" => {
                 let p = self.registry.get(key)?;
                 let want = !p.active();
+                if matches!(p.plugin, Extension::Preview(_)) && cmd.id != usize::from(want) {
+                    return self.sync_plugins();
+                }
                 if want && matches!(p.plugin, Extension::Preview(_)) && !cmd.confirmed {
                     return self.confirm_plugin(cmd,&format!("允许「{}」预览文件？",p.plugin.name()),&format!("{}。此插件将在独立进程读取匹配文件开头最多 256 KiB，请确认你信任它的来源。",p.plugin.description()),"允许");
                 }
@@ -383,14 +447,50 @@ impl Window {
             }
             _ => return Err("无法识别此插件操作".into()),
         }
+        if cmd.op == "removePlugin"
+            && let Some(ids) = self.cfg["MutedPreviews"].as_array_mut()
+        {
+            ids.retain(|id| id != key);
+        }
+        if matches!(
+            cmd.op.as_str(),
+            "previewOption" | "pluginToggle" | "removePlugin" | "reloadPlugins"
+        ) {
+            self.workers.preview(None, None);
+        }
         if matches!(cmd.op.as_str(), "removePlugin" | "reloadPlugins") {
             self.tool_panel.clear();
             self.ui.set(c"pluginDetail", &0)?;
         }
-        self.persist()?;
+        if !self.profile.as_os_str().is_empty() {
+            foldarc::preferences::write(&self.profile, &self.cfg)?;
+        }
         self.monitor_history()?;
         self.plugins_changed = true;
         self.sync_plugins()
+    }
+
+    pub(super) fn reveal_preview_option(&self, id: &str) {
+        let Ok(key) = std::ffi::CString::new(format!("optionToggle-{id}")) else {
+            return;
+        };
+        self.ui.paint();
+        let list = self.ui.find(c"previewOptions");
+        if list == 0 || self.ui.find(&key) == 0 {
+            return;
+        }
+        unsafe {
+            (self.ui.api.debug_scroll_set)(list, 0.);
+        }
+        self.ui.paint();
+        let area = self.bounds(c"previewOptions");
+        let item = self.bounds(&key);
+        if item.b > area.b {
+            let offset = (item.t + item.b - area.t - area.b) * 0.5;
+            unsafe {
+                (self.ui.api.debug_scroll_set)(list, offset);
+            }
+        }
     }
 
     pub(super) fn enter_settings(&mut self, index: usize) -> Result<()> {
@@ -398,6 +498,9 @@ impl Window {
             self.show_release(0)?;
         }
         self.section = index;
+        if matches!(index, 4 | 5) {
+            self.refresh_preview_controls();
+        }
         if index == 5 {
             for p in &providers::ITEMS {
                 self.grants.insert(p.id, p.grant(&self.profile));
@@ -572,6 +675,7 @@ impl Window {
         }
         self.click(c"previewInstall-documents", false)?;
         if self.cfg["DocumentsRemoved"] != false
+            || providers::ITEMS[0].control(&self.cfg).registered()
             || providers::select("demo.docx", &self.cfg).is_some()
         {
             return Err("重新安装不得自动启用".into());

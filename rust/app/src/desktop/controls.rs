@@ -552,7 +552,11 @@ impl Window {
             return self.demo_control(&cmd.op);
         }
         if cmd.op == "tab" {
-            return self.enter_settings(cmd.id);
+            self.enter_settings(cmd.id)?;
+            if cmd.id == 4 && !cmd.value.is_empty() {
+                self.reveal_preview_option(&cmd.value);
+            }
+            return Ok(());
         }
         if self.settings
             && matches!(
@@ -560,6 +564,7 @@ impl Window {
                 "addPlugin"
                     | "removePlugin"
                     | "pluginToggle"
+                    | "previewOption"
                     | "importHistory"
                     | "pluginFolder"
                     | "pluginPref"
@@ -680,6 +685,9 @@ impl Window {
                 self.ui.set(c"settings", &self.settings)?;
                 self.demo_sync()?;
                 if self.settings {
+                    if matches!(self.section, 4 | 5) {
+                        self.refresh_preview_controls();
+                    }
                     self.sync_plugins()?;
                 } else if std::mem::take(&mut self.plugins_changed) {
                     return self.dispatch(Command::new("providers"));

@@ -187,7 +187,7 @@ pub fn convert(
         || bytes.len() > LIMIT
         || !p.valid(Path::new(&g.path))
         || p.grant(profile) != *g
-        || !p.enabled(&preferences::read(profile))
+        || !p.renders(&preferences::read(profile))
     {
         return Err("内置预览".into());
     }
@@ -212,7 +212,7 @@ pub fn convert(
     // Keep the executable open without write/delete sharing through launch.
     // Revoking the grant from another window also stops an in-flight job.
     let (_tool, _) = open_tool(&g.path)?;
-    let allowed = || p.grant(profile) == *g && p.enabled(&preferences::read(profile));
+    let allowed = || p.grant(profile) == *g && p.renders(&preferences::read(profile));
     if !allowed() {
         return Err("内置预览".into());
     }

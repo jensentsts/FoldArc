@@ -461,7 +461,10 @@ impl Window {
         let renderer = target.as_ref().and_then(|v| {
             self.registry
                 .renderer(v.filename())
-                .map(worker::Renderer::External)
+                .filter(|p| {
+                    providers::PreviewControl::package(p).is_some_and(|c| c.renders(&self.cfg))
+                })
+                .map(|p| worker::Renderer::External(p, self.profile.clone()))
                 .or_else(|| {
                     providers::select(v.filename(), &self.cfg).map(|ext| {
                         let grant = providers::converter::provider(ext)
@@ -613,6 +616,10 @@ impl Window {
             if let Answer::Preview(id, data) = item {
                 if self.workers.current(id) {
                     self.show(data)?;
+                }
+                // Faulted providers can lose their contributions during a preview.
+                if self.settings && matches!(self.section, 4 | 5) {
+                    self.sync_plugins()?;
                 }
                 continue;
             }

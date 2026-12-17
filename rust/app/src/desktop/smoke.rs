@@ -386,21 +386,70 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.shot(out, "engineering")?;
     app.enter_settings(4)?;
-    app.command(Command {
-        value: "engineering".into(),
-        ..Command::new("pluginToggle")
-    })?;
-    if providers::select("board.dxf", &app.cfg).is_some() {
-        return Err("文件预览开关未停用工程图".into());
+    app.shot(out, "preview-all-plugins")?;
+    app.click_in(c"previewOptions", c"optionToggle-engineering")?;
+    if providers::select("board.dxf", &app.cfg).is_some()
+        || !providers::ITEMS[2].enabled(&app.cfg)
+        || providers::select("board.dxf", &foldarc::preferences::read(&app.profile)).is_some()
+    {
+        return Err("关闭工程图预览影响了插件授权或未保存".into());
+    }
+    app.click_in(c"previewOptions", c"optionToggle-engineering")?;
+    if providers::select("board.dxf", &app.cfg).is_none() {
+        return Err("无法从原位恢复工程图预览".into());
     }
     app.click(c"tab5", false)?;
-    app.command(Command {
-        value: "engineering".into(),
-        ..Command::new("pluginToggle")
-    })?;
-    if providers::select("board.dxf", &app.cfg).is_none() {
-        return Err("插件开关未启用工程图".into());
+    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.shot(out, "disabled-kicad")?;
+    if providers::ITEMS[1].enabled(&app.cfg) {
+        return Err(format!(
+            "KiCad 未停用，设置项 {:?}，页 {}",
+            app.bounds(c"previewToggle-kicad"),
+            app.section
+        )
+        .into());
     }
+    app.click(c"tab4", false)?;
+    app.shot(out, "preview-without-kicad")?;
+    let stale = app.ui.find(c"optionToggle-kicad");
+    if stale != 0 && unsafe { (app.ui.api.debug_widget_is_visible)(stale) } != 0 {
+        return Err("已关闭的 KiCad 仍占用文件预览设置".into());
+    }
+    for op in ["pluginToggle", "previewOption"] {
+        app.command(Command {
+            value: "kicad".into(),
+            id: 1,
+            ..Command::new(op)
+        })?;
+    }
+    if providers::ITEMS[1].enabled(&app.cfg)
+        || providers::select("board.kicad_pcb", &app.cfg).is_some()
+    {
+        return Err("过期的开关事件重新启用了 KiCad".into());
+    }
+    app.click(c"previewPlugins", false)?;
+    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click(c"tab4", false)?;
+    app.click(c"optionToggle-kicad", false)?;
+    if !providers::ITEMS[1].enabled(&app.cfg)
+        || providers::select("board.kicad_pcb", &app.cfg).is_some()
+    {
+        return Err("预览开关没有独立控制 KiCad 渲染".into());
+    }
+    app.shot(out, "preview-kicad-muted")?;
+    app.click(c"tab5", false)?;
+    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.shot(out, "plugin-kicad-muted")?;
+    app.click_in(c"pluginsScroll", c"mutedPreview-kicad")?;
+    if app.section != 4 || providers::select("board.kicad_pcb", &app.cfg).is_some() {
+        return Err("重新启用时丢失了原来的预览偏好".into());
+    }
+    app.click(c"optionToggle-kicad", false)?;
+    if providers::select("board.kicad_pcb", &app.cfg).is_none() {
+        return Err("KiCad 重新启用后设置没有恢复".into());
+    }
+    app.verify_preview_registration(out)?;
     app.click(c"settingsBack", false)?;
     app.verify_gallery(out)?;
     app.verify_markdown(out)?;
@@ -673,13 +722,129 @@ impl Window {
             std::thread::sleep(Duration::from_millis(2));
         }
     }
+    fn verify_preview_registration(&mut self, out: &Path) -> Result<()> {
+        use std::io::{Cursor, Write};
+        let visible = |app: &Self, id: &CStr| {
+            let h = app.ui.find(id);
+            h != 0 && unsafe { (app.ui.api.debug_widget_is_visible)(h) } != 0
+        };
+        if visible(self, c"optionToggle-hex-preview") {
+            return Err("未声明预览设置的插件注册了选项".into());
+        }
+        // Repackage the shipped example with a different, explicitly opted-in
+        // manifest. Install it in the isolated test profile, without a grant.
+        let mut sample = zip::ZipArchive::new(Cursor::new(
+            include_bytes!("../../../../docs/examples/hex-preview.faplug").as_slice(),
+        ))?;
+        let mut package = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let opt = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        package.start_file("manifest.json", opt)?;
+        package.write_all(br#"{"api":2,"name":"Hex Sample","id":"hex-sample","version":"1","extensions":["hexsample"],"output":"text","previewToggle":true}"#)?;
+        package.start_file("preview.wasm", opt)?;
+        std::io::copy(&mut sample.by_name("preview.wasm")?, &mut package)?;
+        self.registry.add(&package.finish()?.into_inner())?;
+        self.sync_plugins()?;
+        self.ui.paint();
+        if visible(self, c"optionToggle-hex-sample") {
+            return Err("未授权的插件注册了选项".into());
+        }
+        self.registry.enable("hex-sample", true)?;
+        self.sync_plugins()?;
+        let mut rect = windows_sys::Win32::Foundation::RECT::default();
+        if unsafe { GetWindowRect(self.ui.hwnd, &mut rect) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let resize = |app: &mut Self, w, h| -> Result<()> {
+            if unsafe {
+                SetWindowPos(
+                    app.ui.hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    w,
+                    h,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER,
+                )
+            } == 0
+            {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            app.wait_ready()
+        };
+        let scale = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        resize(self, (960. * scale) as i32, (600. * scale) as i32)?;
+        self.click_in(c"previewOptions", c"optionToggle-hex-sample")?;
+        let pkg = self.registry.get("hex-sample")?.clone();
+        let ctrl = providers::PreviewControl::package(&pkg).ok_or("插件未声明设置")?;
+        if !pkg.still_permitted(&self.profile)
+            || ctrl.renders(&foldarc::preferences::read(&self.profile))
+        {
+            return Err("第三方预览开关改变了授权或没有阻止渲染".into());
+        }
+        // A shortcut from the plugin manager should reveal a row below the fold.
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"previewOptions"), 0.);
+        }
+        self.click(c"tab5", false)?;
+        self.click_in(c"pluginsScroll", c"mutedPreview-hex-sample")?;
+        self.shot(out, "preview-external-muted")?;
+        let list = self.bounds(c"previewOptions");
+        let item = self.bounds(c"optionToggle-hex-sample");
+        if self.section != 4 || item.t < list.t || item.b > list.b || item.b <= item.t {
+            return Err("没有定位到第三方插件的预览开关".into());
+        }
+        if self.bounds(c"demoCanvas").b - self.bounds(c"demoCanvas").t < 72. {
+            return Err("预览选项挤占了示例区".into());
+        }
+        resize(self, rect.right - rect.left, rect.bottom - rect.top)?;
+        self.click_in(c"previewOptions", c"optionToggle-hex-sample")?;
+        if !ctrl.renders(&self.cfg) {
+            return Err("第三方预览没有重新启用".into());
+        }
+        pkg.pause();
+        self.sync_plugins()?;
+        self.ui.paint();
+        if visible(self, c"optionToggle-hex-sample") {
+            return Err("异常暂停后仍在显示插件选项".into());
+        }
+        self.registry.uninstall("hex-sample")?;
+        // Simulate an edit made by another window while a click was queued.
+        let mut saved = foldarc::preferences::read(&self.profile);
+        for p in &providers::ITEMS {
+            saved[p.option] = false.into();
+        }
+        foldarc::preferences::write(&self.profile, &saved)?;
+        self.persist()?;
+        self.command(Command {
+            value: "engineering".into(),
+            id: 1,
+            ..Command::new("previewOption")
+        })?;
+        self.shot(out, "preview-no-plugins")?;
+        if visible(self, c"previewOptions") || providers::ITEMS.iter().any(|p| p.enabled(&self.cfg))
+        {
+            return Err("没有可用插件时仍在显示插件区域".into());
+        }
+        for p in &providers::ITEMS {
+            saved[p.option] = true.into();
+        }
+        foldarc::preferences::write(&self.profile, &saved)?;
+        self.enter_settings(4)?;
+        Ok(())
+    }
+
     fn click_release(&mut self, id: &CStr) -> Result<()> {
-        let scroll = self.ui.find(c"aboutScroll");
+        self.click_in(c"aboutScroll", id)
+    }
+
+    fn click_in(&mut self, parent: &CStr, id: &CStr) -> Result<()> {
+        let scroll = self.ui.find(parent);
         unsafe {
             (self.ui.api.debug_scroll_set)(scroll, 0.);
         }
         self.ui.paint();
-        let list = self.bounds(c"aboutScroll");
+        let list = self.bounds(parent);
         let row = self.bounds(id);
         if row.b > list.b {
             let top = (row.t + row.b - list.t - list.b) * 0.5;

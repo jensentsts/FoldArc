@@ -19,6 +19,7 @@ pub struct Provider {
     pub extensions: &'static [&'static str],
     pub option: &'static str,
     pub removed: &'static str,
+    pub preview_toggle: bool,
 }
 pub const ITEMS: [Provider; 3] = [
     Provider {
@@ -31,6 +32,7 @@ pub const ITEMS: [Provider; 3] = [
         ],
         option: "Documents",
         removed: "DocumentsRemoved",
+        preview_toggle: true,
     },
     Provider {
         id: "kicad",
@@ -39,6 +41,7 @@ pub const ITEMS: [Provider; 3] = [
         extensions: &["kicad_pcb", "kicad_sch"],
         option: "KiCad",
         removed: "KiCadRemoved",
+        preview_toggle: true,
     },
     Provider {
         id: "engineering",
@@ -47,12 +50,67 @@ pub const ITEMS: [Provider; 3] = [
         extensions: &["dxf", "gbr", "ger", "gtl", "gbl", "gto", "gbo"],
         option: "Engineering",
         removed: "EngineeringRemoved",
+        preview_toggle: true,
     },
 ];
+// A declaration is not a grant. Only an active owner can contribute a
+// preference, and that preference can only restrict an existing grant.
+#[derive(Clone, Copy)]
+pub(super) struct PreviewControl<'a> {
+    pub id: &'a str,
+    pub active: bool,
+    declared: bool,
+}
+impl<'a> PreviewControl<'a> {
+    pub fn package(p: &'a plugins::Package) -> Option<Self> {
+        let plugins::Extension::Preview(manifest) = &p.plugin else {
+            return None;
+        };
+        Some(Self {
+            id: p.plugin.id(),
+            active: p.active(),
+            declared: manifest.toggle,
+        })
+    }
+    pub fn registered(self) -> bool {
+        self.active && self.declared
+    }
+    pub fn renders(self, cfg: &Value) -> bool {
+        self.active
+            && (!self.declared
+                || !cfg["MutedPreviews"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|id| id == self.id)))
+    }
+}
 impl Provider {
+    pub(super) fn control(&self, cfg: &Value) -> PreviewControl<'static> {
+        PreviewControl {
+            id: self.id,
+            active: self.enabled(cfg),
+            declared: self.preview_toggle,
+        }
+    }
+    pub fn renders(&self, cfg: &Value) -> bool {
+        self.control(cfg).renders(cfg)
+    }
     pub fn enabled(&self, cfg: &Value) -> bool {
         cfg[self.option] == true && cfg[self.removed] != true
     }
+}
+pub(super) fn copy_preview_options(source: &Value, destination: &mut Value) -> bool {
+    let mut changed = false;
+    for key in ITEMS
+        .iter()
+        .flat_map(|p| [p.option, p.removed])
+        .chain(["MutedPreviews"])
+    {
+        if destination[key] != source[key] {
+            destination[key] = source[key].clone();
+            changed = true;
+        }
+    }
+    changed
 }
 pub fn select(name: &str, cfg: &Value) -> Option<&'static str> {
     let ext = Path::new(name).extension()?.to_str()?;
@@ -61,7 +119,7 @@ pub fn select(name: &str, cfg: &Value) -> Option<&'static str> {
     }
     ITEMS
         .iter()
-        .filter(|item| item.enabled(cfg))
+        .filter(|item| item.renders(cfg))
         .flat_map(|item| item.extensions.iter().copied())
         .find(|s| s.eq_ignore_ascii_case(ext))
 }

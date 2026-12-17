@@ -33,7 +33,15 @@ wat2wasm preview.wat -o preview.wasm
 python -m zipfile -c example.faplug manifest.json preview.wasm
 ```
 
-包是一个不超过 256 KiB 的 ZIP。根目录只放 manifest.json 和 preview.wasm，禁止加密或链接。清单最多 8 KiB。extensions 为 1 至 16 个互不重复的小写后缀，省略点号。宿主会拒绝已保留的格式。output 选 text 或 rgba。加入布尔字段 `"previewToggle": true` 可以在「文件预览」页再显示一个共用的开关。
+包是一个不超过 256 KiB 的 ZIP。根目录只放 manifest.json 和 preview.wasm，禁止加密或链接。清单最多 8 KiB。extensions 为 1 至 16 个互不重复的小写后缀，省略点号。宿主会拒绝已保留的格式。output 选 text 或 rgba。
+
+### 在文件预览页注册开关
+
+在清单中加入 `"previewToggle": true`，再由用户在「设置 → 插件」启用插件。只有声明了这个字段且正在启用的预览插件，才会在「设置 → 文件预览」显示开关。省略字段或设为 `false` 时，不显示此项。查看设置不会运行 WebAssembly。
+
+- 在「文件预览」关闭开关，只暂停该插件的预览。在原处可重新打开，插件授权不变。
+- 在「插件」停用或卸载插件，或者插件因异常暂停时，整行消失。用户无法从旧的设置项重新授权。
+- 停用后重新启用会保留预览偏好。卸载会清除这份偏好，重新安装后仍需手动启用。
 
 模块只声明一个普通 32 位线性内存，导出 memory 和 `preview(i32, i32) -> i64`。禁止导入、启动函数、表和共享内存。初始页数上限 124，需允许宿主再追加四页，最大总共 128 页。不要链接需要 WASI 的标准输出或文件接口。
 

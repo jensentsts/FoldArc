@@ -19,6 +19,10 @@ impl Package {
     pub fn active(&self) -> bool {
         self.enabled && !self.suspended.load(Ordering::Acquire)
     }
+    // Recheck the original grant on the content worker before sharing input.
+    pub fn still_permitted(&self, profile: &Path) -> bool {
+        self.active() && permitted_digest(&grant(profile, self.plugin.id()), &self.digest)
+    }
     pub fn pause(&self) {
         self.suspended.store(true, Ordering::Release);
     }
@@ -30,6 +34,10 @@ pub struct Registry {
 }
 fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
+}
+fn permitted_digest(file: &Path, expected: &[u8; 32]) -> bool {
+    fs::symlink_metadata(file).is_ok_and(|m| m.is_file() && m.len() == 32)
+        && fs::read(file).is_ok_and(|s| s == *expected)
 }
 fn regular(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
@@ -78,9 +86,7 @@ impl Registry {
                 }
                 let digest = digest(&data);
                 let permit = grant(&out.root, plugin.id());
-                let enabled = fs::symlink_metadata(&permit)
-                    .is_ok_and(|m| m.is_file() && m.len() == 32)
-                    && fs::read(&permit).is_ok_and(|s| s == digest);
+                let enabled = permitted_digest(&permit, &digest);
                 Ok(Package {
                     plugin,
                     bytes: data.into(),
@@ -99,6 +105,33 @@ impl Registry {
     pub fn reload(&mut self) {
         *self = Self::load(self.root.clone());
     }
+    // Keep unchanged package instances, including any fault raised by their
+    // current content worker. Only an explicit retry should lift a suspension.
+    fn refresh(&mut self, changed: Option<&str>) {
+        let mut next = Self::load(self.root.clone());
+        for entry in &mut next.entries {
+            let id = entry.plugin.id();
+            if changed != Some(id)
+                && let Ok(previous) = self.get(id)
+                && previous.digest == entry.digest
+                && previous.enabled == entry.enabled
+            {
+                *entry = previous.clone();
+            }
+        }
+        *self = next;
+    }
+    pub fn sync_grants(&mut self) -> bool {
+        if self
+            .entries
+            .iter()
+            .any(|p| p.enabled != permitted_digest(&grant(&self.root, p.plugin.id()), &p.digest))
+        {
+            self.refresh(None);
+            return true;
+        }
+        false
+    }
     pub fn add(&mut self, data: &[u8]) -> Result<()> {
         if self.root.as_os_str().is_empty() {
             return Err("缺少插件配置目录".into());
@@ -106,7 +139,7 @@ impl Registry {
         regular(&self.root.join("plugins"))?;
         let key = install(&self.root, data)?;
         remove_if_present(&grant(&self.root, key.id()))?;
-        self.reload();
+        self.refresh(Some(key.id()));
         Ok(())
     }
     pub fn get(&self, id: &str) -> Result<&Arc<Package>> {
@@ -130,14 +163,14 @@ impl Registry {
         } else {
             remove_if_present(&target)?;
         }
-        self.reload();
+        self.refresh(Some(id));
         Ok(())
     }
     pub fn uninstall(&mut self, id: &str) -> Result<()> {
         let p = self.get(id)?;
         remove_if_present(&grant(&self.root, p.plugin.id()))?;
         remove_if_present(&path(&self.root, &p.plugin))?;
-        self.reload();
+        self.refresh(Some(id));
         Ok(())
     }
     pub fn renderer(&self, name: &str) -> Option<Arc<Package>> {
@@ -161,8 +194,29 @@ mod tests {
         assert!(r.renderer("example.bin").is_none());
         r.enable("hex-preview", true)?;
         assert!(r.renderer("example.BIN").is_some());
-        r.renderer("example.bin").unwrap().pause();
+        let snapshot = r.renderer("example.bin").unwrap();
+        assert!(snapshot.still_permitted(root.path()));
+        r.enable("hex-preview", false)?;
+        assert!(!snapshot.still_permitted(root.path()));
+        r.enable("hex-preview", true)?;
+        let mut other = Registry::load(root.path().to_owned());
+        let paused = r.renderer("example.bin").unwrap();
+        paused.pause();
+        r.add(include_bytes!(
+            "../../../../docs/examples/review-shelf.json"
+        ))?;
+        r.enable("review-desk", true)?;
+        r.uninstall("review-desk")?;
+        assert!(Arc::ptr_eq(&paused, r.get("hex-preview")?));
+        assert!(!r.sync_grants());
         assert!(r.renderer("example.bin").is_none());
+        r.enable("hex-preview", false)?;
+        assert!(other.sync_grants());
+        assert!(other.renderer("example.bin").is_none());
+        r.enable("hex-preview", true)?;
+        assert!(other.sync_grants());
+        assert!(other.renderer("example.bin").is_some());
+        r.renderer("example.bin").unwrap().pause();
         r.reload();
         assert!(r.renderer("example.bin").is_some());
         fs::write(root.path().join("plugins/hex-preview.faplug"), b"invalid")?;

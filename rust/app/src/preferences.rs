@@ -28,6 +28,7 @@ pub fn defaults() -> Value {
         "Documents":true,"Engineering":true,"KiCad":true,"TempRoot":"",
         "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
         "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true});
+    cfg["MutedPreviews"] = json!([]);
     cfg["InternalViewer"] = json!(false);
     cfg["Loop"] = json!(true);
     cfg["Prefetch"] = json!(true);
@@ -45,7 +46,14 @@ pub fn read(dir: &Path) -> Value {
     {
         for (key, val) in cfg.as_object_mut().unwrap() {
             let item = &saved[key];
-            if key == "TempRoot" && item.as_str().is_some_and(valid_root)
+            if key == "MutedPreviews"
+                && item.as_array().is_some_and(|ids| {
+                    ids.len() <= 64
+                        && ids
+                            .iter()
+                            .all(|id| id.as_str().is_some_and(crate::plugins::identifier))
+                })
+                || key == "TempRoot" && item.as_str().is_some_and(valid_root)
                 || key == "ColumnOrder"
                     && item.as_array().is_some_and(|a| {
                         matches!(a.len(), 5 | 6) && (0..a.len()).all(|i| a.contains(&json!(i)))
@@ -394,6 +402,21 @@ mod tests {
         cfg["ColumnOrder"] = json!([5, 3, 2, 1, 0, 4]);
         write(dir, &cfg)?;
         assert_eq!(read(dir), cfg);
+        Ok(())
+    }
+    #[test]
+    fn muted_previews_round_trip_without_changing_plugin_grants() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path();
+        let mut cfg = defaults();
+        cfg["MutedPreviews"] = json!(["kicad", "custom-docs"]);
+        cfg["KiCad"] = json!(false);
+        write(dir, &cfg)?;
+        assert_eq!(read(dir), cfg);
+        cfg["MutedPreviews"] = json!(["../kicad", "  ", 7]);
+        write(dir, &cfg)?;
+        assert_eq!(read(dir)["MutedPreviews"], json!([]));
+        assert_eq!(read(dir)["KiCad"], false);
         Ok(())
     }
     #[test]

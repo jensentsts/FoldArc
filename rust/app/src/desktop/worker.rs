@@ -32,7 +32,7 @@ pub enum Content {
 }
 
 pub enum Renderer {
-    External(Arc<Package>),
+    External(Arc<Package>, std::path::PathBuf),
     Included(
         &'static str,
         std::path::PathBuf,
@@ -56,7 +56,7 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
         use super::providers::converter;
         if let Some(p) = converter::provider(ext)
             && profile.is_absolute()
-            && !p.enabled(&foldarc::preferences::read(profile))
+            && !p.renders(&foldarc::preferences::read(profile))
         {
             return Ok(Content::Note(String::new()));
         }
@@ -87,8 +87,10 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             "无法生成预览，文件过大或没有可显示内容".into(),
         ));
     }
-    if let Some(Renderer::External(p)) = plugin
-        && p.active()
+    if let Some(Renderer::External(p, profile)) = plugin
+        && p.still_permitted(&profile)
+        && super::providers::PreviewControl::package(&p)
+            .is_some_and(|c| c.renders(&foldarc::preferences::read(&profile)))
     {
         let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
         match super::host::render(&p, input, cancel) {

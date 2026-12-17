@@ -121,6 +121,7 @@ fn compact_trail_preserves_navigation_and_file_suffix() {
 }
 
 const NAVIGATE: u32 = WM_APP + 0x4c2;
+const CHECK_PREVIEW_GRANTS: u32 = WM_APP + 0x4c4;
 pub(super) const SYSTEM_APPEARANCE: u32 = WM_APP + 0x4c3;
 const SUBCLASS: usize = 0x464e;
 pub(super) struct AppCommands(HWND);
@@ -155,6 +156,11 @@ unsafe extern "system" fn commands(
     ) {
         unsafe {
             PostMessageW(hwnd, SYSTEM_APPEARANCE, 0, 0);
+        }
+    }
+    if msg == WM_ACTIVATEAPP && w != 0 {
+        unsafe {
+            PostMessageW(hwnd, CHECK_PREVIEW_GRANTS, 0, 0);
         }
     }
     if msg == WM_APPCOMMAND {
@@ -333,6 +339,12 @@ impl Window {
         Ok(())
     }
     pub(super) fn route_navigation(&mut self, msg: &MSG) -> Result<bool> {
+        if msg.message == CHECK_PREVIEW_GRANTS {
+            if self.settings && matches!(self.section, 4 | 5) && self.refresh_preview_controls() {
+                self.sync_plugins()?;
+            }
+            return Ok(true);
+        }
         if let Some(op) = history_input(msg) {
             if !op.is_empty() && !self.modal_open() && !self.busy && !self.pointer.dragging() {
                 if !self.panel.is_empty() {
