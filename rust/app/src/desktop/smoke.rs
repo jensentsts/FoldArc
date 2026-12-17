@@ -139,15 +139,19 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"newItem", false)?;
     app.command(Command::new("esc"))?;
     let draft = app.view["tab"].as_u64().unwrap() as usize;
-    app.command(Command {
-        value: "10M".into(),
-        ..Command::new("setVolume")
-    })?;
+    app.click(c"volume", false)?;
+    app.click(c"vol1", false)?;
+    app.click(c"zipSpan", false)?;
+    app.shot(out, "zip-volume-options")?;
+    app.click(c"applyVolume", false)?;
+    if app.volume != 10 << 20 || !app.spanned || !app.panel.is_empty() {
+        return Err("传统 ZIP 分卷选项未生效".into());
+    }
     app.ui.set(c"destination", &"交付.zip")?;
     app.ui.set(c"secret", &"form-one")?;
     app.command(Command::new("new"))?;
     app.wait_ready()?;
-    if !app.ui.input(c"secret").is_empty() || app.volume != 0 {
+    if !app.ui.input(c"secret").is_empty() || app.volume != 0 || app.spanned {
         return Err("其他草稿继承了密码".into());
     }
     app.command(Command {
@@ -166,6 +170,7 @@ fn verify(out: &Path) -> Result<()> {
     app.wait_ready()?;
     if app.view["tab"] != draft
         || app.volume != 10 << 20
+        || !app.spanned
         || app.ui.input(c"secret") != "form-one"
         || app.ui.input(c"destination") != "交付.zip"
     {

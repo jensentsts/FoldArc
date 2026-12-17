@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str =
     "foldarc-cli list PATH [--sort name|size|type] [--desc] [--search WORD] [--dir FOLDER] [--json]
-foldarc-cli pack [--store|--fast|--max] [--volume 100M] OUT (zip, 7z, rar, iso, tar, tar.gz, tar.xz, tar.zst, ...) INPUT...
+foldarc-cli pack [--store|--fast|--max] [--volume 100M | --spanned 100M] OUT (zip, cbz, 7z, rar, iso, tar, tar.gz, tar.xz, tar.zst, ...) INPUT...
 foldarc-cli test ARCHIVE
 foldarc-cli extract ARCHIVE NEW_DIRECTORY
 foldarc-cli smart ARCHIVE [PARENT_DIRECTORY]
 foldarc-cli read ARCHIVE ID
+Use --spanned for .z01 + .zip. RAR uses storage unless --max selects the external RAR CLI.
 Passwords are read from FOLDARC_PASSWORD. Output files are never overwritten.";
 
 pub fn run(mut args: Vec<OsString>) -> Result<()> {
@@ -38,7 +39,8 @@ pub fn run(mut args: Vec<OsString>) -> Result<()> {
             if level != Level::Normal {
                 args.remove(0);
             }
-            let unit = if args.first().is_some_and(|s| s == "--volume") {
+            let spanned = args.first().is_some_and(|s| s == "--spanned");
+            let unit = if spanned || args.first().is_some_and(|s| s == "--volume") {
                 args.remove(0);
                 if args.is_empty() {
                     return Err(USAGE.into());
@@ -59,7 +61,12 @@ pub fn run(mut args: Vec<OsString>) -> Result<()> {
                 level,
                 ..Default::default()
             };
-            if unit == 0 {
+            if spanned {
+                if unit == 0 || foldarc_core::formats::output(&dest) != Some(0) {
+                    return Err("传统分卷仅支持 ZIP，请选择分卷大小".into());
+                }
+                draft.save_spanned(&dest, unit, options, &cancel)?;
+            } else if unit == 0 {
                 draft.save(&dest, options, &cancel)?;
             } else {
                 draft.save_volumes(&dest, unit, options, &cancel)?;

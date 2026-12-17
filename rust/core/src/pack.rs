@@ -1,6 +1,8 @@
 //! Pending edits reference their inputs. No file is written before save.
 //! A failed or cancelled operation cannot replace an existing archive.
 mod iso;
+#[path = "rar_external.rs"]
+mod rar_external;
 use crate::archive::{component, copy_checked, member_path};
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{formats, rar, stream::Stream};
@@ -60,6 +62,17 @@ fn within(name: &str, base: &str) -> bool {
 }
 
 impl Draft {
+    /// An unlocked draft can point to any readable archive. Only formats we
+    /// can safely rewrite are candidates for replacing the source on disk.
+    pub fn supports_update(&self) -> bool {
+        self.original.as_ref().is_some_and(|c| {
+            c.volumes.is_none()
+                && matches!(c.format, Format::Zip | Format::Tar(_))
+                && Format::from_path(&c.location) == Some(c.format)
+                && formats::output(&c.location).is_some()
+        })
+    }
+
     pub fn edit(source: Arc<Catalog>) -> Result<Self> {
         if matches!(source.format, Format::Folder | Format::Draft) {
             return Err("只能编辑压缩包".into());
@@ -345,11 +358,21 @@ impl Draft {
         {
             return Err("此格式仅供浏览，请另存为其他格式".into());
         }
+        if !options.password.is_empty() && !matches!(format, Format::Zip | Format::SevenZip) {
+            return Err("此格式不支持密码".into());
+        }
+        if !options.password.is_empty() && self.items.iter().all(|item| item.dir) {
+            return Err("没有可加密的文件，请先添加文件".into());
+        }
         if matches!(format, Format::Single(_)) && (self.items.len() != 1 || self.items[0].dir) {
             return Err("此格式只能保存单个文件，请选择 TAR 组合格式".into());
         }
         if options.replace_original {
             let original = self.original.as_ref().ok_or("新建时不能覆盖已有文件")?;
+            if !self.supports_update() || (0..original.len()).any(|id| original.info(id).encrypted)
+            {
+                return Err("当前格式或分卷方式需要另存为，请选择新的保存路径".into());
+            }
             if original.volumes.is_some()
                 || original.location != target
                 || original.format != format
@@ -417,7 +440,7 @@ impl Draft {
                 })?;
             }
             cancel.report(self.items.len(), total);
-            writer.finish()?;
+            writer.finish(cancel)?;
         }
         temp.as_file().sync_all()?;
         cancel.check()?;
@@ -458,6 +481,7 @@ enum Output<'a> {
     Tar(Box<tar::Builder<Stream<'a>>>),
     Single(Box<Stream<'a>>),
     Rar(Sink<'a>),
+    ExternalRar(Box<rar_external::Encoder<'a>>),
 }
 
 impl<'a> Output<'a> {
@@ -488,6 +512,12 @@ impl<'a> Output<'a> {
             )?))),
             Format::Single(codec) => {
                 Self::Single(Box::new(Stream::new(out, Some(codec), opts.level)?))
+            }
+            Format::Rar if !opts.password.is_empty() => {
+                return Err("RAR 输出暂不支持加密".into());
+            }
+            Format::Rar if opts.level == Level::Max => {
+                Self::ExternalRar(Box::new(rar_external::Encoder::new(out)?))
             }
             Format::Rar => {
                 let mut out = out;
@@ -550,6 +580,7 @@ impl<'a> Output<'a> {
             }
             Self::Tar(w) => tar_item(w, item, &mut input)?,
             Self::Single(w) => return copy_checked(data, w, item.size, cancel),
+            Self::ExternalRar(w) => return w.append(item, data, cancel),
             Self::Rar(w) => rar::append(w, &item.name, item.dir, item.size, &mut input, cancel)?,
         }
         if input.remaining != 0 || input.read(&mut [0])? != 0 {
@@ -558,12 +589,13 @@ impl<'a> Output<'a> {
         Ok(())
     }
 
-    fn finish(self) -> Result<()> {
+    fn finish(self, cancel: &Cancel) -> Result<()> {
         match self {
             Self::Zip(w) => w.finish()?.flush()?,
             Self::Seven(w) => w.finish()?.flush()?,
             Self::Tar(w) => w.into_inner()?.finish()?,
             Self::Single(w) => w.finish()?,
+            Self::ExternalRar(w) => w.finish(cancel)?,
             Self::Rar(mut w) => rar::end(&mut w)?,
         }
         Ok(())

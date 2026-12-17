@@ -135,6 +135,12 @@ impl Window {
         Ok(())
     }
     pub(super) fn close_panel(&mut self) -> Result<()> {
+        if self.panel == "volume" {
+            self.ui.set(c"volumePanel", &false)?;
+            unsafe {
+                (self.ui.api.window_focus_widget)(self.ui.win, 0);
+            }
+        }
         self.panel = "";
         self.panel_focus = -1;
         self.ui.set(c"viewPanel", &false)?;
@@ -197,6 +203,29 @@ impl Window {
     }
     pub(super) fn panel_input(&mut self, msg: &MSG) -> Result<bool> {
         let new = self.panel == "new";
+        if self.panel == "volume" {
+            match msg.message {
+                WM_CANCELMODE | WM_SIZE | WM_KILLFOCUS => self.close_panel()?,
+                WM_KEYDOWN | WM_SYSKEYDOWN if msg.wParam as u16 == VK_ESCAPE => {
+                    self.close_panel()?;
+                    return Ok(true);
+                }
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN => {
+                    let (x, y) = self.panel_xy(msg);
+                    if !self.bounds(c"volumeBox").inside(x, y) {
+                        self.close_panel()?;
+                        return Ok(true);
+                    }
+                    if self.bounds(c"volumeSize").inside(x, y) {
+                        self.volume_choice = 6;
+                        self.ui.set(c"volumeIndex", &6)?;
+                    }
+                }
+                WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_CONTEXTMENU => return Ok(true),
+                _ => {}
+            }
+            return Ok(false);
+        }
         match msg.message {
             WM_CANCELMODE | WM_SIZE | WM_KILLFOCUS => {
                 self.close_panel()?;

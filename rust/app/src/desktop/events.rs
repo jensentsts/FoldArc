@@ -90,6 +90,11 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
     let vk = code as u16;
     if down(VK_CONTROL) {
         match vk {
+            VK_E if !IN_TEXT.get() => action(if down(VK_SHIFT) {
+                "reviewEdit"
+            } else {
+                "externalEdit"
+            }),
             VK_O => action("open"),
             VK_N if down(VK_SHIFT) => push(Event::Action(Command {
                 value: "mkdir".into(),

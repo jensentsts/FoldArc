@@ -101,6 +101,23 @@ impl Window {
             self.quitting = true;
             return Ok(());
         }
+        if self.is("hasCopies") {
+            let roots = self.get("copyRoot").to_owned();
+            let (title, action) = if self.is("hasDirty") {
+                ("放弃草稿并保留编辑副本？", "放弃草稿并退出")
+            } else {
+                ("保留编辑副本并退出？", "保留并退出")
+            };
+            return self.ask(
+                "discard",
+                [title, &roots, "退出后可在此目录找回副本。"],
+                [action, "", "", ""],
+                |w, n| {
+                    w.closed = n == 1;
+                    Ok(())
+                },
+            );
+        }
         if self.is("hasDirty") {
             return self.ask(
                 "discard",
@@ -151,11 +168,12 @@ impl Window {
         let input = self.ui.input(c"destination");
         let destination = Path::new(input.trim());
         cmd.volume = self.volume;
+        cmd.spanned = self.format == 0 && self.volume != 0 && self.spanned;
         if cmd.op == "save" && destination.is_absolute() && destination != Path::new(target) {
             cmd.paths.push(destination.to_owned());
         } else if self.is("saved")
             && self.volume == 0
-            && foldarc_core::volumes::base(Path::new(target)).is_none()
+            && self.is("canUpdate")
             && self.view["Depth"] == 0
             && cmd.op == "save"
             && destination == Path::new(target)
@@ -196,7 +214,21 @@ impl Window {
             return Ok(None);
         }
         cmd.op = "save".into();
-        cmd.password = if self.format < 2 {
+        let output_id = foldarc_core::formats::output(&cmd.paths[0]).ok_or("不支持此保存格式")?;
+        let output_format = layout::position(output_id);
+        if output_format != self.format {
+            return Err("文件扩展名与所选格式不符，请检查保存路径".into());
+        }
+        cmd.level = if self.format == 2 {
+            if self.rar_compress {
+                Level::Max
+            } else {
+                Level::Store
+            }
+        } else {
+            self.level
+        };
+        cmd.password = if matches!(self.format, 0 | 1 | 4) {
             self.ui.input(c"secret")
         } else {
             String::new()
@@ -205,7 +237,6 @@ impl Window {
             if cmd.confirmed {
                 return Err("取消加密时请另存为新文件，或输入保存密码".into());
             }
-            cmd.level = self.level;
             self.ask(
                 "overwrite",
                 [
@@ -224,7 +255,6 @@ impl Window {
             )?;
             return Ok(None);
         }
-        cmd.level = self.level;
         Ok(Some(cmd))
     }
 
@@ -306,7 +336,18 @@ impl Window {
             return Ok(());
         }
         if !self.panel.is_empty() {
-            if cmd.op == "esc" || cmd.op == "dismissPanel" {
+            if self.panel == "volume"
+                && matches!(
+                    cmd.op.as_str(),
+                    "volumeChoice" | "setZipStyle" | "applyVolume"
+                )
+            {
+                return self.volume_command(&cmd);
+            }
+            if cmd.op == "esc"
+                || cmd.op == "dismissPanel"
+                || (self.panel == "volume" && cmd.op == "volumeMenu")
+            {
                 return self.close_panel();
             }
             if !matches!(cmd.op.as_str(), "pref" | "sort" | "viewOrder") {
@@ -711,26 +752,10 @@ impl Window {
                 }
                 return Ok(());
             }
-            "volumeMenu" => {
-                match shell::menu(
-                    owner,
-                    &[
-                        "不分卷",
-                        "10 MiB",
-                        "100 MiB",
-                        "500 MiB",
-                        "1 GiB",
-                        "4095 MiB",
-                        "",
-                        "自定义…",
-                    ],
-                ) {
-                    8 => return self.edit("setVolume"),
-                    n @ 1..=6 => {
-                        return self.set_volume([0, 10, 100, 500, 1024, 4095][n - 1] << 20);
-                    }
-                    _ => return Ok(()),
-                }
+            "volumeMenu" => return self.open_volumes(),
+            "rarMode" => {
+                self.rar_compress = cmd.id == 1;
+                return Ok(());
             }
             "setVolume" => {
                 let n = foldarc_core::volumes::size(&cmd.value)?;
@@ -864,6 +889,9 @@ impl Window {
                 );
             }
             "save" | "saveAs" => {
+                if self.view["editCopy"].is_object() {
+                    return self.dispatch(Command::new("reviewEdit"));
+                }
                 let Some(saved) = self.save(cmd)? else {
                     return Ok(());
                 };

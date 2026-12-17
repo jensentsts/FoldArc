@@ -4,6 +4,8 @@ pub(super) struct Output {
     level: Level,
     format: usize,
     volume: u64,
+    spanned: bool,
+    rar_compress: bool,
     secret: String,
     target: String,
 }
@@ -36,6 +38,8 @@ impl Window {
                     level: self.level,
                     format: self.format,
                     volume: self.volume,
+                    spanned: self.spanned,
+                    rar_compress: self.rar_compress,
                     secret: self.ui.input(c"secret"),
                     target: self.ui.input(c"destination"),
                 },
@@ -60,6 +64,9 @@ impl Window {
         if let Some(prev) = self.outputs.remove(&id) {
             self.level = prev.level;
             self.format = prev.format;
+            self.spanned = prev.spanned;
+            self.rar_compress = prev.rar_compress;
+            self.ui.set(c"rarMode", &usize::from(self.rar_compress))?;
             self.set_volume(prev.volume)?;
             let level = match self.level {
                 Level::Normal => 0,
@@ -73,7 +80,72 @@ impl Window {
             self.ui.set(c"destination", &prev.target)?;
             return Ok(());
         }
+        self.spanned = false;
+        self.rar_compress = false;
+        self.ui.set(c"rarMode", &0)?;
         self.set_volume(0)?;
         self.prepare_output()
+    }
+}
+
+const VOLUMES: [u64; 6] = [0, 10 << 20, 100 << 20, 500 << 20, 1 << 30, 4095 << 20];
+
+impl Window {
+    pub(super) fn open_volumes(&mut self) -> Result<()> {
+        let anchor = self.bounds(c"volume");
+        self.volume_choice = VOLUMES.iter().position(|&n| n == self.volume).unwrap_or(6);
+        let custom = if self.volume_choice == 6 {
+            if self.volume.is_multiple_of(1 << 20) {
+                (self.volume >> 20).to_string()
+            } else {
+                format!("{} B", self.volume)
+            }
+        } else {
+            "100".into()
+        };
+        self.volume_span_choice = self.spanned;
+        self.ui.set(c"volumeSize", &custom)?;
+        self.ui.set(c"volumeIndex", &self.volume_choice)?;
+        self.ui.set(c"zipStyle", &usize::from(self.spanned))?;
+        self.ui.set(
+            c"viewLeft",
+            &(anchor.l as i32).clamp(8, (self.width - 326).max(8)),
+        )?;
+        self.ui.set(
+            c"viewTop",
+            &(anchor.b as i32 + 6).clamp(38, (self.height - 280).max(38)),
+        )?;
+        self.panel = "volume";
+        self.ui.set(c"volumePanel", &true)?;
+        self.ui.paint();
+        Ok(())
+    }
+    pub(super) fn volume_command(&mut self, cmd: &Command) -> Result<()> {
+        match cmd.op.as_str() {
+            "volumeChoice" => {
+                self.volume_choice = cmd.id.min(6);
+                self.ui.set(c"volumeIndex", &self.volume_choice)?;
+                if self.volume_choice == 6 {
+                    self.ui.focus(c"volumeSize");
+                }
+            }
+            "setZipStyle" => {
+                self.volume_span_choice = cmd.id == 1;
+                self.ui
+                    .set(c"zipStyle", &usize::from(self.volume_span_choice))?;
+            }
+            "applyVolume" => {
+                let n = if self.volume_choice == 6 || cmd.id == 6 {
+                    foldarc_core::volumes::size(&self.ui.input(c"volumeSize"))?
+                } else {
+                    VOLUMES[self.volume_choice]
+                };
+                self.spanned = self.volume_span_choice;
+                self.set_volume(n)?;
+                self.close_panel()?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }

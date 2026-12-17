@@ -5,6 +5,7 @@ use std::path::Component;
 
 fn is_archive(path: &Path) -> bool {
     foldarc_core::volumes::base(path).is_some()
+        || foldarc_core::spanned::is_part(path)
         || Format::from_path(path).is_some() && !Format::document(path)
 }
 

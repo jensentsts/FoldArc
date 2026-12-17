@@ -14,13 +14,13 @@ use std::{
 };
 use tempfile::{NamedTempFile, TempDir};
 const MAX_PARTS: usize = 10000;
-const MAX_BYTES: u64 = 1 << 40;
+pub(crate) const MAX_BYTES: u64 = 1 << 40;
 
 #[derive(Debug)]
 pub(crate) struct Backing {
     pub file: PathBuf,
-    _dir: TempDir,
-    sources: Vec<(PathBuf, Stamp)>,
+    pub(crate) _dir: TempDir,
+    pub(crate) sources: Vec<(PathBuf, Stamp)>,
 }
 impl Backing {
     pub(crate) fn unchanged(&self) -> Result<()> {
@@ -97,7 +97,7 @@ fn members(base: &Path, cancel: &Cancel) -> Result<BTreeMap<usize, PathBuf>> {
     Ok(map)
 }
 
-fn copy_exact(
+pub(crate) fn copy_exact(
     from: &mut File,
     to: &mut File,
     mut left: u64,
@@ -113,7 +113,7 @@ fn copy_exact(
     }
     Ok(())
 }
-fn private(base: &Path) -> Result<(TempDir, PathBuf)> {
+pub(crate) fn private(base: &Path) -> Result<(TempDir, PathBuf)> {
     let dir = tempfile::Builder::new()
         .prefix("foldarc-volume-")
         .tempdir()?;

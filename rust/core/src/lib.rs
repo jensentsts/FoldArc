@@ -9,6 +9,7 @@ pub mod formats;
 mod name;
 pub mod pack;
 mod rar;
+pub mod spanned;
 mod stream;
 pub mod templates;
 pub mod volumes;

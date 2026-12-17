@@ -1,5 +1,7 @@
 //! One owner for mutations. Preview reads are cancellable, and never keep a
 //! queue of obsolete image buffers while the selection moves.
+mod delimited;
+mod pdf;
 use super::shell;
 use foldarc::plugins::Package;
 use foldarc::session::{Command, Frame, Preview, Session};
@@ -53,15 +55,26 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
     if let Some(outline) = super::archive_preview::inspect(&preview, cancel) {
         return Ok(outline);
     }
+    let extension = std::path::Path::new(preview.filename())
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(str::to_ascii_lowercase);
     if matches!(
-        std::path::Path::new(preview.filename())
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref(),
+        extension.as_deref(),
         Some("exe" | "dll" | "sys" | "msi" | "lnk")
     ) {
         return Ok(Content::Note(String::new()));
+    }
+    if extension.as_deref() == Some("pdf") {
+        if preview.size() > pdf::LIMIT as u64 {
+            return Ok(Content::Note("PDF 预览上限为 32 MiB".into()));
+        }
+        let bytes = preview.prefix(pdf::LIMIT, cancel)?;
+        let result = pdf::render(&bytes, cancel);
+        cancel.check()?;
+        return Ok(result.unwrap_or_else(|_| {
+            Content::Note("无法预览 PDF 首页，文件可能损坏、加密或系统不支持".into())
+        }));
     }
     let bytes = preview.bytes(cancel)?;
     cancel.check()?;
@@ -84,7 +97,16 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             }
             text.trim_start_matches('\u{feff}').to_owned()
         };
-        return Ok(Content::Text(text.replace('\0', "�")));
+        let text = text.replace('\0', "�");
+        let delimiter = match extension.as_deref() {
+            Some("csv") => ',',
+            Some("tsv") => '\t',
+            _ => return Ok(Content::Text(text)),
+        };
+        let partial = preview.size() > bytes.len() as u64;
+        return Ok(Content::Text(delimited::render(
+            &text, delimiter, partial, cancel,
+        )?));
     }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();

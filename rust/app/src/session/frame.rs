@@ -61,6 +61,7 @@ pub(super) fn icon(name: &str, dir: bool) -> &'static str {
     }
     if Format::from_path(Path::new(name)).is_some()
         || foldarc_core::volumes::base(Path::new(name)).is_some()
+        || foldarc_core::spanned::is_part(Path::new(name))
     {
         return "zip";
     }
@@ -283,7 +284,9 @@ impl Session {
         let desk = self.place == Place::Desk;
         let archive = matches!(self.place, Place::Archive(..));
         let pinned = matches!(self.place, Place::Pinned(..));
+        let roots_edit = self.copy_roots();
         let mut v = json!({
+            "hasCopies":!roots_edit.is_empty(),"copyRoot":roots_edit,
             "home":home,"computer":computer,"desk":desk,"archive":archive,
             "workspace":self.place.in_workspace(),"hasBook":self.resume.is_some(),
             "canBack":!self.back.is_empty(),"canForward":!self.forward.is_empty(),"canUp":false,
@@ -498,6 +501,13 @@ impl Session {
                 json!(c.location)
             };
             v["saved"] = json!(archive && c.location.is_absolute());
+            v["canUpdate"] = json!(
+                b.nested.is_none()
+                    && b.encrypted_member.is_none()
+                    && b.draft
+                        .as_ref()
+                        .is_some_and(|draft| draft.supports_update())
+            );
             v["encrypted"] = json!(b.encrypted_member.is_some());
             v["needsPassword"] = json!(b.encrypted_member.is_some() && b.password.is_empty());
             v["query"] = json!(b.query);
@@ -506,6 +516,9 @@ impl Session {
             v["kind"] = json!(c.format.label());
             v["dirty"] = json!(b.dirty);
             v["locked"] = json!(archive && b.locked);
+            if archive && let Some(copy) = &b.external_edit {
+                v["editCopy"] = copy.view(b);
+            }
             v["options"] = json!(archive && !b.locked);
             v["draft"] = json!(archive && !c.location.is_absolute());
             v["archiveRoot"] = json!(archive && b.dir == ROOT);

@@ -1,6 +1,6 @@
 # Windows 桌面对照清单 · Go 1.6.2 与 Rust
 
-基线为 Go 工作区 `60785f6` 和 Rust 预览版 12（从 `23b6888` 迭代）。Go 路径相对 `src/foldarc/`，Rust 路径相对 `rust/app/src/`，表内 `core/` 代表 `rust/core/src/`。范围为桌面主流程，不含系统菜单注册与 ISO 专项。
+基线为 Go 工作区 `60785f6` 和 Rust 预览版 13（从 `b2d0530` 迭代）。Go 路径相对 `src/foldarc/`，Rust 路径相对 `rust/app/src/`，表内 `core/` 代表 `rust/core/src/`。范围为桌面主流程，不含系统菜单注册与 ISO 专项。
 
 **缺失**指沿默认入口检查到实现终点，未提供对应操作。**部分**指能完成其中一些步骤。**差异**指策略或边界不同。**待实测**指两端已有执行路径，仍需比较实际结果。本表以代码审计为主，未采集性能数据。复测请使用独立测试目录和可丢弃副本。
 
@@ -8,10 +8,10 @@
 
 | 状态 | 场景和证据 | 复测要点 |
 | --- | --- | --- |
-| 缺失 | **外部编辑与副本审阅**。Go `edits.go` 的 `openEditor → workingCopy → inspect → review` 跟踪改动并处理副本。Rust `session/nested.rs::member` 对允许外开的普通成员设置只读，再交给外部程序。日常缓存清理 `preferences.rs::clean` 会保留异常副本，没有编辑副本与源成员的写回流程。 | ZIP 内放 TXT，外开修改、占用时检查、关闭后检查，分别验证写回、另存和保留。包内直接改名不能代替此流程。 |
-| 差异 | **原包覆盖范围**。Go `rewrite.go::formatForUpdate` 仅允许非嵌套、未加密、非分卷的 ZIP/CBZ 和支持的 TAR 系列。Rust `desktop/controls.rs::save` 根据目标、层级、分卷和确认判断，`core/pack.rs::Draft::save` 要求可写格式、同一原路径及格式、源未变化，未采用 Go 的窄名单。 | 分别对 7z、RAR、加密 ZIP 改名后保存，核对是否强制另存、密码与归档元数据是否保留。内层包需另存，不能据此推断可写回外层。 |
-| 部分 | **传统 ZIP 分卷**。Go `workspace_save.go::repack` 可选 `packSpanned`，`spanned.go` 处理多盘偏移。Rust `desktop/shell.rs` 列出 *.z01，但 `core/volumes.rs::base` 仅接收规范数字后缀，`save_volumes` 将完整文件切为 .001、.002 等。 | 分开验证传统 .z01 + .zip 与 .zip.001 两套样本，分别从首卷和末卷打开、测试与解压，记录缺卷提示。 |
-| 部分 | **RAR 输出**。Go `workspace_save.go::saveCommand` 有 rar-compress，`rar_external.go::findRAR/compressRAR` 依赖外部工具。Rust `core/pack.rs::Output::new` 进入 `core/rar.rs` 的 RAR 5 存储写入路径。 | 用高度重复的文本对比存储和压缩，Go 端先确认外部工具可用。不能用“能创建 RAR”证明压缩模式一致。 |
+| 部分 | **外部编辑与副本审阅**。`session/edits.rs` 和 `desktop/edits.rs` 实现每标签一份可写副本、占用检查、内容复核、写入草稿及同名保护。Ctrl+E 外开，Ctrl+Shift+E 手动审阅。仍需核对真实应用的保存与关闭时机。 | ZIP 内放 TXT，外开修改、占用时检查、关闭后检查，分别验证写回、另存和保留。包内直接改名不能代替此流程。 |
+| 已补回归测试 | **原包覆盖范围**。Rust `core/pack.rs::supports_update` 与桌面保存入口限制原位更新为非嵌套、非分卷、未加密的 ZIP/CBZ 和支持的 TAR。加密包只可另存，明文输出需确认。原始压缩数据复用仍有差异。 | 分别对 7z、RAR、加密 ZIP 改名后保存，核对是否强制另存、密码与归档元数据是否保留。内层包需另存，不能据此推断可写回外层。 |
+| 已补回归测试 | **传统 ZIP 分卷**。`core/spanned.rs` 处理多盘目录和成员偏移，支持从首卷、中间卷或尾卷打开。数字分卷仍由 `core/volumes.rs` 处理。7-Zip 校验四卷通过，ZIP64 边界采用合成数据，尚需大文件实测。 | 分开验证传统 .z01 + .zip 与 .zip.001 两套样本，分别从首卷和末卷打开、测试与解压，记录缺卷提示。 |
+| 待实测 | **RAR 输出**。内置 RAR5 仅存储。`core/rar_external.rs` 可调用本地 RAR CLI，校验成员与内容后才发布。已测无工具、取消与结果检查，缺少真实 RAR 编码器验证。 | 用高度重复的文本对比存储和压缩，Go 端先确认外部工具可用。不能用“能创建 RAR”证明压缩模式一致。 |
 | 已补回归测试 | **刷新后恢复选择**。Go `directory_sync_windows.go::directorySnapshot.install` 同时比对名称及目录标识。Rust `desktop/mod.rs::refresh_tick → session.rs refresh → session/local.rs::reload` 按相对路径与类型恢复选中。 | 两窗口指向同一目录，选中一个文件，在另一个窗口把它换成同名目录。观察一次合并刷新后是否误选新对象，同时记录筛选、排序与滚动位置。 |
 | 待实测 | **写入冲突与短暂占用**。Go `publish_windows.go::retryRename`，Rust `core/pack.rs::Draft::save` 在 Windows 错误 5、32、33 时等待 10/25/50/100/200 ms，每次再检查原包。 | 分别测试短占用后释放、持续占用、等待期间原包改变。后两种应检查原包内容和失败提示。 |
 
@@ -30,8 +30,8 @@
 
 | 状态 | 代码对照 | 复测要点 |
 | --- | --- | --- |
-| 缺失 | **内建 PDF 页视图**。Go `preview.go::loadContent` 尝试 pdfPages 和 pdftotext 回退。Rust `desktop/worker.rs::decode` 的默认路径仅分派插件、媒体、包目录、图像或文本，`desktop/providers.rs::ITEMS` 未提供 PDF 页面渲染。 | 用含文字与扫描页的 PDF 比较翻页、缩放、摘要和失败回退。允许双击外开 PDF 与应用内翻页分别验收。 |
-| 部分 | **结构化文本**。Go `preview.go` 使用 CSV 解析器及 `plain(txt, markdown)`。Rust `session/frame.rs::Preview::bytes` 对普通文本读至 96 KiB，`desktop/worker.rs::decode` 解码后交给 `desktop/mod.rs` 的 text_area。 | 带引号逗号、嵌入换行的 CSV、TSV、Markdown 标题与代码块，比较分列、样式与截断。 |
+| 部分 | **内建 PDF 页视图**。Windows 下 `desktop/worker/pdf.rs` 用 Windows.Data.Pdf 渲染首页。已验证像素、损坏输入和取消。多页浏览和文字回退仍有差异。 | 用含文字与扫描页的 PDF 比较翻页、缩放、摘要和失败回退。允许双击外开 PDF 与应用内翻页分别验收。 |
+| 部分 | **结构化文本**。`desktop/worker/delimited.rs` 在纯文本预览中按列显示 CSV 和 TSV，处理引号及字段内换行。独立表格交互仍需核对。 | 带引号逗号、嵌入换行的 CSV、TSV、Markdown 标题与代码块，比较分列、样式与截断。 |
 | 部分 | **图片和动画**。Go `gif_timeline.go::buildAnimation/advance/control`、`gallery.go::readFrame`、`thumbnails.go::syncTiles`。Rust 默认 `desktop/worker.rs::decode` 解码单张位图，长边超过 1600 时缩小，`desktop/icons.rs::decorate` 提供 Shell 图标。 | 对比 GIF 时间轴与暂停、4K 图片放大细节、同扩展名不同图片的平铺缩略图。大图限制指默认侧栏解码路径。 |
 | 部分 | **图库和预览偏好**。Go `settings.go::configure`、`app.go` 和 `navigation.go` 使用 InternalViewer、Loop、Prefetch。Rust `preferences.rs::defaults/read` 与 `desktop/menus.rs::preference` 未提供这三项控制。已有 `desktop/canvas.rs` 的 WheelZoom 与 Ctrl 反转、棋盘格和平滑缩放。 | 比较双击打开方式、首尾翻图、关闭预取，再验证示例图和实际预览的滚轮行为。 |
 | 部分 | **Office、KiCad 与工程图**。Go `preview_providers.go::setPreviewTool/converterPath` 分别管理 LibreOffice 和 KiCad CLI。Rust `desktop/providers.rs::document/kicad/dxf/gerber` 提取正文或绘制支持的几何元素，`desktop/extensions.rs::plugin_action` 可独立启停，未提供外部转换器授权流程。 | 用多页排版文档、嵌图表格和复杂 PCB 检查正文、页面保真度与图层，独立关闭工程图后再测 KiCad。 |

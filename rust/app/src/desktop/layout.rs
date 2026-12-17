@@ -123,8 +123,8 @@ impl Window {
             |p| p.to_string_lossy().into_owned(),
         );
         self.format = if self.is("saved") {
-            EXT.iter()
-                .position(|ext| target.to_lowercase().ends_with(&format!(".{ext}")))
+            formats::output(std::path::Path::new(&target))
+                .map(position)
                 .unwrap_or(0)
         } else {
             position(self.cfg["Format"].as_u64().unwrap_or_default() as usize)

@@ -7,7 +7,7 @@ export default {
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
    demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
-   volume:'不分卷',level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
+   volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Top:0,End:0,Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
    barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,dropColumn:-1,shownCols:[true,true,true,true,true,false]
@@ -1163,12 +1163,13 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="flex"/>
    <div class="creationTools" v-show="v.options">
    <div class="seg volumeButton" id="volume" :width="barSize.Volume" @click="doIt('volumeMenu')"><label class="sub flex">{{volume}}</label><!--@down--></div>
-   <div id="passwordRow" class="passwordRow" :width="barSize.Password" v-show="fmt==0||fmt==1">
+   <div id="passwordRow" class="passwordRow" :width="barSize.Password" v-show="fmt==0||fmt==1||fmt==4">
     <!--@lock--><div id="secretSlot" class="flex" style="height:26px;"><input id="secret" v-model="secret" class="secretInput"/><label hit-transparent="true" class="inputHint" style="top:3px;" v-show="!secret">可选密码</label></div>
     <div class="tool" id="eye" @click="doIt('reveal')"><div class="iconSlot" v-show="revealed!='secret'"><!--@eye--></div><div class="iconSlot" v-show="revealed=='secret'"><!--@eyeOff--></div></div>
    </div>
    <select id="createFormat" class="barSelect" :width="barSize.Format" v-model="fmt" @change="doIt('format',$event)"><option>ZIP</option><option>7Z</option><option>RAR</option><option>ISO</option><option>CBZ</option><option>TAR.ZST</option><option>TAR.GZ</option><option>TAR</option><option>TAR.XZ</option><option>TAR.LZ4</option><option>TAR.BR</option><option>GZ</option><option>XZ</option><option>ZST</option><option>LZ4</option><option>BR</option><option>TAR.BZ2</option><option>BZ2</option><option>TAR.LZMA</option><option>LZMA</option><option>TAR.ZLIB</option><option>ZLIB</option><option>TAR.SZ</option><option>SZ</option></select>
-   <select id="level" class="barSelect" :width="barSize.Level" v-model="level" @change="doIt('level',$event)" ><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
+   <select id="rarMode" class="barSelect" :width="windowWidth>=960?145:126" v-show="fmt==2" v-model="rarMode" @change="doIt('rarMode',$event)"><option>RAR5 · 仅存储</option><option>压缩 · RAR CLI</option></select>
+   <select id="level" v-show="fmt!=2&&fmt!=3&&fmt!=7" class="barSelect" :width="barSize.Level" v-model="level" @change="doIt('level',$event)" ><option>均衡</option><option>快速</option><option>高压缩</option><option>仅存储</option></select>
    <div class="primary" id="save" v-show="v.options" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
    </div>
    <div id="enterKey" class="seg" v-show="v.archive&&v.encrypted&&!v.options" @click="doIt('password')"><!--@lock--><label>{{v.needsPassword?'输入密码':'已验证'}}</label></div>
@@ -1410,6 +1411,34 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
  <div id="taskFill" class="taskFill" hit-transparent="true" v-show="busy&&taskPercent!=0" :top="windowHeight-3"
   :left="taskPercent>=0?8:8+(windowWidth-16)*0.76*taskOffset" :width="(windowWidth-16)*(taskPercent>=0?taskPercent/100:0.24)"/>
+ <div class="viewLayer" id="volumeLayer" v-show="volumePanel">
+  <div :height="viewTop"/>
+  <div class="viewAnchor">
+   <div :width="viewLeft"/>
+   <div class="viewBox volumeBox" id="volumeBox">
+    <div class="viewHead"><label class="viewTitle flex">分卷大小</label><div class="tool" id="closeVolume" @click="doIt('dismissPanel')"><!--@close--></div></div>
+    <div class="volumeLine">
+     <div id="vol0" class="seg" :class="volumeIndex==0?'active':''" @click="doIt('volumeChoice',0)"><label class="sub">不分卷</label></div>
+     <div id="vol1" class="seg" :class="volumeIndex==1?'active':''" @click="doIt('volumeChoice',1)"><label class="sub">10 MiB</label></div>
+     <div id="vol2" class="seg" :class="volumeIndex==2?'active':''" @click="doIt('volumeChoice',2)"><label class="sub">100 MiB</label></div>
+    </div>
+    <div class="volumeLine">
+     <div id="vol3" class="seg" :class="volumeIndex==3?'active':''" @click="doIt('volumeChoice',3)"><label class="sub">500 MiB</label></div>
+     <div id="vol4" class="seg" :class="volumeIndex==4?'active':''" @click="doIt('volumeChoice',4)"><label class="sub">1 GiB</label></div>
+     <div id="vol5" class="seg" :class="volumeIndex==5?'active':''" @click="doIt('volumeChoice',5)"><label class="sub">4095 MiB</label></div>
+    </div>
+    <div class="volumeLine">
+     <div id="vol6" class="seg" :class="volumeIndex==6?'active':''" @click="doIt('volumeChoice',6)"><label class="sub">自定义</label></div>
+     <input id="volumeSize" class="navInput" v-model="volumeSize" style="width:135px;" @submit="doIt('applyVolume',6)"/><label class="small">MiB</label>
+    </div>
+    <div class="volumeLine" id="zipStyle" v-show="fmt==0 && volumeIndex>0">
+     <div id="zipNumber" class="seg" :class="zipStyle==0?'active':''" @click="doIt('setZipStyle',0)"><label class="sub">.001 · .002</label></div>
+     <div id="zipSpan" class="seg" :class="zipStyle==1?'active':''" @click="doIt('setZipStyle',1)"><label class="sub">.z01 · .zip</label></div>
+    </div>
+    <div class="primary" id="applyVolume" @click="doIt('applyVolume')"><label>确定</label></div>
+   </div>
+  </div>
+ </div>
  <div class="viewLayer" id="viewLayer" v-show="viewPanel">
   <div :height="viewTop"/>
   <div class="viewAnchor">

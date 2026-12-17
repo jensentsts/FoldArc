@@ -129,6 +129,15 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// All parts identify the same archive, including the central directory volume.
+    pub fn owns_source(&self, path: &Path) -> bool {
+        self.location == path
+            || self
+                .volumes
+                .as_ref()
+                .is_some_and(|v| v.sources.iter().any(|(part, _)| part == path))
+    }
+
     /// Manual collections have a display name and stable ordinal per item.
     /// Their storage, including external references, belongs to the provider.
     pub fn collection<'a>(
@@ -184,6 +193,11 @@ impl Catalog {
     pub(crate) fn load(path: &Path, password: &str, cancel: &Cancel, viewer: bool) -> Result<Self> {
         cancel.check()?;
         let location = std::path::absolute(path)?;
+        if location.is_file()
+            && let Some(catalog) = crate::spanned::open(&location, password, cancel, viewer)?
+        {
+            return Ok(catalog);
+        }
         if let Some(base) = crate::volumes::base(&location)
             && location.is_file()
         {

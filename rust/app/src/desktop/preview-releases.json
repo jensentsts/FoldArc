@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.6.2-rust.13",
+    "title": [
+      "编辑与分卷",
+      "Editing and split archives",
+      "編集と分割"
+    ],
+    "summary": [
+      "外部编辑后可写回草稿，新增传统 ZIP 分卷、RAR 压缩选项与 PDF 首页预览。",
+      "Review external edits, create split ZIPs, choose RAR compression and preview PDF covers.",
+      "外部編集の確認、分割 ZIP、RAR 圧縮と PDF の先頭ページに対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "外部编辑",
+          "External editing",
+          "外部編集"
+        ],
+        "body": [
+          "解锁后按 Ctrl+E，保存并关闭外部程序后按 Ctrl+Shift+E 检查修改，选择写入草稿或另存副本。",
+          "After unlocking, press Ctrl+E. Save and close the editor, then use Ctrl+Shift+E to update the draft or export a copy.",
+          "ロック解除後に Ctrl+E。編集を保存して閉じ、Ctrl+Shift+E で下書きを更新するかコピーを保存します。"
+        ]
+      },
+      {
+        "topic": [
+          "新建压缩包",
+          "Create archives",
+          "アーカイブの作成"
+        ],
+        "body": [
+          "ZIP 可选 .001 或 .z01 分卷。RAR5 可直接存储，压缩需要本机 RAR 命令行工具。CBZ 支持密码。",
+          "Choose .001 or .z01 for ZIP. RAR5 storage is built in. Compression requires the RAR command line tool. CBZ supports passwords.",
+          "ZIP は .001 または .z01 で分割。RAR5 の無圧縮作成は内蔵で、圧縮には RAR CLI が必要です。CBZ はパスワードに対応。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.12",
     "title": [
       "Windows 11 右键菜单",

@@ -10,6 +10,7 @@ use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 mod canvas;
 mod context;
 mod controls;
+mod edits;
 mod events;
 mod explorer;
 mod extensions;
@@ -117,6 +118,10 @@ struct Window {
     expanded: bool,
     format: usize,
     volume: u64,
+    spanned: bool,
+    volume_choice: usize,
+    volume_span_choice: bool,
+    rar_compress: bool,
     outputs: std::collections::HashMap<u64, forms::Output>,
     collapsed: bool,
     sidebar: sidebar::Sidebar,
@@ -201,6 +206,10 @@ impl Window {
             expanded: false,
             format: 0,
             volume: 0,
+            spanned: false,
+            volume_choice: 0,
+            volume_span_choice: false,
+            rar_compress: false,
             outputs: Default::default(),
             collapsed: false,
             sidebar: sidebar::Sidebar::default(),
@@ -342,8 +351,14 @@ impl Window {
         self.ui.paint();
         self.size_trail()?;
         self.restore_viewport(op, reset, old_y);
-        if let Some(path) = external {
-            shell::open_external(self.ui.hwnd, &path)?;
+        if let Some(path) = external
+            && let Err(err) = shell::open_external(self.ui.hwnd, &path)
+        {
+            if op == "externalEdit" {
+                self.queued = None;
+                return self.dispatch(Command::new("launchFailed"));
+            }
+            return Err(err);
         }
         Ok(())
     }
@@ -496,6 +511,10 @@ impl Window {
                         self.queued = self.resume.take();
                     }
                     self.draw(*frame, &pending.op)?;
+                    if pending.op == "reviewEdit" && !self.quitting {
+                        self.queued = None;
+                        self.review_edit()?;
+                    }
                     if pending.op != "viewport" {
                         self.read_preview();
                     }

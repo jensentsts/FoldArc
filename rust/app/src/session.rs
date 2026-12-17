@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 mod address;
 mod collections;
+mod edits;
 mod frame;
 mod group;
 mod local;
@@ -53,6 +54,8 @@ pub struct Command {
     pub level: Level,
     #[serde(skip)]
     pub volume: u64,
+    #[serde(skip)]
+    pub spanned: bool,
 }
 
 impl Command {
@@ -73,6 +76,8 @@ impl Command {
 #[derive(Clone)]
 struct Book {
     nested: Option<nested::Nested>,
+    external_edit: Option<edits::Copy>,
+    snapshots: Vec<Arc<tempfile::TempDir>>,
     alias: Option<String>,
     pinned: Option<PathBuf>,
     output_dir: Option<PathBuf>,
@@ -107,6 +112,8 @@ impl Book {
         let order = index.order(ROOT, Sort::Name, false, "")?;
         Ok(Self {
             nested: None,
+            external_edit: None,
+            snapshots: Vec::new(),
             alias: None,
             pinned: None,
             output_dir: None,
@@ -455,7 +462,7 @@ impl Session {
             let book = self.book()?;
             return book.focus_child(&path);
         }
-        if let Some(t) = self.tabs.iter().find(|b| b.index.location == path) {
+        if let Some(t) = self.tabs.iter().find(|b| b.index.owns_source(&path)) {
             return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
         }
         let index = Catalog::open_for_view(&path, password, cancel)?;
@@ -503,6 +510,7 @@ impl Session {
             .iter()
             .position(|b| b.id == id)
             .ok_or("此标签已关闭")?;
+        self.tabs[pos].require_review()?;
         if self.tabs[pos].dirty && !confirmed {
             return Err("请先保存或确认放弃更改".into());
         }
@@ -566,6 +574,11 @@ impl Session {
     }
 
     fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
+        if matches!(cmd.op.as_str(), "save" | "discardLock" | "lock" | "refresh")
+            && let Some(b) = self.active()
+        {
+            b.require_review()?;
+        }
         if matches!(
             cmd.op.as_str(),
             "test" | "smart" | "extract" | "lock" | "save" | "saveAs"
@@ -575,6 +588,8 @@ impl Session {
         }
         cancel.check()?;
         match cmd.op.as_str() {
+            "externalEdit" | "reviewEdit" | "applyEdit" | "keepEdit" | "exportEdit"
+            | "cleanEdit" | "launchFailed" => return self.external_action(cmd, cancel),
             "pin" => {
                 let path = cmd
                     .paths
@@ -607,6 +622,7 @@ impl Session {
                 let inspect = cmd.paths.len() == 1
                     && (cmd.paths[0].is_dir()
                         || foldarc_core::volumes::base(&cmd.paths[0]).is_some()
+                        || foldarc_core::spanned::is_part(&cmd.paths[0])
                         || Format::from_path(&cmd.paths[0]).is_some()
                             && !Format::document(&cmd.paths[0]));
                 self.execute(
@@ -619,7 +635,9 @@ impl Session {
             }
             "drop" => {
                 let archives = cmd.paths.iter().all(|p| {
-                    Format::from_path(p).is_some() || foldarc_core::volumes::base(p).is_some()
+                    Format::from_path(p).is_some()
+                        || foldarc_core::volumes::base(p).is_some()
+                        || foldarc_core::spanned::is_part(p)
                 });
                 let single_dir = cmd.paths.len() == 1 && cmd.paths[0].is_dir();
                 let op = if matches!(self.place, Place::Archive(..))
@@ -873,6 +891,7 @@ impl Session {
                     };
                     if b.index.is_dir(id)
                         || foldarc_core::volumes::base(&file).is_some()
+                        || foldarc_core::spanned::is_part(&file)
                         || (Format::from_path(&file).is_some() && !Format::document(&file))
                     {
                         self.open(&file, &cmd.password, cancel)?;
@@ -1042,7 +1061,12 @@ impl Session {
                     replace_original: cmd.confirmed,
                     allow_plaintext: cmd.allow_plaintext,
                 };
-                let result = if cmd.volume > 0 {
+                let result = if cmd.spanned {
+                    if cmd.volume == 0 || foldarc_core::formats::output(path) != Some(0) {
+                        return Err("传统分卷仅支持 ZIP，请选择分卷大小".into());
+                    }
+                    draft.save_spanned(path, cmd.volume, opts, cancel)?
+                } else if cmd.volume > 0 {
                     draft.save_volumes(path, cmd.volume, opts, cancel)?
                 } else {
                     draft.save(path, opts, cancel)?;
@@ -1085,11 +1109,7 @@ impl Session {
                         return Err("请重新选择本地压缩包".into());
                     }
                     self.open(source, &cmd.password, cancel)?;
-                    let location = &self.book()?.index.location;
-                    if location != source
-                        && !foldarc_core::volumes::base(source)
-                            .is_some_and(|base| Some(base) == foldarc_core::volumes::base(location))
-                    {
+                    if !self.book()?.index.owns_source(source) {
                         return Err("压缩包路径已更改".into());
                     }
                 }

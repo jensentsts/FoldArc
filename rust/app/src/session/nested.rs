@@ -38,6 +38,45 @@ impl Book {
     }
 }
 impl Session {
+    pub(super) fn check_external_type(name: &Path) -> Result<()> {
+        let ext = name
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        if !matches!(
+            ext.as_str(),
+            "txt"
+                | "md"
+                | "log"
+                | "csv"
+                | "xml"
+                | "json"
+                | "png"
+                | "jpg"
+                | "jpeg"
+                | "bmp"
+                | "gif"
+                | "webp"
+                | "tif"
+                | "tiff"
+                | "pdf"
+                | "docx"
+                | "xlsx"
+                | "pptx"
+                | "odt"
+                | "ods"
+                | "mp3"
+                | "mp4"
+                | "mkv"
+                | "wav"
+                | "flac"
+                | "avi"
+        ) {
+            return Err("此类型请先解压到本地，再自行打开".into());
+        }
+        Ok(())
+    }
     pub(super) fn member(&mut self, id: usize, password: &str, c: &Cancel) -> Result<()> {
         let b = self.active().ok_or("请打开压缩包")?;
         if id >= b.index.len() {
@@ -69,42 +108,7 @@ impl Session {
         let work = Arc::new(cache::work(kind)?);
         let path = work.path().join(leaf);
         if !nested {
-            let ext = name
-                .extension()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_ascii_lowercase();
-            if !matches!(
-                ext.as_str(),
-                "txt"
-                    | "md"
-                    | "log"
-                    | "csv"
-                    | "xml"
-                    | "json"
-                    | "png"
-                    | "jpg"
-                    | "jpeg"
-                    | "bmp"
-                    | "gif"
-                    | "webp"
-                    | "tif"
-                    | "tiff"
-                    | "pdf"
-                    | "docx"
-                    | "xlsx"
-                    | "pptx"
-                    | "odt"
-                    | "ods"
-                    | "mp3"
-                    | "mp4"
-                    | "mkv"
-                    | "wav"
-                    | "flac"
-                    | "avi"
-            ) {
-                return Err("此类型请先解压到本地，再自行打开".into());
-            }
+            Self::check_external_type(name)?;
         }
         b.export_file(id, &path, c)?;
         if nested {

@@ -195,7 +195,7 @@ fn password_roundtrip() -> Result<()> {
     let file = dir.path().join("message.txt");
     fs::write(&file, "secret")?;
     draft.add("", &[file], &cancel)?;
-    for ext in ["zip", "7z"] {
+    for ext in ["zip", "7z", "cbz"] {
         let path = dir.path().join(format!("encrypted.{ext}"));
         let password = "abc测试321";
         draft.save(
@@ -242,5 +242,77 @@ fn an_open_reader_delays_replacement_but_cannot_bypass_validation() -> Result<()
     unlock.join().unwrap();
     let c = Catalog::open(&path, "", &cancel)?;
     assert_eq!(c.order(ROOT, Sort::Name, false, "new.txt")?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn encrypted_edits_require_explicit_save_as() -> Result<()> {
+    let dir = tempdir()?;
+    let cancel = Cancel::default();
+    let draft = make_tree(dir.path())?;
+    let archive = dir.path().join("original.cbz");
+    let copy = dir.path().join("copy.zip");
+    draft.save(
+        &archive,
+        Save {
+            password: "old",
+            ..Save::default()
+        },
+        &cancel,
+    )?;
+    let bytes = fs::read(&archive)?;
+    let edit = Draft::edit(Arc::new(Catalog::open(&archive, "old", &cancel)?))?;
+    assert!(
+        edit.save(
+            &archive,
+            Save {
+                input_password: "old",
+                password: "next",
+                replace_original: true,
+                ..Save::default()
+            },
+            &cancel
+        )
+        .is_err()
+    );
+    assert_eq!(fs::read(&archive)?, bytes);
+    assert!(
+        edit.save(
+            &copy,
+            Save {
+                input_password: "old",
+                ..Save::default()
+            },
+            &cancel
+        )
+        .is_err()
+    );
+    assert!(!copy.exists());
+    edit.save(
+        &copy,
+        Save {
+            input_password: "old",
+            allow_plaintext: true,
+            ..Save::default()
+        },
+        &cancel,
+    )?;
+    Catalog::open(&copy, "", &cancel)?.verify("", &cancel)?;
+    for ext in ["iso", "rar", "tar"] {
+        let target = dir.path().join(format!("secret.{ext}"));
+        assert!(
+            draft
+                .save(
+                    &target,
+                    Save {
+                        password: "data",
+                        ..Save::default()
+                    },
+                    &cancel
+                )
+                .is_err()
+        );
+        assert!(!target.exists());
+    }
     Ok(())
 }

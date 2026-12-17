@@ -950,3 +950,30 @@ Windows 要求菜单包具有受信任的签名。可启用经典右键菜单，
 已有其他 ZIP 预览组件，保留原配置|Another ZIP preview is active. Your configuration was kept.|別の ZIP プレビューが有効なため、設定を維持しました。
 缺少 ZIP 预览组件，请重新解压完整安装包|ZIP preview component missing. Extract the complete package.|ZIP プレビューがありません。パッケージ全体を展開してください。
 目录树仅显示部分文件夹，可在文件列表中查看其余文件夹|The tree shows some folders. Use the file list to see the rest.|ツリーには一部のフォルダーのみ表示されます。残りはファイル一覧で確認できます。
+RAR5 · 仅存储|RAR5 · Store|RAR5 · 無圧縮
+外部编辑|Edit externally|外部編集
+退出后可在此目录找回副本。|Recover the copy in this folder after quitting.|終了後もこのフォルダーからコピーを復元できます。
+放弃草稿并保留编辑副本？|Discard the draft and keep the edited copy?|下書きを破棄して編集コピーを残しますか？
+放弃草稿并退出|Discard draft and quit|下書きを破棄して終了
+保留编辑副本并退出？|Keep the edited copy and quit?|編集コピーを残して終了しますか？
+保留并退出|Keep and quit|保存して終了
+文件扩展名与所选格式不符，请检查保存路径|File extension does not match the format. Check the path.|拡張子と形式が一致しません。保存先を確認してください。
+传统分卷仅支持 ZIP，请选择分卷大小|Choose ZIP and a split size for .z01 volumes.|ZIP と分割サイズを選択してください。
+当前格式或分卷方式需要另存为，请选择新的保存路径|This archive requires a new save path.|別の保存先を選択してください。
+没有可加密的文件，请先添加文件|Add files to encrypt first.|暗号化するファイルを追加してください。
+请保存并关闭外部程序后重试。|Save and close the external editor, then retry.|保存して外部エディターを閉じてください。
+外部文件已修改|External file changed|外部ファイルが変更されました
+写入草稿|Update draft|下書きを更新
+仅更新草稿，保存压缩包后生效。|Save the archive to apply the draft.|アーカイブの保存後に反映されます。
+未发现修改。请先关闭外部程序。|No changes detected. Close the editor first.|変更はありません。エディターを閉じてください。
+清理副本|Remove copy|コピーを削除
+选择另存副本的文件夹|Choose a folder for the copy|コピーの保存先を選択
+草稿已变化|Draft changed|下書きが変更されました
+无法写回，请另存或保留副本。|Unable to update. Save or keep the copy.|更新できません。コピーを保存または保持してください。
+请先检查修改（Ctrl+Shift+E）|Review changes first (Ctrl+Shift+E)|変更を確認してください（Ctrl+Shift+E）
+编辑副本不能超过 512 MiB|Edit limit is 512 MiB|編集コピーの上限は 512 MiB です
+副本已变化，请重新检查|Copy changed. Check again.|コピーが変更されました。再確認してください。
+保存并关闭文档后，请检查修改（Ctrl+Shift+E）|Save and close, then review edits (Ctrl+Shift+E)|保存して閉じてから変更を確認（Ctrl+Shift+E）
+打开失败，请检查修改（Ctrl+Shift+E）|Open failed. Review changes (Ctrl+Shift+E)|開けません。変更を確認（Ctrl+Shift+E）
+没有待检查的编辑副本|No edits to review|確認するコピーはありません
+已写入草稿，请保存压缩包|Draft updated. Save the archive.|下書きを変更しました。アーカイブを保存してください
