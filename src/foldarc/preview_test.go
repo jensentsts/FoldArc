@@ -67,11 +67,12 @@ func TestPreviewContent(t *testing.T) {
 			case "txt":
 				ok = len(l) == 1 && l[0].Text == "中文"
 			case "docx":
-				ok = len(l) == 1 && l[0].Text == "段落"
+				ok = d.Kind == "image" && d.Pages == 1 && strings.Contains(d.readContent(), "段落")
 			case "pptx":
 				ok = len(l) == 4 && l[1].Text == "开始" && l[3].Text == "末尾"
 			case "xlsx":
-				ok = len(l) == 2 && l[1].Text == "地点" && l[1].Right == "" && l[1].Third == "3"
+				// The bitmap and selectable rows share one workbook parse, including gaps.
+				ok = d.Kind == "image" && d.Pages == 1 && d.readable() && strings.Contains(d.readContent(), "地点\t\t3")
 			}
 			if !ok {
 				t.Errorf("unexpected preview: %#v", d.preview)

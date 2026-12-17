@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "1.6.2"
+const version = "1.6.3"
 const pageSize = 48
 
 type row struct {
@@ -1098,10 +1098,17 @@ func (a *app) act(c command) {
 				a.status("无法打开链接 · "+url, true)
 			}
 		}
+	case "refreshPreviewOptions":
+		if a.v.Settings == 5 || a.v.Settings == 6 {
+			a.refreshPreviewOptions()
+		}
 	case "tab":
 		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab+1 {
 			a.noticeID, a.changeID = 0, 0
 			a.v.Settings = c.Index + 1
+			if c.Index == 4 || c.Index == 5 {
+				a.refreshPreviewOptions()
+			}
 			if c.Index == 5 || c.Index == 3 {
 				a.pluginPanel()
 			}

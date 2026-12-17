@@ -341,7 +341,8 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 已保存在临时目录|Stored in the temporary folder|一時フォルダーに保存済み
 拖入 JSON 清单即可添加|Drop a JSON manifest here|JSON マニフェストをドロップ
 拖入 .faplug 或 JSON 文件|Drop a .faplug or JSON file|.faplug または JSON ファイルをドロップ
-启用后在预览栏生效|Enable to use in the preview pane|有効にするとプレビューに反映されます
+预览已关闭|Previews off|プレビューはオフです
+停用后隐藏对应的预览设置|Disabling a plugin hides its preview settings|無効にすると対応するプレビュー設定が非表示になります
 选择程序|Choose program|プログラムを選択
 自动检测|Auto-detect|自動検出
 轻量预览|Basic preview|簡易プレビュー
@@ -566,6 +567,7 @@ Windows 尚未完成菜单更新|Windows is still updating the menu|Windows が�
 请选择一个压缩包|Select one archive|書庫を一つ選択してください
 请选择同一目录中的文件|Select items in the same folder|同じフォルダー内の項目を選んでください
 正在更新右键菜单…|Updating Explorer menu…|右クリックメニューを更新中…
+正在更新 ZIP 预览…|Updating ZIP preview…|ZIP プレビューを更新中…
 此副本未注册右键菜单|This copy has no Explorer menu|このコピーのメニューは登録されていません
 请保留 FoldArc.exe 原文件名|Keep the executable name FoldArc.exe|FoldArc.exe のファイル名を変更しないでください
 缺少当前版本的右键菜单组件，请重新解压完整安装包|Missing menu components. Extract the complete package for this version.|このバージョンのメニュー用ファイルがありません。パッケージ全体を展開してください。
@@ -863,6 +865,21 @@ HTML 网页|HTML page|HTML ページ
 复制为文件|Copy files|ファイルをコピー
 清空搜索|Clear search|検索を消去
 就地解压|Extract here|ここに展開
+撤销|Undo|元に戻す
+重做|Redo|やり直す
+请启用 LibreOffice 转换或另存为 XLSX|Enable LibreOffice conversion or save as XLSX|LibreOffice 変換を有効にするか XLSX 形式で保存してください
+无法读取旧版工作簿，请启用 LibreOffice 转换或另存为 XLSX|Cannot read the legacy workbook. Enable LibreOffice conversion or save as XLSX.|旧形式のブックを読み込めません。LibreOffice 変換を有効にするか XLSX 形式で保存してください
+查找文字|Find text|テキストを検索
+查找与复制文字|Find and copy text|テキストの検索とコピー
+上一处|Previous match|前の一致
+下一处|Next match|次の一致
+关闭查找|Close find|検索を閉じる
+上一工作表|Previous sheet|前のシート
+下一工作表|Next sheet|次のシート
+文档预览上限为 32 MiB|Document preview is limited to 32 MiB|文書のプレビューは 32 MiB までです
+无法读取文档，可能已加密或格式不受支持。请用默认应用打开|Unable to read this document. It may be encrypted or unsupported. Open it in the default app.|暗号化されているか、未対応の文書です。既定のアプリで開いてください
+仅显示部分单元格|Some cells are not shown|一部のセルのみ表示しています
+文档读取不完整，请重新打开|Incomplete document. Reopen the file.|文書の読み込みが不完全です。開き直してください
 全选|Select all|すべて選択
 顺时针旋转|Rotate clockwise|右に回転
 已清理外部相册与拖出缓存|Albums and transfers cleared|アルバムと転送キャッシュを消去しました
@@ -1126,7 +1143,6 @@ AR 文件头损坏|Damaged AR header|AR ヘッダーが壊れています
 滚轮滚动 · Ctrl + 滚轮缩放|Wheel to scroll · Ctrl + wheel to zoom|ホイールでスクロール · Ctrl + ホイールで拡大縮小
 简图 · 部分图层与标注已省略|Sketch · some layers and annotations omitted|簡易図 · 一部のレイヤーと注記を省略
 简化预览 · 用默认应用查看原版|Simplified preview · open in the default app for full detail|簡易表示 · 詳細は既定のアプリで確認
-单元格预览 · 按区域分页|Cell previews · paged by region|セル表示 · 範囲ごとに改ページ
 请用默认应用打开|Open with the default app|既定のアプリで開いてください
 剪切（暂不可用）|Cut (unavailable)|切り取り（利用不可）
 删除（暂不可用）|Delete (unavailable)|削除（利用不可）

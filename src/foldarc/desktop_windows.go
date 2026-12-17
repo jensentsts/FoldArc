@@ -348,6 +348,18 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		if mouse != nil {
 			v = mouse.folderView(v)
 		}
+		if mouse != nil {
+			d := a.peek.data
+			if !v.listing() || a.previewHidden() || d != nil && d.Serial != v.Preview.Serial {
+				d = nil
+			}
+			if mouse.reading != nil && (d == nil || mouse.reading.serial != d.Serial) {
+				mouse.closeReading()
+			}
+			set("canRead", d.readable())
+			set("prevSheet", d.adjacentSheet(false))
+			set("nextSheet", d.adjacentSheet(true))
+		}
 		// Keep selection and scrolling intact on unrelated state updates.
 		plain := v.Preview.Plain
 		if !v.Preview.Selectable || a.previewHidden() || !v.listing() {
@@ -446,6 +458,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	ui("text_area_set_read_only", noticeControl, 1)
 	plainControl = find("plainPreview")
 	ui("text_area_set_read_only", plainControl, 1)
+	ui("text_area_set_read_only", find("readBody"), 1)
 	dialogInput = find("editInput")
 	maskPasswords = func() {
 		if revealed == "" {
@@ -525,7 +538,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	}
 	mouse.gallery = func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.Screen == "gallery" }
 	mouse.menus = make(map[string]uintptr)
-	for _, name := range desktopMenuTypes {
+	for _, name := range append(desktopMenuTypes, "editPopup") {
 		menuName := cstr(name)
 		mouse.menus[name] = ui("page_menu", page, uintptr(unsafe.Pointer(menuName)))
 		runtime.KeepAlive(menuName)
@@ -831,6 +844,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		}
 		queue := commands
 		commands = nil
+		var previewTarget string
 		area := mouse.rect(root)
 		// An idle tick only needs to drain worker updates and observe geometry.
 		// Keep a second layout pass after state changes for Core UI flex inputs.
@@ -880,12 +894,32 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			if (c.Op == "seekMedia" || c.Op == "volumeMedia") && i+1 < len(queue) && queue[i+1].Op == c.Op {
 				continue
 			}
+			switch c.Op {
+			case "readPreview":
+				mouse.toggleReading()
+				continue
+			case "readFind":
+				mouse.findReading(c.Text, c.Index != 0)
+				continue
+			case "sheetJump":
+				if c.Index > 0 {
+					a.pagePreview(c.Index - a.v.Preview.Page)
+				}
+				continue
+			}
+			if c.Op == "textEdit" {
+				mouse.applyTextEdit(c.Index)
+				continue
+			}
 			if c.Op == "maskPasswords" {
 				maskPasswords()
 				continue
 			}
 			if c.Op == "tab" {
 				a.act(c)
+				if c.Index == 4 {
+					previewTarget = c.Text
+				}
 				if inSettings && c.Index == 1 {
 					refreshMenus = true
 				}
@@ -1236,6 +1270,16 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			themeChanged := prevCfg.Theme != a.cfg.Theme
 			setup(false)
 			push()
+			if previewTarget != "" && a.v.Settings == 5 {
+				// Resolve the current row, not an index from before a plugin was disabled.
+				for i, row := range a.previewSettings() {
+					if fmt.Sprint(row.ID) == previewTarget {
+						ui("window_relayout", win)
+						ui("debug_scroll_set", find("previewOptions"), dip(float32(63*i)))
+						break
+					}
+				}
+			}
 			// Resolve new bindings before collecting visible controls. Rebinding
 			// a row during the transition would override its animated paint.
 			if themeChanged {
@@ -1336,10 +1380,11 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				lastPage = nil
 			}
 		} else if !inSettings && a.peek.serial != previewSerial {
-			var relative float32
+			var relative, pan float32
 			d := a.peek.data
 			if d.Page > 0 && lastPage != nil && lastPage.frame != nil && lastPeekRect.r > lastPeekRect.l && (d.source.back == lastPage.frame || d.source.next == lastPage.frame) {
 				relative = mouse.zoomOf(peekCanvas) * float32(lastPage.frame.w) / (lastPeekRect.r - lastPeekRect.l)
+				pan, _ = mouse.panOf(peekCanvas)
 			}
 			if d.Outline != nil {
 				ui("debug_scroll_set", find("zipScroll"), 0)
@@ -1355,6 +1400,16 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				runtime.KeepAlive(f)
 				lastPeekRect = mouse.rect(peekCanvas)
 				mouse.layoutPage(peekCanvas, d, bounds{}, lastPeekRect, true, relative)
+				if relative > 0 {
+					xMax := panLimit(f.w, mouse.zoomOf(peekCanvas), lastPeekRect.r-lastPeekRect.l)
+					if xMax > 0 {
+						if d.SheetName != lastPage.SheetName {
+							pan = xMax
+						}
+						_, y := mouse.panOf(peekCanvas)
+						mouse.ui("gh_img_view_set_pan", peekCanvas, dip(min(xMax, max(-xMax, pan))), dip(y))
+					}
+				}
 			}
 			lastPage = d
 			previewSerial = a.peek.serial

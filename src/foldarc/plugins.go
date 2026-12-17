@@ -178,7 +178,7 @@ type shelfPanel struct {
 	Extra                                                                   []userPluginRow
 	Report                                                                  cacheReport
 	Clip, Station                                                           pluginPrefs
-	History                                                                 bool
+	History, Cleaned                                                        bool
 	ClipPath, StationPath, ClipUsage, StationUsage, Temp, Cache, Diagnostic string
 }
 

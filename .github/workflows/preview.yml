@@ -6,7 +6,7 @@ on:
       mac_runner:
         description: "macOS runner for tests and packaging (both architectures are built)"
         type: choice
-        default: macos-latest
+        default: macos-15-intel
         options:
           - macos-latest
           - macos-15-intel
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, "${{ inputs.mac_runner || 'macos-latest' }}"]
+        os: [ubuntu-latest, "${{ inputs.mac_runner || 'macos-15-intel' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -283,7 +283,7 @@ jobs:
 
   mac:
     needs: build
-    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
+    runs-on: ${{ inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 12
     env:
       VERSION: ${{ needs.build.outputs.version }}

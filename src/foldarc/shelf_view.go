@@ -442,7 +442,7 @@ func (a *app) confirmPrune(id int, selected map[string]bool) {
 				if err != nil {
 					a.status(err.Error(), true)
 				} else if !a.v.Busy {
-					a.status("清理完成", false)
+					a.cleanupComplete()
 				}
 			}, nil
 		})

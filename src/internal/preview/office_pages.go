@@ -173,7 +173,7 @@ var officeName = regexp.MustCompile(`^(ppt/slides/slide|xl/worksheets/sheet|visi
 var noPage = errors.New("预览失败")
 
 func (d *Document) officePages(ctx context.Context, raw []byte) bool {
-	if !oneOf(d.ext, "pptx pptm ppsx potx xlsx xlsm xltx vsdx vsdm") {
+	if !oneOf(d.ext, "docx docm dotx pptx pptm ppsx potx xlsx xlsm xltx xltm vsdx vsdm") {
 		return false
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -193,6 +193,9 @@ func (d *Document) officePages(ctx context.Context, raw []byte) bool {
 		if strings.HasPrefix(f.Name, prefix) && officeName.MatchString(f.Name) {
 			pages = append(pages, f.Name)
 		}
+	}
+	if oneOf(d.ext, "docx docm dotx") {
+		return d.wordPages(ctx, parts)
 	}
 	if len(pages) == 0 {
 		return false
@@ -382,6 +385,19 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 	return p.finish(), nil
 }
 
+func shortenCellText(s string) string {
+	if len(s) > 4096 {
+		n := 0
+		for i := range s {
+			if n == 4096 {
+				return s[:i] + "…"
+			}
+			n++
+		}
+	}
+	return s
+}
+
 type cellAt struct{ col, row int }
 
 func letters(col int) string {
@@ -406,17 +422,12 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 		}
 		return len(shared) < 80000
 	})
-	const cols, rows = 4, 22
-	type tile struct {
-		sheet int
-		cellAt
-	}
-	var pages []tile
-	cells := map[tile]map[cellAt]string{}
+	formats := sheetFormats(parts)
+	var grid sheetGrid
 	budget := uint64(16 << 20)
-	total := 0
 	for i, name := range names {
-		if ctx.Err() != nil || budget == 0 || total >= 90000 || len(pages) >= 2048 {
+		if ctx.Err() != nil || budget == 0 || grid.full() {
+			d.Note = "预览已截取"
 			break
 		}
 		b := parts.get(name, budget)
@@ -425,7 +436,7 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 		}
 		budget -= uint64(len(b))
 		x, y := -1, -1
-		var typ string
+		var typ, formula, style string
 		elements(b, func(e xml.StartElement, dec *xml.Decoder) bool {
 			switch e.Name.Local {
 			case "row":
@@ -437,6 +448,8 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 			case "c":
 				x++
 				typ = attr(e, "t")
+				style = attr(e, "s")
+				formula = ""
 				ref := attr(e, "r")
 				idx := 0
 				for _, c := range ref {
@@ -448,27 +461,85 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 				if idx > 0 {
 					x = idx - 1
 				}
+			case "f":
+				// Use the stored result if present. Never run a formula.
+				formula = textOf(e, dec)
 			case "v", "t":
 				if x < 0 || y < 0 || x >= 16384 || y >= 1048576 {
 					return true
 				}
 				v := textOf(e, dec)
+				if v == "" && formula != "" {
+					v = "=" + formula
+				}
+				if typ == "b" {
+					if v == "1" {
+						v = "TRUE"
+					} else if v == "0" {
+						v = "FALSE"
+					}
+				}
 				if typ == "s" {
 					if j, err := strconv.Atoi(v); err == nil && j >= 0 && j < len(shared) {
 						v = shared[j]
 					}
 				}
-				k := tile{i, cellAt{x / cols, y / rows}}
-				if cells[k] == nil {
-					cells[k] = map[cellAt]string{}
-					pages = append(pages, k)
+				if e.Name.Local == "v" && (typ == "" || typ == "n") {
+					v = formats.value(v, style)
 				}
-				at := cellAt{x % cols, y % rows}
-				cells[k][at] += shortCell(v)
-				total++
+				grid.add(i, x, y, v)
 			}
-			return total < 90000 && len(pages) < 2048
+			return !grid.full() && ctx.Err() == nil
 		})
+	}
+	labels := make([]string, len(names))
+	for i, name := range names {
+		labels[i] = titles[name]
+	}
+	return d.gridPages(ctx, &grid, labels)
+}
+
+const cols, rows = 4, 22
+
+type tile struct {
+	sheet int
+	cellAt
+}
+type sheetGrid struct {
+	pages        []tile
+	cells        map[tile]map[cellAt]string
+	total, chars int
+	partial      bool
+}
+
+func (g *sheetGrid) full() bool { return g.total >= 90000 || len(g.pages) >= 2048 || g.chars >= 4<<20 }
+func (g *sheetGrid) add(i, x, y int, v string) {
+	if v == "" || x < 0 || x >= 16384 || y < 0 || y >= 1048576 || g.full() {
+		return
+	}
+	if g.cells == nil {
+		g.cells = map[tile]map[cellAt]string{}
+	}
+	k := tile{i, cellAt{x / cols, y / rows}}
+	if g.cells[k] == nil {
+		g.cells[k] = map[cellAt]string{}
+		g.pages = append(g.pages, k)
+	}
+	at := cellAt{x % cols, y % rows}
+	if len(g.cells[k][at]) < 4096 {
+		short := shortenCellText(v)
+		g.chars += len(short)
+		if len(short) < len(v) {
+			g.partial = true
+		}
+		g.cells[k][at] += short
+	}
+	g.total++
+}
+func (d *Document) gridPages(ctx context.Context, g *sheetGrid, labels []string) bool {
+	cells, pages := g.cells, g.pages
+	if g.partial || g.full() {
+		d.Note = "预览已截取"
 	}
 	slices.SortStableFunc(pages, func(a, b tile) int {
 		if a.sheet != b.sheet {
@@ -484,16 +555,20 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 			return nil, c.Err()
 		}
 		k := pages[i-1]
-		p := sheetPaper(1012, 1070)
-		title := titles[names[k.sheet]]
-		if title == "" {
-			title = fmt.Sprintf("Sheet %d", k.sheet+1)
-		}
-		p.words(image.Rect(25, 12, 1670, 60), title, 29, inkEdge)
+		const gutter, cw, ch = 72, 228, 43
+		p := sheetPaper(gutter+cols*cw, (rows+1)*ch)
+		// The first header cell starts at the viewport origin. Paint only
+		// internal grid lines, with no paper margin or surrounding stroke.
+		p.box(p.Rect, gridInk, color.RGBA{})
 		for y := -1; y < rows; y++ {
 			for x := -1; x < cols; x++ {
-				r := image.Rect(86+x*228, 110+y*43, 86+(x+1)*228, 110+(y+1)*43)
-				r.Min.X = max(14, r.Min.X)
+				r := image.Rect(max(0, gutter+x*cw), (y+1)*ch, gutter+(x+1)*cw, (y+2)*ch)
+				if x+1 < cols {
+					r.Max.X--
+				}
+				if y+1 < rows {
+					r.Max.Y--
+				}
 				bg := color.RGBA{255, 255, 255, 255}
 				value := cells[k][cellAt{x, y}]
 				if y < 0 || x < 0 {
@@ -504,14 +579,59 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 						value = strconv.Itoa(k.row*rows + y + 1)
 					}
 				}
-				p.box(r, bg, gridInk)
-				p.words(r.Inset(7), value, 23, textInk)
+				p.box(r, bg, color.RGBA{})
+				p.words(r.Inset(7), shortCell(value), 23, textInk)
 			}
 		}
 		return p.finish(), nil
 	})
 	if ok {
-		d.Note = "单元格预览 · 按区域分页"
+		d.ReadingText = func() string {
+			var out strings.Builder
+			for i := 0; i < len(pages); {
+				tile := pages[i]
+				if i == 0 || pages[i-1].sheet != tile.sheet {
+					out.WriteString("〔" + d.SheetNames[i] + "〕\r\n")
+				}
+				end := i + 1
+				for end < len(pages) && pages[end].sheet == tile.sheet && pages[end].row == tile.row {
+					end++
+				}
+				for row := 0; row < rows; row++ {
+					previous := -1
+					for _, part := range pages[i:end] {
+						for col := 0; col < cols; col++ {
+							value := cells[part][cellAt{col, row}]
+							if value == "" {
+								continue
+							}
+							x := part.col*cols + col
+							if previous >= 0 {
+								out.WriteString(strings.Repeat("\t", min(x-previous, 8)))
+							}
+							out.WriteString(value)
+							previous = x
+							if out.Len() > 1<<20 {
+								return out.String() + "\r\n…"
+							}
+						}
+					}
+					if previous >= 0 {
+						out.WriteString("\r\n")
+					}
+				}
+				i = end
+			}
+			return out.String()
+		}
+		d.SheetNames = make([]string, len(pages))
+		for i, tile := range pages {
+			title := strings.TrimSpace(labels[tile.sheet])
+			if title == "" {
+				title = fmt.Sprintf("Sheet %d", tile.sheet+1)
+			}
+			d.SheetNames[i] = title
+		}
 	}
 	return ok
 }

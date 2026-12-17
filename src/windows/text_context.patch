@@ -1,0 +1,160 @@
+--- a/src/ui/controls.h
++++ b/src/ui/controls.h
+@@ -301,6 +301,8 @@
+
+ // ---- TextInput ----
+ class UI_API TextInputWidget : public Widget {
++    friend struct FoldArcTextActions;
++    bool EditKey(int vk, bool ctrl, bool shift);
+ public:
+     explicit TextInputWidget(const std::wstring& placeholder = L"")
+         : placeholder_(placeholder) { focusable = true; ResetCaretBlink(); }
+@@ -357,7 +359,7 @@
+     void ClearSelection() { selectionStart_ = selectionEnd_ = -1; }
+     void EnsureCursorVisible(MeasureContext& measure);
+     std::wstring GetSelectedText() const;
+-    void SetClipboardText(const std::wstring& text);
++
+     std::wstring GetClipboardText();
+ };
+
+@@ -445,6 +447,8 @@
+
+ // ---- TextArea (multi-line text input) ----
+ class UI_API TextAreaWidget : public Widget {
++    friend struct FoldArcTextActions;
++    bool EditKey(int vk, bool ctrl, bool shift);
+ public:
+     explicit TextAreaWidget(const std::wstring& placeholder = L"")
+         : placeholder_(placeholder) { focusable = true; ResetCaretBlink(); }
+@@ -539,7 +543,7 @@
+     void ClearSelection() { selectionStart_ = selectionEnd_ = -1; }
+     void EnsureCursorVisible(MeasureContext* measure = nullptr);
+     std::wstring GetSelectedText() const;
+-    void SetClipboardText(const std::wstring& text);
++
+     std::wstring GetClipboardText();
+ };
+
+--- a/src/ui/controls.cpp
++++ b/src/ui/controls.cpp
+@@ -1016,19 +1016,22 @@
+     return text_.substr(start, end - start);
+ }
+
+-void TextInputWidget::SetClipboardText(const std::wstring& text) {
+-    if (!OpenClipboard(nullptr)) return;
+-    EmptyClipboard();
+-    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
+-    if (hMem) {
+-        wchar_t* pMem = (wchar_t*)GlobalLock(hMem);
+-        if (pMem) {
+-            wcscpy_s(pMem, text.size() + 1, text.c_str());
+-            GlobalUnlock(hMem);
+-            SetClipboardData(CF_UNICODETEXT, hMem);
+-        }
+-    }
+-    CloseClipboard();
++// Don't destroy the selection if another process owns the clipboard.
++static bool SetClipboardText(const std::wstring& text) {
++    const auto bytes = (text.size() + 1) * sizeof(wchar_t);
++    HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, bytes);
++    if (!data) return false;
++    if (void* buffer = GlobalLock(data)) {
++        std::memcpy(buffer, text.c_str(), bytes);
++        GlobalUnlock(data);
++        if (OpenClipboard(GetActiveWindow())) {
++            const bool ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data);
++            CloseClipboard();
++            if (ok) return true;
++        }
++    }
++    GlobalFree(data);
++    return false;
+ }
+
+ std::wstring TextInputWidget::GetClipboardText() {
+@@ -1255,6 +1258,11 @@
+ }
+
+ bool TextInputWidget::OnKeyDown(int vk) {
++    return EditKey(vk, (GetKeyState(VK_CONTROL) & 0x8000) != 0,
++                   (GetKeyState(VK_SHIFT) & 0x8000) != 0);
++}
++
++bool TextInputWidget::EditKey(int vk, bool ctrl, bool shift) {
+     if (!focused || !enabled) return false;
+
+     // ENTER fires the form-submit hook (Vue's `@submit.prevent`-ish — single-
+@@ -1271,9 +1279,6 @@
+      * Esc 放弃) 缺的就是这一条。 */
+     if (vk == VK_ESCAPE) return false;
+
+-    bool shift = GetKeyState(VK_SHIFT) & 0x8000;
+-    bool ctrl = GetKeyState(VK_CONTROL) & 0x8000;
+-
+     /* build 333: Ctrl+Z 撤销, Ctrl+Y / Ctrl+Shift+Z 重做。没东西可撤也吞掉
+      * (同系统编辑框), 免得宿主的 Ctrl+Z 在打字时被误触发。 */
+     if (ctrl && (vk == 'Z' || vk == 'Y')) {
+@@ -1289,7 +1294,7 @@
+     if (ctrl && vk == 'X') {
+         if (readOnly || password) return true;
+         if (HasSelection()) {
+-            SetClipboardText(GetSelectedText());
++            if (!SetClipboardText(GetSelectedText())) return true;
+             RecordEdit(TextEditKind::Atomic);
+             DeleteSelection();
+             AfterEdit();
+@@ -1599,21 +1604,6 @@
+     int start = std::min(selectionStart_, selectionEnd_);
+     int end = std::max(selectionStart_, selectionEnd_);
+     return text_.substr(start, end - start);
+-}
+-
+-void TextAreaWidget::SetClipboardText(const std::wstring& text) {
+-    if (!OpenClipboard(nullptr)) return;
+-    EmptyClipboard();
+-    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
+-    if (hMem) {
+-        wchar_t* pMem = (wchar_t*)GlobalLock(hMem);
+-        if (pMem) {
+-            wcscpy_s(pMem, text.size() + 1, text.c_str());
+-            GlobalUnlock(hMem);
+-            SetClipboardData(CF_UNICODETEXT, hMem);
+-        }
+-    }
+-    CloseClipboard();
+ }
+
+ std::wstring TextAreaWidget::GetClipboardText() {
+@@ -1936,6 +1926,11 @@
+ }
+
+ bool TextAreaWidget::OnKeyDown(int vk) {
++    return EditKey(vk, (GetKeyState(VK_CONTROL) & 0x8000) != 0,
++                   (GetKeyState(VK_SHIFT) & 0x8000) != 0);
++}
++
++bool TextAreaWidget::EditKey(int vk, bool ctrl, bool shift) {
+     if (!focused || !enabled) return false;
+
+     /* build 288: ESC 冒泡给宿主, 理由同 TextInputWidget::OnKeyDown。 */
+@@ -1946,9 +1941,6 @@
+         float fontSize = (css.fontSize > 0) ? css.fontSize : theme::kFontSizeNormal;
+         EnsureLayout(*g_activeMeasureContext, fontSize);
+     }
+-
+-    bool shift = GetKeyState(VK_SHIFT) & 0x8000;
+-    bool ctrl = GetKeyState(VK_CONTROL) & 0x8000;
+
+     auto afterEdit = [&]() {
+         ResetCaretBlink();
+@@ -1978,7 +1970,7 @@
+     if (ctrl && vk == 'X') {
+         if (readOnly) return true;
+         if (HasSelection()) {
+-            SetClipboardText(GetSelectedText());
++            if (!SetClipboardText(GetSelectedText())) return true;
+             RecordEdit(TextEditKind::Atomic);
+             DeleteSelection();
+             afterEdit();

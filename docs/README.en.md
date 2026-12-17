@@ -18,19 +18,19 @@ The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) b
 
 **Version history** · Open **Settings → About** and choose a version for offline release notes in English, Chinese or Japanese. [Full changelog in Chinese](../CHANGELOG.md)
 
-## Download 1.6.1
+## Download 1.6.3
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` and all three versioned `FoldArcShell-*` files next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
 - **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.6.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.6.3-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 

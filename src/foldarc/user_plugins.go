@@ -224,12 +224,9 @@ func (a *app) installPlugin(b []byte) {
 			return
 		}
 		a.cfg.extra = &cat
+		a.plugins.notice = "已添加，启用后显示在文件工作台"
 		a.pluginPanel()
-		a.status("已添加，启用后显示在文件工作台", false)
-		a.plugins.notice = ""
-		if a.v.Plugins != nil {
-			a.v.Plugins.Diagnostic = ""
-		}
+		a.status("已保存", false)
 		return
 	}
 	a.pluginMessage("插件数量已达上限", true)
@@ -314,7 +311,7 @@ func (a *app) changeUserPlugin(id int, op string) {
 	}
 	a.cfg.extra = &cat
 	a.cfg.faulted &^= 1 << id
-	if a.v.Status == a.plugins.notice || a.v.Status == "已添加，启用后显示在文件工作台" {
+	if a.v.Status == a.plugins.notice {
 		a.status("", false)
 	}
 	a.resetPlugins()

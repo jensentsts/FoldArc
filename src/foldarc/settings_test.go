@@ -122,6 +122,35 @@ func TestGalleryPreferences(t *testing.T) {
 	}
 }
 
+func TestSettingsHeaderDoesNotRepeatTaskStatus(t *testing.T) {
+	raw, err := os.ReadFile("../ui/main.uix")
+	must(t, err)
+	_, start, found := strings.Cut(string(raw), `id="backSettings"`)
+	header, _, end := strings.Cut(start, `class="settingsDivider"`)
+	if !found || !end || strings.Contains(header, "v.Status") {
+		t.Fatal("global task results must not follow the user between settings tabs")
+	}
+}
+
+func TestCleanupFeedbackStaysOnItsPanel(t *testing.T) {
+	a := newShelfTest(t)
+	a.act(command{Op: "settings"})
+	a.act(command{Op: "tab", Index: 3})
+	a.cleanupComplete()
+	if a.v.Plugins == nil || !a.v.Plugins.Cleaned || a.v.Status != "就绪" {
+		t.Fatal("missing cache feedback", a.v.Status)
+	}
+	a.act(command{Op: "tab", Index: 5})
+	if a.v.Plugins == nil || a.v.Plugins.Cleaned {
+		t.Fatal("cache feedback leaked into the plugin page")
+	}
+	a.v.Settings = 0
+	a.cleanupComplete()
+	if a.v.Status != "清理完成" {
+		t.Fatal("missing file list feedback")
+	}
+}
+
 func TestMarkupIcons(t *testing.T) {
 	raw, err := os.ReadFile("../ui/main.uix")
 	must(t, err)

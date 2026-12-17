@@ -30,6 +30,7 @@ type gesture struct {
 const wakeInput = 0x8000 + 0x5af // WM_APP
 
 type listMouse struct {
+	reading                        *readPane
 	input                          inputHint
 	captionDrag                    captionDrag
 	pendingDrag                    func()
@@ -74,6 +75,7 @@ type listMouse struct {
 	sourceInput                    uintptr
 	volumeOpen                     bool
 	menus                          map[string]uintptr
+	textTarget                     uintptr
 	setField                       func(string, any)
 	lastTree, lastPeek             int
 	expanded, minimized            bool
@@ -743,9 +745,11 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
 	m.installDragCard()
-	text := find("plainPreview")
-	ui("widget_on_focus", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
-	ui("widget_on_blur", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
+	for _, id := range []string{"plainPreview", "readQuery", "readBody"} {
+		text := find(id)
+		ui("widget_on_focus", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
+		ui("widget_on_blur", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
+	}
 	pageNumber := find("previewNumber")
 	ui("widget_on_focus", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; ui("text_input_select_all", pageNumber); return 0 }), 0)
 	ui("widget_on_blur", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
@@ -848,6 +852,12 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			if y >= 36 && (x < b.l || x >= b.r || y < b.t || y >= b.b) {
 				return 0
 			}
+		}
+		if msg == 0x100 && !m.picker.open && m.readingKey(wp) {
+			return 0
+		}
+		if !m.picker.open && m.textContext(hwnd, msg, wp, lp) {
+			return 0
 		}
 		if m.volumeOpen {
 			switch msg {
@@ -976,6 +986,8 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		case 0x1c: // WM_ACTIVATEAPP
 			if wp == 0 {
 				m.enqueue(command{Op: "maskPasswords"})
+			} else if m.a.v.Settings == 5 || m.a.v.Settings == 6 {
+				m.enqueue(command{Op: "refreshPreviewOptions"})
 			}
 		case 0x82: // WM_NCDESTROY
 			comctl.NewProc("RemoveWindowSubclass").Call(hwnd, proc, id)

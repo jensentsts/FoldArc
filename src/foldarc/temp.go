@@ -252,6 +252,17 @@ func (r tempRoot) inspectCache(file string) cacheReport {
 	return cacheReport{size(albums), size(transfers), size(edits), size(other), label}
 }
 
+// A settings panel is rebuilt on navigation. Keep acknowledgements on
+// that instance so they cannot follow the user to a different page.
+func (a *app) cleanupComplete() {
+	if (a.v.Settings == 4 || a.v.Settings == 6) && a.v.Plugins != nil {
+		a.v.Plugins.Cleaned = true
+		a.status("就绪", false)
+		return
+	}
+	a.status("清理完成", false)
+}
+
 // Session edits and unmarked directories are deliberately excluded.
 func (a *app) cleanCache(which string) {
 	root := a.cfg.TempRoot
@@ -283,7 +294,7 @@ func (a *app) cleanCache(which string) {
 			if err != nil {
 				return nil, err
 			}
-			return func() { a.pluginPanel(); a.status("清理完成", false) }, nil
+			return func() { a.pluginPanel(); a.cleanupComplete() }, nil
 		})
 	})
 }

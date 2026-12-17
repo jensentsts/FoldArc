@@ -17,6 +17,28 @@ type releaseRecord struct {
 
 var releaseHistory = []releaseRecord{
 	{
+		Version: "1.6.3",
+		Title:   releaseText{"在压缩包里查表、读文档", "Read documents and search workbooks in archives", "書庫の中で文書を読み、表を検索"},
+		Summary: releaseText{"切换工作表、跨表查找，查看 Word 内嵌表格。输入框支持右键菜单。", "Switch sheets, search across a workbook and read embedded sheets. Right-click to edit text.", "シート切り替えと横断検索、Word の埋め込み表、入力欄の右クリックに対応。"},
+		Sections: []releaseSection{
+			{Topic: releaseText{"工作表", "Worksheets", "ワークシート"}, Body: releaseText{
+				"在底栏或用 Ctrl+Page Up / Page Down 切换工作表。展开预览后按 Ctrl+F 跨表查找，F3 和 Shift+F3 在结果间跳转，Esc 回到原页。",
+				"Use the bottom bar or Ctrl+Page Up / Page Down to switch sheets. In expanded preview, use Ctrl+F to search, F3 or Shift+F3 to move between matches and Esc to return.",
+				"下部のバーか Ctrl+Page Up / Page Down でシートを切り替えます。拡大プレビューでは Ctrl+F で検索、F3 と Shift+F3 で移動し、Esc で元のページに戻れます。",
+			}},
+			{Topic: releaseText{"文档", "Documents", "文書"}, Body: releaseText{
+				"Word 正文按段落分页，支持的内嵌 Excel 工作簿紧随正文。改进大表格的识别和翻页，支持预览部分旧版 XLS。",
+				"Word preview paginates paragraphs and shows supported embedded Excel sheets after the text. Improved large workbook detection and paging, with basic support for older XLS files.",
+				"Word を段落ごとに改ページし、対応する埋め込み Excel シートを本文の後に表示します。大きな表の判定とページ送りを改善し、一部の旧形式 XLS にも対応しました。",
+			}},
+			{Topic: releaseText{"操作", "Controls", "操作"}, Body: releaseText{
+				"输入框可右键或按 Shift+F10 呼出编辑菜单，密码框禁用复制和剪切。停用插件时移除对应的预览设置。注册结果显示在对应设置项。",
+				"Right-click or press Shift+F10 for editing commands. Password fields block copy and cut. Disabled plugins withdraw their preview controls. Registration results stay in their settings rows.",
+				"右クリックまたは Shift+F10 で編集メニューを開けます。パスワード欄ではコピーと切り取りを無効にしました。プラグイン停止時には対応する設定を隠し、登録結果は各項目に表示します。",
+			}},
+		},
+	},
+	{
 		Version: "1.6.2",
 		Title:   releaseText{"大目录与压缩包提速", "Faster browsing in large folders and archives", "大きなフォルダーと書庫の高速化"},
 		Summary: releaseText{"加快选择、滚动和排序，改善跨栏响应。支持独立预览插件和跨栏拖放。", "Faster selection, scrolling and sorting, plus preview plugins and cross-pane dragging.", "選択・スクロール・並べ替えを高速化。プレビュー拡張とペイン間のドラッグにも対応。"},

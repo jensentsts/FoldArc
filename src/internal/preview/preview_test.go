@@ -82,10 +82,20 @@ func TestOfficePages(t *testing.T) {
 	if d == nil || d.Pages != 6 || letters(26) != "AA" {
 		t.Fatal("spreadsheet ranges")
 	}
+	if d.Note != "" || len(d.SheetNames) != 6 || d.SheetNames[2] != "Sheet 1" || d.SheetNames[3] != "Sheet 2" {
+		t.Fatal("worksheet metadata must follow each region")
+	}
 	for _, i := range []int{1, 3, 6} {
 		img, err := d.Page(ctx, i)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if img.Bounds().Dx() != 984 || img.Bounds().Dy() != 989 || img.At(0, 0) != img.At(4, 4) {
+			t.Fatal("unexpected worksheet inset")
+		}
+		r, g, b, _ := img.At(0, 0).RGBA()
+		if r>>8 != 234 || g>>8 != 242 || b>>8 != 250 {
+			t.Fatal("header must begin at pixel zero")
 		}
 		nonBlank(t, img)
 	}

@@ -22,18 +22,19 @@ const externalPreviewBase = 100
 // Immutable once published: a running decoder keeps its own snapshot.
 type previewModules [extraSlots]*previewModule
 type previewModule struct {
-	manifest        plugins.Preview
-	pack            []byte
-	enabled, paused bool
+	manifest               plugins.Preview
+	pack                   []byte
+	enabled, paused, muted bool
 }
 type previewRecord struct {
 	Package []byte
 	Enabled bool
+	Muted   bool `json:",omitempty"`
 }
 type previewRow struct {
 	ID                                                 int
 	Name, Detail, Meta, Path, ToolName, PathHint, Icon string
-	Enabled, Removed, Full, PreviewToggle              bool
+	Enabled, Removed, Full, PreviewToggle, Muted       bool
 }
 
 func previewSlot(i int) (string, error) {
@@ -111,6 +112,15 @@ func (p preferences) previewConflict(m *previewModule) bool {
 	return false
 }
 func (p preferences) moduleFor(ext string) (int, *previewModule) {
+	i, m := p.previewOwner(ext)
+	if m != nil && m.muted {
+		return -1, nil
+	}
+	return i, m
+}
+
+// Muting a preview does not release the extension or grant another plugin access.
+func (p preferences) previewOwner(ext string) (int, *previewModule) {
 	if p.modules != nil && ext != "" {
 		for i, v := range p.modules {
 			if v != nil && v.enabled && !v.paused && slices.Contains(v.manifest.Extensions, ext) {
@@ -132,7 +142,7 @@ func readPreviewRecord(path string) (previewRecord, error) {
 // Compare the package as well as the slot. A revoked, replaced or
 // uninstalled module in another window must not receive a file prefix.
 func (m *previewModule) mayRender(i int) bool {
-	if m == nil || m.paused || !m.enabled {
+	if m == nil || m.paused || !m.enabled || m.muted {
 		return false
 	}
 	name, err := previewSlot(i)
@@ -140,7 +150,41 @@ func (m *previewModule) mayRender(i int) bool {
 		return false
 	}
 	rec, err := readPreviewRecord(name)
-	return err == nil && rec.Enabled && bytes.Equal(rec.Package, m.pack)
+	return err == nil && rec.Enabled && !(m.manifest.PreviewToggle && rec.Muted) && bytes.Equal(rec.Package, m.pack)
+}
+
+// Reconcile already loaded owners when returning to settings. An old window
+// must never redirect a control or a running job to a replacement package.
+func (a *app) refreshPreviewOptions() {
+	if saved, ok := storedProviderSettings(); ok {
+		a.cfg.PreviewPlugins, a.cfg.DisableDrawings = saved.PreviewPlugins, saved.DisableDrawings
+		a.cfg.OfficeGraphics, a.cfg.EngineeringTools = saved.OfficeGraphics, saved.EngineeringTools
+	}
+	if a.cfg.modules == nil {
+		return
+	}
+	mods := *a.cfg.modules
+	for i, old := range mods {
+		if old == nil {
+			continue
+		}
+		slot, err := previewSlot(i)
+		if err != nil {
+			continue
+		}
+		rec, err := readPreviewRecord(slot)
+		if err != nil || !bytes.Equal(rec.Package, old.pack) {
+			mods[i] = nil
+			continue
+		}
+		muted := old.manifest.PreviewToggle && rec.Muted
+		if rec.Enabled != old.enabled || muted != old.muted {
+			next := *old
+			next.enabled, next.muted = rec.Enabled, muted
+			mods[i] = &next
+		}
+	}
+	a.cfg.modules = &mods
 }
 
 // No compilation or plugin invocation during application startup.
@@ -166,11 +210,11 @@ func (a *app) loadPreviewModules() {
 		if a.cfg.modules == nil {
 			a.cfg.modules = &previewModules{}
 		}
-		v.enabled = rec.Enabled
+		v.enabled, v.muted = rec.Enabled, rec.Muted && v.manifest.PreviewToggle
 		a.cfg.modules[i] = v
 		if rec.Enabled {
 			for _, ext := range v.manifest.Extensions {
-				if _, owner := a.cfg.moduleFor(ext); owner != v {
+				if _, owner := a.cfg.previewOwner(ext); owner != v {
 					v.paused = true
 					a.plugins.notice = "已跳过损坏或冲突的预览插件"
 					break
@@ -189,7 +233,7 @@ func writePreviewRecord(file string, v *previewModule, create bool) error {
 		return e
 	}
 	defer os.Remove(tmp.Name())
-	e = json.NewEncoder(tmp).Encode(previewRecord{v.pack, v.enabled})
+	e = json.NewEncoder(tmp).Encode(previewRecord{Package: v.pack, Enabled: v.enabled, Muted: v.muted})
 	if e = errors.Join(e, tmp.Close()); e != nil {
 		return e
 	}
@@ -278,14 +322,23 @@ func (a *app) changePreviewModule(i int, op string) error {
 		return e
 	}
 	disk, e := readPreviewRecord(name)
-	if e != nil || !bytes.Equal(disk.Package, v.pack) || disk.Enabled != v.enabled {
+	if e != nil || !bytes.Equal(disk.Package, v.pack) || disk.Enabled != v.enabled || v.manifest.PreviewToggle && disk.Muted != v.muted {
 		return errors.New("插件已更改，请重新打开叠卷")
 	}
 	switch op {
+	case "previewOn", "previewOff":
+		if !v.enabled || v.paused || !v.manifest.PreviewToggle {
+			return errBadPlugin
+		}
+		v.muted = op == "previewOff"
+		if e = writePreviewRecord(name, &v, false); e != nil {
+			return e
+		}
+		modules[i] = &v
 	case "on", "off":
 		if op == "on" {
 			for _, x := range v.manifest.Extensions {
-				if other, _ := a.cfg.moduleFor(x); other >= 0 && other != i {
+				if other, _ := a.cfg.previewOwner(x); other >= 0 && other != i {
 					return errors.New("请先停用相同扩展名的插件")
 				}
 			}

@@ -152,6 +152,9 @@ func TestUserPluginInstallIsolation(t *testing.T) {
 	if len(a.cfg.userRows()) != 1 || a.cfg.enabled(3) {
 		t.Fatal("install must be off", a.v.Status)
 	}
+	if panel := a.present().Plugins; panel == nil || panel.Diagnostic == "" || panel.Diagnostic == a.v.Status {
+		t.Fatal("installation guidance must stay on the plugin page")
+	}
 	a.installPluginFile([]string{file})
 	if len(a.cfg.userRows()) != 1 || !a.v.Failed {
 		t.Fatal("duplicate", a.v.Status)

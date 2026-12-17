@@ -2,6 +2,7 @@
 <script>
 export default {
  data(){return {
+   editMenu:{},reading:false,readQuery:'',readCount:'',canRead:false,prevSheet:0,nextSheet:0,
    fileRows:[],treeRows:[],previewLines:[],about:{Changes:[],Credits:[],Name:"",Release:"",Sections:[]},demoZoom:"",pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,hoverTab:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,windowHeight:726,cellWidth0:300,cellWidth1:0,cellWidth2:0,cellWidth3:0,cellWidth4:0,cellWidth5:0,cellLayout:{Mode:0,Height:29,Gap:0,Slots:[{Field:'Display',Key:'name'},{},{},{},{},{}]},gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:0,Width:550,Height:29,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],menuEnabled:{},canUndoRemoval:false,deleteLabel:'删除',hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Preview:{Title:'',Info:'',Note:'',Kind:''},Crumbs:[],Screen:'',Settings:0,Title:'',Status:'就绪',Result:''},
    player:'',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,installed:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
@@ -13,7 +14,7 @@ export default {
     if(op=='answer')this.newName='';
     if(op=='open')this.password='';
    },
-   section(n){this.tab=n;this.doIt('tab',n)},
+   section(n,target){this.tab=n;this.doIt('tab',n,target)},
    adjust(op,n){this.doIt(op,Math.round(n),''+this.v.Preview.Serial)},
    clearSearch(){this.q='';this.doIt('search',0,'')}
  }
@@ -289,20 +290,38 @@ button.flat:hover{background:var(--btn-hover);}
 .gripLine{width:1px;flex:1;}
 .columnHead .tool{width:24px;height:24px;border-radius:5px;}
 
-.lookNav,.lookSteps{flex-direction:row;align-items:center;gap:8px;}
-.lookNav{flex:1;min-width:0;}
-.lookSteps{margin-left:12px;border-radius:8px;background:#e5eaf1;gap:4px;padding:1px 3px;}
-.night .lookSteps{background:#343434;}
+.lookNav,.lookSteps,.lookTools,.lookMeta{flex-direction:row;align-items:center;gap:8px;min-width:0;}
+.lookNav,.lookWing{flex:1;}
+.lookTools{justify-content:flex-end;gap:6px;}
+.lookSteps{gap:4px;}
+.lookMeta{justify-content:center;gap:9px;}
+.columnHead .lookName{min-width:0;flex-shrink:1;font-size:15px;font-weight:600;color:var(--fg);white-space:nowrap;}
+.columnHead .lookDetail{flex-shrink:0;font-size:12px;font-weight:400;color:var(--fg-2);white-space:nowrap;}
+.columnHead .lookCount{font-size:12px;font-weight:400;color:var(--fg-2);}
+.columnHead .pageNumber{text-align:center;}
+.pageSteps,.pageSide,.sheetCaption{flex-direction:row;align-items:center;gap:6px;min-width:0;}
+.pageSide{flex:1;}
+.sheetSteps{justify-content:flex-end;gap:0;}
+.previewPages.slimPager{padding:0 4px;gap:2px;}
+.slimPager .pageSteps,.slimPager .pageSide,.slimPager .sheetCaption{gap:2px;}
+.slimPager .sheetSteps{flex:0 0 48px;gap:0;}
+.slimPager .pageSteps .tool,.slimPager .sheetSteps .tool{width:23px;height:26px;}
+.slimPager .pageNumber{width:39px;padding:0 2px;}
+.slimPager .lookCount{font-size:12px;}
+.sheetSteps .tool{width:25px;}
+.readFind{flex-direction:row;align-items:center;gap:2px;height:38px;padding:2px 6px 5px;}
+.readFind .tool{width:26px;height:26px;}
+.readFind .navInput{min-width:0;flex:1;height:28px;}
+.readFind .sub{margin:0 2px;min-width:44px;flex-shrink:0;white-space:nowrap;}
+
+.sheetCaption,.sheetCaption label{flex-shrink:1;min-width:0;white-space:nowrap;}
 .looking .columnHead{height:42px;gap:8px;padding:0 14px;}
 .looking .columnHead .tool{width:27px;height:27px;}
 .looking .columnHead .glyph{width:16px;height:16px;}
 .looking .appArt{height:156px;}
 .looking .appArt .glyph{width:92px;height:92px;}
-.looking .pInfo{padding:10px 18px;align-items:center;}
-.looking .pInfo label{text-align:center;}
 .looking .pBody{align-items:center;}
 .looking .pNote{text-align:center;}
-.looking .pTitle{font-size:16px;}
 .rootHead{gap:2px;padding:0 5px 0 10px;}
 .readSwitch{height:26px;flex-direction:row;align-items:center;gap:5px;padding:0 4px;cursor:pointer;border-radius:5px;}
 .readSwitch:hover{background:rgba(128,144,160,0.14);}
@@ -415,6 +434,11 @@ button.flat:hover{background:var(--btn-hover);}
 .night .cols,.night .columnHead{background:#222222;border-bottom:1px solid #353535;}
 .cols label,.columnHead label{color:#40536b;}
 .night .cols label,.night .columnHead label{color:#cedbea;}
+.columnHead .lookName{color:#1c293b;}
+.night .columnHead .lookName{color:#f2f3f5;}
+.columnHead .lookDetail,.columnHead .lookCount{color:#617081;}
+.night .columnHead .lookDetail,.night .columnHead .lookCount{color:#a5afbc;}
+.columnHead.previewPages{border-top:1px solid var(--border-subtle);border-bottom:0;}
 .gripLine,.rule{background:#dfe4ec;}
 .night .gripLine,.night .rule{background:#353535;}
 .grip:hover .gripLine,.night .grip:hover .gripLine{background:#4687ee;}
@@ -753,7 +777,6 @@ button.flat:hover{background:var(--btn-hover);}
  <TitleBar class="windowCaption" id="caption" title="叠卷"/>
  <div class="head" v-show="v.Settings>0">
   <div id="backSettings" class="tool" @click="doIt('settings')"><!--@back--></div><label class="name">设置</label><div class="flex"/>
-  <label class="note" v-show="!v.Busy&&!v.Failed&&v.Status!='就绪'&&v.Status!='已保存'">{{v.Status}}</label>
   <div id="manageInstall" class="aboutLink" v-show="tab==6&&installed" @click="doIt('manageInstall')"><label>卸载应用</label><!--@external--></div>
   <div id="restore" v-show="tab!=6&&tab!=5&&tab!=3" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
  </div>
@@ -883,12 +906,12 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
     <ScrollView id="previewOptions" v-show="(v.PreviewToggles||[]).length>0" :height="63*Math.min((v.PreviewToggles||[]).length,Math.max(2,Math.floor((windowHeight-460)/95)))">
      <div class="previewBlock">
-      <div class="previewOption" v-for="p in (v.PreviewToggles||[])" :key="p.ID" :class="night?'night':'day'">
+      <div class="previewOption" v-for="p in (v.PreviewToggles||[])" :key="p.ID+(p.Enabled?'/on':'/off')" :class="night?'night':'day'">
        <div class="line"/>
        <div class="option">
         <div class="iconSlot" v-show="p.Icon=='drawing'"><!--@drawing--></div><div class="iconSlot" v-show="p.Icon!='drawing'"><!--@plugins--></div>
         <label class="sub">{{p.Setting}}</label><label class="detail flex">{{p.Detail}}</label>
-        <toggle :checked="p.Enabled" @change="doIt('pluginPreview',p.ID,p.Enabled?'off':'on')"/>
+        <toggle :id="'optionToggle-'+p.ID" :checked="p.Enabled" @change="doIt('pluginPreview',p.ID,p.Enabled?'previewOff':'previewOn')"/>
        </div>
       </div>
      </div>
@@ -913,7 +936,7 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
   <ScrollView id="pluginsScroll" class="scroll" v-show="tab==5">
    <div class="pluginPane settingsInset">
-    <div class="moduleTitle"><label class="h2">插件</label><label class="detail flex">拖入 .faplug 或 JSON 文件</label><div class="seg moduleAction" id="addPlugin" @click="doIt('addPlugin')"><!--@plus--><label class="sub">添加插件</label></div><div class="tool" id="pluginScan" @click="doIt('shelfScan')"><!--@restore--></div></div>
+    <div class="moduleTitle"><label class="h2">插件</label><label class="detail flex">拖入 .faplug 或 JSON 文件</label><label class="small" v-show="v.Plugins.Cleaned">清理完成</label><div class="seg moduleAction" id="addPlugin" @click="doIt('addPlugin')"><!--@plus--><label class="sub">添加插件</label></div><div class="tool" id="pluginScan" @click="doIt('shelfScan')"><!--@restore--></div></div>
     <label class="stateLine" v-show="!!v.Plugins.Diagnostic">{{v.Plugins.Diagnostic}}</label>
     <div class="moduleGroup"><label class="moduleGroupTitle">工作台插件</label><label class="moduleNote flex">随叠卷提供 · 可离线重装 · 卸载保留数据</label></div>
     <div class="panel">
@@ -954,16 +977,17 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="panel" v-show="!!v.Plugins.Extra&&v.Plugins.Extra.length>0"><div class="pluginItem" v-for="p in v.Plugins.Extra" :key="p.ID" :class="night?'night':'day'">
      <div class="moduleRow"><div class="moduleMark clipMark"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M4 4h6v6H4z M14 14h6v6h-6z M4 14h6v6H4z M17 3v8 M13 7h8"/></svg></div><div class="moduleText"><div class="row"><label class="pluginName flex">{{p.Name}}</label></div><div class="row"><label class="moduleNote flex">{{p.Detail}}</label></div></div><div class="moduleButton" v-show="p.Enabled" @click="doIt('shelfOpen',p.ID)"><label>打开</label></div><div class="tool" @click="doIt('plugin',p.ID,'remove')"><!--@trash--></div><toggle :checked="p.Enabled" @change="doIt('plugin',p.ID,p.Enabled?'off':'on')"/></div>
     </div></div>
-    <div class="moduleGroup"><label class="moduleGroupTitle">预览插件</label><label class="moduleNote flex">启用后在预览栏生效</label></div>
+    <div class="moduleGroup"><label class="moduleGroupTitle">预览插件</label><label class="moduleNote flex">停用后隐藏对应的预览设置</label></div>
     <div class="panel" v-show="!!v.Plugins.Previews"><div class="pluginItem" v-for="p in v.Plugins.Previews" :key="p.ID" :class="night?'night':'day'">
      <div class="line" v-show="p.ID!=10"/>
      <div class="moduleRow">
       <div class="moduleMark officeMark" v-show="p.Icon=='officeDoc'"><!--@officeDoc--></div><div class="moduleMark boardMark" v-show="p.Icon=='circuit'"><!--@circuit--></div>
       <div class="moduleMark stationMark" v-show="p.Icon=='drawing'"><!--@drawing--></div><div class="moduleMark clipMark" v-show="p.Icon=='plugins'"><!--@plugins--></div>
       <div class="moduleText"><div class="row"><label class="pluginName flex">{{p.Name}}</label></div><div class="row"><label class="moduleNote flex">{{p.Detail}}</label></div></div>
+      <div class="seg" v-show="p.Enabled&&p.Muted" :id="'mutedPreview-'+p.ID" @click="section(4,''+p.ID)"><label class="sub">预览已关闭</label></div>
       <div class="tool" v-show="!p.Removed" :class="v.Plugins.Expanded==p.ID?'active':''" @click="doIt('pluginPreview',p.ID,'detail')"><!--@tune--></div>
       <div class="seg" v-show="p.Removed" @click="doIt('pluginPreview',p.ID,'install')"><label class="sub">重新安装</label></div>
-      <toggle v-show="!p.Removed" :checked="p.Enabled" @change="doIt('pluginPreview',p.ID,p.Enabled?'off':'on')"/>
+      <toggle :id="'previewToggle-'+p.ID" v-show="!p.Removed" :checked="p.Enabled" @change="doIt('pluginPreview',p.ID,p.Enabled?'off':'on')"/>
      </div>
      <div v-show="v.Plugins.Expanded==p.ID&&!p.Removed">
       <div class="option" v-show="p.Enabled&&!!p.ToolName"><label class="detail flex">{{p.PathHint}}</label><div class="seg" @click="doIt('pluginPreview',p.ID,'auto')"><label class="sub">自动检测</label></div><div class="seg" @click="doIt('pluginPreview',p.ID,'path')"><label class="sub">指定路径</label></div></div>
@@ -1024,7 +1048,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="tool" id="resetTemp" v-show="!!cfg.TempRoot" @click="doIt('resetTemp')"><!--@restore--></div>
    </div></div>
    <label class="detail">新任务与中转站使用此位置。切换后旧文件保留在原位，切回原目录可再次查看。</label>
-   <div class="option"><label class="caption flex">临时文件与副本</label><div class="tool" id="tempScan" @click="doIt('shelfScan')"><!--@restore--></div><div class="seg" id="clear" @click="doIt('clean')"><label class="sub">清理缓存</label></div></div>
+   <div class="option"><label class="caption flex">临时文件与副本</label><label class="small" v-show="v.Plugins.Cleaned">清理完成</label><div class="tool" id="tempScan" @click="doIt('shelfScan')"><!--@restore--></div><div class="seg" id="clear" @click="doIt('clean')"><label class="sub">清理缓存</label></div></div>
    <div class="panel">
     <div class="option"><!--@photoLine--><label class="sub">外部相册</label><div class="flex"/><label class="small">{{v.Plugins.Report.Albums}}</label><div id="clearAlbums" class="tool" @click="doIt('clean',0,'albums')"><!--@trash--></div></div>
     <div class="line"/>
@@ -1304,38 +1328,50 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
    <div id="previewGrip" class="grip" v-show="!cfg.HidePreview && !peekExpanded"><div class="gripLine"/></div>
    <div class="inspector" id="inspector" :width="peekWidth" :class="peekExpanded?'looking':''" v-show="!cfg.HidePreview||peekExpanded">
-    <div class="columnHead">
+    <div class="columnHead" id="previewBar">
      <label class="flex" v-show="!peekExpanded">预览</label>
      <div class="lookNav" v-show="peekExpanded">
-      <label>快速查看</label>
+      <label v-show="lookCount<2">快速查看</label>
       <div v-show="lookCount>1" class="lookSteps">
        <div class="tool" id="lookPrev" :enabled="lookIndex>0" :class="lookIndex>0?'':'mutedTool'" @click="doIt('stepLook',-1)"><!--@left--></div>
-       <label class="detail">{{lookIndex+1}} / {{lookCount}}</label>
+       <label class="lookCount">{{lookIndex+1}} / {{lookCount}}</label>
        <div class="tool" id="lookNext" :enabled="lookIndex+1<lookCount" :class="lookIndex+1<lookCount?'':'mutedTool'" @click="doIt('stepLook',1)"><!--@right--></div>
       </div>
      </div>
-     <div id="itemProperties" class="tool" v-show="(v.Computer&&v.DrivePicked)||(peekExpanded&&v.Selected)" @click="doIt('properties')"><!--@info--></div>
-     <div id="copyDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('copyDrive')"><!--@copy--></div>
-     <div id="enterDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('dir',v.DrivePicked-1)"><!--@right--></div>
-     <div id="copyPreview" class="tool" v-show="v.Preview.Selectable" @click="doIt('copyPreview')"><!--@copy--></div>
-     <div id="openPreview" class="tool" v-show="v.Current&&v.Current.CanOpen&&!v.Current.Archive" @click="doIt(v.Current.Picture?(v.Local?'openLocalFile':'external'):'enter',v.Current.ID)"><!--@external--></div>
-     <div id="peekFit" class="tool" v-show="!usingHandler&&v.Preview.Kind=='image'" @click="doIt('peekFit')"><!--@fit--></div>
-     <div id="peekActual" class="tool" v-show="!usingHandler&&v.Preview.Kind=='image'" @click="doIt('peekActual')"><!--@actual--></div>
-     <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
-     <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div>
-     <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div></div>
+     <div class="lookMeta" id="lookMeta" v-show="peekExpanded" :width="Math.max(100,peekWidth-412)">
+      <label class="lookName" id="lookName">{{v.Preview.Title}}</label>
+      <label class="lookDetail" id="lookDetail" v-show="!!v.Preview.Info&&peekWidth>=660">{{v.Preview.Info}}</label>
+     </div>
+     <div class="lookTools" :class="peekExpanded?'lookWing':''">
+      <div id="itemProperties" class="tool" v-show="(v.Computer&&v.DrivePicked)||(peekExpanded&&v.Selected)" @click="doIt('properties')"><!--@info--></div>
+      <div id="copyDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('copyDrive')"><!--@copy--></div>
+      <div id="enterDrive" class="tool" v-show="v.Computer&&v.DrivePicked" @click="doIt('dir',v.DrivePicked-1)"><!--@right--></div>
+      <div id="findPreview" class="tool" :class="reading?'active':''" v-show="canRead" @click="doIt('readPreview')"><!--@pageFind--></div>
+      <div id="copyPreview" class="tool" v-show="!reading&&(v.Preview.Selectable)" @click="doIt('copyPreview')"><!--@copy--></div>
+      <div id="openPreview" class="tool" v-show="v.Current&&v.Current.CanOpen&&!v.Current.Archive" @click="doIt(v.Current.Picture?(v.Local?'openLocalFile':'external'):'enter',v.Current.ID)"><!--@external--></div>
+      <div id="peekFit" class="tool" v-show="!reading&&(!usingHandler&&v.Preview.Kind=='image')" @click="doIt('peekFit')"><!--@fit--></div>
+      <div id="peekActual" class="tool" v-show="!reading&&(!usingHandler&&v.Preview.Kind=='image')" @click="doIt('peekActual')"><!--@actual--></div>
+      <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
+      <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div>
+      <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div>
+     </div>
+    </div>
     <div class="appArt" v-show="!!v.Preview.FileIcon||v.Computer||(peekExpanded&&v.Current&&v.Current.Icon=='dir')">
      <img :src="v.Preview.FileIcon||''" v-show="!!v.Preview.FileIcon" width="80" height="80" object-fit="contain"/>
      <div v-show="!v.Computer&&!v.Preview.FileIcon&&v.Current&&v.Current.Icon=='dir'"><!--@folder--></div>
      <div v-show="v.Computer&&!v.Preview.FileIcon&&!v.DrivePicked"><!--@computerArt--></div>
      <div v-show="v.Computer&&!v.Preview.FileIcon&&v.DrivePicked"><!--@volumeArt--></div>
     </div>
-    <div class="pInfo"><label class="pTitle" :width="peekExpanded?peekWidth-40:peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified&&(!peekExpanded||v.Preview.Kind=='info'||v.Preview.Kind=='summary')">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
-    <gh-img-view id="peekCanvas" class="previewPicture" v-show="v.Preview.Kind=='image'"/>
-    <div class="columnHead" v-show="v.Preview.Pages>1"><div class="flex"/>
-     <div id="prevPreviewPage" class="tool" :class="v.Preview.Page>1?'':'off'" @click="doIt('previewPage',-1)"><!--@left--></div>
-     <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="sub"> / {{v.Preview.Pages}}</label>
-     <div id="nextPreviewPage" class="tool" :class="v.Preview.Page<v.Preview.Pages?'':'off'" @click="doIt('previewPage',1)"><!--@right--></div><div class="flex"/></div>
+    <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
+    <div class="readFind" v-show="reading">
+     <input id="readQuery" class="navInput" v-model="readQuery" placeholder="查找文字" @submit="doIt('readFind',1,readQuery)"/>
+     <label class="sub" v-show="!!readCount">{{readCount}}</label>
+     <div id="matchPrev" class="tool" @click="doIt('readFind',0,readQuery)"><!--@matchPrev--></div>
+     <div id="matchNext" class="tool" @click="doIt('readFind',1,readQuery)"><!--@matchNext--></div>
+     <div id="closeFind" class="tool" @click="doIt('readPreview')"><!--@close--></div>
+    </div>
+    <textarea id="readBody" class="plainPreview" :width="peekWidth-16" wrap="soft" v-show="reading"/>
+    <gh-img-view id="peekCanvas" class="previewPicture" v-show="!reading&&(v.Preview.Kind=='image')"/>
     <div id="mediaHost" class="pMedia" :class="v.Preview.Kind=='audio'?'audioHost':''" @click="doIt('playMedia')" v-show="v.Preview.Kind=='video'||v.Preview.Kind=='audio'"><div class="iconSlot" v-show="v.Preview.Kind=='video'"><!--@play--></div><div class="iconSlot" v-show="v.Preview.Kind=='audio'"><!--@music--></div></div>
     <div class="mediaBar" v-show="v.Preview.Animated||v.Preview.Kind=='video'||v.Preview.Kind=='audio'">
      <div class="mediaClock"><input id="mediaSeek" type="range" min="0" max="10000" value="0" class="flex" :enabled="canSeek" :value="mediaStep" @change="adjust('seekMedia',$event)"/><label class="detail">{{mediaTime}}</label></div>
@@ -1399,8 +1435,8 @@ button.flat:hover{background:var(--btn-hover);}
       <div class="tool" id="zipNext" @click="adjust('browseOutline',-4)"><!--@right--></div><div class="flex"/>
      </div>
     </div>
-    <textarea id="plainPreview" class="plainPreview" :width="peekWidth-16" :class="'textStep'+(3+textStep)" wrap="soft" v-show="v.Preview.Selectable" />
-    <ScrollView id="previewScroll" class="scroll" v-show="!v.Preview.Selectable && v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio'">
+    <textarea id="plainPreview" class="plainPreview" :width="peekWidth-16" :class="'textStep'+(3+textStep)" wrap="soft" v-show="!reading&&(v.Preview.Selectable)" />
+    <ScrollView id="previewScroll" class="scroll" v-show="!reading&&(!v.Preview.Selectable && v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio')">
      <div class="pBody" :class="'textStep'+(3+textStep)">
       <div class="pLine" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" v-for="(l,i) in previewLines" :key="i" :class="'pv'+l.Kind">
        <label class="pText" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
@@ -1415,6 +1451,18 @@ button.flat:hover{background:var(--btn-hover);}
      </div>
     </ScrollView>
     <label class="pNote" v-show="!usingHandler&&v.Preview.Note!=''&&!(peekExpanded&&(v.Computer||(v.Current&&v.Current.Icon=='dir')))">{{v.Preview.Note}}</label>
+    <div id="previewPager" class="columnHead previewPages" :class="side<440&&(prevSheet||nextSheet)?'slimPager':''" v-show="!reading&&(v.Preview.Pages>1||!!v.Preview.SheetName)">
+     <div class="pageSide"><div class="sheetCaption" v-show="!!v.Preview.SheetName"><!--@sheet--><label class="lookCount" id="sheetCaption">{{v.Preview.SheetName}}</label></div></div>
+     <div class="pageSteps" v-show="v.Preview.Pages>1">
+      <div id="prevPreviewPage" class="tool" :enabled="v.Preview.Page>1&&!v.Preview.Turning" :class="v.Preview.Page>1&&!v.Preview.Turning?'':'off'" @click="doIt('previewPage',-1)"><!--@left--></div>
+      <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="lookCount"> / {{v.Preview.Pages}}</label>
+      <div id="nextPreviewPage" class="tool" :enabled="v.Preview.Page<v.Preview.Pages&&!v.Preview.Turning" :class="v.Preview.Page<v.Preview.Pages&&!v.Preview.Turning?'':'off'" @click="doIt('previewPage',1)"><!--@right--></div>
+     </div>
+     <div class="pageSide sheetSteps">
+      <div class="tool" id="previousSheet" v-show="prevSheet||nextSheet" :class="prevSheet?'':'off'" :enabled="prevSheet>0" @click="doIt('sheetJump',prevSheet)"><!--@backSheet--></div>
+      <div class="tool" id="followingSheet" v-show="prevSheet||nextSheet" :class="nextSheet?'':'off'" :enabled="nextSheet>0" @click="doIt('sheetJump',nextSheet)"><!--@nextSheet--></div>
+     </div>
+    </div>
    </div>
   </div>
  </div>
@@ -1586,6 +1634,17 @@ button.flat:hover{background:var(--btn-hover);}
   </div>
  </div>
  <!--@contextMenus-->
+<menu id="editPopup" defer-items="true">
+ <menuitem id="6101" v-if="editMenu.writable" :enabled="editMenu.undo" shortcut="Ctrl+Z" @click="doIt('textEdit',90)"><!--@undoText--><label>撤销</label></menuitem>
+ <menuitem id="6102" v-if="editMenu.writable" :enabled="editMenu.redo" shortcut="Ctrl+Y" @click="doIt('textEdit',89)"><!--@redoText--><label>重做</label></menuitem>
+ <separator v-if="editMenu.writable"/>
+ <menuitem id="6103" v-if="editMenu.cut" :enabled="editMenu.selected" shortcut="Ctrl+X" @click="doIt('textEdit',88)"><!--@cut--><label>剪切</label></menuitem>
+ <menuitem id="6104" v-if="editMenu.copy" :enabled="editMenu.selected" shortcut="Ctrl+C" @click="doIt('textEdit',67)"><!--@copy--><label>复制</label></menuitem>
+ <menuitem id="6105" v-if="editMenu.writable" :enabled="editMenu.paste" shortcut="Ctrl+V" @click="doIt('textEdit',86)"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="6106" v-if="editMenu.writable" :enabled="editMenu.selected" shortcut="Del" @click="doIt('textEdit',46)"><!--@trash--><label>删除</label></menuitem>
+ <separator/>
+ <menuitem id="6107" :enabled="editMenu.hasText" shortcut="Ctrl+A" @click="doIt('textEdit',65)"><!--@selectText--><label>全选</label></menuitem>
+</menu>
  <div id="marquee" class="marquee"/>
  <custom id="dragGhost" class="dragGhost" hit-transparent="true"/>
 </div>

@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "1.6.2"
+  #define Version "1.6.3"
 #endif
 [Setup]
 AppId=FoldArc.Desktop
@@ -48,6 +48,9 @@ ja.InstalledName=FoldArc
 zh.FilesBusy=叠卷的程序文件正在使用。请先保存更改并退出叠卷，再重试。无需关闭资源管理器。
 en.FilesBusy=FoldArc files are in use. Save your changes, exit FoldArc and try again. Leave File Explorer running.
 ja.FilesBusy=FoldArc のファイルを使用中です。変更を保存し、FoldArc を終了してから再試行してください。エクスプローラーを閉じる必要はありません。
+zh.OtherEdition=此目录已有另一版叠卷。请为两个版本选择不同的安装目录。
+en.OtherEdition=This folder contains another edition of FoldArc. Choose a separate installation folder.
+ja.OtherEdition=別のエディションの FoldArc があります。別のインストール先を選択してください。
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
@@ -102,7 +105,10 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if AppFilesBusy() then Result := CustomMessage('FilesBusy');
+  if FileExists(ExpandConstant('{app}\foldarc-cli.exe')) then
+    Result := CustomMessage('OtherEdition')
+  else if AppFilesBusy() then
+    Result := CustomMessage('FilesBusy');
 end;
 
 function InitializeUninstall(): Boolean;

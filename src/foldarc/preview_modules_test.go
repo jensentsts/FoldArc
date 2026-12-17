@@ -152,13 +152,13 @@ func TestRegisteredPreviewSettings(t *testing.T) {
 		}
 	}
 	assertDrawing(true)
-	change(officeID, "off")     // unregistered
-	change(drawingID, "remove") // management commands belong on the plugin tab
+	change(officeID, "previewOff") // unregistered
+	change(drawingID, "remove")    // management commands belong on the plugin tab
 	assertDrawing(true)
 	if !a.cfg.previewOn(officeID) {
 		t.Fatal("unregistered provider changed")
 	}
-	change(drawingID, "off")
+	change(drawingID, "previewOff")
 	assertDrawing(false)
 	if !a.cfg.previewOn(kicadID) {
 		t.Fatal("drawing switch disabled KiCad")
@@ -178,8 +178,8 @@ func TestRegisteredPreviewSettings(t *testing.T) {
 	must(t, err)
 	defer b.Close()
 	tab(5)
-	if a.present().Plugins.Previews[2].Enabled {
-		t.Fatal("plugin tab out of sync")
+	if row := a.present().Plugins.Previews[2]; !row.Enabled || !row.Muted {
+		t.Fatal("a preview preference disabled its plugin or lost the paused hint")
 	}
 	for id, e := range b.items {
 		d := previewData{ext: strings.TrimPrefix(filepath.Ext(e.name), "."), options: a.cfg}
@@ -188,8 +188,30 @@ func TestRegisteredPreviewSettings(t *testing.T) {
 			t.Fatalf("disabled %s: %v", e.name, err)
 		}
 	}
-	change(drawingID, "on")
+	change(drawingID, "off")
+	restart.act(command{Op: "shelfSettings"})
+	restart.act(command{Op: "tab", Index: 4})
+	if len(restart.present().PreviewToggles) != 0 {
+		t.Fatal("stale window kept a disabled preview setting")
+	}
 	tab(4)
+	if len(a.present().PreviewToggles) != 0 {
+		t.Fatal("disabled provider still contributes settings")
+	}
+	change(drawingID, "previewOn")
+	change(drawingID, "on")
+	if a.cfg.previewActive(drawingID) {
+		t.Fatal("stale event granted permission")
+	}
+	tab(5)
+	change(drawingID, "on")
+	restart.act(command{Op: "refreshPreviewOptions"})
+	if rows := restart.present().PreviewToggles; len(rows) != 1 || rows[0].Enabled {
+		t.Fatal("window activation did not restore the muted option")
+	}
+	tab(4)
+	assertDrawing(false)
+	change(drawingID, "previewOn")
 	assertDrawing(true)
 	for id, e := range b.items {
 		d := previewData{ext: strings.TrimPrefix(filepath.Ext(e.name), "."), options: a.cfg}
@@ -210,8 +232,12 @@ func TestRegisteredPreviewSettings(t *testing.T) {
 	tab(5)
 	change(drawingID, "install")
 	tab(4)
-	assertDrawing(false)
+	if len(a.present().PreviewToggles) != 0 {
+		t.Fatal("reinstall must not auto-register")
+	}
+	tab(5)
 	change(drawingID, "on")
+	tab(4)
 	assertDrawing(true)
 }
 
@@ -232,7 +258,7 @@ func TestBuiltInOfficePreview(t *testing.T) {
 		d := previewData{ext: "docx", options: a.cfg}
 		err = d.load(t.Context(), b, 0)
 		if op == "on" {
-			if err != nil || len(d.Lines) != 1 || d.Lines[0].Text != "FoldArc" || a.cfg.OfficeGraphics {
+			if err != nil || d.Kind != "image" || d.Pages != 1 || strings.TrimSpace(d.readContent()) != "FoldArc" || a.cfg.OfficeGraphics {
 				t.Fatalf("built-in DOCX: %v", err)
 			}
 		} else if err == nil || err.Error() != "Office 文档预览已关闭" {
@@ -254,20 +280,67 @@ func TestExternalPreviewRegistration(t *testing.T) {
 	a.installPluginFile([]string{file})
 	awaitOpen(t, a)
 	a.act(command{Op: "tab", Index: 4})
-	rows := a.present().PreviewToggles
-	if len(rows) != 2 || rows[1].Setting != "Custom Hex" || rows[1].Enabled {
-		t.Fatalf("bad external registration: %+v", rows)
+	change := func(op string) { a.act(command{Op: "pluginPreview", Index: externalPreviewBase, Text: op}) }
+	tab := func(index int) { a.act(command{Op: "tab", Index: index}) }
+	check := func(present, enabled bool) {
+		t.Helper()
+		rows := a.present().PreviewToggles
+		if !present && len(rows) != 1 || present && (len(rows) != 2 || rows[1].Setting != "Custom Hex" || rows[1].Enabled != enabled) {
+			t.Fatalf("bad external registration: %+v", rows)
+		}
+		if _, mod := a.cfg.moduleFor("bin"); (mod != nil) != enabled {
+			t.Fatal("renderer differs from switch")
+		}
 	}
-	a.act(command{Op: "pluginPreview", Index: rows[1].ID, Text: "on"})
-	if _, mod := a.cfg.moduleFor("bin"); mod == nil {
-		t.Fatal("switch did not enable WASM")
+	check(false, false)
+	change("previewOn")
+	change("on")
+	check(false, false)
+	tab(5)
+	change("on")
+	tab(4)
+	check(true, true)
+	idx, snapshot := a.cfg.moduleFor("bin")
+	change("previewOff")
+	check(true, false)
+	if snapshot.mayRender(idx) {
+		t.Fatal("previously queued request ignored preview preference")
 	}
-	a.act(command{Op: "tab", Index: 5})
-	a.act(command{Op: "pluginPreview", Index: rows[1].ID, Text: "remove"})
-	a.act(command{Op: "tab", Index: 4})
-	if len(a.present().PreviewToggles) != 1 {
-		t.Fatal("stale external registration")
+	restart := newApp()
+	restart.loadPreferences()
+	defer restart.shutdown()
+	if _, m := restart.cfg.moduleFor("bin"); m != nil {
+		t.Fatal("lost mute on restart")
 	}
+	if _, m := restart.cfg.previewOwner("bin"); m == nil || m.paused {
+		t.Fatal("mute revoked owner")
+	}
+	restart.act(command{Op: "shelfSettings"})
+	restart.act(command{Op: "tab", Index: 4})
+	change("previewOn")
+	check(true, true)
+	restart.act(command{Op: "refreshPreviewOptions"})
+	if rows := restart.present().PreviewToggles; len(rows) != 2 || !rows[1].Enabled {
+		t.Fatal("stale external preview preference after window activation")
+	}
+	tab(5)
+	change("off")
+	restart.act(command{Op: "refreshPreviewOptions"})
+	if len(restart.present().PreviewToggles) != 1 {
+		t.Fatal("stale window kept an external control after revocation")
+	}
+	tab(4)
+	check(false, false)
+	tab(5)
+	change("on")
+	_, mod := a.cfg.moduleFor("bin")
+	a.pauseModule(&previewData{ext: "bin", failedModule: mod})
+	tab(4)
+	check(false, false)
+	tab(5)
+	change("remove")
+	tab(4)
+	check(false, false)
 }
 
 func TestPluginFaultAndCancellation(t *testing.T) {

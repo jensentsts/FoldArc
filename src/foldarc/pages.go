@@ -21,6 +21,7 @@ type pageSet struct {
 	count      int
 	read       pageReader
 	back, next *frame
+	sheets     []string
 }
 
 func (d *previewData) usePages(ctx context.Context, n int, read pageReader) bool {
@@ -38,6 +39,29 @@ func (d *previewData) usePages(ctx context.Context, n int, read pageReader) bool
 	d.Note = ""
 	d.source = pageSet{count: n, read: read}
 	return true
+}
+
+// Each occupied region is one page. Skip all regions of the current sheet.
+func (d *previewData) adjacentSheet(next bool) int {
+	if d == nil || d.Page < 1 || d.Page > len(d.source.sheets) {
+		return 0
+	}
+	names := d.source.sheets
+	at, step := d.Page-1, -1
+	if next {
+		step = 1
+	}
+	i := at
+	for i >= 0 && i < len(names) && names[i] == names[at] {
+		i += step
+	}
+	if i < 0 || i >= len(names) {
+		return 0
+	}
+	for i > 0 && names[i-1] == names[i] {
+		i--
+	}
+	return i + 1
 }
 func (a *app) jumpPreview(text string) {
 	n, err := strconv.Atoi(strings.TrimSpace(text))
@@ -61,7 +85,10 @@ func (a *app) pagePreview(step int) {
 	go func() {
 		next := *d
 		next.Page += step
-		next.reverse = step < 0
+		if next.Page <= len(next.source.sheets) {
+			next.SheetName = next.source.sheets[next.Page-1]
+		}
+		next.reverse = step == -1 && next.SheetName == d.SheetName
 		next.source.back, next.source.next = d.frame, nil
 		next.frame = d.source.next
 		if step < 0 {

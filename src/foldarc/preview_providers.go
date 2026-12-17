@@ -14,10 +14,10 @@ const (
 	drawingID
 )
 const cadFormats = "kicad_pcb kicad_sch"
-const officeFormats = "ppt pptx pps ppsx potx doc docx dotx xls xlsx xltx odp ods odt vsd vsdx"
+const officeFormats = "ppt pptx pps ppsx potx doc docx dotx xls xlsx xltx xlsb odp ods odt vsd vsdx"
 
 type previewPolicy struct {
-	Removed                       uint8
+	Removed, Muted                uint8
 	Separate, KiCadOff, OfficeOff bool
 	OfficePath, KiCadPath         string
 }
@@ -26,6 +26,10 @@ func (p preferences) removedPreview(id int) bool {
 	return p.PreviewPlugins.Removed&(1<<(id-officeID)) != 0
 }
 func (p preferences) previewOn(id int) bool {
+	spec, ok := bundledPreview(id)
+	return ok && p.previewActive(id) && (!spec.PreviewToggle || p.PreviewPlugins.Muted&(1<<(id-officeID)) == 0)
+}
+func (p preferences) previewActive(id int) bool {
 	if _, ok := bundledPreview(id); !ok || p.removedPreview(id) {
 		return false
 	}
@@ -165,7 +169,8 @@ func (a *app) previewRows(panel *shelfPanel) []previewRow {
 		}
 		r.Name, r.Detail, r.Meta = tr(r.Name), tr(r.Detail), tr(r.Meta)
 		r.Removed = p.removedPreview(r.ID)
-		r.Enabled = p.previewOn(r.ID)
+		r.Enabled = p.previewActive(r.ID)
+		r.Muted = r.Enabled && !p.previewOn(r.ID)
 		if r.Removed {
 			r.Detail = tr("已卸载")
 		} else if r.ToolName != "" && r.Enabled {
@@ -198,15 +203,15 @@ func (a *app) previewRows(panel *shelfPanel) []previewRow {
 			row := previewRow{ID: externalPreviewBase + i, Icon: "plugins", Name: m.Name, Detail: text,
 				Meta:    "WebAssembly  ·  v" + m.Version + "  ·  " + m.Output + "  ·  " + tr("仅读取文件开头 256 KiB"),
 				Enabled: v.enabled && !v.paused}
-			row.PreviewToggle = m.PreviewToggle
+			row.PreviewToggle, row.Muted = m.PreviewToggle, v.muted
 			rows = append(rows, row)
 		}
 	}
 	return rows
 }
 
-// File Preview only mirrors explicitly registered switches. No tool
-// discovery, filesystem access or second preference is needed on this tab.
+// Only active, opted-in providers contribute a switch. Changing it can
+// restrict rendering, but can never enable a plugin or restore a grant.
 type previewSetting struct {
 	ID                    int
 	Setting, Icon, Detail string
@@ -216,8 +221,8 @@ type previewSetting struct {
 func (a *app) previewSettings() []previewSetting {
 	var toggles []previewSetting
 	for _, row := range a.previewRows(&shelfPanel{}) {
-		if row.PreviewToggle && !row.Removed {
-			toggles = append(toggles, previewSetting{ID: row.ID, Setting: row.Name, Icon: row.Icon, Detail: row.Detail, Enabled: row.Enabled})
+		if row.PreviewToggle && row.Enabled && !row.Removed {
+			toggles = append(toggles, previewSetting{ID: row.ID, Setting: row.Name, Icon: row.Icon, Detail: row.Detail, Enabled: !row.Muted})
 		}
 	}
 	return toggles
@@ -270,10 +275,19 @@ func (a *app) changePreviewProvider(id int, op string) error {
 			return errors.New("未找到 " + spec.ToolName)
 		}
 		p.setPreviewTool(id, panel.previewTool, op == "full")
+	case "previewOn", "previewOff":
+		if !spec.PreviewToggle || !p.previewActive(id) {
+			return errBadPlugin
+		}
+		policy.Muted &^= 1 << (id - officeID)
+		if op == "previewOff" {
+			policy.Muted |= 1 << (id - officeID)
+		}
 	case "on", "off", "remove", "install":
 		on := op == "on"
 		if op == "remove" {
 			policy.Removed |= 1 << (id - officeID)
+			policy.Muted &^= 1 << (id - officeID)
 			a.pluginDetail = 0
 		}
 		if op == "install" {
@@ -313,14 +327,15 @@ func (a *app) previewPluginAction(id int, op string) {
 	if a.v.Dialog != nil || a.v.Busy {
 		return
 	}
+	isOption := op == "previewOn" || op == "previewOff"
 	if a.v.Settings == 5 {
-		if op != "on" && op != "off" {
+		if !isOption {
 			return
 		}
 		if !slices.ContainsFunc(a.previewSettings(), func(r previewSetting) bool { return r.ID == id }) {
 			return
 		}
-	} else if a.v.Settings != 6 || a.v.Plugins == nil {
+	} else if isOption || a.v.Settings != 6 || a.v.Plugins == nil {
 		return
 	}
 	if op == "detail" {

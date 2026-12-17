@@ -35,6 +35,7 @@ type preview struct {
 	Turning                           bool
 	columns                           []string
 	Title, Info, Kind, Note, Modified string
+	SheetName                         string
 	Lines                             []previewLine
 	Plain                             string `json:",omitempty"`
 	Selectable, Partial               bool
@@ -47,6 +48,7 @@ type previewData struct {
 	input               []byte
 	animation           *gifTimeline
 	source              pageSet
+	readingText         func() string
 	options             preferences
 	reverse             bool
 	preview
@@ -472,7 +474,7 @@ func (d *previewData) loadContent(ctx context.Context, b *book, id int, release 
 	engineering := oneOf(ext, graphics.EngineeringExtensions)
 	cad := oneOf(ext, cadFormats)
 	blockedDrawing := cad && !d.options.mayPreview(kicadID) || engineering && !cad && !d.options.mayPreview(drawingID)
-	office := oneOf(ext, "vsdx vsdm docx docm dotx pptx pptm ppsx potx xlsx xlsm xltx odt ods odp epub")
+	office := oneOf(ext, "vsdx vsdm docx docm dotx pptx pptm ppsx potx xlsx xlsm xltx xltm xlsb odt ods odp epub")
 	legacy := oneOf(ext, "doc ppt pps xls vsd")
 	var disabled error
 	if blockedDrawing {
@@ -487,7 +489,7 @@ func (d *previewData) loadContent(ctx context.Context, b *book, id int, release 
 	d.mime = mediaTypes[ext]
 	if outline == "" && !d.options.DisableSystemPreview && d.mime == "" && !webDocument(e.name) &&
 		!oneOf(ext, "zip cbz jar apk pdf txt md markdown xml json csv tsv") &&
-		module == nil {
+		module == nil && !oneOf(ext, "xlsx xlsm xltx xltm xlsb docx docm dotx xls") {
 		d.provider, d.localFile = previewProvider(b, e, ext)
 	}
 	switch {
@@ -611,10 +613,30 @@ func (d *previewData) loadContent(ctx context.Context, b *book, id int, release 
 			}
 			return errors.New("请用默认应用打开")
 		}
+		if ext == "xls" {
+			d.provider, d.input, d.localFile = "", nil, ""
+			if d.officePages(ctx, raw) {
+				return nil
+			}
+			return errors.New("无法读取旧版工作簿，请启用 LibreOffice 转换或另存为 XLSX")
+		}
 		if (legacy || ext == "vsdx" || ext == "vsdm") && d.systemThumbnail(ctx, raw) {
 			return nil
 		}
 		if office {
+			// Keep the workbook in the preview worker. A Shell handler can
+			// involve launching Excel, and extracting the text first used to
+			// inflate every member twice before the first page appeared.
+			if ext == "xlsb" {
+				return errors.New("请启用 LibreOffice 转换或另存为 XLSX")
+			}
+			if oneOf(ext, "xlsx xlsm xltx xltm docx docm dotx") {
+				d.provider, d.input, d.localFile = "", nil, ""
+				if d.officePages(ctx, raw) {
+					return nil
+				}
+				return errors.New("无法读取文档，可能已加密或格式不受支持。请用默认应用打开")
+			}
 			textErr := d.document(raw)
 			if d.officePages(ctx, raw) || (!oneOf(ext, "vsdx vsdm") && d.systemThumbnail(ctx, raw)) {
 				return nil
@@ -874,6 +896,11 @@ func (d *previewData) officePages(ctx context.Context, raw []byte) bool {
 	}) {
 		return false
 	}
+	if len(doc.SheetNames) > 0 && len(doc.SheetNames) == d.Pages {
+		d.source.sheets = doc.SheetNames
+		d.SheetName = doc.SheetNames[0]
+	}
+	d.readingText = doc.ReadingText
 	d.Note = doc.Note
 	return true
 }

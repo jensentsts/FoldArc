@@ -120,8 +120,14 @@ const (
 )
 
 func (a *app) setupShell(disable bool, scope shellScope) {
-	a.run("正在更新右键菜单…", func(ctx context.Context, _ progress) (func(), error) {
-		result, err := registerShell(ctx, disable, scope)
-		return func() { a.status(result, false) }, err
+	title := "正在更新右键菜单…"
+	if scope == shellPreview {
+		title = "正在更新 ZIP 预览…"
+	}
+	a.run(title, func(ctx context.Context, _ progress) (func(), error) {
+		// The desktop refreshes the affected rows after the job. The CLI's
+		// result string has no context outside the row that produced it.
+		_, err := registerShell(ctx, disable, scope)
+		return func() { a.status("就绪", false) }, err
 	})
 }

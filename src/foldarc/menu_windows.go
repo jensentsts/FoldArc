@@ -14,6 +14,70 @@ import (
 	"unsafe"
 )
 
+// Layout matches FoldArcTextState in src/windows/text_context.cpp. The DLL
+// keeps the selection, edit history and clipboard contents inside the editor.
+type textMenuState struct {
+	x, y                                                   float32
+	readOnly, secret, undo, redo, selected, paste, hasText int32
+}
+
+func (m *listMouse) secretDialog() uintptr {
+	if d := m.a.v.Dialog; d != nil && d.Secret {
+		return 1
+	}
+	return 0
+}
+
+func (m *listMouse) textContext(hwnd, msg, wp, lp uintptr) bool {
+	var s textMenuState
+	var keyboard uintptr
+	switch msg {
+	case 0x205: // WM_RBUTTONUP, client coordinates
+		scale := scaleFor(hwnd)
+		s.x, s.y = float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+	case 0x7b: // WM_CONTEXTMENU, screen coordinates
+		if int32(lp) == -1 {
+			keyboard = 1
+		} else {
+			pt := [2]int32{int32(int16(lp)), int32(int16(lp >> 16))}
+			user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&pt[0])))
+			scale := scaleFor(hwnd)
+			s.x, s.y = float32(pt[0])*scale, float32(pt[1])*scale
+		}
+	case 0x100:
+		if wp != 0x5d && !(wp == 0x79 && keyDown(0x10)) {
+			return false
+		}
+		keyboard = 1
+	default:
+		return false
+	}
+	menu := m.menus["editPopup"]
+	if menu == 0 || m.setField == nil {
+		return false
+	}
+	m.textTarget = m.ui("foldarc_text_target", m.win, uintptr(unsafe.Pointer(&s)), keyboard, m.secretDialog())
+	runtime.KeepAlive(&s)
+	if m.textTarget == 0 {
+		return false
+	}
+	m.setField("editMenu", map[string]bool{
+		"writable": s.readOnly == 0, "copy": s.secret == 0, "cut": s.secret == 0 && s.readOnly == 0,
+		"undo": s.undo != 0, "redo": s.redo != 0, "selected": s.selected != 0,
+		"paste": s.paste != 0, "hasText": s.hasText != 0,
+	})
+	m.ui("menu_show", m.win, menu, uintptr(math.Float32bits(s.x)), uintptr(math.Float32bits(s.y)))
+	return true
+}
+
+func (m *listMouse) applyTextEdit(key int) {
+	target := m.textTarget
+	m.textTarget = 0
+	if target != 0 {
+		m.ui("foldarc_text_command", m.win, target, uintptr(key), m.secretDialog())
+	}
+}
+
 func (m *listMouse) popup(kind string, x, y float32) bool {
 	kind = m.desktopMenu(kind)
 	a := m.a

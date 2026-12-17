@@ -38,11 +38,15 @@ func (m *listMouse) layoutPage(w uintptr, d *previewData, old, r bounds, turn bo
 			z *= previous
 		}
 		m.ui("gh_img_view_set_zoom", w, dip(z))
-		y := panLimit(f.h, m.zoomOf(w), r.b-r.t)
-		if d.reverse {
+		z = m.zoomOf(w)
+		y := (float32(f.h)*z - (r.b - r.t)) / 2
+		// Short pages still start at the top. A negative offset counters
+		// Core UI's automatic centering in a tall inspector.
+		if d.reverse && y > 0 {
 			y = -y
 		}
-		m.ui("gh_img_view_set_pan", w, 0, dip(y))
+		x := min(float32(0), (float32(f.w)*z-(r.r-r.l))/2)
+		m.ui("gh_img_view_set_pan", w, dip(x), dip(y))
 		return
 	}
 	if old.r <= old.l || old.b <= old.t {
@@ -62,7 +66,26 @@ func (m *listMouse) layoutPage(w uintptr, d *previewData, old, r bounds, turn bo
 	}
 	x, y := m.panOf(w)
 	m.ui("gh_img_view_set_zoom", w, dip(z*factor))
-	factor = m.zoomOf(w) / z
+	newZoom := m.zoomOf(w)
+	factor = newZoom / z
+	if d.Page > 0 {
+		oldEdge := (float32(f.h)*z - (old.b - old.t)) / 2
+		newEdge := (float32(f.h)*newZoom - (r.b - r.t)) / 2
+		// Preserve the reading position for a tall page and pin the top
+		// after expanding a short one. Resizing is independent of paging.
+		if oldEdge > 0 && newEdge > 0 {
+			y = newEdge * max(float32(-1), min(float32(1), y/oldEdge))
+		} else {
+			y = newEdge
+		}
+		if float32(f.w)*newZoom <= r.r-r.l+0.5 {
+			x = (float32(f.w)*newZoom - (r.r - r.l)) / 2
+		} else {
+			x *= factor
+		}
+		m.ui("gh_img_view_set_pan", w, dip(x), dip(y))
+		return
+	}
 	m.ui("gh_img_view_set_pan", w, dip(x*factor), dip(y*factor))
 }
 
@@ -85,6 +108,9 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 		w = m.find("canvas")
 		f = a.current
 	} else if !a.previewHidden() && within(m.rect(m.find("inspector")), x, y) {
+		if m.reading != nil {
+			return false
+		}
 		if a.peek.data != nil {
 			f = a.peek.data.frame
 		}
@@ -131,7 +157,7 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 	if limit > 0.5 && (delta > 0 && py < limit-.5 || delta < 0 && py > -limit+.5) {
 		m.ui("gh_img_view_set_pan", w, dip(px), dip(min(limit, max(-limit, py+delta*64))))
 		m.ui("window_invalidate", m.win)
-	} else if !demo && time.Since(m.lastTurn) > 160*time.Millisecond {
+	} else if !demo && time.Since(m.lastTurn) > pageDelay(gallery, a.v.Preview.SheetName) {
 		if gallery {
 			m.enqueue(command{Op: "step", Index: dir})
 		} else if a.v.Preview.Pages > 1 {
@@ -140,4 +166,11 @@ func (m *listMouse) wheel(x, y, delta float32, ctrl bool) bool {
 		m.lastTurn = time.Now()
 	}
 	return true
+}
+
+func pageDelay(gallery bool, sheet string) time.Duration {
+	if !gallery && sheet != "" {
+		return 70 * time.Millisecond
+	}
+	return 160 * time.Millisecond
 }

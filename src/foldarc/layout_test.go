@@ -60,6 +60,8 @@ func TestPreviewTurnCacheAndCancel(t *testing.T) {
 	if !d.usePages(context.Background(), 4, func(ctx context.Context, n int) (*frame, error) { reads++; return &frame{pos: n}, nil }) {
 		t.Fatal("first")
 	}
+	d.source.sheets = []string{"预算", "预算", "交付清单", "汇总"}
+	d.SheetName = d.source.sheets[0]
 	a.peek.data = d
 	a.v.Preview = d.preview
 	for _, step := range []int{1, -1, 1} {
@@ -76,7 +78,7 @@ func TestPreviewTurnCacheAndCancel(t *testing.T) {
 		if want == 0 {
 			want = 2
 		}
-		if a.v.Preview.Page != want || a.peek.data.frame.pos != want {
+		if a.v.Preview.Page != want || a.peek.data.frame.pos != want || a.v.Preview.SheetName != d.source.sheets[want-1] {
 			t.Fatalf("jump %q got %d/%d", text, a.v.Preview.Page, a.peek.data.frame.pos)
 		}
 	}

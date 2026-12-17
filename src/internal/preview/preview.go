@@ -15,7 +15,11 @@ type Document struct {
 	Note  string
 	Image image.Image
 	Pages int
-	read  func(context.Context, int) (image.Image, error)
+	// SheetNames follows the page order, including repeated regions of one sheet.
+	SheetNames []string
+	// ReadingText is evaluated only when the user opens the find pane.
+	ReadingText func() string
+	read        func(context.Context, int) (image.Image, error)
 }
 
 func Open(ctx context.Context, ext string, data []byte) *Document {
@@ -25,6 +29,10 @@ func Open(ctx context.Context, ext string, data []byte) *Document {
 	d := &Document{ext: ext}
 	if oneOf(ext, EngineeringExtensions) {
 		if d.drawing(ctx, data) {
+			return d
+		}
+	} else if ext == "xls" {
+		if d.legacySheet(ctx, data) {
 			return d
 		}
 	} else if d.officePages(ctx, data) {
