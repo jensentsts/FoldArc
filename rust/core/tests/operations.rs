@@ -316,3 +316,73 @@ fn encrypted_edits_require_explicit_save_as() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn ordinary_zip_update_preserves_payloads_but_repack_and_password_do_not() -> Result<()> {
+    use std::io::Read;
+    use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+    let tmp = tempdir()?;
+    let cancel = Cancel::default();
+    let path = tmp.path().join("source.zip");
+    let payload = b"FoldArc should not recompress this.\n".repeat(8000);
+    let mut writer = ZipWriter::new(fs::File::create(&path)?);
+    for (name, method) in [
+        ("plain.txt", CompressionMethod::Stored),
+        ("old.txt", CompressionMethod::Deflated),
+    ] {
+        writer.start_file(
+            name,
+            SimpleFileOptions::default().compression_method(method),
+        )?;
+        writer.write_all(&payload)?;
+    }
+    writer.finish()?;
+    let raw = |archive: &Path, name: &str| -> Result<Vec<u8>> {
+        let mut z = ZipArchive::new(fs::File::open(archive)?)?;
+        let i = z.index_for_name(name).ok_or("missing member")?;
+        let mut data = Vec::new();
+        z.by_index_raw(i)?.read_to_end(&mut data)?;
+        Ok(data)
+    };
+    let plain = raw(&path, "plain.txt")?;
+    let deflated = raw(&path, "old.txt")?;
+    let mut edit = Draft::edit(Arc::new(Catalog::open(&path, "", &cancel)?))?;
+    edit.rename("old.txt", "改名.txt")?;
+    edit.create("added.txt", false)?;
+    let changed = tmp.path().join("changed.zip");
+    edit.save(
+        &changed,
+        Save {
+            reuse_zip: true,
+            ..Default::default()
+        },
+        &cancel,
+    )?;
+    Catalog::open(&changed, "", &cancel)?.verify("", &cancel)?;
+    assert_eq!(raw(&changed, "plain.txt")?, plain);
+    assert_eq!(raw(&changed, "改名.txt")?, deflated);
+    let repack = tmp.path().join("repack.zip");
+    edit.save(
+        &repack,
+        Save {
+            level: Level::Store,
+            ..Default::default()
+        },
+        &cancel,
+    )?;
+    assert_eq!(raw(&repack, "改名.txt")?, payload);
+    let secret = tmp.path().join("secret.zip");
+    edit.save(
+        &secret,
+        Save {
+            reuse_zip: true,
+            password: "test",
+            ..Default::default()
+        },
+        &cancel,
+    )?;
+    let locked = Catalog::open(&secret, "test", &cancel)?;
+    assert!(locked.verify("wrong", &cancel).is_err());
+    locked.verify("test", &cancel)?;
+    Ok(())
+}

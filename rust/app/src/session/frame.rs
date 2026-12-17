@@ -2,6 +2,7 @@ use super::*;
 use serde_json::{Value, json};
 
 pub struct Frame {
+    pub edit_probe: Option<EditProbe>,
     pub glide: Option<GlideSource>,
     pub view: Value,
     pub preview: Option<Preview>,
@@ -271,6 +272,7 @@ impl Session {
             view["rows"] = Value::Array(b.visible_rows());
         }
         Frame {
+            edit_probe: None,
             glide: None,
             view,
             preview: None,
@@ -716,6 +718,11 @@ impl Session {
         }
         v["tree"] = Value::Array(tree);
         Frame {
+            edit_probe: self
+                .active()
+                .filter(|_| archive)
+                .and_then(|b| b.external_edit.as_ref())
+                .map(|copy| copy.probe()),
             glide: self.active().map(GlideSource::from),
             view: v,
             preview,

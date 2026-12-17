@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.6.2-rust.14",
+    "title": [
+      "自动审阅与多页预览",
+      "Edit review and PDF navigation",
+      "編集の確認と PDF のページ移動"
+    ],
+    "summary": [
+      "返回叠卷时自动检查外部修改，支持 PDF 翻页和 ZIP 快速更新。",
+      "Review external edits on return, browse PDF pages and update ZIPs without recompressing unchanged files.",
+      "外部編集の自動確認、PDF のページ移動と ZIP の高速更新に対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "外部编辑",
+          "External editing",
+          "外部編集"
+        ],
+        "body": [
+          "保存并关闭外部文档，返回叠卷时可选择写入草稿、另存或保留副本。原包仅在确认保存后更新。",
+          "Save and close the document. Return to FoldArc to review the copy before saving the archive.",
+          "文書を保存して閉じ、叠卷に戻ってコピーを確認します。アーカイブは保存時に更新されます。"
+        ]
+      },
+      {
+        "topic": [
+          "PDF 预览",
+          "PDF preview",
+          "PDF プレビュー"
+        ],
+        "body": [
+          "使用翻页按钮、输入页码或滚动到页边缘，在预览栏阅读多页 PDF。",
+          "Use the arrows, enter a page number or scroll past a page edge.",
+          "矢印、ページ番号の入力、ページ端でのスクロールで移動できます。"
+        ]
+      },
+      {
+        "topic": [
+          "ZIP 更新与分卷",
+          "ZIP updates and volumes",
+          "ZIP 更新と分割"
+        ],
+        "body": [
+          "普通编辑保留未修改文件的压缩数据。改进 ZIP64 分卷检查。",
+          "Ordinary edits reuse compressed data. ZIP64 split archives receive additional checks.",
+          "通常の編集では圧縮データを再利用し、分割 ZIP64 の検証を強化しました。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.13",
     "title": [
       "编辑与分卷",

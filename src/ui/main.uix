@@ -6,6 +6,7 @@ export default {
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
+   pdfPage:0,pdfPages:0,pdfTurning:false,pageDraft:'',
    demoZoom:'100%',ctx:{},outline:null,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
@@ -1391,6 +1392,10 @@ button.flat:hover{background:var(--btn-hover);}
      <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('preview')"><!--@close--></div>
      <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div></div>
     <!--PREVIEW_HEAD-->
+    <div class="columnHead" v-show="pdfPages>1"><div class="flex"/>
+     <div id="prevPreviewPage" class="tool" :class="pdfPage>1&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage>1?pdfPage-1:0)"><!--@left--></div>
+     <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="sub"> / {{pdfPages}}</label>
+     <div id="nextPreviewPage" class="tool" :class="pdfPage<pdfPages&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage+1)"><!--@right--></div><div class="flex"/></div>
     <!--MEDIA_PREVIEW-->
     <!--ARCHIVE_OUTLINE-->
     <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>

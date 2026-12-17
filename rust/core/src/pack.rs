@@ -3,6 +3,7 @@
 mod iso;
 #[path = "rar_external.rs"]
 mod rar_external;
+mod zip_update;
 use crate::archive::{component, copy_checked, member_path};
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{formats, rar, stream::Stream};
@@ -53,6 +54,8 @@ pub struct Save<'a> {
     pub password: &'a str,
     pub input_password: &'a str,
     pub replace_original: bool,
+    /// Only requested for ordinary edits with the original compression settings.
+    pub reuse_zip: bool,
     /// Explicit consent is valid for a separate, unencrypted copy only.
     pub allow_plaintext: bool,
 }
@@ -430,6 +433,16 @@ impl Draft {
                 }
             }
             if let Some(c) = &self.original {
+                if options.reuse_zip
+                    && options.password.is_empty()
+                    && self.supports_update()
+                    && c.format == Format::Zip
+                    && formats::output(&target) == formats::output(&c.location)
+                    && !(0..c.len()).any(|i| c.info(i).encrypted)
+                    && let Output::Zip(out) = &mut writer
+                {
+                    zip_update::copy(c, out, &mut originals, total, cancel)?;
+                }
                 let ids = originals.keys().copied().collect::<Vec<_>>();
                 let mut copied = self.items.len() - ids.len();
                 c.visit(&ids, options.input_password, cancel, |id, src| {

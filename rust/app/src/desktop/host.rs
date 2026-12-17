@@ -20,6 +20,29 @@ pub fn child() -> Result<()> {
     stdin.read_exact(&mut head)?;
     let pkg = u32::from_le_bytes(head[..4].try_into()?) as usize;
     let len = u32::from_le_bytes(head[4..].try_into()?) as usize;
+    if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("pdf")) {
+        if pkg != 4 || len > super::worker::pdf::LIMIT {
+            return Err("PDF 数据过大".into());
+        }
+        let mut number = [0; 4];
+        stdin.read_exact(&mut number)?;
+        let mut bytes = vec![0; len];
+        stdin.read_exact(&mut bytes)?;
+        let Content::Image { w, h, pixels, pdf } = super::worker::pdf::render_local(
+            Arc::new(bytes),
+            u32::from_le_bytes(number),
+            &Cancel::default(),
+        )?
+        else {
+            return Err("PDF 数据无效".into());
+        };
+        let mut out = io::stdout().lock();
+        for n in [w, h, pdf.map_or(1, |p| p.pages)] {
+            out.write_all(&n.to_le_bytes())?;
+        }
+        out.write_all(&pixels)?;
+        return Ok(());
+    }
     if pkg == 0 || pkg > CAP || len > CAP {
         return Err("插件请求超过上限".into());
     }
@@ -40,8 +63,19 @@ fn invoke(data: Arc<[u8]>, input: Vec<u8>, cancel: &Cancel) -> Result<Vec<u8>> {
     if data.len() > CAP || input.len() > CAP {
         return Err("插件输入超过限制".into());
     }
+    pipe(data, Arc::new(input), cancel, false)
+}
+
+pub(super) fn pipe(
+    data: Arc<[u8]>,
+    input: Arc<Vec<u8>>,
+    cancel: &Cancel,
+    pdf: bool,
+) -> Result<Vec<u8>> {
+    cancel.check()?;
     let mut proc = Command::new(std::env::current_exe()?)
         .arg(FLAG)
+        .args(pdf.then_some("pdf"))
         .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -49,11 +83,11 @@ fn invoke(data: Arc<[u8]>, input: Vec<u8>, cancel: &Cancel) -> Result<Vec<u8>> {
         .spawn()?;
     let result = (|| -> Result<Vec<u8>> {
         let mut writer = proc.stdin.take().ok_or("无法连接预览输入")?;
-        let mut reader = proc
-            .stdout
-            .take()
-            .ok_or("无法连接预览输出")?
-            .take(MAX_RESULT + 1);
+        let mut reader = proc.stdout.take().ok_or("无法连接预览输出")?.take(if pdf {
+            1600 * 1600 * 4 + 13
+        } else {
+            MAX_RESULT + 1
+        });
         let io = thread::Builder::new()
             .name("preview-pipe".to_owned())
             .spawn(move || -> io::Result<Vec<u8>> {
@@ -66,7 +100,7 @@ fn invoke(data: Arc<[u8]>, input: Vec<u8>, cancel: &Cancel) -> Result<Vec<u8>> {
                 reader.read_to_end(&mut result)?;
                 Ok(result)
             })?;
-        let deadline = Instant::now() + Duration::from_millis(2500);
+        let deadline = Instant::now() + Duration::from_millis(if pdf { 9500 } else { 2500 });
         loop {
             cancel.check()?;
             if let Some(status) = proc.try_wait()? {

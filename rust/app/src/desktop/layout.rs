@@ -132,6 +132,7 @@ impl Window {
         self.ui.set(c"fmt", &self.format)?;
         self.ui.set(c"level", &self.cfg["Level"])?;
         self.level = level(self.cfg["Level"].as_u64().unwrap_or_default() as usize);
+        self.initial_level = self.level;
         let dest = if self.is("saved") {
             target
         } else {

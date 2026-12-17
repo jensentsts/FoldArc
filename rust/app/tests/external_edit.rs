@@ -149,3 +149,43 @@ fn editor_conflict_preserves_the_copy_across_tabs() -> Result<()> {
     fs::remove_dir(file.parent().unwrap())?;
     Ok(())
 }
+
+#[test]
+fn background_review_tracks_versions_and_rechecks_before_writing() -> Result<()> {
+    let (_tmp, archive, mut s) = archive()?;
+    let original = fs::read(&archive)?;
+    let c = Cancel::default();
+    let probe = s.frame(&[]).edit_probe.unwrap();
+    let file = probe.path();
+    let cancelled = Cancel::default();
+    cancelled.stop();
+    assert!(probe.scan(None, &cancelled).is_err());
+    assert!(probe.scan(None, &c)?.1.is_none());
+    fs::write(file, b"save 1")?;
+    #[cfg(windows)]
+    {
+        let held = fs::File::open(file)?;
+        assert!(probe.scan(None, &c).is_err());
+        drop(held);
+    }
+    let (stamp, first) = probe.scan(None, &c)?;
+    assert!(first.is_some());
+    assert!(probe.scan(Some(stamp), &c)?.1.is_none());
+    assert!(probe.scan(None, &c)?.1 == first);
+    assert_eq!(s.frame(&[]).view["dirty"], false);
+    fs::write(file, b"save 2")?;
+    let apply = |edit_review: Option<_>| Command {
+        edit_review: edit_review.map(Box::new),
+        ..Command::new("applyEdit")
+    };
+    assert!(s.apply(apply(first.clone()), &c).is_err());
+    assert_eq!(fs::read(file)?, b"save 2");
+    let second = probe.scan(None, &c)?.1;
+    assert!(second.is_some() && second != first);
+    s.apply(apply(second), &c)?;
+    assert!(!file.exists());
+    assert!(s.frame(&[]).edit_probe.is_none());
+    assert_eq!(s.frame(&[]).view["dirty"], true);
+    assert_eq!(fs::read(archive)?, original);
+    Ok(())
+}

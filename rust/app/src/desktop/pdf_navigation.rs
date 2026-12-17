@@ -1,0 +1,88 @@
+use super::{Command, Result, Window, events};
+
+impl super::worker::PdfSource {
+    pub(super) fn pan_limit(&self, zoom: f32, span: f32) -> f32 {
+        ((self.height as f32 * zoom - span) / 2.).max(0.)
+    }
+
+    pub(super) fn wheel_target(&self, y: f32, limit: f32, steps: f32) -> Option<u32> {
+        if self.turning || self.displayed.elapsed().as_millis() < 160 {
+            return None;
+        }
+        if steps > 0. && y >= limit - 0.5 && self.page > 1 {
+            Some(self.page - 1)
+        } else if steps < 0. && y <= -limit + 0.5 && self.page < self.pages {
+            Some(self.page + 1)
+        } else {
+            None
+        }
+    }
+}
+
+impl Window {
+    pub(super) fn blur_pdf(&self) {
+        if events::in_pdf() {
+            unsafe { (self.ui.api.window_focus_widget)(self.ui.win, 0) };
+        }
+    }
+
+    pub(super) fn sync_pdf(&self) -> Result<()> {
+        let (page, pages, turning) = self
+            .pdf
+            .as_ref()
+            .map(|p| (p.page, p.pages, p.turning))
+            .unwrap_or_default();
+        self.ui.set(c"pdfPage", &page)?;
+        self.ui.set(c"pdfPages", &pages)?;
+        self.ui.set(c"pdfTurning", &turning)?;
+        self.ui.set(
+            c"pageDraft",
+            &if page == 0 {
+                String::new()
+            } else {
+                page.to_string()
+            },
+        )
+    }
+
+    pub(super) fn cancel_pdf(&mut self) -> Result<()> {
+        self.blur_pdf();
+        if let Some(pdf) = &mut self.pdf
+            && pdf.turning
+        {
+            self.workers.preview(None, None);
+            pdf.turning = false;
+        }
+        self.ui.set(c"note", &"")?;
+        self.sync_pdf()
+    }
+
+    pub(super) fn turn_pdf(&mut self, cmd: &Command) -> Result<()> {
+        let invalid_page = self.tr("请输入有效页码").to_owned();
+        let Some(pdf) = &mut self.pdf else {
+            return Ok(());
+        };
+        if pdf.turning {
+            return self.sync_pdf();
+        }
+        let jump = cmd.op == "jumpPreview";
+        let page = if jump {
+            cmd.value.trim().parse::<u32>().ok()
+        } else {
+            u32::try_from(cmd.id).ok()
+        };
+        let Some(page) = page.filter(|n| (1..=pdf.pages).contains(n)) else {
+            if jump {
+                self.ui
+                    .set(c"note", &format!("{} (1–{})", invalid_page, pdf.pages))?;
+            }
+            return self.sync_pdf();
+        };
+        self.ui.set(c"note", &"")?;
+        if page != pdf.page {
+            pdf.turning = true;
+            self.workers.turn(pdf, page);
+        }
+        self.sync_pdf()
+    }
+}

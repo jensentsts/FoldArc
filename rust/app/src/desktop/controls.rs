@@ -228,6 +228,7 @@ impl Window {
         } else {
             self.level
         };
+        cmd.reuse_zip = self.level == self.initial_level && self.is("canUpdate");
         cmd.password = if matches!(self.format, 0 | 1 | 4) {
             self.ui.input(c"secret")
         } else {
@@ -410,6 +411,10 @@ impl Window {
                 "cancelEdit"
             } else if self.settings {
                 "settings"
+            } else if events::in_pdf()
+                || self.pdf.as_ref().is_some_and(|p| p.turning) && !events::in_text()
+            {
+                return self.cancel_pdf();
             } else if events::in_text() {
                 unsafe { (self.ui.api.window_focus_widget)(self.ui.win, 0) };
                 return Ok(());
@@ -571,6 +576,7 @@ impl Window {
             "playMedia" | "restartMedia" | "volumeMedia" | "seekMedia" | "muteMedia" => {
                 return self.media_command(&cmd);
             }
+            "previewPage" | "jumpPreview" => return self.turn_pdf(&cmd),
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),

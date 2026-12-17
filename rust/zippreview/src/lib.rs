@@ -104,9 +104,15 @@ impl IClassFactory_Impl for Factory_Impl {
         if lock.as_bool() {
             LOCKS.fetch_add(1, SeqCst);
         } else {
-            LOCKS
-                .fetch_update(SeqCst, SeqCst, |v| v.checked_sub(1))
-                .map_err(|_| E_UNEXPECTED)?;
+            // Keep the lock count nonnegative, including concurrent releases.
+            let mut current = LOCKS.load(SeqCst);
+            loop {
+                let next = current.checked_sub(1).ok_or(E_UNEXPECTED)?;
+                match LOCKS.compare_exchange_weak(current, next, SeqCst, SeqCst) {
+                    Ok(_) => break,
+                    Err(actual) => current = actual,
+                }
+            }
         }
         Ok(())
     }

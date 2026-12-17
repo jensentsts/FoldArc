@@ -2,6 +2,7 @@
 use super::*;
 pub(super) struct Output {
     level: Level,
+    initial_level: Level,
     format: usize,
     volume: u64,
     spanned: bool,
@@ -36,6 +37,7 @@ impl Window {
                 id,
                 Output {
                     level: self.level,
+                    initial_level: self.initial_level,
                     format: self.format,
                     volume: self.volume,
                     spanned: self.spanned,
@@ -63,6 +65,7 @@ impl Window {
         let id = self.view["tab"].as_u64().unwrap_or_default();
         if let Some(prev) = self.outputs.remove(&id) {
             self.level = prev.level;
+            self.initial_level = prev.initial_level;
             self.format = prev.format;
             self.spanned = prev.spanned;
             self.rar_compress = prev.rar_compress;

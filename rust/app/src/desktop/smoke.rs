@@ -377,6 +377,7 @@ fn verify(out: &Path) -> Result<()> {
         return Err("插件开关未启用工程图".into());
     }
     app.click(c"settingsBack", false)?;
+    app.verify_pdf_pages(out)?;
     app.verify_outline(out)?;
     app.verify_media(out)?;
     app.verify_virtual_list(out)?;
@@ -390,10 +391,118 @@ fn verify(out: &Path) -> Result<()> {
         return Err("右键压缩没有产生草稿".into());
     }
     app.shot(out, "explorer-pack")?;
+    app.verify_editor_review(out)?;
     app.ui.check()
 }
 
 impl Window {
+    fn verify_pdf_pages(&mut self, out: &Path) -> Result<()> {
+        let dir = out.join("pdf-sample");
+        fs::create_dir(&dir)?;
+        fs::write(dir.join("两页.pdf"), worker::test_pdf())?;
+        self.command(Command::open(vec![dir]))?;
+        self.wait_ready()?;
+        let id = self.view["rows"][0]["id"]
+            .as_u64()
+            .ok_or("PDF 样本不可见")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        let wait_page = |w: &mut Window, n| -> Result<()> {
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                w.wait_ready()?;
+                if w.has_image
+                    && w.pdf
+                        .as_ref()
+                        .is_some_and(|p| p.page == n && p.pages == 2 && !p.turning)
+                {
+                    return Ok(());
+                }
+                if Instant::now() >= until {
+                    return Err(format!("PDF 第 {n} 页加载失败").into());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        wait_page(self, 1)?;
+        self.shot(out, "pdf-first")?;
+        self.click(c"nextPreviewPage", false)?;
+        wait_page(self, 2)?;
+        self.shot(out, "pdf-last")?;
+        self.click(c"prevPreviewPage", false)?;
+        wait_page(self, 1)?;
+        self.command(Command {
+            value: "2".into(),
+            ..Command::new("jumpPreview")
+        })?;
+        wait_page(self, 2)?;
+        self.command(Command {
+            value: "3".into(),
+            ..Command::new("jumpPreview")
+        })?;
+        if self.pdf.as_ref().is_none_or(|p| p.page != 2 || p.turning) {
+            return Err("PDF 越界跳转".into());
+        }
+        Ok(())
+    }
+
+    fn verify_editor_review(&mut self, out: &Path) -> Result<()> {
+        use foldarc::session::Session;
+        use foldarc_core::{
+            catalog::Cancel,
+            pack::{Draft, Save},
+        };
+        let cancel = Cancel::default();
+        let source = out.join("审阅.txt");
+        let archive = out.join("审阅.zip");
+        fs::write(&source, b"before")?;
+        let mut draft = Draft::default();
+        draft.add("", &[source], &cancel)?;
+        draft.save(&archive, Save::default(), &cancel)?;
+        let mut session = Session::default();
+        session.apply(Command::open(vec![archive]), &cancel)?;
+        for op in ["select", "lock", "externalEdit"] {
+            session.apply(Command::new(op), &cancel)?;
+        }
+        let mut frame = session.frame(&[]);
+        // Consume the open request locally. A UI check must never launch an editor.
+        let file = frame.external.take().ok_or("缺少编辑副本")?;
+        layout::decorate(&mut frame.view);
+        session.preview_summary(&mut frame.view);
+        self.draw(frame, "externalEdit")?;
+        fs::write(&file, b"after")?;
+        self.editor.focus(true);
+        let until = Instant::now() + Duration::from_secs(4);
+        loop {
+            if let Some(review) = self.editor.poll() {
+                self.show_review(Some(review))?;
+                break;
+            }
+            if Instant::now() >= until {
+                return Err("未自动审阅编辑副本".into());
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        self.shot(out, "edit-review")?;
+        self.answer(&Command::new("esc"))?;
+        self.editor.focus(false);
+        self.editor.focus(true);
+        for _ in 0..15 {
+            if self.editor.poll().is_some() {
+                return Err("重复提示同一份编辑副本".into());
+            }
+            std::thread::sleep(Duration::from_millis(12));
+        }
+        session.apply(Command::new("reviewEdit"), &cancel)?;
+        session.apply(Command::new("applyEdit"), &cancel)?;
+        if file.exists() {
+            return Err("确认写入后编辑副本仍存在".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn wait_ready(&mut self) -> Result<()> {
         let start = Instant::now();
         loop {

@@ -146,7 +146,7 @@ impl Window {
         let demo = self.settings && self.section == 4 && self.demo.is_some();
         let w = if demo {
             self.ui.find(c"demoCanvas")
-        } else if !self.settings && self.peek && self.has_image {
+        } else if !self.settings && (self.peek || self.expanded) && self.has_image {
             self.ui.find(c"picture")
         } else {
             return Ok(false);
@@ -174,6 +174,15 @@ impl Window {
                 (a.gh_img_view_get_pan)(w, &mut px, &mut py);
                 if msg.wParam & 4 != 0 {
                     px += steps * 48.;
+                } else if !demo && let Some(pdf) = &self.pdf {
+                    let limit = pdf.pan_limit((a.gh_img_view_get_zoom)(w), r.b - r.t);
+                    if let Some(page) = pdf.wheel_target(py, limit, steps) {
+                        let mut cmd = Command::new("previewPage");
+                        cmd.id = page as usize;
+                        self.turn_pdf(&cmd)?;
+                        return Ok(true);
+                    }
+                    py = (py + steps * 64.).clamp(-limit, limit);
                 } else {
                     py += steps * 48.;
                 }

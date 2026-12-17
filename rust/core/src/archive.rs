@@ -64,7 +64,7 @@ pub fn member_path(raw: &str, dir: bool) -> Result<String> {
     Ok(result)
 }
 
-fn zip_reader(path: &Path) -> Result<ZipIterable<BufReader<File>>> {
+pub(crate) fn zip_reader(path: &Path) -> Result<ZipIterable<BufReader<File>>> {
     let reader = BufReader::with_capacity(BUFFER, File::open(path)?);
     let zip = ZipIterable::try_new(reader, zip::read::Config::default())?;
     if zip.len() > MAX_ITEMS {

@@ -977,3 +977,5 @@ RAR5 · 仅存储|RAR5 · Store|RAR5 · 無圧縮
 打开失败，请检查修改（Ctrl+Shift+E）|Open failed. Review changes (Ctrl+Shift+E)|開けません。変更を確認（Ctrl+Shift+E）
 没有待检查的编辑副本|No edits to review|確認するコピーはありません
 已写入草稿，请保存压缩包|Draft updated. Save the archive.|下書きを変更しました。アーカイブを保存してください
+请先保存并关闭外部文档。写入草稿后仍需保存压缩包。|Save and close the document first. Save the archive after updating the draft.|先に外部文書を保存して閉じ、下書きの更新後にアーカイブを保存してください。
+请输入有效页码|Enter a valid page number|有効なページ番号を入力してください

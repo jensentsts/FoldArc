@@ -1,13 +1,14 @@
-//! Windows PDF first-page preview. All streams stay in memory on the preview worker.
+//! Windows PDF on-demand preview. All streams stay in memory on the preview worker.
 use super::{Content, rgba};
 use foldarc_core::catalog::{Cancel, Result};
 use std::io::Cursor;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
 
-pub(super) const LIMIT: usize = 32 << 20;
+pub(in crate::desktop) const LIMIT: usize = 32 << 20;
 const EDGE: u32 = 1600;
 
 struct Apartment;
@@ -18,7 +19,59 @@ impl Drop for Apartment {
     }
 }
 
-pub(super) fn render(bytes: &[u8], cancel: &Cancel) -> Result<Content> {
+pub(in crate::desktop) struct PdfSource {
+    pub(super) bytes: Arc<Vec<u8>>,
+    pub page: u32,
+    pub pages: u32,
+    pub turning: bool,
+    pub width: u32,
+    pub height: u32,
+    pub displayed: Instant,
+}
+// Keep the Windows PDF runtime out of the Core UI process, including at shutdown.
+pub(super) fn render(bytes: Arc<Vec<u8>>, number: u32, cancel: &Cancel) -> Result<Content> {
+    if bytes.len() > LIMIT || number == 0 {
+        return Err("无效 PDF".into());
+    }
+    let mut data =
+        super::super::host::pipe(Arc::from(number.to_le_bytes()), bytes.clone(), cancel, true)?;
+    if data.len() < 12 {
+        return Err("PDF 页面无效".into());
+    }
+    let w = u32::from_le_bytes(data[0..4].try_into()?);
+    let h = u32::from_le_bytes(data[4..8].try_into()?);
+    let pages = u32::from_le_bytes(data[8..12].try_into()?);
+    if !(1..=EDGE).contains(&w)
+        || !(1..=EDGE).contains(&h)
+        || data.len() != 12 + (w * h * 4) as usize
+        || pages < number
+        || pages > 1_000_000
+    {
+        return Err("PDF 页面无效".into());
+    }
+    data.drain(..12);
+    let pdf = (pages > 1).then(|| PdfSource {
+        bytes,
+        page: number,
+        pages,
+        turning: false,
+        width: w,
+        height: h,
+        displayed: Instant::now(),
+    });
+    Ok(Content::Image {
+        w,
+        h,
+        pixels: data,
+        pdf,
+    })
+}
+
+pub(in crate::desktop) fn render_local(
+    bytes: Arc<Vec<u8>>,
+    number: u32,
+    cancel: &Cancel,
+) -> Result<Content> {
     cancel.check()?;
     if bytes.len() > LIMIT || !bytes.starts_with(b"%PDF-") {
         return Err("无效 PDF".into());
@@ -44,13 +97,18 @@ pub(super) fn render(bytes: &[u8], cancel: &Cancel) -> Result<Content> {
     }
     let input = InMemoryRandomAccessStream::new()?;
     let writer = DataWriter::CreateDataWriter(&input.GetOutputStreamAt(0)?)?;
-    writer.WriteBytes(bytes)?;
+    writer.WriteBytes(&bytes)?;
     if wait!(writer.StoreAsync()) as usize != bytes.len() {
         return Err("PDF 输入不完整".into());
     }
     input.Seek(0)?;
     let document = wait!(PdfDocument::LoadFromStreamAsync(&input));
-    let page = document.GetPage(0)?;
+    let pages = document.PageCount()?;
+    if !(1..=1_000_000).contains(&pages) || !(1..=pages).contains(&number) {
+        return Err("PDF 页码无效".into());
+    }
+    cancel.check()?;
+    let page = document.GetPage(number - 1)?;
     let size = page.Size()?;
     let (w, h) = (size.Width, size.Height);
     if ![w, h]
@@ -85,47 +143,104 @@ pub(super) fn render(bytes: &[u8], cancel: &Cancel) -> Result<Content> {
     decoder.limits(limits);
     let pixels = decoder.decode()?.into_rgba8();
     let (w, h) = pixels.dimensions();
-    Ok(rgba(pixels.into_raw(), w, h))
+    cancel.check()?;
+    let mut image = rgba(pixels.into_raw(), w, h);
+    if let Content::Image { pdf, .. } = &mut image
+        && pages > 1
+    {
+        *pdf = Some(PdfSource {
+            bytes,
+            page: number,
+            pages,
+            turning: false,
+            width: w,
+            height: h,
+            displayed: Instant::now(),
+        });
+    }
+    Ok(image)
 }
 
+pub(in crate::desktop) fn test_pdf() -> Vec<u8> {
+    use std::fmt::Write;
+    let mut pdf = String::from("%PDF-1.4\n");
+    let mut xref = String::from("xref\n0 7\n0000000000 65535 f \n");
+    let commands = "1 0 0 rg 0 0 200 100 re f\n";
+    let green = "0 1 0 rg 0 0 100 200 re f\n";
+    for (id, body) in [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 200 100] /Contents 4 0 R >>",
+        &format!(
+            "<< /Length {} >>\nstream\n{commands}endstream",
+            commands.len()
+        ),
+        "<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 100 200] /Contents 6 0 R >>",
+        &format!("<< /Length {} >>\nstream\n{green}endstream", green.len()),
+    ]
+    .iter()
+    .enumerate()
+    {
+        writeln!(xref, "{:010} 00000 n ", pdf.len()).unwrap();
+        writeln!(pdf, "{} 0 obj\n{body}\nendobj", id + 1).unwrap();
+    }
+    let offset = pdf.len();
+    writeln!(
+        pdf,
+        "{xref}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{offset}\n%%EOF"
+    )
+    .unwrap();
+
+    pdf.into_bytes()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fmt::Write;
-
     #[test]
-    fn first_page_pixels() -> Result<()> {
-        let mut pdf = String::from("%PDF-1.4\n");
-        let mut xref = String::from("xref\n0 5\n0000000000 65535 f \n");
-        let commands = "1 0 0 rg 0 0 200 100 re f\n";
-        for (id, body) in [
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 200 100] /Contents 4 0 R >>",
-            &format!("<< /Length {} >>\nstream\n{commands}endstream",commands.len()),
-        ].iter().enumerate() {
-            writeln!(xref, "{:010} 00000 n ", pdf.len())?;
-            writeln!(pdf, "{} 0 obj\n{body}\nendobj",id+1)?;
+    fn pages_and_limits() -> Result<()> {
+        let bytes = Arc::new(test_pdf());
+        let cancel = Cancel::default();
+        for (number, dimensions, color) in [
+            (1, (1600, 800), [0, 0, 255, 255]),
+            (2, (800, 1600), [0, 255, 0, 255]),
+        ] {
+            let Content::Image {
+                w,
+                h,
+                pixels,
+                pdf: Some(mut source),
+            } = render_local(bytes.clone(), number, &cancel)?
+            else {
+                panic!()
+            };
+            assert_eq!((source.page, source.pages), (number, 2));
+            assert!(Arc::ptr_eq(&source.bytes, &bytes));
+            assert_eq!((w, h), dimensions);
+            source.displayed -= Duration::from_secs(1);
+            let limit = source.pan_limit(1., 600.);
+            assert!(limit > 0.);
+            assert_eq!(source.wheel_target(0., limit, 1.), None);
+            assert_eq!(source.wheel_target(0., limit, -1.), None);
+            assert_eq!(
+                source.wheel_target(limit, limit, 1.),
+                (number == 2).then_some(1)
+            );
+            assert_eq!(
+                source.wheel_target(-limit, limit, -1.),
+                (number == 1).then_some(2)
+            );
+            source.turning = true;
+            assert_eq!(source.wheel_target(0., 0., 1.), None);
+            assert_eq!(source.wheel_target(0., 0., -1.), None);
+            let i = pixels.len() / 2 + 2 * w as usize;
+            assert_eq!(&pixels[i..i + 4], &color);
         }
-        let offset = pdf.len();
-        writeln!(
-            pdf,
-            "{xref}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{offset}\n%%EOF"
-        )?;
-        let Content::Image { w, h, pixels } = render(pdf.as_bytes(), &Cancel::default())? else {
-            panic!()
-        };
-        assert_eq!((w, h), (1600, 800));
-        let i = pixels.len() / 2 + 4 * 800;
-        assert_eq!(&pixels[i..i + 4], &[0, 0, 255, 255]);
+        for page in [0, 3, u32::MAX] {
+            assert!(render_local(bytes.clone(), page, &cancel).is_err());
+        }
+        assert!(render_local(Arc::new(b"%PDF-1.4\nbad".to_vec()), 1, &cancel).is_err());
+        cancel.stop();
+        assert!(render_local(bytes, 2, &cancel).is_err());
         Ok(())
-    }
-
-    #[test]
-    fn invalid_and_cancelled() {
-        let stop = Cancel::default();
-        assert!(render(b"%PDF-1.4\nbad", &stop).is_err());
-        stop.stop();
-        assert!(render(b"%PDF-1.4\n", &stop).is_err());
     }
 }

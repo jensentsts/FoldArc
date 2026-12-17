@@ -12,6 +12,7 @@ use std::sync::Arc;
 mod address;
 mod collections;
 mod edits;
+pub use edits::{EditProbe, EditReview};
 mod frame;
 mod group;
 mod local;
@@ -28,6 +29,8 @@ pub const PAGE: usize = 96;
 #[serde(default)]
 pub struct Command {
     pub op: String,
+    #[serde(skip)]
+    pub edit_review: Option<Box<EditReview>>,
     pub id: usize,
     pub value: String,
     #[serde(skip)]
@@ -56,6 +59,8 @@ pub struct Command {
     pub volume: u64,
     #[serde(skip)]
     pub spanned: bool,
+    #[serde(skip)]
+    pub reuse_zip: bool,
 }
 
 impl Command {
@@ -1058,6 +1063,7 @@ impl Session {
                     password: &cmd.password,
                     input_password: &password,
                     level: cmd.level,
+                    reuse_zip: cmd.reuse_zip && b.dirty && b.nested.is_none() && cmd.volume == 0,
                     replace_original: cmd.confirmed,
                     allow_plaintext: cmd.allow_plaintext,
                 };

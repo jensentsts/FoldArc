@@ -1,11 +1,12 @@
 //! One owner for mutations. Preview reads are cancellable, and never keep a
 //! queue of obsolete image buffers while the selection moves.
 mod delimited;
-mod pdf;
+pub(super) mod pdf;
 use super::shell;
 use foldarc::plugins::Package;
 use foldarc::session::{Command, Frame, Preview, Session};
 use foldarc_core::catalog::{Cancel, Result};
+pub(super) use pdf::{PdfSource, test_pdf};
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, mpsc};
@@ -18,7 +19,12 @@ pub enum Content {
     Media(super::media::Source),
     Outline(Box<super::archive_preview::Outline>),
     Text(String),
-    Image { w: u32, h: u32, pixels: Vec<u8> },
+    Image {
+        w: u32,
+        h: u32,
+        pixels: Vec<u8>,
+        pdf: Option<PdfSource>,
+    },
     Note(String),
 }
 
@@ -70,7 +76,7 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             return Ok(Content::Note("PDF 预览上限为 32 MiB".into()));
         }
         let bytes = preview.prefix(pdf::LIMIT, cancel)?;
-        let result = pdf::render(&bytes, cancel);
+        let result = pdf::render(Arc::new(bytes), 1, cancel);
         cancel.check()?;
         return Ok(result.unwrap_or_else(|_| {
             Content::Note("无法预览 PDF 首页，文件可能损坏、加密或系统不支持".into())
@@ -133,7 +139,12 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
             }
         }
     }
-    Content::Image { w, h, pixels: buf }
+    Content::Image {
+        w,
+        h,
+        pixels: buf,
+        pdf: None,
+    }
 }
 
 pub enum Answer {
@@ -146,7 +157,11 @@ pub enum Answer {
 }
 
 type Request = (Command, Cancel);
-type Read = (u64, Preview, Option<Renderer>, Cancel);
+enum Input {
+    File(Box<Preview>, Option<Renderer>),
+    Page(Arc<Vec<u8>>, u32),
+}
+type Read = (u64, Input, Cancel);
 pub struct Workers {
     pub(super) icons: super::icons::Icons,
     actions: mpsc::SyncSender<Request>,
@@ -271,9 +286,11 @@ impl Workers {
             .spawn(move || {
                 while signals.recv().is_ok() {
                     let task = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
-                    if let Some((id, preview, plugin, cancel)) = task {
-                        let result =
-                            catch_unwind(AssertUnwindSafe(|| decode(preview, plugin, &cancel)));
+                    if let Some((id, input, cancel)) = task {
+                        let result = catch_unwind(AssertUnwindSafe(|| match input {
+                            Input::File(preview, plugin) => decode(*preview, plugin, &cancel),
+                            Input::Page(bytes, page) => pdf::render(bytes, page, &cancel),
+                        }));
                         if cancel.check().is_err() {
                             continue;
                         }
@@ -307,11 +324,17 @@ impl Workers {
         Ok(cancel)
     }
     pub fn preview(&mut self, preview: Option<Preview>, plugin: Option<Renderer>) {
+        self.enqueue(preview.map(|p| Input::File(Box::new(p), plugin)));
+    }
+    pub(super) fn turn(&mut self, source: &PdfSource, page: u32) {
+        self.enqueue(Some(Input::Page(source.bytes.clone(), page)));
+    }
+    fn enqueue(&mut self, input: Option<Input>) {
         self.preview.stop();
         self.serial = self.serial.wrapping_add(1);
         self.preview = Cancel::default();
         *self.next.lock().unwrap_or_else(|e| e.into_inner()) =
-            preview.map(|p| (self.serial, p, plugin, self.preview.clone()));
+            input.map(|p| (self.serial, p, self.preview.clone()));
         let _ = self.notify.try_send(());
     }
     pub fn current(&self, id: u64) -> bool {

@@ -1,6 +1,6 @@
 # Windows 桌面对照清单 · Go 1.6.2 与 Rust
 
-基线为 Go 工作区 `60785f6` 和 Rust 预览版 13（从 `b2d0530` 迭代）。Go 路径相对 `src/foldarc/`，Rust 路径相对 `rust/app/src/`，表内 `core/` 代表 `rust/core/src/`。范围为桌面主流程，不含系统菜单注册与 ISO 专项。
+基线为 Go 工作区 `60785f6` 和 Rust 预览版 14（从 `d70af9c` 迭代）。Go 路径相对 `src/foldarc/`，Rust 路径相对 `rust/app/src/`，表内 `core/` 代表 `rust/core/src/`。范围为桌面主流程，不含系统菜单注册与 ISO 专项。
 
 **缺失**指沿默认入口检查到实现终点，未提供对应操作。**部分**指能完成其中一些步骤。**差异**指策略或边界不同。**待实测**指两端已有执行路径，仍需比较实际结果。本表以代码审计为主，未采集性能数据。复测请使用独立测试目录和可丢弃副本。
 
@@ -8,9 +8,9 @@
 
 | 状态 | 场景和证据 | 复测要点 |
 | --- | --- | --- |
-| 部分 | **外部编辑与副本审阅**。`session/edits.rs` 和 `desktop/edits.rs` 实现每标签一份可写副本、占用检查、内容复核、写入草稿及同名保护。Ctrl+E 外开，Ctrl+Shift+E 手动审阅。仍需核对真实应用的保存与关闭时机。 | ZIP 内放 TXT，外开修改、占用时检查、关闭后检查，分别验证写回、另存和保留。包内直接改名不能代替此流程。 |
-| 已补回归测试 | **原包覆盖范围**。Rust `core/pack.rs::supports_update` 与桌面保存入口限制原位更新为非嵌套、非分卷、未加密的 ZIP/CBZ 和支持的 TAR。加密包只可另存，明文输出需确认。原始压缩数据复用仍有差异。 | 分别对 7z、RAR、加密 ZIP 改名后保存，核对是否强制另存、密码与归档元数据是否保留。内层包需另存，不能据此推断可写回外层。 |
-| 已补回归测试 | **传统 ZIP 分卷**。`core/spanned.rs` 处理多盘目录和成员偏移，支持从首卷、中间卷或尾卷打开。数字分卷仍由 `core/volumes.rs` 处理。7-Zip 校验四卷通过，ZIP64 边界采用合成数据，尚需大文件实测。 | 分开验证传统 .z01 + .zip 与 .zip.001 两套样本，分别从首卷和末卷打开、测试与解压，记录缺卷提示。 |
+| 部分 | **外部编辑与副本审阅**。`session/edits.rs` 和 `desktop/edits.rs` 实现每标签一份可写副本、占用检查、内容复核、写入草稿及同名保护。Ctrl+E 外开，回到窗口时后台检查，文件占用时稍后重试，Ctrl+Shift+E 仍可手动审阅。已测修改、保留、取消、去重、冲突和写回保护。尚未逐一核对真实 Office 应用的保存与关闭时机。 | ZIP 内放 TXT，外开修改、占用时检查、关闭后检查，分别验证写回、另存和保留。包内直接改名不能代替此流程。 |
+| 已补回归测试 | **原包覆盖范围**。Rust `core/pack.rs::supports_update` 与桌面保存入口限制原位更新为非嵌套、非分卷、未加密的 ZIP/CBZ 和支持的 TAR。加密包只可另存，明文输出需确认。普通 ZIP 编辑的原始数据复用见下文。 | 分别对 7z、RAR、加密 ZIP 改名后保存，核对是否强制另存、密码与归档元数据是否保留。内层包需另存，不能据此推断可写回外层。 |
+| 已补回归测试 | **传统 ZIP 分卷**。`core/spanned.rs` 处理多盘目录和成员偏移，支持从首卷、中间卷或尾卷打开。数字分卷仍由 `core/volumes.rs` 处理。ZIP64 实测 4,294,979,643 字节文件及 11 字节后续成员分为五卷，7-Zip 测试及 Rust 重开和校验通过。另测 65,536 条目跨卷目录。大文件加密和 Deflate 仍需单测。 | 分开验证传统 .z01 + .zip 与 .zip.001 两套样本，分别从首卷和末卷打开、测试与解压，记录缺卷提示。 |
 | 待实测 | **RAR 输出**。内置 RAR5 仅存储。`core/rar_external.rs` 可调用本地 RAR CLI，校验成员与内容后才发布。已测无工具、取消与结果检查，缺少真实 RAR 编码器验证。 | 用高度重复的文本对比存储和压缩，Go 端先确认外部工具可用。不能用“能创建 RAR”证明压缩模式一致。 |
 | 已补回归测试 | **刷新后恢复选择**。Go `directory_sync_windows.go::directorySnapshot.install` 同时比对名称及目录标识。Rust `desktop/mod.rs::refresh_tick → session.rs refresh → session/local.rs::reload` 按相对路径与类型恢复选中。 | 两窗口指向同一目录，选中一个文件，在另一个窗口把它换成同名目录。观察一次合并刷新后是否误选新对象，同时记录筛选、排序与滚动位置。 |
 | 待实测 | **写入冲突与短暂占用**。Go `publish_windows.go::retryRename`，Rust `core/pack.rs::Draft::save` 在 Windows 错误 5、32、33 时等待 10/25/50/100/200 ms，每次再检查原包。 | 分别测试短占用后释放、持续占用、等待期间原包改变。后两种应检查原包内容和失败提示。 |
@@ -30,7 +30,7 @@
 
 | 状态 | 代码对照 | 复测要点 |
 | --- | --- | --- |
-| 部分 | **内建 PDF 页视图**。Windows 下 `desktop/worker/pdf.rs` 用 Windows.Data.Pdf 渲染首页。已验证像素、损坏输入和取消。多页浏览和文字回退仍有差异。 | 用含文字与扫描页的 PDF 比较翻页、缩放、摘要和失败回退。允许双击外开 PDF 与应用内翻页分别验收。 |
+| 部分 | **内建 PDF 页视图**。`desktop/worker/pdf.rs` 通过预览子进程渲染当前页。已测两页像素、按钮、跳页、页边界、损坏输入和取消，文件限 32 MiB。尚未提供外部文字提取回退。 | 用含文字与扫描页的 PDF 比较翻页、缩放、摘要和失败回退。允许双击外开 PDF 与应用内翻页分别验收。 |
 | 部分 | **结构化文本**。`desktop/worker/delimited.rs` 在纯文本预览中按列显示 CSV 和 TSV，处理引号及字段内换行。独立表格交互仍需核对。 | 带引号逗号、嵌入换行的 CSV、TSV、Markdown 标题与代码块，比较分列、样式与截断。 |
 | 部分 | **图片和动画**。Go `gif_timeline.go::buildAnimation/advance/control`、`gallery.go::readFrame`、`thumbnails.go::syncTiles`。Rust 默认 `desktop/worker.rs::decode` 解码单张位图，长边超过 1600 时缩小，`desktop/icons.rs::decorate` 提供 Shell 图标。 | 对比 GIF 时间轴与暂停、4K 图片放大细节、同扩展名不同图片的平铺缩略图。大图限制指默认侧栏解码路径。 |
 | 部分 | **图库和预览偏好**。Go `settings.go::configure`、`app.go` 和 `navigation.go` 使用 InternalViewer、Loop、Prefetch。Rust `preferences.rs::defaults/read` 与 `desktop/menus.rs::preference` 未提供这三项控制。已有 `desktop/canvas.rs` 的 WheelZoom 与 Ctrl 反转、棋盘格和平滑缩放。 | 比较双击打开方式、首尾翻图、关闭预取，再验证示例图和实际预览的滚轮行为。 |
@@ -43,7 +43,7 @@
 ## 压缩格式和性能验收
 
 - **创建格式**。Go `formats.go::createFormats/formatOrder` 和 Rust `core/formats.rs::CREATE/ORDER` 的 24 个 ID 和显示顺序一致。应逐项验证空目录、中文路径、长文件名、单文件流多选拒绝及异端解压哈希。选项顺序不能证明编解码兼容。
-- **加密差异**。Go `workspace_save.go::saveCommand` 和 `archive.go` 仅对 ZIP/CBZ 传递密码。Rust `desktop/controls.rs::save` 仅当 self.format < 2 时读取密码，按 `desktop/layout.rs::EXT` 对应 ZIP 和 7z，选择 CBZ 时不传表单密码。`core/pack.rs::Output::new/append` 有 ZIP AES-256 和 7z AES 编码路径。应独立核对桌面密码控件、错误密码、空密码另存提示及第三方解压，不能由编码器推断文件名也加密。
-- **保存性能差异**。Go `workspace_save.go::writeArchive` 满足条件时走快速更新，`rewrite.go` 用 OpenRaw/CreateRaw 复用 ZIP 压缩数据。Rust `core/pack.rs::Draft::save` 通过 visit 和 writer.append 重写原成员。对同一大 ZIP 只改一个文件名，比较耗时、峰值临时空间、未改成员的压缩方法和哈希。分卷另测完整中间包的空间开销。
+- **加密差异**。Go `workspace_save.go::saveCommand` 和 `archive.go` 仅对 ZIP/CBZ 传递密码。Rust `desktop/controls.rs::save` 对 ZIP、7z 和 CBZ 传递密码，三种格式都已测读写及错误密码。`core/pack.rs::Output::new/append` 有 ZIP AES-256 和 7z AES 编码路径。应独立核对桌面密码控件、错误密码、空密码另存提示及第三方解压，不能由编码器推断文件名也加密。
+- **保存性能差异**。Go `workspace_save.go::writeArchive` 满足条件时走快速更新，`rewrite.go` 用 OpenRaw/CreateRaw 复用 ZIP 压缩数据。Rust `core/pack/zip_update.rs` 在未加密、非分卷、同格式及原压缩级别的普通编辑中按原索引复用 Store、Deflate 数据，其他编码走解码重写。已逐字节比较改名后的压缩数据，另测改级别和加密保存。对同一大 ZIP 只改一个文件名，比较耗时、峰值临时空间、未改成员的压缩方法和哈希。分卷另测完整中间包的空间开销。
 - **列表和交互待实测**。Go 的 `list_windows.go`、`scroll_layer_windows.go` 与 Rust 的 `session/frame.rs::GlideSource::rows`、`desktop/virtual_list.rs::bind_slice` 和 `desktop/virtual_list/glide.rs` 采用不同更新路径。Rust 只生成指定范围行，仍需测排序、筛选及大选择集成本。
 - **复用 Go 1.6.2 的测量口径**。参考 Go `docs/performance.md` 与 `CHANGELOG.md`，同机同 DPI、相同发布构建条件和同一根目录 12,080 项 ZIP，按相同顺序测单选、全选、名称排序、搜索、滚动和进退目录，各 8 次报中位数，计至窗口更新调用返回。另测 250 Hz 跨栏回放间隔、缩放窗口以及 2,048 项本地目录的分配量，分开记录 P95、最长间隔和峰值内存。界面呈现延迟单列，避免把 Go 历史数据当成 Rust 跑分。

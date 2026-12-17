@@ -15,11 +15,13 @@ pub enum Event {
     Action(Command),
     Resize(i32, i32),
     Drop(Vec<PathBuf>),
+    SelectPage,
     Invalid,
 }
 
 thread_local! {
     static QUEUE:RefCell<VecDeque<Event>>=const {RefCell::new(VecDeque::new())};
+    static IN_PDF:Cell<bool>=const {Cell::new(false)};
     static IN_TEXT:Cell<bool>=const {Cell::new(false)};
 }
 pub fn pop() -> Option<Event> {
@@ -83,7 +85,18 @@ extern "C" fn close(_: H, _: *mut c_void) -> i32 {
     action("quit");
     0
 }
+pub(super) fn in_pdf() -> bool {
+    IN_PDF.get()
+}
+extern "C" fn page_focus(_: H, p: *mut c_void) {
+    IN_PDF.set(!p.is_null());
+    if !p.is_null() {
+        push(Event::SelectPage);
+    }
+    IN_TEXT.set(!p.is_null());
+}
 extern "C" fn focus(_: H, p: *mut c_void) {
+    IN_PDF.set(false);
     IN_TEXT.set(!p.is_null());
 }
 extern "C" fn key(_: H, code: i32, _: *mut c_void) {
@@ -303,6 +316,9 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (api.widget_on_focus)(ui.find(id), focus, std::ptr::dangling_mut());
             (api.widget_on_blur)(ui.find(id), focus, null_mut());
         }
+        let page = ui.find(c"previewNumber");
+        (api.widget_on_focus)(page, page_focus, std::ptr::dangling_mut());
+        (api.widget_on_blur)(page, page_focus, null_mut());
         (api.window_on_drop)(ui.win, dropped, null_mut());
         (api.window_on_key)(ui.win, key, null_mut());
         (api.window_on_close_request)(ui.win, close, null_mut());

@@ -99,9 +99,17 @@ impl IClassFactory_Impl for Factory_Impl {
         if lock.as_bool() {
             LOCKS.fetch_add(1, SeqCst);
         } else {
-            LOCKS
-                .fetch_update(SeqCst, SeqCst, |x| x.checked_sub(1))
-                .map_err(|_| Error::from_hresult(E_UNEXPECTED))?;
+            // Keep the lock count nonnegative, including concurrent releases.
+            let mut current = LOCKS.load(SeqCst);
+            loop {
+                let next = current
+                    .checked_sub(1)
+                    .ok_or(Error::from_hresult(E_UNEXPECTED))?;
+                match LOCKS.compare_exchange_weak(current, next, SeqCst, SeqCst) {
+                    Ok(_) => break,
+                    Err(actual) => current = actual,
+                }
+            }
         }
         Ok(())
     }
@@ -417,11 +425,14 @@ impl IEnumExplorerCommand_Impl for Children_Impl {
 }
 impl Children {
     fn reserve(&self, n: u32) -> usize {
-        self.pos
-            .fetch_update(SeqCst, SeqCst, |x| {
-                Some(x.saturating_add(n as usize).min(ITEMS.len()))
-            })
-            .unwrap_or(ITEMS.len())
+        let mut start = self.pos.load(SeqCst);
+        loop {
+            let end = start.saturating_add(n as usize).min(ITEMS.len());
+            match self.pos.compare_exchange_weak(start, end, SeqCst, SeqCst) {
+                Ok(_) => return start,
+                Err(actual) => start = actual,
+            }
+        }
     }
 }
 

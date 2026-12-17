@@ -207,6 +207,10 @@ fn directory(
                 return Err(BAD.into());
             }
             if word(p, i) == 1 {
+                // Two competing offset fields could make readers select different files.
+                if field.is_some() {
+                    return Err(BAD.into());
+                }
                 let mut at = i + 4 + sizes;
                 if at > next {
                     return Err(BAD.into());
@@ -225,7 +229,6 @@ fn directory(
                     disk = dword(p, at) as usize;
                 }
                 field = Some((i, next));
-                break;
             }
             i = next;
         }
@@ -672,6 +675,13 @@ mod tests {
             Ok((3, 0))
         })?;
         assert_eq!(small, record);
+        let mut duplicate = record.clone();
+        duplicate.extend(&record[46..]);
+        put(&mut duplicate, 30, 24);
+        file.rewind()?;
+        file.write_all(&duplicate)?;
+        z.size = duplicate.len() as u64;
+        assert!(directory(&mut file, 0, &z, &c, |d, n| Ok((d, n))).is_err());
         let mut trailer = tempfile::tempfile()?;
         trailer.write_all(&z.trailer(1, 0))?;
         let parsed = End::read(&mut trailer)?;
@@ -706,11 +716,21 @@ mod tests {
 
     #[test]
     fn directory_across_disks() -> Result<()> {
+        check_directory(1500)
+    }
+
+    #[test]
+    #[ignore = "large ZIP64 directory with 65536 entries"]
+    fn zip64_directory_across_disks() -> Result<()> {
+        check_directory(65536)
+    }
+
+    fn check_directory(count: i32) -> Result<()> {
         let temp = tempfile::tempdir()?;
         let base = temp.path().join("many.zip");
         let c = Cancel::default();
         let mut zip = zip::ZipWriter::new(tempfile::tempfile()?);
-        for i in 0..1500 {
+        for i in 0..count {
             zip.start_file(
                 format!("sample-{i}.txt"),
                 zip::write::SimpleFileOptions::default()
@@ -736,13 +756,59 @@ mod tests {
         let z = End::read(&mut File::open(&base)?)?;
         assert!(z.first < z.disk);
         let cat = Catalog::open(&base, "", &c)?;
-        assert_eq!(cat.len(), 1500);
+        assert_eq!(cat.len(), count as usize);
         cat.verify("", &c)?;
         let mut corrupted = fs::read(&base)?;
-        let pos = corrupted.len() - 22;
-        put(&mut corrupted, pos + 6, z.disk);
+        let pos = z.pos as usize;
+        if count as usize >= U16 {
+            assert_eq!(&corrupted[pos..pos + 4], b"PK\x06\x06");
+            put(&mut corrupted, pos + 20, z.disk);
+        } else {
+            put(&mut corrupted, pos + 6, z.disk);
+        }
         fs::write(&base, corrupted)?;
         assert!(Catalog::open(&base, "", &c).is_err());
+        Ok(())
+    }
+    #[test]
+    #[ignore = "requires 13 GiB free temporary space and 7z"]
+    fn zip64_large_spanned_interop() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let large = tmp.path().join("a.bin");
+        let small = tmp.path().join("b.txt");
+        let base = tmp.path().join("large.zip");
+        let mut f = File::create(&large)?;
+        f.seek(SeekFrom::Start(U32 + 12345))?;
+        f.write_all(b"end")?;
+        drop(f);
+        fs::write(&small, b"after 4 GiB")?;
+        let c = Cancel::default();
+        let mut draft = Draft::default();
+        draft.add("", &[large, small], &c)?;
+        draft.save_spanned(
+            &base,
+            1 << 30,
+            Save {
+                level: Level::Store,
+                ..Default::default()
+            },
+            &c,
+        )?;
+        let end = End::read(&mut File::open(&base)?)?;
+        assert_eq!((end.disk, end.first, end.count), (4, 4, 2));
+        let status = std::process::Command::new(
+            std::env::var_os("FOLDARC_7Z").unwrap_or_else(|| "7z".into()),
+        )
+        .arg("t")
+        .arg(&base)
+        .status()?;
+        assert!(status.success());
+        let cat = Catalog::open(&base.with_extension("z01"), "", &c)?;
+        assert_eq!(cat.size(0), U32 + 12348);
+        cat.verify("", &c)?;
+        let mut bytes = Vec::new();
+        cat.write_member(1, &mut bytes, "", &c)?;
+        assert_eq!(bytes, b"after 4 GiB");
         Ok(())
     }
 }

@@ -33,20 +33,42 @@ fn regular(path: &Path, dir: bool) -> Result<()> {
 }
 
 fn inspect(path: &Path, output: &mut impl Write, cancel: &Cancel) -> Result<(File, Hash)> {
+    read_copy(path, output, cancel, true)
+}
+
+fn read_copy(
+    path: &Path,
+    output: &mut impl Write,
+    cancel: &Cancel,
+    exclusive: bool,
+) -> Result<(File, Hash)> {
     regular(path.parent().ok_or("缓存路径无效")?, true)?;
     regular(path, false)?;
     let mut options = File::options();
     options.read(true);
+    #[cfg(not(windows))]
+    let _ = exclusive;
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         use windows_sys::Win32::{
             Foundation::GENERIC_READ,
-            Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT},
+            Storage::FileSystem::{
+                DELETE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ,
+                FILE_SHARE_WRITE,
+            },
         };
         options
-            .share_mode(0)
-            .access_mode(GENERIC_READ | DELETE)
+            .share_mode(if exclusive {
+                0
+            } else {
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+            })
+            .access_mode(if exclusive {
+                GENERIC_READ | DELETE
+            } else {
+                GENERIC_READ
+            })
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let mut file = options.open(path)?;
@@ -107,7 +129,93 @@ fn retire(file: File, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Read-only background observation. Never carries a draft or a live handle.
+#[derive(Clone)]
+pub struct EditProbe {
+    path: PathBuf,
+    initial: Hash,
+    reviewed: Option<Hash>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct EditReview {
+    path: PathBuf,
+    digest: Hash,
+}
+
+pub type Stamp = (u64, std::time::SystemTime);
+
+impl EditProbe {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn reviewed(&self) -> Option<EditReview> {
+        self.reviewed.map(|digest| EditReview {
+            path: self.path.clone(),
+            digest,
+        })
+    }
+
+    fn stamp(&self) -> Result<Stamp> {
+        regular(self.path.parent().ok_or("缓存路径无效")?, true)?;
+        regular(&self.path, false)?;
+        let m = self.path.symlink_metadata()?;
+        Ok((m.len(), m.modified()?))
+    }
+
+    fn check_idle(&self) -> Result<()> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            File::options()
+                .read(true)
+                .share_mode(0)
+                .custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(&self.path)?;
+        }
+        Ok(())
+    }
+
+    /// A failed observation (including sharing violations) must be retried.
+    /// Background hashing shares write/delete access with the editor. Test
+    /// exclusivity briefly before and after the shared read.
+    pub fn scan(
+        &self,
+        previous: Option<Stamp>,
+        cancel: &Cancel,
+    ) -> Result<(Stamp, Option<EditReview>)> {
+        cancel.check()?;
+        let stamp = self.stamp()?;
+        if previous == Some(stamp) {
+            return Ok((stamp, None));
+        }
+        self.check_idle()?;
+        let (_, digest) = read_copy(&self.path, &mut std::io::sink(), cancel, false)?;
+        cancel.check()?;
+        self.check_idle()?;
+        if self.stamp()? != stamp {
+            return Err("副本已变化，请重新检查".into());
+        }
+        Ok((
+            stamp,
+            (digest != self.initial).then(|| EditReview {
+                path: self.path.clone(),
+                digest,
+            }),
+        ))
+    }
+}
+
 impl Copy {
+    pub(super) fn probe(&self) -> EditProbe {
+        EditProbe {
+            path: self.file.clone(),
+            initial: self.initial,
+            reviewed: self.reviewed,
+        }
+    }
+
     fn verified(&self, output: &mut impl Write, changed: bool, cancel: &Cancel) -> Result<File> {
         let expected = self.reviewed.ok_or("请先检查修改（Ctrl+Shift+E）")?;
         let (file, actual) = inspect(&self.file, output, cancel)?;
@@ -192,6 +300,13 @@ impl Session {
         }
         let mut copy = b.external_edit.take().ok_or("没有待检查的编辑副本")?;
         let path = &copy.file;
+        if let Some(review) = cmd.edit_review {
+            if &review.path != path || review.digest == copy.initial {
+                return Err("副本已变化，请重新检查".into());
+            }
+            // verified() still reopens exclusively and hashes the actual bytes.
+            copy.reviewed = Some(review.digest);
+        }
         match cmd.op.as_str() {
             "reviewEdit" => {
                 copy.reviewed = inspect(path, &mut std::io::sink(), cancel)

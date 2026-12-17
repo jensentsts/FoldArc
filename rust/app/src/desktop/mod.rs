@@ -6,6 +6,7 @@ mod dialog;
 mod media;
 mod motion;
 mod navigation;
+mod pdf_navigation;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 mod canvas;
 mod context;
@@ -65,6 +66,7 @@ struct Pending {
 }
 
 struct Window {
+    editor: edits::Monitor,
     columns: columns::Columns,
     viewport: virtual_list::Viewport,
     cache_job: std::cell::RefCell<Option<cache::Job>>,
@@ -77,6 +79,7 @@ struct Window {
     queued: Option<Command>,
     view: Value,
     preview: Option<Preview>,
+    pdf: Option<worker::PdfSource>,
     outline: Option<Box<archive_preview::Outline>>,
     motion: motion::Motion,
     dialog: Option<dialog::Dialog>,
@@ -98,6 +101,7 @@ struct Window {
     demo: Option<(u32, u32)>,
     has_image: bool,
     level: Level,
+    initial_level: Level,
     revealed: bool,
     editing: bool,
     quitting: bool,
@@ -167,10 +171,12 @@ impl Window {
             queued: None,
             view: Value::Null,
             preview: None,
+            pdf: None,
             outline: None,
             motion: motion::Motion::default(),
             dialog: None,
             context_target: None,
+            editor: edits::Monitor::default(),
             panel_focus: -1,
             tree_focused: false,
             panel: "",
@@ -188,6 +194,7 @@ impl Window {
             demo: None,
             has_image: false,
             level: Level::Normal,
+            initial_level: Level::Normal,
             revealed: false,
             editing: false,
             quitting: false,
@@ -237,6 +244,7 @@ impl Window {
             return self.mount_rows(frame.view);
         }
         let Frame {
+            edit_probe,
             view,
             preview,
             external,
@@ -260,8 +268,11 @@ impl Window {
                 } else {
                     None
                 };
+        }
+        let monitor_changed = self.editor.update(edit_probe, op);
+        if location_changed || monitor_changed {
             unsafe {
-                if self.watch.is_some() || view["Shelf"] == 1 {
+                if self.watch.is_some() || view["Shelf"] == 1 || self.editor.active() {
                     SetTimer(self.ui.hwnd, REFRESH, 310, None);
                 } else {
                     KillTimer(self.ui.hwnd, REFRESH);
@@ -364,6 +375,11 @@ impl Window {
     }
 
     fn request_preview(&mut self) -> Result<()> {
+        if self.pdf.take().is_some() {
+            self.blur_pdf();
+            self.sync_pdf()?;
+        }
+        self.has_image = false;
         self.media.clear(&self.ui)?;
         let ui = &self.ui;
         ui.set(c"preview", &"")?;
@@ -408,11 +424,27 @@ impl Window {
                     self.last_text = s;
                 }
                 Content::Note(note) => {
+                    if let Some(pdf) = &mut self.pdf {
+                        pdf.turning = false;
+                        self.sync_pdf()?;
+                        ui.set(c"note", &"预览失败")?;
+                        self.ui.paint();
+                        return Ok(());
+                    }
                     ui.set(c"note", &note.chars().take(180).collect::<String>())?
                 }
-                Content::Image { w, h, pixels } => {
-                    self.has_image = true;
+                Content::Image { w, h, pixels, pdf } => {
                     let canvas = ui.find(c"picture");
+                    let previous = self.pdf.as_ref().map(|p| {
+                        let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
+                        (p.page, zoom * p.width as f32)
+                    });
+                    if pdf.is_some() {
+                        self.pdf = pdf;
+                        self.sync_pdf()?;
+                        ui.set(c"note", &"")?;
+                    }
+                    self.has_image = true;
                     ui.set(c"preview", &"image")?;
                     (ui.api.window_relayout)(ui.win);
                     (ui.api.gh_img_view_begin)(canvas, ui.win, [w, h, 256, 1, 0, 0, 0, 0].as_ptr());
@@ -424,7 +456,15 @@ impl Window {
                         h,
                         w * 4,
                     );
-                    if self.cfg["AutoFit"] == true {
+                    if let Some(pdf) = &self.pdf {
+                        let r = (ui.api.widget_get_rect)(canvas);
+                        let width = previous.map_or(r.r - r.l, |(_, width)| width);
+                        (ui.api.gh_img_view_set_zoom)(canvas, width.max(1.) / w as f32);
+                        let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
+                        let y = pdf.pan_limit(zoom, r.b - r.t);
+                        let reverse = previous.is_some_and(|(page, _)| page > pdf.page);
+                        (ui.api.gh_img_view_set_pan)(canvas, 0., if reverse { -y } else { y });
+                    } else if self.cfg["AutoFit"] == true {
                         (ui.api.gh_img_view_fit)(canvas);
                     } else {
                         (ui.api.gh_img_view_reset)(canvas);
@@ -627,6 +667,14 @@ impl Window {
         while let Some(event) = events::pop() {
             let result = match event {
                 Event::Resize(width, height) => self.resize(width, height),
+                Event::SelectPage => {
+                    if events::in_pdf() {
+                        unsafe {
+                            (self.ui.api.text_input_select_all)(self.ui.find(c"previewNumber"))
+                        };
+                    }
+                    Ok(())
+                }
                 Event::Action(cmd) => self.command(cmd),
                 Event::Drop(paths) => self.dropped(paths),
                 Event::Invalid => Err("无法识别此操作".into()),
@@ -666,6 +714,8 @@ impl Window {
     }
 
     fn refresh_tick(&mut self) -> Result<()> {
+        let foreground = unsafe { GetForegroundWindow() == self.ui.hwnd };
+        self.editor.focus(foreground);
         // Do not consume a watch notification while the gesture still
         // refers to the old sort order. Poll it after commit/cancellation.
         if self.pointer.dragging()
@@ -678,6 +728,13 @@ impl Window {
             || unsafe { IsIconic(self.ui.hwnd) } != 0
         {
             return Ok(());
+        }
+        if foreground
+            && !self.quitting
+            && self.queued.is_none()
+            && let Some(review) = self.editor.poll()
+        {
+            return self.show_review(Some(review));
         }
         self.history_tick()?;
         if self.pending.is_none() && self.watch.as_ref().is_some_and(watch::Watch::changed) {
