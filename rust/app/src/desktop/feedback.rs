@@ -124,20 +124,27 @@ impl Window {
 
     pub(super) fn show_progress(&mut self, op: &str) -> Result<()> {
         let status = match op {
-            "updateMenu" => "正在更新右键菜单…",
+            "updateMenu" | "updateModern" => "正在更新右键菜单…",
+            "updateZipPreview" => "正在更新 ZIP 预览…",
             "updateAssociations" => "正在更新文件关联…",
             "deleteLocal" | "remove" => "正在删除…",
             "copyHere" => "正在复制",
             "moveHere" => "正在移动…",
             "smart" | "extract" => "正在解压",
-            "save" => "正在保存压缩包",
+            "save" | "shellPack" => "正在保存压缩包",
             "test" => "正在校验",
             _ => "正在读取",
         };
         self.ui.set(c"busyLabel", &self.tr(status))?;
         self.busy = true;
         self.ui.set(c"busy", &true)?;
-        self.update_progress(matches!(op, "updateMenu" | "updateAssociations").then_some(0))?;
+        self.update_progress(
+            matches!(
+                op,
+                "updateMenu" | "updateAssociations" | "updateModern" | "updateZipPreview"
+            )
+            .then_some(0),
+        )?;
         if self.live {
             unsafe {
                 SetTimer(self.ui.hwnd, TIMER, 64, None);

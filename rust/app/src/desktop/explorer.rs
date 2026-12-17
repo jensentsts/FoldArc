@@ -1,6 +1,11 @@
 //! Opt-in registration for the current user. The portable Rust preview has
 //! its own ProgID and command verbs, independent of the installed stable app.
+mod modern;
+mod preview;
 use super::*;
+fn version() -> String {
+    env!("CARGO_PKG_VERSION").replace("-rust.", ".")
+}
 use std::{path::Path, ptr::null};
 use windows_sys::Win32::{
     System::Registry::*,
@@ -185,8 +190,23 @@ fn changes(
     Ok(pending)
 }
 
-pub(super) fn update(classic: bool, on: bool, cancel: &Cancel) -> Result<()> {
-    let list = items(&std::env::current_exe()?, classic)?;
+pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let dir = exe.parent().ok_or("无法读取程序路径")?;
+    if on
+        && !exe
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("FoldArc.exe"))
+    {
+        return Err("请保留 FoldArc.exe 原文件名".into());
+    }
+    match op {
+        "updateModern" => return modern::deploy(dir, on, cancel),
+        "updateZipPreview" => return preview::deploy(dir, on, cancel),
+        "updateMenu" | "updateAssociations" => {}
+        _ => return Err("未知命令".into()),
+    }
+    let list = items(&exe, op == "updateMenu")?;
     let plan = changes(&list, on, Item::read)?;
     for (i, item) in plan.iter().enumerate() {
         cancel.report(i, plan.len());
@@ -217,40 +237,57 @@ impl Window {
             return Ok(());
         }
         let exe = std::env::current_exe()?;
-        for (key, classic) in [(c"openWith", false), (c"classicVerb", true)] {
-            let list = items(&exe, classic)?;
-            let missing = changes(&list, true, Item::read);
-            let enabled = missing.as_ref().is_ok_and(|d| d.is_empty());
-            if classic {
-                let status = match missing {
-                    Ok(d) if d.is_empty() => "已注册",
-                    Ok(d) if d.len() == list.len() => "未启用",
-                    Ok(_) => "待修复",
-                    Err(_) => "注册冲突或不可读",
-                };
-                self.ui.set(c"classicStatus", &status)?;
-                self.ui
-                    .set(c"removeClassic", &(enabled || status == "待修复"))?;
-            }
-            self.ui.set(key, &enabled)?;
-        }
-        Ok(())
+        let associations = items(&exe, false)?;
+        let open_with = changes(&associations, true, Item::read).is_ok_and(|d| d.is_empty());
+        let verbs = items(&exe, true)?;
+        let (status, removable) = match changes(&verbs, true, Item::read) {
+            Ok(d) if d.is_empty() => ("已注册", true),
+            Ok(d) if d.len() == verbs.len() => ("未启用", false),
+            Ok(_) => ("待修复", true),
+            Err(_) => ("注册冲突或不可读", false),
+        };
+        let dir = exe.parent().ok_or("无法读取程序路径")?;
+        self.extension_rows(modern::status(dir), preview::status(dir))?;
+        self.explorer_rows(open_with, status, removable)
     }
+
+    pub(super) fn extension_rows(&self, modern: &str, zip: &str) -> Result<()> {
+        let ours = |v: &str| matches!(v, "已注册" | "待修复" | "待更新");
+        self.ui.set(c"modernStatus", &self.tr(modern))?;
+        self.ui
+            .set(c"modernAvailable", &(modern != "此选项需要 Windows 11"))?;
+        self.ui.set(c"removeModern", &ours(modern))?;
+        self.ui.set(c"zipStatus", &self.tr(zip))?;
+        self.ui.set(c"removeZip", &ours(zip))
+    }
+
+    // Registration only adds FoldArc to Open With. The default app is
+    // chosen by the user in Windows Settings, independently of these rows.
+    pub(super) fn explorer_rows(
+        &self,
+        open_with: bool,
+        status: &str,
+        removable: bool,
+    ) -> Result<()> {
+        self.ui.set(c"openWith", &open_with)?;
+        self.ui.set(c"classicStatus", &self.tr(status))?;
+        self.ui.set(c"removeClassic", &removable)
+    }
+
     pub(super) fn explorer_option(&mut self, action: &str) -> Result<()> {
         if self.section != 1 || !self.settings {
             return Ok(());
         }
-        let (classic, on) = match action {
-            "defaults" => (false, true),
-            "forget" => (false, false),
-            "menuOn" => (true, true),
-            "menuOff" => (true, false),
+        let (op, on) = match action {
+            "defaults" => ("updateAssociations", true),
+            "forget" => ("updateAssociations", false),
+            "menuOn" => ("updateMenu", true),
+            "menuOff" => ("updateMenu", false),
+            "modernOn" => ("updateModern", true),
+            "modernOff" => ("updateModern", false),
+            "zipOn" => ("updateZipPreview", true),
+            "zipOff" => ("updateZipPreview", false),
             _ => return Ok(()),
-        };
-        let op = if classic {
-            "updateMenu"
-        } else {
-            "updateAssociations"
         };
         self.dispatch(Command {
             id: usize::from(on),

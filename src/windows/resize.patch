@@ -194,7 +194,7 @@ diff --git a/src/ui/render_window.cpp b/src/ui/render_window.cpp
  
  #include "render_thread.h"
  #include "renderer.h"
-@@ -109,12 +110,30 @@
+@@ -109,12 +110,34 @@
      }
      const bool visible = IsWindowVisible(hwnd_) && !IsIconic(hwnd_);
      const bool presentNow = visible && !job.defer_present;
@@ -224,6 +224,10 @@ diff --git a/src/ui/render_window.cpp b/src/ui/render_window.cpp
 +        }
 +        widthPx_ = target.width;
 +        heightPx_ = target.height;
++        // The HWND may already be on another monitor when this queued frame
++        // renders. Match the DIPs used to record this particular display list.
++        const float dpi = 96.0f * job.dpi_scale;
++        renderer_->RT()->SetDpi(dpi, dpi);
 +        targetScale_ = job.dpi_scale;
 +    }
 +    contentWidthPx_ = job.width_px;
@@ -231,7 +235,7 @@ diff --git a/src/ui/render_window.cpp b/src/ui/render_window.cpp
  
      renderer_->skipPresent = !presentNow;
      renderer_->skipVSync = visible &&
-@@ -184,8 +203,8 @@
+@@ -184,8 +207,8 @@
  
      auto* ctx = renderer_->RT();
      auto pixelSize = ctx->GetPixelSize();

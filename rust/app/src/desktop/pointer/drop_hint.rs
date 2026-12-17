@@ -6,6 +6,7 @@ use serde_json::json;
 #[derive(PartialEq)]
 pub(super) struct Hint {
     point: (i32, i32),
+    viewport: (i32, i32),
     bounds: [i32; 4],
     text: String,
     blocked: bool,
@@ -251,6 +252,7 @@ impl Window {
             ]
         };
         Hint {
+            viewport: (self.width, self.height),
             point: (x.round() as i32, y.round() as i32),
             bounds,
             text,
@@ -272,9 +274,11 @@ impl Window {
                 .sum::<i32>()
                 + 26)
                 .clamp(112, 356)
-                .min(self.width - 12);
+                .min((self.width - 12).max(1));
             let tx = (x + 16).min(self.width - width - 6).max(6);
-            let ty = if y > 50 { y - 43 } else { y + 64 };
+            let ty = (if y > 50 { y - 43 } else { y + 64 })
+                .min(self.height - 38)
+                .max(6);
             json!({"x":left,"y":top,"w":w,"h":height,"tx":tx,"ty":ty,"tw":width,"text":h.text,"bad":h.blocked})
         } else {
             json!({"w":0,"text":""})
@@ -293,9 +297,10 @@ impl Window {
                     && self.pending.is_none()
                     && self.panel.is_empty()
             })
-            .map(|(x, y)| {
+            .and_then(|(x, y)| self.drop_xy(x, y))
+            .map(|pos| {
                 ole::with_sources(self.ui.hwnd, |paths, keys, origin| {
-                    self.hint(self.local_xy(x, y), paths, keys, origin)
+                    self.hint(pos, paths, keys, origin)
                 })
             });
         self.show_hint(hint)

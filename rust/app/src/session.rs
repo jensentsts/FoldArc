@@ -44,6 +44,8 @@ pub struct Command {
     #[serde(skip)]
     pub smart_source: Option<PathBuf>,
     #[serde(skip)]
+    pub shell_source: Option<PathBuf>,
+    #[serde(skip)]
     pub range: bool,
     #[serde(skip)]
     pub confirmed: bool,
@@ -1068,7 +1070,12 @@ impl Session {
             "test" | "extract" | "smart" => {
                 // A disk context action captures its source before the menu closes.
                 // Open and extract in one transaction, including password retries.
-                if let Some(source) = &cmd.smart_source {
+                if let Some(source) = &cmd.shell_source {
+                    if !cmd.paths.is_empty() || !source.symlink_metadata()?.is_file() {
+                        return Err("请选择一个本地压缩包".into());
+                    }
+                    self.open(source, &cmd.password, cancel)?;
+                } else if let Some(source) = &cmd.smart_source {
                     if cmd.op != "smart"
                         || self.local_dir().is_none()
                         || self.selected_paths()?.as_slice() != std::slice::from_ref(source)
@@ -1105,7 +1112,7 @@ impl Session {
                         .map(PathBuf::as_path)
                         .or_else(|| b.output_file().parent())
                         .ok_or("请选择输出目录")?;
-                    let ids = if cmd.smart_source.is_some() {
+                    let ids = if cmd.smart_source.is_some() || cmd.shell_source.is_some() {
                         Vec::new()
                     } else {
                         b.selected.iter().copied().collect::<Vec<_>>()

@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   openWith:false,classicVerb:false,classicStatus:'未启用',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
+   modernAvailable:false,modernStatus:'',removeModern:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
@@ -882,14 +882,25 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <label class="caption">资源管理器</label>
    <div class="panel">
-    <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><label class="small" v-show="openWith">已注册</label>
-     <div class="seg" id="defaults" @click="doIt('explorerPref',0,'defaults')"><label class="sub">注册并打开默认应用</label><!--@external--></div>
+    <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><label id="associationState" class="small" v-show="openWith">已加入打开方式</label>
+     <div class="seg" id="defaults" @click="doIt('explorerPref',0,'defaults')"><label class="sub">{{openWith?'设为默认程序':'注册并打开默认应用'}}</label><!--@external--></div>
      <div class="seg" v-show="openWith" @click="doIt('explorerPref',0,'forget')"><label class="sub">移除</label></div>
     </div>
     <div class="line"/>
-    <div class="option"><!--@explorer--><label class="sub flex">经典右键菜单</label><label class="small">{{classicStatus}}</label>
+    <div class="option" v-show="modernAvailable"><!--@box--><label class="sub flex">Win11 新版菜单</label><label id="modernState" class="small">{{modernStatus}}</label>
+     <div class="seg" id="modernOn" @click="doIt('explorerPref',0,'modernOn')"><label class="sub">启用 / 修复</label></div>
+     <div class="seg" v-show="removeModern" @click="doIt('explorerPref',0,'modernOff')"><label class="sub">移除</label></div>
+    </div>
+    <div class="line" v-show="modernAvailable"/>
+    <div class="option"><!--@explorer--><label class="sub flex">经典右键菜单</label><label id="classicState" class="small">{{classicStatus}}</label>
      <div class="seg" id="classicOn" @click="doIt('explorerPref',0,'menuOn')"><label class="sub">启用 / 修复</label></div>
      <div class="seg" v-show="removeClassic" @click="doIt('explorerPref',0,'menuOff')"><label class="sub">移除</label></div>
+    </div>
+   </div>
+   <div class="panel">
+    <div class="option"><!--@zip--><label class="sub flex">资源管理器 ZIP 预览</label><label id="zipState" class="small">{{zipStatus}}</label>
+     <div class="seg" id="zipOn" @click="doIt('explorerPref',0,'zipOn')"><label class="sub">启用 / 修复</label></div>
+     <div class="seg" v-show="removeZip" @click="doIt('explorerPref',0,'zipOff')"><label class="sub">移除</label></div>
     </div>
    </div>
    <label class="caption">解压</label>

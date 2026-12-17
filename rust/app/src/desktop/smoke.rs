@@ -213,6 +213,28 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.busy = false;
     app.ui.set(c"busy", &false)?;
+    // Exercise the registered state without writing to the user's registry.
+    app.explorer_rows(true, "已注册", true)?;
+    app.extension_rows("已注册", "已注册")?;
+    app.shot(out, "explorer-registered")?;
+    for (label, action) in [
+        (c"associationState", c"defaults"),
+        (c"modernState", c"modernOn"),
+        (c"classicState", c"classicOn"),
+        (c"zipState", c"zipOn"),
+    ] {
+        let state = app.bounds(label);
+        let button = app.bounds(action);
+        if state.r <= state.l
+            || state.l < 0.
+            || state.r > button.l
+            || state.t < button.t
+            || state.b > button.b
+        {
+            return Err(format!("注册状态未对齐对应操作 {label:?} {state:?}").into());
+        }
+    }
+    app.explorer_status()?;
     app.click(c"tab0", false)?;
     app.click(c"lang1", false)?;
     app.shot(out, "english")?;
@@ -502,6 +524,32 @@ impl Window {
                 self.shot(out, "directory-150")?;
             }
             self.verify_scaled_hover(out, dpi, (x, y))?;
+            // Verify the rendered pixels too. A synthetic WM_DPICHANGED
+            // updates layout but GetDpiForWindow still reports the physical
+            // monitor's DPI. A stale D2D scale leaves blank edge strips.
+            let png = image::open(out.join(format!("drop-copy-{dpi}.png")))?.into_rgb8();
+            let (w, h) = png.dimensions();
+            let mut client = RECT::default();
+            if unsafe { GetClientRect(hwnd, &mut client) } == 0
+                || (w, h) != (client.right as u32, client.bottom as u32)
+                || w == 0
+                || h == 0
+            {
+                return Err(format!("DPI {dpi}: unexpected client capture {w}x{h}").into());
+            }
+            for strip in [
+                image::imageops::crop_imm(&png, 0, h - h / 16, w, h / 16),
+                image::imageops::crop_imm(&png, w - w / 16, 0, w / 16, h),
+            ] {
+                use image::GenericImageView;
+                let mut range = (255u8, 0u8);
+                if !strip.pixels().any(|(_, _, p)| {
+                    range = (range.0.min(p[1]), range.1.max(p[1]));
+                    range.1 - range.0 > 24
+                }) {
+                    return Err(format!("DPI {dpi}: blank status or caption edge").into());
+                }
+            }
             self.verify_pointer_box(out, dpi, scale, y)?;
         }
         Ok(())

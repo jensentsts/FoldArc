@@ -336,7 +336,10 @@ impl Registration {
         let hidden = Hidden::new()?;
         let second = Self::register(hidden.0)?;
         for (source, target, movable) in [(self, &second, false), (&second, self, true)] {
-            let point = POINTL { x: -720, y: 150 };
+            let point = POINTL {
+                x: -40_720,
+                y: -1_150,
+            };
             let keys = MODIFIERKEYS_FLAGS(4);
             let allowed = if movable {
                 DROPEFFECT_COPY | DROPEFFECT_MOVE
@@ -358,7 +361,7 @@ impl Registration {
             let packets = drain(target.0.0);
             if packets.len() != 1
                 || packets[0].keys != if movable { 4 } else { 8 }
-                || (packets[0].x, packets[0].y) != (-720, 150)
+                || (packets[0].x, packets[0].y) != (point.x, point.y)
             {
                 return Err("跨窗口拖放次数、坐标或复制权限不匹配".into());
             }
@@ -386,12 +389,12 @@ impl Registration {
         }
         let allowed = DROPEFFECT_COPY | DROPEFFECT_MOVE;
         let mut effect = allowed;
-        let start = POINTL { x: 0, y: 0 };
+        let start = POINTL { x: -1640, y: -80 };
         unsafe {
             source
                 .1
                 .DragEnter(&data, MODIFIERKEYS_FLAGS(1), start, &mut effect)?;
-            if hover(hidden.0) != Some((0, 0)) || effect != DROPEFFECT_COPY {
+            if hover(hidden.0) != Some((start.x, start.y)) || effect != DROPEFFECT_COPY {
                 return Err("Source did not accept the OLE drag".into());
             }
             source.1.DragLeave()?;
@@ -400,7 +403,7 @@ impl Registration {
             return Err("Stale source drag state after leave".into());
         }
         use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
-        let scale = unsafe { (window.ui.api.window_dpi_scale)(window.ui.win) };
+        let scale = window.pointer_scale();
         let mut loc = Pixel {
             x: (pos.0 * scale).round() as i32,
             y: (pos.1 * scale).round() as i32,

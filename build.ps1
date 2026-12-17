@@ -33,6 +33,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $target 'release/foldarc-cli.exe') -Destination $output
     Copy-Item -LiteralPath $renderer -Destination (Join-Path $output 'core-ui.dll')
     Copy-Item -LiteralPath 'LICENSE','THIRD_PARTY.txt','README.md' -Destination $output
+    & "$PSScriptRoot/src/windows/shell/package.ps1" -Bin $output -Target $target
     Write-Output $output
 } finally {
     Pop-Location

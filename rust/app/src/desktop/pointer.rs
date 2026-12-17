@@ -173,6 +173,19 @@ impl Window {
         let scale = self.pointer_scale();
         (pt.x as f32 / scale, pt.y as f32 / scale)
     }
+    // Only OLE targets require a point inside the current client. Marquee
+    // and splitter capture must continue tracking outside the window.
+    fn drop_xy(&self, x: i32, y: i32) -> Option<(f32, f32)> {
+        let pos = self.local_xy(x, y);
+        let mut rc = windows_sys::Win32::Foundation::RECT::default();
+        let scale = self.pointer_scale();
+        (unsafe { GetClientRect(self.ui.hwnd, &mut rc) } != 0
+            && pos.0 >= 0.
+            && pos.1 >= 0.
+            && pos.0 < rc.right as f32 / scale
+            && pos.1 < rc.bottom as f32 / scale)
+            .then_some(pos)
+    }
     // During WM_DPICHANGED the renderer and the monitor can briefly disagree.
     // Use the scale of the currently rendered widgets for both hit testing and cards.
     pub(super) fn pointer_scale(&self) -> f32 {
@@ -397,7 +410,9 @@ impl Window {
                 SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
                 if msg.message == WM_LBUTTONDOWN {
                     SetCapture(self.ui.hwnd);
-                    self.pointer.resizing = Some((key, x.round() as i32, initial));
+                    if GetCapture() == self.ui.hwnd {
+                        self.pointer.resizing = Some((key, x.round() as i32, initial));
+                    }
                 }
             }
             return Ok(true);
@@ -488,6 +503,12 @@ impl Window {
         self.update_drop_hint()
     }
     fn drag_navigation(&mut self) -> Result<()> {
+        // Capture loss can be sent directly to WndProc between queued
+        // mouse messages, including when a monitor disappears.
+        if self.pointer.resizing.is_some() && unsafe { GetCapture() } != self.ui.hwnd {
+            self.pointer.resizing = None;
+            self.persist()?;
+        }
         self.root_tick();
         self.marquee_tick()?;
         let point = ole::hover(self.ui.hwnd);
@@ -500,7 +521,10 @@ impl Window {
             self.pointer.dwell = None;
             return self.clear_peek();
         };
-        let (x, y) = self.local_xy(px, py);
+        let Some((x, y)) = self.drop_xy(px, py) else {
+            self.pointer.dwell = None;
+            return self.clear_peek();
+        };
         let target = self.switch_target();
         if let Some(op) = Dwell::advance(&mut self.pointer.dwell, target, x, y, Instant::now()) {
             self.clear_peek()?;
@@ -554,7 +578,9 @@ impl Window {
             .map(|p| p.path.clone());
         self.clear_peek()?;
         let switched = self.pointer.dwell.take();
-        let (x, y) = self.local_xy(p.x, p.y);
+        let Some((x, y)) = self.drop_xy(p.x, p.y) else {
+            return Ok(());
+        };
         if self.modal_open()
             || self.busy
             || self.pending.is_some()

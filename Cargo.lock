@@ -450,7 +450,7 @@ checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
 name = "foldarc"
-version = "1.6.2-rust.9"
+version = "1.6.2-rust.10"
 dependencies = [
  "base64",
  "encoding_rs",
@@ -491,6 +491,26 @@ dependencies = [
  "tempfile",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "foldarc-winmenu"
+version = "1.6.2-rust.10"
+dependencies = [
+ "windows",
+ "windows-core",
+ "windows-sys",
+]
+
+[[package]]
+name = "foldarc-zippreview"
+version = "1.6.2-rust.10"
+dependencies = [
+ "libloading",
+ "tempfile",
+ "windows",
+ "windows-core",
+ "zip",
 ]
 
 [[package]]

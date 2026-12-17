@@ -28,6 +28,7 @@ mod prefs;
 mod providers;
 mod releases;
 mod shell;
+mod shell_actions;
 mod sidebar;
 mod smoke;
 mod virtual_list;
@@ -493,6 +494,12 @@ impl Window {
                         self.read_preview();
                     }
                 }
+                Answer::Packed => {
+                    // A shortcut starts its own process. Close only after all
+                    // outputs are published. Errors keep the normal window open.
+                    self.closed = true;
+                    return Ok(());
+                }
                 Answer::Explorer(open_defaults) => {
                     self.explorer_status()?;
                     if open_defaults && !self.quitting {
@@ -647,11 +654,27 @@ impl Window {
     fn run(&mut self, launch: Option<Command>) -> Result<()> {
         self.live = true;
         let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
-        if let Err(e) = self.monitor_history() {
-            self.notice(&format!("无法启动剪切板记录 · {e}"))?;
-        }
+        let quick_pack = launch.as_ref().is_some_and(|cmd| cmd.op == "shellPack");
         if let Some(cmd) = launch {
             self.dispatch(cmd)?;
+        }
+        if quick_pack {
+            // Avoid flashing a full workspace for short Explorer operations.
+            let start = std::time::Instant::now();
+            while self.pending.is_some() && start.elapsed() < std::time::Duration::from_millis(300)
+            {
+                self.receive()?;
+                if self.closed {
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(8));
+            }
+            if self.pending.is_some() {
+                self.show_progress("shellPack")?;
+            }
+        }
+        if !quick_pack && let Err(e) = self.monitor_history() {
+            self.notice(&format!("无法启动剪切板记录 · {e}"))?;
         }
         unsafe {
             let _drop_target = ole::Registration::register(self.ui.hwnd).ok();
@@ -766,6 +789,9 @@ pub fn run() -> Result<()> {
 }
 
 fn launch_request(mut args: Vec<OsString>) -> Option<Command> {
+    if args.first().is_some_and(|a| a == "--shell") {
+        return Some(shell_actions::request(&args[1..]));
+    }
     let pack = args.first().is_some_and(|a| a == "--pack");
     if pack {
         args.remove(0);

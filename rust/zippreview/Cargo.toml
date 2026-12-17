@@ -1,0 +1,21 @@
+[package]
+name = "foldarc-zippreview"
+version = "1.6.2-rust.10"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "foldarc_zippreview"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = {version="0.62",features=["Win32_UI_Shell_PropertiesSystem","Win32_UI_Controls","Win32_UI_HiDpi","Win32_Storage_FileSystem","Win32_Globalization","Win32_Foundation","Win32_System_Com","Win32_System_Ole","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_UI_Input_KeyboardAndMouse"]}
+
+[dev-dependencies]
+tempfile = "3"
+
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+libloading = "0.9"

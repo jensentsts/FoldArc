@@ -115,6 +115,7 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
 }
 
 pub enum Answer {
+    Packed,
     Explorer(bool),
     Update(Box<Frame>),
     Outbound(Vec<std::path::PathBuf>),
@@ -165,11 +166,23 @@ impl Workers {
                         _ => None,
                     };
                     let result = catch_unwind(AssertUnwindSafe(|| -> Result<Answer> {
-                        if matches!(cmd.op.as_str(), "updateMenu" | "updateAssociations") {
-                            let menu = cmd.op == "updateMenu";
-                            super::explorer::update(menu, cmd.id == 1, &cancel)?;
-                            return Ok(Answer::Explorer(!menu && cmd.id == 1));
+                        if matches!(
+                            cmd.op.as_str(),
+                            "updateMenu"
+                                | "updateAssociations"
+                                | "updateModern"
+                                | "updateZipPreview"
+                        ) {
+                            super::explorer::update(&cmd.op, cmd.id == 1, &cancel)?;
+                            return Ok(Answer::Explorer(
+                                cmd.op == "updateAssociations" && cmd.id == 1,
+                            ));
                         }
+                        if cmd.op == "shellPack" {
+                            super::shell_actions::pack_beside(&cmd.paths, &cmd.value, &cancel)?;
+                            return Ok(Answer::Packed);
+                        }
+                        let cmd = super::shell_actions::prepare(cmd, &cancel, address)?;
                         if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
                             let clicked = (cmd.op == "exportDrag").then_some(cmd.id);
                             return Ok(Answer::Outbound(state.outbound(clicked, &cancel)?));

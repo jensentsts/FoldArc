@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.6.2-rust.10",
+    "title": [
+      "资源管理器与跨屏拖放",
+      "Explorer and cross-display dragging",
+      "エクスプローラーと画面間のドラッグ"
+    ],
+    "summary": [
+      "在 Win11 新版菜单中操作压缩包，直接在资源管理器预览 ZIP。",
+      "Use the Windows 11 menu and preview ZIP contents in Explorer.",
+      "Windows 11 メニューとエクスプローラーの ZIP プレビューに対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "资源管理器",
+          "File Explorer",
+          "エクスプローラー"
+        ],
+        "body": [
+          "在「压缩与解压」中分别启用新版菜单和 ZIP 预览。每项的注册状态显示在对应的操作旁。",
+          "Enable the Windows 11 menu and ZIP preview separately in Compression. Each row shows its own status.",
+          "圧縮設定で新しいメニューと ZIP プレビューを個別に有効化できます。登録状態を各項目の横に表示します。"
+        ]
+      },
+      {
+        "topic": [
+          "跨屏拖放",
+          "Drag and drop",
+          "ドラッグ操作"
+        ],
+        "body": [
+          "跨屏切换显示比例时，拖放提示、落点与窗口内容使用同一缩放比例。",
+          "Drop hints, targets and window content use the same scale when moving between displays.",
+          "画面を移動したときにドロップ先とヒントがウィンドウと同じ倍率に切り替わります。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.9",
     "title": [
       "缩放、拖放与任务进度",

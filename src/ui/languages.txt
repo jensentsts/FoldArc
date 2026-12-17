@@ -313,6 +313,10 @@ Win11 新版菜单 · 可在「自定义菜单」调整位置|Windows 11 menu ·
 经典右键菜单|Classic menu|従来のメニュー
 未启用|Off|無効
 已注册|Registered|登録済み
+已加入打开方式|Added to Open with|「プログラムから開く」に追加済み
+注册并打开默认应用|Register and open Default apps|登録して既定のアプリを開く
+待修复|Repair needed|修復が必要です
+注册冲突或不可读|Registration conflict or unreadable|登録の競合または読み取りエラー
 待更新|Update available|更新あり
 其他副本|Another copy|別のコピー
 未能确认|Unknown|不明
@@ -934,3 +938,4 @@ PCB 走线与原理图连线|PCB tracks and schematic wiring|基板配線と回�
 文件正在使用|File in use|ファイルは使用中です
 磁盘空间不足|Not enough disk space|ディスクの空き容量が足りません
 正在更新文件关联…|Updating file associations…|ファイルの関連付けを更新中…
+正在更新 ZIP 预览…|Updating ZIP preview…|ZIP プレビューを更新中…
