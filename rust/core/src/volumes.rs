@@ -120,7 +120,7 @@ fn private(base: &Path) -> Result<(TempDir, PathBuf)> {
     let file = dir.path().join(base.file_name().ok_or("无效文件名")?);
     Ok((dir, file))
 }
-pub(crate) fn open(base: &Path, password: &str, cancel: &Cancel) -> Result<Catalog> {
+pub(crate) fn open(base: &Path, password: &str, cancel: &Cancel, viewer: bool) -> Result<Catalog> {
     let files = members(base, cancel)?;
     let count = files.len();
     if count == 0 {
@@ -169,7 +169,7 @@ pub(crate) fn open(base: &Path, password: &str, cancel: &Cancel) -> Result<Catal
         sources,
     };
     backing.unchanged()?;
-    let mut result = Catalog::open(&backing.file, password, cancel)?;
+    let mut result = Catalog::load(&backing.file, password, cancel, viewer)?;
     result.location = part(base, 1);
     result.volumes = Some(backing);
     Ok(result)

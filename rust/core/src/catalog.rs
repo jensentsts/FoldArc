@@ -116,6 +116,7 @@ pub struct Info {
 
 #[derive(Debug)]
 pub struct Catalog {
+    mount_only: bool,
     pub(crate) volumes: Option<crate::volumes::Backing>,
     pub location: PathBuf,
     pub format: Format,
@@ -166,13 +167,27 @@ impl Catalog {
             .as_ref()
             .map_or(self.location.as_path(), |v| v.file.as_path())
     }
+    /// Only the desktop viewer can represent a UDF-only disk without an archive listing.
+    pub fn open_for_view(path: &Path, password: &str, cancel: &Cancel) -> Result<Self> {
+        Self::load(path, password, cancel, true)
+    }
+    pub fn mount_only(&self) -> bool {
+        self.mount_only
+    }
+    /// Keep this catalog alive until ejection. A split image uses its private backing file.
+    pub fn iso_path(&self) -> Option<&Path> {
+        (self.format == Format::Iso).then(|| self.stream_path())
+    }
     pub fn open(path: &Path, password: &str, cancel: &Cancel) -> Result<Self> {
+        Self::load(path, password, cancel, false)
+    }
+    pub(crate) fn load(path: &Path, password: &str, cancel: &Cancel, viewer: bool) -> Result<Self> {
         cancel.check()?;
         let location = std::path::absolute(path)?;
         if let Some(base) = crate::volumes::base(&location)
             && location.is_file()
         {
-            return crate::volumes::open(&base, password, cancel);
+            return crate::volumes::open(&base, password, cancel, viewer);
         }
         let stamp = Stamp::read(&location)?;
         let format = if location.is_dir() {
@@ -213,7 +228,16 @@ impl Catalog {
                 )?;
             }
         } else {
-            archive::scan(&mut builder, &location, format, password, cancel)?;
+            if let Err(e) = archive::scan(&mut builder, &location, format, password, cancel) {
+                if !viewer
+                    || format != Format::Iso
+                    || !crate::containers::udf_only(&location, cancel)?
+                {
+                    return Err(e);
+                }
+                builder = Builder::new(location.clone(), format, stamp);
+                builder.data.mount_only = true;
+            }
             if Stamp::read(&location)? != stamp {
                 return Err("读取期间文件已更改，请刷新".into());
             }
@@ -415,6 +439,7 @@ impl Builder {
     pub(crate) fn new(location: PathBuf, format: Format, stamp: Stamp) -> Self {
         Self {
             data: Catalog {
+                mount_only: false,
                 volumes: None,
                 location,
                 format,

@@ -3,8 +3,7 @@ use foldarc_core::{
     catalog::{Cancel, Result},
     pack::{Draft, Save},
 };
-use std::{ffi::OsString, os::windows::ffi::OsStrExt, path::PathBuf};
-use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+use std::{ffi::OsString, path::PathBuf};
 
 pub(super) fn request(args: &[OsString]) -> Command {
     let Some((verb, files)) = args.split_first() else {
@@ -39,41 +38,6 @@ pub(super) fn request(args: &[OsString]) -> Command {
         },
         _ => Command::new("invalidShell"),
     }
-}
-
-pub(super) fn prepare(mut cmd: Command, cancel: &Cancel, owner: usize) -> Result<Command> {
-    match cmd.op.as_str() {
-        "invalidShell" => return Err("右键菜单操作或所选文件无效".into()),
-        "shellMount" => {
-            cancel.check()?;
-            let path = cmd.paths.first().ok_or("请选择镜像")?;
-            if !path
-                .extension()
-                .is_some_and(|v| v.eq_ignore_ascii_case("iso"))
-                || !path.symlink_metadata()?.is_file()
-            {
-                return Err("挂载需要完整的 ISO 文件，请先合并分卷".into());
-            }
-            let name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
-            let rc = unsafe {
-                ShellExecuteW(
-                    owner as _,
-                    windows_sys::core::w!("mount"),
-                    name.as_ptr(),
-                    std::ptr::null(),
-                    std::ptr::null(),
-                    SW_SHOWNORMAL,
-                )
-            };
-            if rc as isize <= 32 {
-                return Err("Windows 无法挂载该镜像".into());
-            }
-        }
-        _ => return Ok(cmd),
-    }
-    cmd.op = "open".into();
-    cmd.value.clear();
-    Ok(cmd)
 }
 
 pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Result<PathBuf> {

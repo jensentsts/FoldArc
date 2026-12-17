@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.6.2-rust.11",
+    "title": [
+      "镜像挂载与资源管理器",
+      "Disk images and Explorer",
+      "ディスクイメージとエクスプローラー"
+    ],
+    "summary": [
+      "挂载和弹出 ISO，切换 ZIP 预览，修正不同缩放比例下的拖放落点。",
+      "Mount and eject ISOs, switch ZIP previews and drag between display scales.",
+      "ISO のマウントと取り出し、ZIP プレビューの切り替え、画面間のドラッグに対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "ISO 镜像",
+          "ISO images",
+          "ISO イメージ"
+        ],
+        "body": [
+          "在压缩包工具栏只读挂载 ISO，使用完毕后直接弹出。",
+          "Mount ISO images read-only from the archive toolbar and eject them when finished.",
+          "アーカイブのツールバーで ISO を読み取り専用でマウントし、使用後に取り出せます。"
+        ]
+      },
+      {
+        "topic": [
+          "ZIP 预览",
+          "ZIP preview",
+          "ZIP プレビュー"
+        ],
+        "body": [
+          "可从正式版切换到 Rust 版预览，移除时恢复仍可用的正式版组件。",
+          "Switch from the stable preview handler to Rust. Removing it restores the stable handler if still available.",
+          "正式版から Rust 版に切り替え、解除時に利用可能な正式版に戻せます。"
+        ]
+      },
+      {
+        "topic": [
+          "拖放",
+          "Drag and drop",
+          "ドラッグ操作"
+        ],
+        "body": [
+          "跨窗口拖动时按落点所在窗口的缩放比例更新提示与目标。",
+          "Drop hints and destinations use the target window’s scale.",
+          "ドロップ先ウィンドウの表示倍率に合わせてヒントと位置を更新します。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.10",
     "title": [
       "资源管理器与跨屏拖放",

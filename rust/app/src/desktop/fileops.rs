@@ -640,7 +640,23 @@ fn bind_menu(hwnd: HWND, paths: &[PathBuf], background: bool) -> Result<IContext
             folder.CreateViewObject(hwnd)?
         } else {
             let items = paths.iter().map(|p| item(p)).collect::<Result<Vec<_>>>()?;
-            array(&items)?.BindToHandler(None, &BHID_SFUIObject)?
+            match array(&items)?.BindToHandler(None, &BHID_SFUIObject) {
+                Ok(menu) => menu,
+                Err(_) => {
+                    // The shell item array handler may be unavailable in a
+                    // service session. Bind children of the same parent directly.
+                    let ids = items
+                        .iter()
+                        .map(|it| SHGetIDListFromObject(it).map(Id))
+                        .collect::<windows::core::Result<Vec<_>>>()?;
+                    let parent: IShellFolder = SHBindToParent(ids[0].0, None)?;
+                    let children = ids
+                        .iter()
+                        .map(|id| ILFindLastID(id.0).cast_const())
+                        .collect::<Vec<_>>();
+                    parent.GetUIObjectOf(hwnd, &children, None)?
+                }
+            }
         };
         Ok(menu)
     }
@@ -718,14 +734,35 @@ fn explorer_binds_native_menus_without_invocation() -> Result<()> {
         (vec![root], true),
         (vec![drive], false),
     ] {
-        let menu = bind_menu(HWND::default(), &paths, background)?;
-        unsafe {
-            let popup = CreatePopupMenu()?;
-            let status = menu.QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
-            let count = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(popup));
-            let _ = DestroyMenu(popup);
-            status.ok()?;
-            assert!(count > 0, "empty menu {paths:?}");
+        // A Windows service session has no Explorer desktop. Still exercise
+        // every real IShellItem and COM array, including the drive and selection.
+        let items = paths.iter().map(|p| item(p)).collect::<Result<Vec<_>>>()?;
+        assert_eq!(unsafe { array(&items)?.GetCount()? } as usize, paths.len());
+        let query = || -> Result<()> {
+            let menu = bind_menu(HWND::default(), &paths, background)?;
+            unsafe {
+                let popup = CreatePopupMenu()?;
+                let status = menu.QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
+                let count = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(popup));
+                let _ = DestroyMenu(popup);
+                status.ok()?;
+                if count <= 0 {
+                    return Err("Explorer menu is empty".into());
+                }
+            }
+            Ok(())
+        };
+        if let Err(err) = query() {
+            if super::ole::window_station_visible()
+                && !unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetShellWindow() }
+                    .is_null()
+            {
+                return Err(format!(
+                    "native context menu {paths:?}, background={background}: {err}"
+                )
+                .into());
+            }
+            eprintln!("No Explorer desktop for {paths:?}, background={background}: {err}");
         }
     }
     Ok(())

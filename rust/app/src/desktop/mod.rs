@@ -19,6 +19,7 @@ mod forms;
 mod history;
 mod host;
 mod icons;
+mod iso;
 mod layout;
 mod menus;
 mod ole;
@@ -305,6 +306,8 @@ impl Window {
                 | "test"
                 | "extract"
                 | "smart"
+                | "mount"
+                | "eject"
                 | "refresh"
                 | "branch"
         ) || location_changed;
@@ -421,7 +424,10 @@ impl Window {
     fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
         cmd.reveal_output = self.live
             && self.cfg["Reveal"] == true
-            && matches!(cmd.op.as_str(), "smart" | "extract");
+            && matches!(
+                cmd.op.as_str(),
+                "smart" | "extract" | "mount" | "shellMount"
+            );
         self.attach_providers(&mut cmd);
         let op = cmd.op.clone();
         let retry = matches!(
@@ -521,6 +527,16 @@ impl Window {
                 }
                 Answer::Error(e) => {
                     self.queued = None;
+                    if matches!(
+                        pending.op.as_str(),
+                        "updateModern"
+                            | "updateMenu"
+                            | "updateAssociations"
+                            | "updateZipPreview"
+                            | "switchZipPreview"
+                    ) {
+                        self.explorer_status()?;
+                    }
                     let why = e.to_ascii_lowercase();
                     if let Some(next) = pending.retry
                         && pending.cancel.check().is_ok()
@@ -783,6 +799,15 @@ pub fn run() -> Result<()> {
     if args.first().is_some_and(|a| a == "--check-ui") {
         let out = PathBuf::from(args.get(1).ok_or("需要空白测试目录")?);
         return smoke::check(&out);
+    }
+    if let [arg] = args.as_slice()
+        && let Some((op, on)) = arg.to_str().and_then(explorer::registration)
+    {
+        if let Err(e) = explorer::update(op, on, &Cancel::default()) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
     let mut app = Window::new(shell::system_dark())?;
     app.run(launch_request(args))

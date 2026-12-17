@@ -118,9 +118,14 @@ impl Window {
         }
         zone(Action::Default, self.bounds(c"files"))
     }
-    pub(super) fn route_drop(&mut self, p: ole::Packet, preview: Option<PathBuf>) -> Result<()> {
+    pub(super) fn route_drop(
+        &mut self,
+        p: ole::Packet,
+        pos: (f32, f32),
+        preview: Option<PathBuf>,
+    ) -> Result<()> {
         let dst = self.destination(
-            self.local_xy(p.x, p.y),
+            pos,
             preview.as_deref(),
             &p.paths,
             p.keys,
@@ -305,18 +310,61 @@ impl Window {
             });
         self.show_hint(hint)
     }
+    pub(in crate::desktop) fn hint_at(&self, pos: (f32, f32)) -> bool {
+        self.pointer
+            .hint
+            .as_ref()
+            .is_some_and(|hint| hint.point == (pos.0.round() as i32, pos.1.round() as i32))
+    }
+    pub(in crate::desktop) fn verify_hint_state(
+        &self,
+        pos: (f32, f32),
+        paths: &[PathBuf],
+        keys: u32,
+    ) -> bool {
+        let expected = self.hint(pos, paths, keys, None);
+        let badge = self.bounds(c"dropHint");
+        !expected.blocked
+            && self.pointer.hint.as_ref() == Some(&expected)
+            && badge.l >= 0.
+            && badge.t >= 0.
+            && badge.r <= self.width as f32 + 1.
+            && badge.b <= self.height as f32 + 1.
+            && unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(c"dropHint")) != 0 }
+    }
+    pub(in crate::desktop) fn drag_hint_visible(&self) -> bool {
+        self.pointer.hint.is_some()
+            || unsafe {
+                (self.ui.api.debug_widget_is_visible)(self.ui.find(c"dropHint")) != 0
+                    || (self.ui.api.debug_widget_is_visible)(self.ui.find(c"dropMark")) != 0
+            }
+    }
     pub(in crate::desktop) fn verify_scaled_hover(
         &mut self,
         out: &Path,
         dpi: usize,
         pos: (f32, f32),
     ) -> Result<()> {
-        let paths = [PathBuf::from(self.get("target")).join("Notes.txt")];
+        let dir = PathBuf::from(self.get("target"));
+        let paths = [dir.join("Notes.txt")];
+        let expected = dir.join("设计稿");
+        let copied = expected.join("Notes.txt");
+        if copied.try_exists()? {
+            return Err("Existing DPI test destination".into());
+        }
         let target = ole::Registration::register(self.ui.hwnd)?;
         target.cross_window(self, pos, &paths, out, Some(dpi))?;
-        if self.pointer.hint.is_some() {
-            return Err(format!("Drag hint survived leave at DPI {dpi}").into());
+        if self.drag_hint_visible() {
+            return Err(format!("Drag hint survived drop at DPI {dpi}").into());
         }
+        if Path::new(self.get("target")) != expected
+            || std::fs::read(&copied)? != std::fs::read(&paths[0])?
+        {
+            return Err(format!("Incorrect copy destination or content at DPI {dpi}").into());
+        }
+        std::fs::remove_file(copied)?;
+        self.click(c"parent", true)?;
+        self.ui.paint();
         Ok(())
     }
     pub(in crate::desktop) fn verify_drop_hint(

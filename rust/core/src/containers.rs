@@ -280,6 +280,21 @@ fn read<const N: usize>(file: &mut File, offset: u64) -> io::Result<[u8; N]> {
     file.read_exact(&mut buf)?;
     Ok(buf)
 }
+pub(crate) fn udf_only(path: &Path, cancel: &Cancel) -> Result<bool> {
+    let mut file = File::open(path)?;
+    let mut udf = false;
+    for sector in 16..128.min(file.metadata()?.len() / 2048) {
+        cancel.check()?;
+        let v = read::<2048>(&mut file, sector * 2048)?;
+        match &v[1..6] {
+            b"NSR02" | b"NSR03" => udf = true,
+            b"CD001" if matches!(v[0], 1 | 2) => return Ok(false),
+            _ => {}
+        }
+    }
+    Ok(udf)
+}
+
 fn u32le(bytes: &[u8]) -> u64 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as u64
 }

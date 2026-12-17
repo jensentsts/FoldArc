@@ -23,6 +23,10 @@ use windows_sys::Win32::{
 };
 pub struct Packet {
     pub paths: Vec<PathBuf>,
+    // Freeze client coordinates before a delayed IDataObject can pump
+    // WM_MOVE or WM_DPICHANGED. Keep POINTL intact for Shell and diagnostics.
+    pub client: Option<(i32, i32, u32)>,
+    pub session: u64,
     pub x: i32,
     pub y: i32,
     pub keys: u32,
@@ -32,6 +36,7 @@ pub struct Packet {
 const DRAG_TIMER: usize = 0xFA34;
 thread_local! {
     static QUEUE: RefCell<Vec<Packet>> = const { RefCell::new(Vec::new()) };
+    static SESSION: Cell<u64> = const { Cell::new(0) };
     static KEYS: Cell<u32> = const { Cell::new(0) };
     static SOURCES: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
     static HOVER: Cell<Option<(RawWindow, i32, i32)>> = const { Cell::new(None) };
@@ -75,11 +80,20 @@ fn local_origin(hwnd: RawWindow) -> Option<String> {
             .map(|(_, p)| p.clone())
     })
 }
-fn track(hwnd: RawWindow, pt: &POINTL) {
+pub(super) fn session() -> u64 {
+    SESSION.get()
+}
+fn track(hwnd: RawWindow, pt: &POINTL, keys: u32) {
+    let changed = KEYS.replace(keys) != keys;
     let old = HOVER.replace(Some((hwnd, pt.x, pt.y)));
     if old.is_none_or(|(h, _, _)| h != hwnd) {
         unsafe {
             SetTimer(hwnd, DRAG_TIMER, 32, Some(tick));
+            PostMessageW(hwnd, super::worker::WAKE, 0, 0);
+        }
+    } else if changed {
+        // A modifier can change without any mouse movement.
+        unsafe {
             PostMessageW(hwnd, super::worker::WAKE, 0, 0);
         }
     }
@@ -162,6 +176,11 @@ impl IDropTarget_Impl for Target_Impl {
         pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> WinResult<()> {
+        // Leave and re-entry can both occur before the UI gets a tick.
+        if let Some((old, _, _)) = HOVER.get() {
+            stop(old);
+        }
+        SESSION.set(session().wrapping_add(1));
         let obj = data.ok()?;
         unsafe {
             if effect.is_null() {
@@ -208,8 +227,11 @@ impl IDropTarget_Impl for Target_Impl {
             return Err(E_INVALIDARG.into());
         }
         if self.can_copy.get() {
-            KEYS.set(if self.can_move.get() { keys.0 } else { 8 });
-            track(self.hwnd.0, pt);
+            track(
+                self.hwnd.0,
+                pt,
+                if self.can_move.get() { keys.0 } else { 8 },
+            );
         }
         unsafe {
             *effect = if self.can_copy.get() {
@@ -243,6 +265,19 @@ impl IDropTarget_Impl for Target_Impl {
         if effect.is_null() {
             return Err(E_INVALIDARG.into());
         }
+        let session = session();
+        let mut pixel = windows_sys::Win32::Foundation::POINT { x: pt.x, y: pt.y };
+        let client = unsafe {
+            (windows_sys::Win32::Graphics::Gdi::ScreenToClient(self.hwnd.0, &mut pixel) != 0).then(
+                || {
+                    (
+                        pixel.x,
+                        pixel.y,
+                        windows_sys::Win32::UI::HiDpi::GetDpiForWindow(self.hwnd.0),
+                    )
+                },
+            )
+        };
         stop(self.hwnd.0);
         let obj = data.ok()?;
         unsafe {
@@ -252,6 +287,8 @@ impl IDropTarget_Impl for Target_Impl {
             {
                 let packet = Packet {
                     paths,
+                    session,
+                    client,
                     x: pt.x,
                     y: pt.y,
                     // A read-only export or clipboard snapshot may only be copied,
@@ -276,9 +313,13 @@ impl IDropTarget_Impl for Target_Impl {
         Ok(())
     }
 }
+mod monitors;
 struct Hidden(RawWindow);
 impl Hidden {
     fn new() -> Result<Self> {
+        Self::at(0, 0)
+    }
+    fn at(x: i32, y: i32) -> Result<Self> {
         use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WS_POPUP};
         let hwnd = unsafe {
             CreateWindowExW(
@@ -286,8 +327,8 @@ impl Hidden {
                 windows_sys::core::w!("STATIC"),
                 std::ptr::null(),
                 WS_POPUP,
-                0,
-                0,
+                x,
+                y,
                 1,
                 1,
                 std::ptr::null_mut(),
@@ -365,6 +406,14 @@ impl Registration {
             {
                 return Err("跨窗口拖放次数、坐标或复制权限不匹配".into());
             }
+            let mut origin = windows_sys::Win32::Foundation::POINT::default();
+            if unsafe { windows_sys::Win32::Graphics::Gdi::ClientToScreen(target.0.0, &mut origin) }
+                == 0
+                || packets[0].client.map(|(x, y, _)| (x, y))
+                    != Some((point.x - origin.x, point.y - origin.y))
+            {
+                return Err("Signed client coordinates were truncated".into());
+            }
             verify_paths(&packets[0].paths, &paths)?;
         }
         Ok(())
@@ -380,16 +429,22 @@ impl Registration {
         out: &std::path::Path,
         dpi: Option<usize>,
     ) -> Result<()> {
-        let hidden = Hidden::new()?;
+        let hidden = monitors::source(window.ui.hwnd)?;
         let source = Self::register(hidden.0)?;
         let data = fileops::data(paths)?;
         let source_dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hidden.0) };
-        if !drag_image(&data, paths, window.dark, source_dpi, false) {
-            return Err("Shell drag image initialization failed".into());
-        }
+        let attached = drag_image(&data, paths, window.dark, source_dpi, false)?;
         let allowed = DROPEFFECT_COPY | DROPEFFECT_MOVE;
         let mut effect = allowed;
-        let start = POINTL { x: -1640, y: -80 };
+        use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
+        let mut origin = Pixel::default();
+        if unsafe { ClientToScreen(hidden.0, &mut origin) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let start = POINTL {
+            x: origin.x,
+            y: origin.y,
+        };
         unsafe {
             source
                 .1
@@ -402,7 +457,6 @@ impl Registration {
         if hover(hidden.0).is_some() || queued(hidden.0) || KEYS.get() != 0 {
             return Err("Stale source drag state after leave".into());
         }
-        use windows_sys::Win32::{Foundation::POINT as Pixel, Graphics::Gdi::ClientToScreen};
         let scale = window.pointer_scale();
         let mut loc = Pixel {
             x: (pos.0 * scale).round() as i32,
@@ -438,7 +492,7 @@ impl Registration {
                 None => window.shot(out, stem)?,
             }
             if !window.bounds(c"dropMark").inside(pos.0, pos.1)
-                || window.bounds(c"dropHint").r < 90.
+                || !window.verify_hint_state(pos, paths, keys)
                 || KEYS.get() != keys
                 || effect != DROPEFFECT_COPY
                 || hover(window.ui.hwnd) != Some((pt.x, pt.y))
@@ -446,6 +500,9 @@ impl Registration {
             {
                 return Err(format!("Drag target mismatch {keys} at DPI {dpi:?}").into());
             }
+        }
+        if dpi == Some(144) {
+            monitors::stationary(window, pt)?;
         }
         if dpi.is_some() {
             unsafe {
@@ -459,14 +516,45 @@ impl Registration {
             {
                 return Err("Stale destination after DragLeave".into());
             }
-            return Ok(());
+            if window.drag_hint_visible() {
+                return Err("Stale hint after leave".into());
+            }
+            // Re-enter and release without waiting for a frame, as in a fast
+            // cross-window drop. The release point, not the last hover, wins.
+            effect = allowed;
+            unsafe {
+                self.1.DragEnter(
+                    &data,
+                    MODIFIERKEYS_FLAGS(1),
+                    POINTL {
+                        x: pt.x,
+                        y: pt.y + 72,
+                    },
+                    &mut effect,
+                )?;
+            }
         }
         effect = allowed;
         unsafe {
             self.1.Drop(&data, MODIFIERKEYS_FLAGS(8), pt, &mut effect)?;
         }
-        window.wait_ready()?;
-        if effect != DROPEFFECT_COPY || hover(window.ui.hwnd).is_some() || queued(hidden.0) {
+        if dpi == Some(96)
+            && unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+                    windows_sys::Win32::UI::WindowsAndMessaging::SM_CMONITORS,
+                )
+            } == 1
+        {
+            monitors::delayed_dispatch(window)?;
+        } else {
+            window.wait_ready()?;
+        }
+        monitors::record(out, hidden.0, window.ui.hwnd, start, pt, scale, attached)?;
+        if effect != DROPEFFECT_COPY
+            || hover(window.ui.hwnd).is_some()
+            || queued(hidden.0)
+            || queued(window.ui.hwnd)
+        {
             return Err("Stale destination after Drop".into());
         }
         Ok(())
@@ -507,10 +595,45 @@ impl Drop for Registration {
         }
     }
 }
+pub(super) fn window_station_visible() -> bool {
+    use windows_sys::Win32::{
+        System::StationsAndDesktops::*, UI::WindowsAndMessaging::WSF_VISIBLE,
+    };
+    let mut flags = USEROBJECTFLAGS::default();
+    unsafe {
+        GetUserObjectInformationW(
+            GetProcessWindowStation(),
+            UOI_FLAGS,
+            (&raw mut flags).cast(),
+            size_of::<USEROBJECTFLAGS>() as u32,
+            std::ptr::null_mut(),
+        ) == 0
+            || flags.dwFlags & WSF_VISIBLE as u32 != 0
+    }
+}
+
+// GDI rendering is mandatory everywhere. Only Shell's optional decoration
+// may be unavailable on a service station or when full-window drag is off.
+fn shell_image_required() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let mut full = 0i32;
+    window_station_visible()
+        && unsafe {
+            SystemParametersInfoW(SPI_GETDRAGFULLWINDOWS, 0, (&raw mut full).cast(), 0) == 0
+                || full != 0
+        }
+}
+
 // Attach the same compact filename and count card as the original UI.
 // Once initialized, Windows owns the bitmap and tracks the pointer, even
 // over a different application's window. There is no per-move raster work.
-fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folder: bool) -> bool {
+fn drag_image(
+    data: &IDataObject,
+    paths: &[PathBuf],
+    dark: bool,
+    dpi: u32,
+    folder: bool,
+) -> Result<bool> {
     use std::ptr::null_mut;
     use windows::Win32::{
         Foundation::{COLORREF, SIZE},
@@ -518,7 +641,7 @@ fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folde
     };
     use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
     let Some(name) = paths.first().and_then(|p| p.file_name()) else {
-        return false;
+        return Err("Missing drag filename".into());
     };
     let scale = |v: i32| (v * dpi.clamp(96, 384) as i32 + 48) / 96;
     let (width, height) = (scale(232), scale(56));
@@ -535,16 +658,9 @@ fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folde
         ..Default::default()
     };
     unsafe {
-        let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(
-            &CLSID_DragDropHelper,
-            None,
-            CLSCTX_INPROC_SERVER,
-        ) else {
-            return false;
-        };
         let dc = CreateCompatibleDC(null_mut());
         if dc.is_null() {
-            return false;
+            return Err("Unable to render Shell drag bitmap".into());
         }
         let mut bits = null_mut();
         let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
@@ -553,13 +669,13 @@ fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folde
                 DeleteObject(bmp);
             }
             DeleteDC(dc);
-            return false;
+            return Err("Unable to render Shell drag bitmap".into());
         }
         let old = SelectObject(dc, bmp);
         if old.is_null() || old as isize == -1 {
             DeleteObject(bmp);
             DeleteDC(dc);
-            return false;
+            return Err("Unable to render Shell drag bitmap".into());
         }
         {
             let pix = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
@@ -659,11 +775,20 @@ fn drag_image(data: &IDataObject, paths: &[PathBuf], dark: bool, dpi: u32, folde
             hbmpDragImage: HBITMAP(bmp),
             crColorKey: COLORREF(u32::MAX),
         };
-        let transferred = helper.InitializeFromBitmap(&image, data).is_ok();
-        if !transferred {
+        let attached = CoCreateInstance::<_, IDragSourceHelper>(
+            &CLSID_DragDropHelper,
+            None,
+            CLSCTX_INPROC_SERVER,
+        )
+        .and_then(|helper| helper.InitializeFromBitmap(&image, data));
+        if let Err(e) = attached {
             DeleteObject(bmp);
+            if shell_image_required() {
+                return Err(format!("Shell drag image at {dpi} DPI: {e}").into());
+            }
+            return Ok(false);
         }
-        transferred
+        Ok(true)
     }
 }
 pub(super) fn start(window: &mut Window, paths: &[PathBuf], read_only: bool) -> Result<()> {
@@ -678,7 +803,7 @@ pub(super) fn start(window: &mut Window, paths: &[PathBuf], read_only: bool) -> 
                 })
         })
     });
-    drag_image(&data, paths, window.dark, dpi, folder);
+    let _ = drag_image(&data, paths, window.dark, dpi, folder);
     let effects = if read_only {
         DROPEFFECT_COPY
     } else {
@@ -714,7 +839,8 @@ mod tests {
         assert!(verify_paths(&paths, &[paths[1].clone(), paths[0].clone()]).is_err());
         for (n, dpi) in [(1, 96), (2, 144), (2, 192)] {
             let data = fileops::data(&paths[..n])?;
-            assert!(drag_image(&data, &paths[..n], n == 2, dpi, false));
+            let attached = drag_image(&data, &paths[..n], n == 2, dpi, false)?;
+            assert!(attached || !shell_image_required());
             verify_paths(&collect(&data, 65536)?, &paths[..n])?;
         }
         Ok(())

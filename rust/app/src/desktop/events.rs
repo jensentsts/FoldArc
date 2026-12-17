@@ -25,6 +25,15 @@ thread_local! {
 pub fn pop() -> Option<Event> {
     QUEUE.with_borrow_mut(VecDeque::pop_front)
 }
+pub(super) fn take_resize() -> Option<(i32, i32)> {
+    QUEUE.with_borrow_mut(|q| {
+        let &Event::Resize(w, h) = q.front()? else {
+            return None;
+        };
+        q.pop_front();
+        Some((w, h))
+    })
+}
 fn push(event: Event) {
     QUEUE.with_borrow_mut(|q| match (event, q.back_mut()) {
         (Event::Resize(w, h), Some(Event::Resize(prev, prev_h))) => (*prev, *prev_h) = (w, h),

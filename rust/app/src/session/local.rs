@@ -5,7 +5,7 @@ use std::io::Write;
 impl Book {
     pub(super) fn reload(&mut self, focus: &[String], cancel: &Cancel) -> Result<()> {
         let path = self.index.relative(self.dir);
-        let next = Catalog::open(&self.index.location, &self.password, cancel)?;
+        let next = Catalog::open_for_view(&self.index.location, &self.password, cancel)?;
         if (self.index.format == Format::Folder) != (next.format == Format::Folder) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::NotADirectory,

@@ -152,6 +152,7 @@ impl Workers {
             .name("workspace".into())
             .spawn(move || {
                 let mut state = Session::default();
+                let mut discs = super::iso::Discs::default();
                 let mut files = super::fileops::Files::default();
                 let apartment = super::fileops::Apartment::new();
                 let mut roots = Vec::new();
@@ -172,6 +173,7 @@ impl Workers {
                                 | "updateAssociations"
                                 | "updateModern"
                                 | "updateZipPreview"
+                                | "switchZipPreview"
                         ) {
                             super::explorer::update(&cmd.op, cmd.id == 1, &cancel)?;
                             return Ok(Answer::Explorer(
@@ -182,7 +184,9 @@ impl Workers {
                             super::shell_actions::pack_beside(&cmd.paths, &cmd.value, &cancel)?;
                             return Ok(Answer::Packed);
                         }
-                        let cmd = super::shell_actions::prepare(cmd, &cancel, address)?;
+                        if cmd.op == "invalidShell" {
+                            return Err("右键菜单操作或所选文件无效".into());
+                        }
                         if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
                             let clicked = (cmd.op == "exportDrag").then_some(cmd.id);
                             return Ok(Answer::Outbound(state.outbound(clicked, &cancel)?));
@@ -196,7 +200,12 @@ impl Workers {
                             return Err(e.to_string().into());
                         }
                         let viewport = cmd.op == "viewport";
-                        files.run(address, &mut state, cmd, &cancel)?;
+                        if matches!(cmd.op.as_str(), "mount" | "eject" | "shellMount") {
+                            discs.run(&mut state, cmd, &cancel)?;
+                            roots = shell::locations();
+                        } else {
+                            files.run(address, &mut state, cmd, &cancel)?;
+                        }
                         let mut frame = if viewport {
                             state.viewport_frame()
                         } else {
@@ -205,6 +214,7 @@ impl Workers {
                         super::layout::decorate(&mut frame.view);
                         if !viewport {
                             state.preview_summary(&mut frame.view);
+                            discs.decorate(&state, &mut frame.view);
                         }
                         Ok(Answer::Update(Box::new(frame)))
                     }));

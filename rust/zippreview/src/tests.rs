@@ -124,3 +124,87 @@ fn exercise(create: Create, idle: Idle) -> Result<()> {
     }
     Ok(())
 }
+
+// Registration is always controlled by the caller. This probe never changes
+// the system association and never uses process-local pointers in a remote tree.
+#[test]
+#[ignore = "requires Explorer ZIP preview registration for the current user"]
+fn registered_preview() -> Result<()> {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("目录 归档.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for name in ["资料/设计图.txt", "资料/其他.md", "../escape"] {
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+    }
+    drop(z.finish().unwrap());
+    let path = HSTRING::from(path.as_os_str());
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let host = CreateWindowExW(
+            Default::default(),
+            w!("STATIC"),
+            w!(""),
+            WS_POPUP,
+            0,
+            0,
+            600,
+            400,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        let context = if std::env::var_os("FOLDARC_OUT_OF_PROCESS").is_some() {
+            CLSCTX_LOCAL_SERVER
+        } else {
+            CLSCTX_INPROC_SERVER
+        };
+        let check = || -> Result<()> {
+            let handler: IPreviewHandler = CoCreateInstance(&CLASS, None, context)?;
+            let stream = SHCreateStreamOnFileEx(&path, STGM_SHARE_DENY_NONE.0, 0, false, None)?;
+            handler
+                .cast::<IInitializeWithStream>()?
+                .Initialize(&stream, 0)?;
+            let mut size = RECT {
+                right: 310,
+                bottom: 180,
+                ..Default::default()
+            };
+            handler.SetWindow(host, &size)?;
+            handler.DoPreview()?;
+            let tree = GetWindow(host, GW_CHILD)?;
+            // The low-integrity surrogate owns its controls. Query the
+            // registered host only through the preview contract across processes.
+            let mut pid = 0;
+            GetWindowThreadProcessId(tree, Some(&mut pid));
+            assert_ne!(pid, 0);
+            if context == CLSCTX_INPROC_SERVER {
+                assert_eq!(pid, std::process::id());
+                assert_eq!(send(tree, TVM_GETCOUNT, 0, 0), 5);
+                let root = send(tree, TVM_GETNEXTITEM, TVGN_ROOT as usize, 0);
+                let folder = send(tree, TVM_GETNEXTITEM, TVGN_CHILD as usize, root);
+                assert_ne!(send(tree, TVM_EXPAND, TVE_EXPAND.0 as usize, folder), 0);
+            } else {
+                assert_ne!(pid, std::process::id());
+            }
+            let mut bounds = RECT::default();
+            GetClientRect(tree, &mut bounds)?;
+            assert_eq!(bounds.right, 310);
+            size.right = 520;
+            handler.SetRect(&size)?;
+            GetClientRect(tree, &mut size)?;
+            assert_eq!(size.right, 520);
+            handler.Unload()?;
+            assert!(GetWindow(host, GW_CHILD).is_err());
+            println!(
+                "Explorer COM: {context:?}, host process {pid}, stream preview, resize/unload OK"
+            );
+            Ok(())
+        };
+        let result = check();
+        DestroyWindow(host)?;
+        CoUninitialize();
+        result
+    }
+}

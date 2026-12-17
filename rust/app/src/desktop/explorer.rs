@@ -202,7 +202,9 @@ pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
     }
     match op {
         "updateModern" => return modern::deploy(dir, on, cancel),
-        "updateZipPreview" => return preview::deploy(dir, on, cancel),
+        "updateZipPreview" | "switchZipPreview" => {
+            return preview::deploy(dir, on, op == "switchZipPreview", cancel);
+        }
         "updateMenu" | "updateAssociations" => {}
         _ => return Err("未知命令".into()),
     }
@@ -231,6 +233,20 @@ pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
     }
     Ok(())
 }
+pub(super) fn registration(flag: &str) -> Option<(&'static str, bool)> {
+    Some(match flag {
+        "--register-modern-menu" => ("updateModern", true),
+        "--unregister-modern-menu" => ("updateModern", false),
+        "--register-zip-preview" => ("updateZipPreview", true),
+        "--switch-foldarc-zip-preview" => ("switchZipPreview", true),
+        "--unregister-zip-preview" => ("updateZipPreview", false),
+        "--register-archives" => ("updateAssociations", true),
+        "--unregister-archives" => ("updateAssociations", false),
+        "--register-classic-menu" => ("updateMenu", true),
+        "--unregister-classic-menu" => ("updateMenu", false),
+        _ => return None,
+    })
+}
 impl Window {
     pub(super) fn explorer_status(&self) -> Result<()> {
         if self.section != 1 {
@@ -257,6 +273,7 @@ impl Window {
         self.ui
             .set(c"modernAvailable", &(modern != "此选项需要 Windows 11"))?;
         self.ui.set(c"removeModern", &ours(modern))?;
+        self.ui.set(c"zipStable", &(zip == "正式版已启用"))?;
         self.ui.set(c"zipStatus", &self.tr(zip))?;
         self.ui.set(c"removeZip", &ours(zip))
     }
@@ -285,6 +302,21 @@ impl Window {
             "menuOff" => ("updateMenu", false),
             "modernOn" => ("updateModern", true),
             "modernOff" => ("updateModern", false),
+            "zipOn" if preview::stable_active() => {
+                return self.ask(
+                    "switchPreview",
+                    ["改用 Rust 版预览 ZIP？", "", "移除后将恢复正式版预览。"],
+                    ["切换", "", "", ""],
+                    |w, choice| {
+                        if choice == 1 {
+                            w.explorer_option("switchZip")
+                        } else {
+                            Ok(())
+                        }
+                    },
+                );
+            }
+            "switchZip" => ("switchZipPreview", true),
             "zipOn" => ("updateZipPreview", true),
             "zipOff" => ("updateZipPreview", false),
             _ => return Ok(()),

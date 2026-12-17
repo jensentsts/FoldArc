@@ -16,6 +16,7 @@ use windows_sys::Win32::{
 };
 
 const FAMILY: &str = "FoldArc.Rust.Explorer_719ajf77w0jmc";
+const LOCAL_FAMILY: &str = "FoldArc.Rust.Explorer_vgfznf4ctfhqa";
 const CLSID: &str = "72917442-e5d7-464b-ab4b-16f2ef7bd540";
 
 pub(super) fn supported() -> bool {
@@ -46,6 +47,33 @@ fn classify(dir: &Path, external: &Path, full: &str) -> &'static str {
     }
 }
 
+fn family(dir: &Path) -> &'static str {
+    use std::io::Read;
+    let local = || -> Option<bool> {
+        let file = std::fs::File::open(dir.join(format!("FoldArcMenu-{}.msix", version()))).ok()?;
+        let mut archive = zip::ZipArchive::new(file).ok()?;
+        let mut xml = String::new();
+        archive
+            .by_name("AppxManifest.xml")
+            .ok()?
+            .take(128 * 1024)
+            .read_to_string(&mut xml)
+            .ok()?;
+        let doc = roxmltree::Document::parse(&xml).ok()?;
+        let id = doc
+            .descendants()
+            .find(|e| e.tag_name().name() == "Identity")?;
+        Some(
+            id.attribute("Name") == Some("FoldArc.Rust.Explorer")
+                && id.attribute("Publisher") == Some("CN=FoldArc Local Test"),
+        )
+    };
+    if local() == Some(true) {
+        LOCAL_FAMILY
+    } else {
+        FAMILY
+    }
+}
 pub(super) fn status(dir: &Path) -> &'static str {
     if !supported() {
         return "此选项需要 Windows 11";
@@ -56,7 +84,7 @@ pub(super) fn status(dir: &Path) -> &'static str {
     let mut len = buf.len() as u32;
     unsafe {
         if GetPackagesByPackageFamily(
-            wide(FAMILY).as_ptr(),
+            wide(family(dir)).as_ptr(),
             &mut count,
             names.as_mut_ptr(),
             &mut len,
@@ -113,7 +141,9 @@ try {
     } elseif ($env:FOLDARC_SHELL_ACTION -eq 'add') {
         $loc=$env:FOLDARC_SHELL_BASE
         $package=Join-Path $loc $env:FOLDARC_SHELL_PACKAGE
-        Add-AppxPackage -Path $package -ExternalLocation $loc -AllowUnsigned -DeferRegistrationWhenPackagesAreInUse
+        $options=@{}
+        if ($env:FOLDARC_SHELL_FAMILY -eq 'FoldArc.Rust.Explorer_719ajf77w0jmc') { $options.AllowUnsigned=$true }
+        Add-AppxPackage -Path $package -ExternalLocation $loc -DeferRegistrationWhenPackagesAreInUse @options
         $current=Get-FoldArcIdentity
         if (!$current -or [version]$current.Version -ne [version]$env:FOLDARC_SHELL_VERSION) { throw 'Registration pending' }
         $xml=Get-AppxPackageManifest -Package $current.PackageFullName
@@ -155,7 +185,7 @@ pub(super) fn deploy(dir: &Path, on: bool, cancel: &Cancel) -> Result<()> {
             DEPLOY,
         ])
         .env("FOLDARC_SHELL_BASE", dir)
-        .env("FOLDARC_SHELL_FAMILY", FAMILY)
+        .env("FOLDARC_SHELL_FAMILY", family(dir))
         .env("FOLDARC_SHELL_VERSION", version())
         .env("FOLDARC_SHELL_PACKAGE", format!("{component}.msix"))
         .env("FOLDARC_SHELL_ACTION", if on { "add" } else { "remove" })
@@ -180,6 +210,9 @@ pub(super) fn deploy(dir: &Path, on: bool, cancel: &Cancel) -> Result<()> {
     }
     let result = child.wait_with_output()?;
     if !result.status.success() {
+        if String::from_utf8_lossy(&result.stderr).contains("0x80073D2B") {
+            return Err("Windows 要求菜单包具有受信任的签名。可启用经典右键菜单，在「显示更多选项」中使用。".into());
+        }
         return Err(format!(
             "Win11 菜单更新失败 · {}",
             String::from_utf8_lossy(&result.stderr).trim()

@@ -143,6 +143,7 @@ pub(super) struct Pointer {
     hot: Option<usize>,
     dwell: Option<Dwell>,
     hint: Option<drop_hint::Hint>,
+    drag_session: u64,
     peek: Option<FolderPeek>,
     resizing: Option<(&'static str, i32, i32)>,
     tab: Option<roots::RootDrag>,
@@ -177,6 +178,9 @@ impl Window {
     // and splitter capture must continue tracking outside the window.
     fn drop_xy(&self, x: i32, y: i32) -> Option<(f32, f32)> {
         let pos = self.local_xy(x, y);
+        self.checked_drop(pos)
+    }
+    fn checked_drop(&self, pos: (f32, f32)) -> Option<(f32, f32)> {
         let mut rc = windows_sys::Win32::Foundation::RECT::default();
         let scale = self.pointer_scale();
         (unsafe { GetClientRect(self.ui.hwnd, &mut rc) } != 0
@@ -499,6 +503,18 @@ impl Window {
         Ok(())
     }
     pub(super) fn drag_tick(&mut self) -> Result<()> {
+        if ole::hover(self.ui.hwnd).is_some() || ole::queued(self.ui.hwnd) {
+            // Core UI already changed scale. Commit its pending layout before
+            // resolving the live row, including inside the Shell modal loop.
+            if let Some((w, h)) = events::take_resize() {
+                self.resize(w, h)?;
+            }
+        }
+        if ole::hover(self.ui.hwnd).is_some() && self.pointer.drag_session != ole::session() {
+            self.pointer.drag_session = ole::session();
+            self.pointer.dwell = None;
+            self.clear_peek()?;
+        }
         self.drag_navigation()?;
         self.update_drop_hint()
     }
@@ -577,8 +593,19 @@ impl Window {
             .filter(|p| p.shown)
             .map(|p| p.path.clone());
         self.clear_peek()?;
-        let switched = self.pointer.dwell.take();
-        let Some((x, y)) = self.drop_xy(p.x, p.y) else {
+        let same_drag = self.pointer.drag_session == p.session;
+        let preview = preview.filter(|_| same_drag);
+        let switched = self.pointer.dwell.take().filter(|_| same_drag);
+        let Some((px, py, dpi)) = p.client else {
+            return Ok(());
+        };
+        let current = unsafe { GetDpiForWindow(self.ui.hwnd) };
+        let scale = if dpi != 0 && current != dpi {
+            dpi as f32 / 96.
+        } else {
+            self.pointer_scale()
+        };
+        let Some((x, y)) = self.checked_drop((px as f32 / scale, py as f32 / scale)) else {
             return Ok(());
         };
         if self.modal_open()
@@ -607,7 +634,7 @@ impl Window {
                 return Ok(());
             }
         }
-        self.route_drop(p, preview)
+        self.route_drop(p, (x, y), preview)
     }
 }
 

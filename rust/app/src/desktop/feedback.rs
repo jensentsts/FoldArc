@@ -125,13 +125,15 @@ impl Window {
     pub(super) fn show_progress(&mut self, op: &str) -> Result<()> {
         let status = match op {
             "updateMenu" | "updateModern" => "正在更新右键菜单…",
-            "updateZipPreview" => "正在更新 ZIP 预览…",
+            "updateZipPreview" | "switchZipPreview" => "正在更新 ZIP 预览…",
             "updateAssociations" => "正在更新文件关联…",
             "deleteLocal" | "remove" => "正在删除…",
             "copyHere" => "正在复制",
             "moveHere" => "正在移动…",
             "smart" | "extract" => "正在解压",
             "save" | "shellPack" => "正在保存压缩包",
+            "mount" | "shellMount" => "正在挂载镜像…",
+            "eject" => "正在弹出镜像…",
             "test" => "正在校验",
             _ => "正在读取",
         };
@@ -141,7 +143,11 @@ impl Window {
         self.update_progress(
             matches!(
                 op,
-                "updateMenu" | "updateAssociations" | "updateModern" | "updateZipPreview"
+                "updateMenu"
+                    | "updateAssociations"
+                    | "updateModern"
+                    | "updateZipPreview"
+                    | "switchZipPreview"
             )
             .then_some(0),
         )?;

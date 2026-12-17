@@ -1,7 +1,8 @@
-//! Register only the ZIP preview slot. Never replace a third-party provider,
-//! even if the component files were copied over an older preview.
+//! ZIP preview switching is explicit and reversible. Only the known stable
+//! FoldArc handler can be temporarily replaced, never another provider.
 use super::*;
 
+const STABLE: &str = "{D80222E5-73EF-44B8-9E45-A8EFD7116043}";
 const CLASS_ID: &str = "{BBAA0946-87EB-44D4-952B-E4F233A4A714}";
 const ASSOCIATION: &str = r"Software\Classes\.zip\shellex\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
 const HANDLERS: &str = r"Software\Microsoft\Windows\CurrentVersion\PreviewHandlers";
@@ -46,6 +47,28 @@ fn owned(dir: &Path, value: &str) -> bool {
     n.split('.').count() == 4 && n.split('.').all(|s| s.parse::<u16>().is_ok())
 }
 
+fn association() -> Item {
+    Item::new(ASSOCIATION, "", CLASS_ID)
+}
+
+fn backup() -> Item {
+    Item::new(
+        format!(r"Software\Classes\CLSID\{CLASS_ID}"),
+        "PreviousFoldArcHandler",
+        STABLE,
+    )
+}
+
+fn equal(value: &Option<String>, expected: &str) -> bool {
+    value
+        .as_deref()
+        .is_some_and(|v| v.eq_ignore_ascii_case(expected))
+}
+
+pub(super) fn stable_active() -> bool {
+    association().read().is_ok_and(|v| equal(&v, STABLE))
+}
+
 fn inspect(
     dir: &Path,
     read: impl Fn(&Item) -> Result<Option<String>>,
@@ -56,76 +79,184 @@ fn inspect(
         if let Some(val) = &current
             && !val.eq_ignore_ascii_case(&item.value)
             && !(i == 0 && owned(dir, val))
+            && item.key != ASSOCIATION
         {
-            return Err("已有其他 ZIP 预览组件，保留原配置".into());
+            return Err("预览组件属于其他副本".into());
         }
         state.push((item, current));
     }
     Ok(state)
 }
+
 pub(super) fn status(dir: &Path) -> &'static str {
-    match inspect(dir, Item::read) {
-        Err(_) => "注册冲突或不可读",
-        Ok(s) if s.iter().all(|(_, v)| v.is_none()) => "未启用",
-        Ok(s) if s.iter().any(|(_, v)| v.is_none()) || !dll(dir).is_file() => "待修复",
-        Ok(s)
-            if s[0]
-                .1
-                .as_ref()
-                .is_some_and(|v| v.eq_ignore_ascii_case(&s[0].0.value)) =>
-        {
-            "已注册"
-        }
-        _ => "待更新",
+    let Ok(state) = inspect(dir, Item::read) else {
+        return "注册冲突或不可读";
+    };
+    let handler = &state.last().unwrap().1;
+    if equal(handler, STABLE) && state[0].1.is_none() {
+        return "正式版已启用";
+    }
+    if handler.is_some() && !equal(handler, CLASS_ID) && state[0].1.is_none() {
+        return "其他程序已启用";
+    }
+    if state.iter().all(|(_, v)| v.is_none()) {
+        return "未启用";
+    }
+    if !equal(handler, CLASS_ID) || state.iter().any(|(_, v)| v.is_none()) || !dll(dir).is_file() {
+        return "待修复";
+    }
+    if equal(&state[0].1, &state[0].0.value) {
+        "已注册"
+    } else {
+        "待更新"
     }
 }
-pub(super) fn deploy(dir: &Path, on: bool, cancel: &Cancel) -> Result<()> {
+
+#[derive(Debug)]
+struct Change {
+    item: Item,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+fn plan(
+    dir: &Path,
+    on: bool,
+    switch: bool,
+    read: impl Fn(&Item) -> Result<Option<String>>,
+) -> Result<Vec<Change>> {
+    let mut state = inspect(dir, &read)?;
+    let (slot, current) = state.pop().unwrap();
+    let marker = backup();
+    let previous = read(&marker)?;
+    if previous.is_some() && !equal(&previous, STABLE) {
+        return Err("预览注册已更改，请刷新后重试".into());
+    }
+    let mut actions = Vec::new();
+    if on {
+        if current.is_some() && !equal(&current, CLASS_ID) && !(switch && equal(&current, STABLE)) {
+            return Err("已有其他 ZIP 预览组件，保留原配置".into());
+        }
+        if equal(&current, STABLE) || previous.is_some() {
+            state.push((marker, previous));
+        }
+        state.push((slot, current));
+    } else {
+        if state[0].1.is_none() {
+            if state.iter().all(|(_, v)| v.is_none())
+                && !equal(&current, CLASS_ID)
+                && previous.is_none()
+            {
+                return Ok(actions);
+            }
+            return Err("未能确认 ZIP 预览组件的位置".into());
+        }
+        // Another program may have taken over the slot since installation.
+        if equal(&current, CLASS_ID) {
+            let target = previous.filter(|_| {
+                let server = Item::new(
+                    format!(r"Software\Classes\CLSID\{STABLE}\InprocServer32"),
+                    "",
+                    "",
+                );
+                read(&server)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|p| Path::new(&p).is_file())
+            });
+            actions.push(Change {
+                item: slot,
+                before: current,
+                after: target,
+            });
+        }
+        state.push((marker.clone(), read(&marker)?));
+        state.reverse();
+    }
+    for (item, before) in state {
+        let after = on.then(|| item.value.clone());
+        if before != after {
+            actions.push(Change {
+                item,
+                before,
+                after,
+            });
+        }
+    }
+    Ok(actions)
+}
+
+fn write_if_unchanged(item: &Item, was: &Option<String>, now: &Option<String>) -> Result<()> {
+    if &item.read()? != was {
+        return Err("预览注册已更改，请刷新后重试".into());
+    }
+    if let Some(value) = now {
+        Item::new(&item.key, &item.name, value).write(true)
+    } else {
+        item.write(false)
+    }
+}
+
+fn remove_empty_class() {
+    for suffix in [r"\InprocServer32", ""] {
+        let path = wide(&format!(r"Software\Classes\CLSID\{CLASS_ID}{suffix}"));
+        unsafe {
+            let mut key = null_mut();
+            if RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_READ, &mut key) != 0 {
+                continue;
+            }
+            let (mut keys, mut values) = (0, 0);
+            let result = RegQueryInfoKeyW(
+                key,
+                null_mut(),
+                null_mut(),
+                null(),
+                &mut keys,
+                null_mut(),
+                null_mut(),
+                &mut values,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            RegCloseKey(key);
+            if result == 0 && keys == 0 && values == 0 {
+                RegDeleteKeyW(HKEY_CURRENT_USER, path.as_ptr());
+            }
+        }
+    }
+}
+pub(super) fn deploy(dir: &Path, on: bool, switch: bool, cancel: &Cancel) -> Result<()> {
     if on && !dll(dir).is_file() {
         return Err("缺少 ZIP 预览组件，请重新解压完整安装包".into());
     }
-    let mut plan = inspect(dir, Item::read)?;
-    if !on {
-        if plan[0].1.is_none() {
-            return Err("未能确认 ZIP 预览组件的位置".into());
-        }
-        plan.reverse();
-    }
-    plan.retain(|(item, old)| {
-        if on {
-            old.as_deref() != Some(&item.value)
-        } else {
-            old.is_some()
-        }
-    });
-    for (i, (item, old)) in plan.iter().enumerate() {
-        cancel.report(i, plan.len());
-        let result = cancel.check().and_then(|_| {
-            if item.read()? != *old {
-                return Err("预览注册已更改，请刷新后重试".into());
+    let changes = plan(dir, on, switch, Item::read)?;
+    for (i, entry) in changes.iter().enumerate() {
+        cancel.report(i, changes.len());
+        if let Err(err) = cancel
+            .check()
+            .and_then(|_| write_if_unchanged(&entry.item, &entry.before, &entry.after))
+        {
+            for prior in changes[..i].iter().rev() {
+                let _ = write_if_unchanged(&prior.item, &prior.after, &prior.before);
             }
-            item.write(on)
-        });
-        if let Err(err) = result {
-            for (previous, value) in plan[..i].iter().rev() {
-                if let Ok(actual) = previous.read()
-                    && actual.as_ref() == on.then_some(&previous.value)
-                {
-                    if let Some(value) = value {
-                        let _ = Item::new(&previous.key, &previous.name, value).write(true);
-                    } else {
-                        let _ = previous.write(false);
-                    }
-                }
+            if on {
+                remove_empty_class();
             }
             return Err(err);
         }
     }
-    cancel.report(plan.len(), plan.len());
+    if !on && !changes.is_empty() {
+        remove_empty_class();
+    }
+    cancel.report(changes.len(), changes.len());
     unsafe {
         SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, null(), null());
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,11 +267,35 @@ mod tests {
         assert_eq!(list.last().unwrap().0.key, ASSOCIATION);
         assert_eq!(list.len(), 6);
         assert!(
-            inspect(dir, |item| Ok(
+            plan(dir, true, true, |item| Ok(
                 (item.key == ASSOCIATION).then(|| "other".into())
             ))
             .is_err()
         );
+        let stable = |i: &Item| Ok((i.key == ASSOCIATION).then(|| STABLE.to_string()));
+        assert!(plan(dir, true, false, stable).is_err());
+        let takeover = plan(dir, true, true, stable)?;
+        assert_eq!(takeover.last().unwrap().item.key, ASSOCIATION);
+        assert_eq!(
+            takeover[takeover.len() - 2].item.name,
+            "PreviousFoldArcHandler"
+        );
+        let release = plan(dir, false, false, |i| {
+            Ok(Some(if i.key.contains(STABLE) {
+                std::env::current_exe()?.display().to_string()
+            } else {
+                i.value.clone()
+            }))
+        })?;
+        assert_eq!(release[0].after.as_deref(), Some(STABLE));
+        let other = plan(dir, false, false, |i| {
+            Ok(Some(if i.key == ASSOCIATION {
+                "other".to_owned()
+            } else {
+                i.value.clone()
+            }))
+        })?;
+        assert!(!other.iter().any(|a| a.item.key == ASSOCIATION));
         assert!(owned(dir, r"e:\FoldArc Rust\FoldArcPreview-1.6.2.9.dll"));
         assert!(!owned(dir, r"E:\Other\FoldArcPreview-1.6.2.9.dll"));
         assert!(!owned(dir, r"E:\FoldArc Rust\FoldArcShell-1.6.2.dll"));

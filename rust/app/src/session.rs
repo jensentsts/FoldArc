@@ -320,6 +320,15 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn active_iso(&self) -> Option<Arc<Catalog>> {
+        let b = self.active()?;
+        (b.index.format == Format::Iso
+            && b.nested.is_none()
+            && b.locked
+            && b.index.location.is_absolute())
+        .then(|| b.index.clone())
+    }
+
     fn active(&self) -> Option<&Book> {
         match self.place {
             Place::Shelf(_) => self.collection.as_ref(),
@@ -459,7 +468,7 @@ impl Session {
         if let Some(t) = self.tabs.iter().find(|b| b.index.location == path) {
             return self.jump(Place::Archive(t.id, t.index.relative(t.dir)), cancel);
         }
-        let index = Catalog::open(&path, password, cancel)?;
+        let index = Catalog::open_for_view(&path, password, cancel)?;
         self.next += 1;
         let tab = Book::new(self.next, index, password.to_owned())?;
         self.insert_tab(tab);
@@ -567,6 +576,13 @@ impl Session {
     }
 
     fn execute(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
+        if matches!(
+            cmd.op.as_str(),
+            "test" | "smart" | "extract" | "lock" | "save" | "saveAs"
+        ) && self.active().is_some_and(|b| b.index.mount_only())
+        {
+            return Err("此镜像请挂载后浏览".into());
+        }
         cancel.check()?;
         match cmd.op.as_str() {
             "pin" => {

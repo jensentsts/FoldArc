@@ -7,7 +7,7 @@
  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
  IgnorableNamespaces="uap uap10 rescap com desktop4 desktop5">
- <Identity Name="FoldArc.Rust.Explorer" Publisher="CN=FoldArc, OID.2.25.311729368913984317654407730594956997722=1" Version="1.6.2.10" ProcessorArchitecture="x64"/>
+ <Identity Name="FoldArc.Rust.Explorer" Publisher="CN=FoldArc, OID.2.25.311729368913984317654407730594956997722=1" Version="1.6.2.11" ProcessorArchitecture="x64"/>
  <Properties>
   <DisplayName>FoldArc</DisplayName><PublisherDisplayName>FoldArc</PublisherDisplayName>
   <Logo>foldarc.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent>
@@ -15,12 +15,12 @@
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
  <Resources><Resource Language="en-us"/><Resource Language="zh-cn"/><Resource Language="ja-jp"/></Resources>
  <Applications>
-  <Application Id="FoldArc" Executable="FoldArcMenu-1.6.2.10.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+  <Application Id="FoldArc" Executable="FoldArcMenu-1.6.2.11.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
    <uap:VisualElements AppListEntry="none" DisplayName="FoldArc" Description="FoldArc" BackgroundColor="transparent" Square150x150Logo="foldarc.png" Square44x44Logo="foldarc.png"/>
    <Extensions>
     <com:Extension Category="windows.comServer">
      <com:ComServer><com:SurrogateServer DisplayName="FoldArc">
-      <com:Class Id="72917442-e5d7-464b-ab4b-16f2ef7bd540" Path="FoldArcMenu-1.6.2.10.dll" ThreadingModel="STA"/>
+      <com:Class Id="72917442-e5d7-464b-ab4b-16f2ef7bd540" Path="FoldArcMenu-1.6.2.11.dll" ThreadingModel="STA"/>
      </com:SurrogateServer></com:ComServer>
     </com:Extension>
     <desktop4:Extension Category="windows.fileExplorerContextMenus">

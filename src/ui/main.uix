@@ -2,7 +2,7 @@
 <script>
 export default {
  data(){return {
-   modernAvailable:false,modernStatus:'',removeModern:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
+   modernAvailable:false,modernStatus:'',removeModern:false,zipStable:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
@@ -899,7 +899,7 @@ button.flat:hover{background:var(--btn-hover);}
    </div>
    <div class="panel">
     <div class="option"><!--@zip--><label class="sub flex">资源管理器 ZIP 预览</label><label id="zipState" class="small">{{zipStatus}}</label>
-     <div class="seg" id="zipOn" @click="doIt('explorerPref',0,'zipOn')"><label class="sub">启用 / 修复</label></div>
+     <div class="seg" id="zipOn" @click="doIt('explorerPref',0,'zipOn')"><label class="sub">{{zipStable?'切换':'启用 / 修复'}}</label></div>
      <div class="seg" v-show="removeZip" @click="doIt('explorerPref',0,'zipOff')"><label class="sub">移除</label></div>
     </div>
    </div>
@@ -1172,11 +1172,12 @@ button.flat:hover{background:var(--btn-hover);}
    <div class="primary" id="save" v-show="v.options" @click="doIt('save')"><!--@box--><label v-show="barSize.SaveLabel">保存压缩包</label></div>
    </div>
    <div id="enterKey" class="seg" v-show="v.archive&&v.encrypted&&!v.options" @click="doIt('password')"><!--@lock--><label>{{v.needsPassword?'输入密码':'已验证'}}</label></div>
-   <div id="verify" class="tool" v-show="v.archive && !v.options" @click="doIt('test')"><!--@verify--></div>
+   <div id="verify" class="tool" v-show="v.archive && !v.options && !v.MountOnly" @click="doIt('test')"><!--@verify--></div>
    <div class="seg" id="station" v-show="cfg.Station&&!cfg.StationRemoved&&!v.options&&!v.desk&&!v.computer&&v.shelfID!='station'" :enabled="v.selected>0||v.archive&&v.saved" @click="doIt('intoShelf')"><!--@station--><label v-show="windowWidth>=1040">放入中转站</label></div>
    <div id="compress" class="primary" v-show="v.local&&!v.computer" :enabled="v.selected>0" @click="doIt('compress')"><!--@box--><label>压缩所选</label></div>
-   <div class="primary" id="extract" v-show="v.archive&&!v.options" @click="doIt('extract')"><!--@extract--><label>{{v.selected?'解压所选':'解压到…'}}</label></div>
-   <div class="seg quietAction" id="smart" v-show="v.archive&&!v.options" @click="doIt('smart')"><!--@smart--><label class="sub" v-show="windowWidth>=1010">智能解压</label></div>
+   <div class="primary" id="mount" v-show="v.IsISO&&!v.options" @click="doIt(v.Mounted?'eject':'mount')"><!--@disc--><label>{{v.Mounted?'弹出镜像':'挂载镜像'}}</label></div>
+   <div class="primary" id="extract" v-show="v.archive&&!v.options&&!v.MountOnly" @click="doIt('extract')"><!--@extract--><label>{{v.selected?'解压所选':'解压到…'}}</label></div>
+   <div class="seg quietAction" id="smart" v-show="v.archive&&!v.options&&!v.MountOnly" @click="doIt('smart')"><!--@smart--><label class="sub" v-show="windowWidth>=1010">智能解压</label></div>
    <div class="rule" v-show="!v.computer"/><div class="tool" id="peekSwitch" :class="!showPreview?'':'active'" @click="doIt('preview')"><!--@side--></div>
   </div>
   <div class="pathbar" v-show="!peekExpanded">
