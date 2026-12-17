@@ -949,3 +949,4 @@ Windows 要求菜单包具有受信任的签名。可启用经典右键菜单，
 预览注册已更改，请刷新后重试|Preview registration changed. Refresh and retry.|登録が変更されました。更新してから再試行してください。
 已有其他 ZIP 预览组件，保留原配置|Another ZIP preview is active. Your configuration was kept.|別の ZIP プレビューが有効なため、設定を維持しました。
 缺少 ZIP 预览组件，请重新解压完整安装包|ZIP preview component missing. Extract the complete package.|ZIP プレビューがありません。パッケージ全体を展開してください。
+目录树仅显示部分文件夹，可在文件列表中查看其余文件夹|The tree shows some folders. Use the file list to see the rest.|ツリーには一部のフォルダーのみ表示されます。残りはファイル一覧で確認できます。

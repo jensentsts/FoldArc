@@ -141,9 +141,15 @@ fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
 
 /// Keep the trail to the current folder visible even when a directory contains
 /// thousands of siblings. Expanded siblings are read from the existing index.
-fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, left: &mut usize) {
+fn book_tree(
+    tree: &mut Vec<Value>,
+    book: &Book,
+    parent: usize,
+    depth: usize,
+    left: &mut usize,
+) -> bool {
     if depth > 40 || *left == 0 {
-        return;
+        return true;
     }
     let catalog = &book.index;
     let mut trail = book.dir;
@@ -151,18 +157,16 @@ fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, le
         trail = catalog.info(trail).parent;
     }
     let ids = catalog.children(parent);
-    let mut visible: Vec<_> = ids
-        .iter()
-        .copied()
-        .filter(|&id| catalog.is_dir(id))
-        .take(96)
-        .collect();
+    let mut folders = ids.iter().copied().filter(|&id| catalog.is_dir(id));
+    let mut visible: Vec<_> = folders.by_ref().take(96).collect();
+    let mut truncated = folders.any(|id| id != trail);
     if trail != ROOT && !visible.contains(&trail) {
         visible.push(trail);
     }
     visible.sort_by_cached_key(|&id| catalog.name(id).to_lowercase());
     for id in visible {
         if *left == 0 && trail != id {
+            truncated = true;
             continue;
         }
         *left = left.saturating_sub(1);
@@ -194,9 +198,10 @@ fn book_tree(tree: &mut Vec<Value>, book: &Book, parent: usize, depth: usize, le
             if trail == id && *left == 0 {
                 *left = 1;
             }
-            book_tree(tree, book, id, depth + 1, left);
+            truncated |= book_tree(tree, book, id, depth + 1, left);
         }
     }
+    truncated
 }
 
 impl Book {
@@ -291,6 +296,7 @@ impl Session {
         });
         let mut rows = Vec::new();
         let mut tree = Vec::new();
+        let mut tree_truncated = false;
         let mut preview = None;
         let shelf = matches!(self.place, Place::Shelf(_));
         v["ShelfTop"] = json!(shelf);
@@ -343,7 +349,7 @@ impl Session {
                 root["branch"] = json!(t.index.children(ROOT).iter().any(|&id| t.index.is_dir(id)));
                 tree.push(root);
                 if open {
-                    book_tree(&mut tree, t, ROOT, 1, &mut 192);
+                    tree_truncated |= book_tree(&mut tree, t, ROOT, 1, &mut 192);
                 }
             }
         } else if !home {
@@ -692,6 +698,9 @@ impl Session {
         v["crumbs"] = Value::Array(crumbs);
         v["pairs"] = Value::Array(pairs);
         v["rows"] = Value::Array(rows);
+        if tree_truncated && v["status"] == "" {
+            v["status"] = json!("目录树仅显示部分文件夹，可在文件列表中查看其余文件夹");
+        }
         v["tree"] = Value::Array(tree);
         Frame {
             glide: self.active().map(GlideSource::from),
@@ -699,5 +708,26 @@ impl Session {
             preview,
             external: self.open_external.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::*;
+
+    #[test]
+    fn tree_reports_omitted_siblings_and_keeps_current_folder() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        for n in 0..98 {
+            std::fs::create_dir(tmp.path().join(n.to_string()))?;
+        }
+        let index = Catalog::open(tmp.path(), "", &Cancel::default())?;
+        let mut book = Book::new(1, index, String::new())?;
+        book.dir = book.index.children(ROOT)[97];
+        let mut tree = Vec::new();
+        assert!(book_tree(&mut tree, &book, ROOT, 1, &mut 192));
+        assert_eq!(tree.len(), 97);
+        assert!(tree.iter().any(|r| r["active"] == true));
+        Ok(())
     }
 }

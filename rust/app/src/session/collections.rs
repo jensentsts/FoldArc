@@ -62,8 +62,59 @@ impl Session {
         let spec = self
             .providers
             .iter()
-            .find(|s| s.id == key && !s.history())
+            .find(|s| s.id == key)
             .ok_or("请先启用收集插件")?;
+        if spec.history() {
+            // Only explicit Shell paths or saved tabs. Never export an archive
+            // selection into a temporary directory to build a history entry.
+            let paths = &cmd.paths;
+            if paths.is_empty() || paths.len() > 50_000 {
+                return Err("请选择有效的文件或目录".into());
+            }
+            let mut blocked = vec![cache::root(), spec.root.clone()];
+            blocked.extend(self.exports.iter().map(|d| d.path().to_owned()));
+            let roots: Vec<_> = blocked
+                .iter()
+                .filter_map(|p| p.canonicalize().ok())
+                .collect();
+            let mut data = String::new();
+            for path in paths {
+                c.check()?;
+                let text = path
+                    .to_str()
+                    .filter(|s| path.is_absolute() && !s.contains(['\r', '\n', '\0']))
+                    .ok_or("无效的文件路径")?;
+                let actual = path.canonicalize()?;
+                if blocked.iter().any(|p| path.starts_with(p))
+                    || roots.iter().any(|p| actual.starts_with(p))
+                {
+                    return Err("临时文件请先保存到本地，再加入剪切板历史".into());
+                }
+                if !data.is_empty() {
+                    data.push_str("\r\n");
+                }
+                if data.len() + text.len() > 32 << 20 {
+                    return Err("记录超出剪切板容量".into());
+                }
+                data.push_str(text);
+            }
+            c.check()?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_millis();
+            spec.capture(
+                &format!("文件位置 {stamp}.txt"),
+                "file",
+                "文件位置",
+                &format!("{} 个项目", paths.len()),
+                data.as_bytes(),
+            )?;
+            self.status = "已加入剪切板历史".into();
+            if matches!(&self.place, Place::Shelf(id) if id == key) {
+                self.load_shelf(key, true)?;
+            }
+            return Ok(());
+        }
         let work;
         let (paths, volatile) = if !cmd.paths.is_empty() {
             (cmd.paths.clone(), false)
@@ -140,4 +191,52 @@ impl Book {
         }
         Ok(result)
     }
+}
+
+#[test]
+fn drop_history_paths() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let one = dir.path().join("资料 A.zip");
+    let two = dir.path().join("B");
+    std::fs::write(&one, b"unchanged")?;
+    std::fs::create_dir(&two)?;
+    let mut state = Session::default();
+    let spec = Shelf {
+        id: "clipboard".into(),
+        name: "剪切板".into(),
+        root: dir.path().join("shelves/clipboard"),
+        mib: 64,
+        days: 7,
+        storage: 1,
+    };
+    let mut cmd = Command::new("intoShelf");
+    cmd.value = spec.id.clone();
+    cmd.paths = vec![one.clone(), two.clone()];
+    let c = Cancel::default();
+    assert!(state.deposit(&cmd, &c).is_err());
+    state.providers = Arc::new(vec![spec.clone()]);
+    state.deposit(&cmd, &c)?;
+    let list = spec.list()?;
+    assert_eq!(list.list.len(), 1);
+    let item = list.entry(0)?;
+    assert_eq!(item.kind(), "file");
+    assert_eq!(item.format(), "文件位置");
+    assert_eq!(
+        std::fs::read_to_string(item.source()?)?,
+        format!("{}\r\n{}", one.display(), two.display())
+    );
+    let exported = Arc::new(tempfile::tempdir()?);
+    state.exports.push(exported.clone());
+    for invalid in [
+        item.source()?,
+        PathBuf::from("relative"),
+        dir.path().join("missing"),
+        exported.path().to_owned(),
+    ] {
+        cmd.paths = vec![one.clone(), invalid];
+        assert!(state.deposit(&cmd, &c).is_err());
+    }
+    assert_eq!(spec.list()?.list.len(), 1);
+    assert_eq!(std::fs::read(one)?, b"unchanged");
+    Ok(())
 }

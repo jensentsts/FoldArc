@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.6.2-rust.12",
+    "title": [
+      "Windows 11 右键菜单",
+      "Windows 11 context menu",
+      "Windows 11 右クリックメニュー"
+    ],
+    "summary": [
+      "支持为新版菜单签名，修正分卷镜像和批量压缩的菜单操作。",
+      "Sign Explorer integration and handle split ISOs and batch compression.",
+      "署名済みメニューに対応し、分割 ISO と一括圧縮の動作を修正。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "资源管理器",
+          "Explorer",
+          "エクスプローラー"
+        ],
+        "body": [
+          "签名构建可在设置中注册新版菜单。右键首卷 .iso.001 也可挂载镜像。",
+          "Signed builds can register the new menu from Settings. Mount split ISO images from the first .iso.001 file.",
+          "署名済みビルドは設定から新メニューを登録できます。.iso.001 からもマウントできます。"
+        ]
+      },
+      {
+        "topic": [
+          "分别压缩",
+          "Separate archives",
+          "個別に圧縮"
+        ],
+        "body": [
+          "开始前检查所有选中的源文件。文件已被移走时显示具体路径。",
+          "Check all sources before writing and identify missing paths.",
+          "書き込み前にすべての入力を確認し、見つからないパスを表示します。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.11",
     "title": [
       "镜像挂载与资源管理器",

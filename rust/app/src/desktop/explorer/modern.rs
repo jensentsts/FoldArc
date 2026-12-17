@@ -16,6 +16,7 @@ use windows_sys::Win32::{
 };
 
 const FAMILY: &str = "FoldArc.Rust.Explorer_719ajf77w0jmc";
+#[cfg(test)]
 const LOCAL_FAMILY: &str = "FoldArc.Rust.Explorer_vgfznf4ctfhqa";
 const CLSID: &str = "72917442-e5d7-464b-ab4b-16f2ef7bd540";
 
@@ -47,9 +48,31 @@ fn classify(dir: &Path, external: &Path, full: &str) -> &'static str {
     }
 }
 
-fn family(dir: &Path) -> &'static str {
+// The publisher is supplied by the selected signing certificate. Ask the
+// Windows package API for its family instead of hardcoding a test signer.
+fn publisher_family(publisher: &str) -> Option<String> {
+    use windows_sys::Win32::Storage::Packaging::Appx::{PACKAGE_ID, PackageFamilyNameFromId};
+    if publisher.is_empty() || publisher.contains('\0') {
+        return None;
+    }
+    let mut name = wide("FoldArc.Rust.Explorer");
+    let mut publisher = wide(publisher);
+    let id = PACKAGE_ID {
+        name: name.as_mut_ptr(),
+        publisher: publisher.as_mut_ptr(),
+        ..Default::default()
+    };
+    let mut buf = [0u16; 128];
+    let mut len = buf.len() as u32;
+    if unsafe { PackageFamilyNameFromId(&id, &mut len, buf.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    String::from_utf16(&buf[..buf.iter().position(|&u| u == 0)?]).ok()
+}
+
+fn family(dir: &Path) -> String {
     use std::io::Read;
-    let local = || -> Option<bool> {
+    let identity = || -> Option<String> {
         let file = std::fs::File::open(dir.join(format!("FoldArcMenu-{}.msix", version()))).ok()?;
         let mut archive = zip::ZipArchive::new(file).ok()?;
         let mut xml = String::new();
@@ -63,16 +86,12 @@ fn family(dir: &Path) -> &'static str {
         let id = doc
             .descendants()
             .find(|e| e.tag_name().name() == "Identity")?;
-        Some(
-            id.attribute("Name") == Some("FoldArc.Rust.Explorer")
-                && id.attribute("Publisher") == Some("CN=FoldArc Local Test"),
-        )
+        if id.attribute("Name") != Some("FoldArc.Rust.Explorer") {
+            return None;
+        }
+        publisher_family(id.attribute("Publisher")?)
     };
-    if local() == Some(true) {
-        LOCAL_FAMILY
-    } else {
-        FAMILY
-    }
+    identity().unwrap_or_else(|| FAMILY.to_owned())
 }
 pub(super) fn status(dir: &Path) -> &'static str {
     if !supported() {
@@ -84,7 +103,7 @@ pub(super) fn status(dir: &Path) -> &'static str {
     let mut len = buf.len() as u32;
     unsafe {
         if GetPackagesByPackageFamily(
-            wide(family(dir)).as_ptr(),
+            wide(&family(dir)).as_ptr(),
             &mut count,
             names.as_mut_ptr(),
             &mut len,
@@ -210,7 +229,11 @@ pub(super) fn deploy(dir: &Path, on: bool, cancel: &Cancel) -> Result<()> {
     }
     let result = child.wait_with_output()?;
     if !result.status.success() {
-        if String::from_utf8_lossy(&result.stderr).contains("0x80073D2B") {
+        let diagnostic = String::from_utf8_lossy(&result.stderr).to_ascii_uppercase();
+        if ["0X80073D2B", "0X800B0109", "0X800B010A", "0X800B0101"]
+            .iter()
+            .any(|code| diagnostic.contains(code))
+        {
             return Err("Windows 要求菜单包具有受信任的签名。可启用经典右键菜单，在「显示更多选项」中使用。".into());
         }
         return Err(format!(
@@ -246,6 +269,15 @@ mod tests {
                 .count(),
             2
         );
+        assert_eq!(
+            publisher_family(identity.attribute("Publisher").unwrap()).as_deref(),
+            Some(FAMILY)
+        );
+        assert_eq!(
+            publisher_family("CN=FoldArc Local Test").as_deref(),
+            Some(LOCAL_FAMILY)
+        );
+        assert_eq!(publisher_family(""), None);
         let dir = Path::new(r"E:\FoldArc");
         let full = format!("FoldArc.Rust.Explorer_{}_x64__719ajf77w0jmc", version());
         assert_eq!(classify(dir, dir, &full), "已注册");

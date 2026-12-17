@@ -383,12 +383,7 @@ impl Session {
             && self.place != next
             && let Some(b) = &mut self.local
         {
-            let focus = b
-                .selected
-                .iter()
-                .map(|&i| b.index.name(i).to_owned())
-                .collect::<Vec<_>>();
-            b.reload(&focus, cancel)?;
+            b.reload(cancel)?;
         }
         if let Place::Pinned(id, path) = &next {
             let b = self
@@ -411,12 +406,7 @@ impl Session {
                 next.locked = false;
                 *b = next;
             } else if !matches!(&self.place,Place::Pinned(n,_) if n==id) {
-                let focus = b
-                    .selected
-                    .iter()
-                    .map(|&n| b.index.name(n).to_owned())
-                    .collect::<Vec<_>>();
-                b.reload(&focus, cancel)?;
+                b.reload(cancel)?;
             }
             self.last_tab = *id;
         }
@@ -932,12 +922,7 @@ impl Session {
                 if b.draft.is_some() {
                     return Err("请先保存或关闭当前草稿".into());
                 }
-                let focus = b
-                    .selected
-                    .iter()
-                    .map(|&id| b.index.name(id).to_owned())
-                    .collect::<Vec<_>>();
-                b.reload(&focus, cancel)?;
+                b.reload(cancel)?;
             }
             "discardLock" => {
                 if !matches!(self.place, Place::Archive(..)) {

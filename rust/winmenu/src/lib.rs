@@ -156,7 +156,14 @@ fn validate(path: &Path) -> Result<()> {
 }
 
 const ITEMS: &[(&str, [&str; 3])] = &[
-    ("", ["叠卷 · FoldArc", "FoldArc", "FoldArc"]),
+    (
+        "",
+        [
+            "叠卷 · Rust 预览版",
+            "FoldArc · Rust Preview",
+            "FoldArc · Rust プレビュー",
+        ],
+    ),
     (
         "open",
         ["用叠卷打开", "Open with FoldArc", "FoldArc で開く"],
@@ -202,7 +209,7 @@ fn supports(op: &str, path: &Path) -> bool {
         return false;
     };
     if op == "mount" {
-        return ext == "iso";
+        return ext == "iso" || name.ends_with(".iso.001");
     }
     "zip zipx 7z rar gz tgz tar xz txz zst tzst br tbr lzma tlz lz4 tlz4 bz2 bzip2 tbz tbz2 gzip zlib sz cpio ar deb cbz cbr cbt cb7 apk jar iso 001"
     .split_ascii_whitespace().any(|v|v==ext) || ext.strip_prefix('z').is_some_and(|v|(2..=5).contains(&v.len()) && v.bytes().all(|b|b.is_ascii_digit()))
@@ -437,7 +444,10 @@ mod tests {
             assert!(validate(Path::new(p)).is_err());
         }
         assert!(supports("mount", Path::new("a.ISO")));
-        assert!(!supports("mount", Path::new("a.001")));
+        assert!(supports("mount", Path::new("disc.IsO.001")));
+        for name in ["a.001", "a.iso.002", "a.iso.zip.001", "a.iso001"] {
+            assert!(!supports("mount", Path::new(name)));
+        }
         assert!(!supports("open", Path::new("a.z1")));
     }
 
@@ -455,6 +465,7 @@ mod tests {
             DllGetClassObject(&CLASS, &IClassFactory::IID, &mut raw).ok()?;
             let factory = IClassFactory::from_raw(raw);
             assert_eq!(DllCanUnloadNow(), S_FALSE);
+            assert_eq!(factory.LockServer(false).unwrap_err().code(), E_UNEXPECTED);
             factory.LockServer(true)?;
             factory.LockServer(false)?;
             let root: IExplorerCommand = factory.CreateInstance(None)?;
@@ -483,7 +494,22 @@ mod tests {
             }
             let scratch = Scratch(path);
             check_archive(&list, &scratch.0)?;
+            let split = scratch.0.with_extension("IsO.001");
+            std::fs::File::create_new(&split).unwrap();
+            let split = Scratch(split);
+            let file: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(split.0.as_os_str()), None)?;
+            let files: IShellItemArray = SHCreateShellItemArrayFromShellItem(&file)?;
+            let mount = command(ITEMS.iter().position(|v| v.0 == "mount").unwrap());
+            assert_eq!(mount.GetState(&files, false).unwrap_err().code(), E_PENDING);
+            assert_eq!(mount.GetState(&files, true)?, ECS_ENABLED.0 as u32);
+            drop(mount);
+            let mut child = [None];
+            list.Reset()?;
+            assert_eq!(list.Next(&mut child, None), S_OK);
             drop(list);
+            assert_eq!(DllCanUnloadNow(), S_FALSE);
+            drop(child);
             assert_eq!(DllCanUnloadNow(), S_OK);
             CoUninitialize();
             Ok(())
@@ -514,6 +540,7 @@ mod tests {
                 let op = ITEMS[i + 1].0;
                 if matches!(op, "open" | "test" | "quick" | "smart" | "mount") {
                     assert_eq!(entry.GetState(&files, false).unwrap_err().code(), E_PENDING);
+                    assert_eq!(entry.Invoke(&pair, None).unwrap_err().code(), E_INVALIDARG);
                 }
                 assert_eq!(
                     entry.GetState(&files, true)? == ECS_ENABLED.0 as u32,
@@ -546,6 +573,13 @@ mod tests {
                 assert!(icon.to_string().unwrap().ends_with("FoldArc.exe,0"));
                 CoTaskMemFree(Some(icon.0.cast()));
             }
+            let mut end = [None];
+            assert_eq!(list.Next(&mut end, None), S_FALSE);
+            assert!(end[0].is_none());
+            list.Reset()?;
+            let vt = Interface::vtable(list);
+            assert_eq!((vt.Skip)(list.as_raw(), u32::MAX), S_FALSE);
+            assert_eq!(list.Next(&mut end, None), S_FALSE);
             list.Reset()?;
             list.Skip(1)?;
             let other = list.Clone()?;

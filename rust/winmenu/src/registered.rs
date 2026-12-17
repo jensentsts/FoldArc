@@ -64,11 +64,13 @@ fn registered_surrogate() -> Result<()> {
     let second = dir.join("second & B.txt");
     let archive = dir.join("example.ZIP");
     let image = dir.join("example.ISO");
+    let split_image = dir.join("example.IsO.001");
     let folder = dir.join("folder.zip");
     fs::write(&first, b"one").unwrap();
     fs::write(&second, b"two").unwrap();
     fs::write(&archive, [0u8; 0]).unwrap();
     fs::write(&image, [0u8; 0]).unwrap();
+    fs::write(&split_image, [0u8; 0])?;
     fs::create_dir(&folder).unwrap();
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -109,6 +111,11 @@ fn registered_surrogate() -> Result<()> {
             (
                 "image",
                 selection(&[&image])?,
+                "open smart quick test mount zip 7z create",
+            ),
+            (
+                "split image",
+                selection(&[&split_image])?,
                 "open smart quick test mount zip 7z create",
             ),
             ("directory", selection(&[&folder])?, "zip 7z create"),

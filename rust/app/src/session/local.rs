@@ -3,7 +3,21 @@ use foldarc_core::{archive::component, templates};
 use std::fs;
 use std::io::Write;
 impl Book {
-    pub(super) fn reload(&mut self, focus: &[String], cancel: &Cancel) -> Result<()> {
+    pub(super) fn reload(&mut self, cancel: &Cancel) -> Result<()> {
+        // Search results may contain identical leaf names in different folders.
+        let focus = self
+            .selected
+            .iter()
+            .map(|&id| (self.index.relative(id), self.index.is_dir(id)))
+            .collect();
+        self.reload_with_focus(focus, cancel)
+    }
+
+    fn reload_with_focus(
+        &mut self,
+        focus: std::collections::HashSet<(String, bool)>,
+        cancel: &Cancel,
+    ) -> Result<()> {
         let path = self.index.relative(self.dir);
         let next = Catalog::open_for_view(&self.index.location, &self.password, cancel)?;
         if (self.index.format == Format::Folder) != (next.format == Format::Folder) {
@@ -18,12 +32,8 @@ impl Book {
         self.index = Arc::new(next);
         self.update(true)?;
         if !focus.is_empty() {
-            let names = focus
-                .iter()
-                .map(String::as_str)
-                .collect::<std::collections::HashSet<_>>();
             for (pos, &id) in self.order.iter().enumerate() {
-                if names.contains(self.index.name(id)) {
+                if focus.contains(&(self.index.relative(id), self.index.is_dir(id))) {
                     if self.anchor.is_none() {
                         self.anchor = Some(id);
                         self.focus = Some(pos);
@@ -41,6 +51,7 @@ impl Book {
         }
         component(&cmd.value)?;
         let dest = self.index.location.join(&cmd.value);
+        let mut is_dir = cmd.op == "mkdir";
         match cmd.op.as_str() {
             "mkdir" => fs::create_dir(&dest)?,
             "newfile" => {
@@ -51,6 +62,7 @@ impl Book {
             }
             "rename" => {
                 let id = self.selected_one()?;
+                is_dir = self.index.is_dir(id);
                 let src = self.index.location.join(self.index.name(id));
                 if src == dest {
                     return Ok(());
@@ -87,7 +99,7 @@ impl Book {
             }
             _ => return Err("本地目录不支持此操作".into()),
         }
-        self.reload(std::slice::from_ref(&cmd.value), &Cancel::default())
+        self.reload_with_focus([(cmd.value.clone(), is_dir)].into(), &Cancel::default())
     }
 }
 impl Session {
@@ -179,5 +191,43 @@ impl Session {
         self.active()
             .filter(|b| b.index.format == Format::Folder && b.listing.is_none())
             .map(|b| b.index.location.as_path())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_keeps_only_same_kind_and_follows_local_edits() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = tmp.path().join("file");
+        let folder = tmp.path().join("folder");
+        fs::write(&file, b"")?;
+        fs::create_dir(&folder)?;
+        fs::write(tmp.path().join("keep"), b"")?;
+        let cancel = Cancel::default();
+        let mut book = Book::new(0, Catalog::open(tmp.path(), "", &cancel)?, String::new())?;
+        Arc::make_mut(&mut book.selected).extend(book.order.iter().copied());
+        fs::remove_file(&file)?;
+        fs::create_dir(&file)?;
+        fs::remove_dir(&folder)?;
+        fs::write(&folder, b"")?;
+        book.reload(&cancel)?;
+        assert_eq!(book.index.name(book.selected_one()?), "keep");
+        for (op, name, dir) in [
+            ("mkdir", "new-dir", true),
+            ("rename", "renamed", true),
+            ("newfile", "new.txt", false),
+        ] {
+            book.local_edit(&Command {
+                value: name.to_owned(),
+                ..Command::new(op)
+            })?;
+            let id = book.selected_one()?;
+            assert_eq!(book.index.name(id), name);
+            assert_eq!(book.index.is_dir(id), dir);
+        }
+        Ok(())
     }
 }

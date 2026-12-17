@@ -9,13 +9,20 @@ pub(super) fn request(args: &[OsString]) -> Command {
     let Some((verb, files)) = args.split_first() else {
         return Command::new("invalidShell");
     };
-    let paths: Vec<_> = files.iter().map(PathBuf::from).collect();
-    if paths.is_empty()
-        || paths
-            .iter()
-            .any(|p| !p.is_absolute() || p.file_name().is_none())
-    {
+    if files.is_empty() {
         return Command::new("invalidShell");
+    }
+    // Resolve relative arguments at launch, before dispatching to the worker.
+    let mut paths = Vec::with_capacity(files.len());
+    for file in files {
+        let path = std::path::Path::new(file);
+        if path.file_name().is_none() {
+            return Command::new("invalidShell");
+        }
+        let Ok(path) = std::path::absolute(path) else {
+            return Command::new("invalidShell");
+        };
+        paths.push(path);
     }
     match verb.to_str().unwrap_or_default() {
         "open" => Command::open(paths),
@@ -48,6 +55,13 @@ pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Res
     if verb == "separate" {
         if paths.iter().any(|p| p.parent() != Some(parent)) {
             return Err("请选择同一目录中的文件".into());
+        }
+        // A missing later input (e.g. a.zip after a.txt) must never be
+        // silently replaced by the result of an earlier job in this batch.
+        for file in paths {
+            cancel.check()?;
+            file.symlink_metadata()
+                .map_err(|e| format!("{}\n{e}", file.display()))?;
         }
         let mut last = None;
         for file in paths {
@@ -93,6 +107,48 @@ pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Res
 mod tests {
     use super::*;
     #[test]
+    fn shell_selection_preserves_order_and_argument_boundaries() -> Result<()> {
+        let a = OsString::from("目录 & 文档/一 号.zip");
+        let b = OsString::from("目录 & 文档/(二).7z");
+        let paths = [std::path::absolute(&a)?, std::path::absolute(&b)?];
+        for (verb, op) in [
+            ("open", "open"),
+            ("create", "new"),
+            ("zip", "shellPack"),
+            ("7z", "shellPack"),
+            ("separate", "shellPack"),
+        ] {
+            let cmd = request(&[verb.into(), a.clone(), b.clone()]);
+            assert_eq!(cmd.op, op);
+            assert_eq!(cmd.paths, paths);
+            if op == "shellPack" {
+                assert_eq!(cmd.value, verb);
+            }
+        }
+        for verb in ["quick", "test", "smart", "mount"] {
+            assert_eq!(
+                request(&[verb.into(), a.clone(), b.clone()]).op,
+                "invalidShell"
+            );
+        }
+        assert_eq!(request(&["zip".into(), "".into()]).op, "invalidShell");
+        assert_eq!(request(&["create".into()]).op, "invalidShell");
+        Ok(())
+    }
+
+    #[test]
+    fn separate_never_packs_an_output_as_a_missing_input() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let a = tmp.path().join("a.txt");
+        let missing = tmp.path().join("a.zip");
+        std::fs::write(&a, b"source")?;
+        let error = pack_beside(&[a, missing.clone()], "separate", &Cancel::default()).unwrap_err();
+        assert!(error.to_string().contains("a.zip"));
+        assert!(!missing.exists());
+        Ok(())
+    }
+
+    #[test]
     fn shell_pack_and_extract() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let a = tmp.path().join("a.txt");
@@ -110,11 +166,13 @@ mod tests {
         let seven = pack_beside(&paths, "7z", &c)?;
         assert!(seven.is_file());
         let mut state = foldarc::session::Session::default();
-        for (verb, file) in [("test", seven), ("quick", out)] {
+        for (verb, file) in [("test", seven), ("quick", out.clone()), ("smart", out)] {
             let cmd = request(&[verb.into(), file.into_os_string()]);
             state.apply(cmd, &c)?;
         }
         assert_eq!(std::fs::read(tmp.path().join("b/b.md"))?, b"source");
+        assert_eq!(std::fs::read(tmp.path().join("b (2).md"))?, b"source");
+        assert_eq!(std::fs::read(tmp.path().join("b.md"))?, b"source");
         c.stop();
         assert!(pack_beside(&[a], "zip", &c).is_err());
         Ok(())

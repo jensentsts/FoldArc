@@ -129,7 +129,7 @@ impl Window {
             }
             if row["op"] == "shelf" {
                 if let Some(path) = &drag.saved
-                    && row["icon"] == "station"
+                    && (row["icon"] == "station" || row["path"] == "clipboard")
                 {
                     let r = self.child(c"treeScroll", &format!("nodeHit{i}"));
                     let key = row["path"].as_str().unwrap_or_default();
