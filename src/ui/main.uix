@@ -2,6 +2,7 @@
 <script>
 export default {
  data(){return {
+   editMenu:{},reading:false,readQuery:'',readCount:'',canRead:false,prevSheet:0,nextSheet:0,
    modernAvailable:false,modernStatus:'',removeModern:false,zipStable:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
@@ -315,6 +316,19 @@ button.flat:hover{background:var(--btn-hover);}
 .columnHead .pageNumber{text-align:center;}
 .pageSteps,.pageSide,.sheetCaption{flex-direction:row;align-items:center;gap:6px;min-width:0;}
 .pageSide{flex:1;}
+.sheetSteps{justify-content:flex-end;gap:0;}
+.previewPages.slimPager{padding:0 4px;gap:2px;}
+.slimPager .pageSteps,.slimPager .pageSide,.slimPager .sheetCaption{gap:2px;}
+.slimPager .sheetSteps{flex:0 0 48px;gap:0;}
+.slimPager .pageSteps .tool,.slimPager .sheetSteps .tool{width:23px;height:26px;}
+.slimPager .pageNumber{width:39px;padding:0 2px;}
+.slimPager .lookCount{font-size:12px;}
+.sheetSteps .tool{width:25px;}
+.readFind{flex-direction:row;align-items:center;gap:2px;height:38px;padding:2px 6px 5px;}
+.readFind .tool{width:26px;height:26px;}
+.readFind .navInput{min-width:0;flex:1;height:28px;}
+.readFind .sub{margin:0 2px;min-width:44px;flex-shrink:0;white-space:nowrap;}
+
 .sheetCaption,.sheetCaption label{flex-shrink:1;min-width:0;white-space:nowrap;}
 .looking .columnHead{height:42px;gap:8px;padding:0 14px;}
 .looking .columnHead .tool{width:27px;height:27px;}
@@ -1441,9 +1455,10 @@ button.flat:hover{background:var(--btn-hover);}
       <div id="itemProperties" class="tool" v-show="!gallery&&peekExpanded&&v.selected" @click="doIt('properties')"><!--@info--></div>
       <div id="openPreview" class="tool" v-show="!gallery&&v.canOpenFile" @click="doIt('openPreview')"><!--@external--></div>
       <div id="markdownSource" class="tool" :class="mdSource?'active':''" v-show="preview=='text'&&!!mdLines" @click="mdSource=!mdSource"><!--@text--></div>
-      <div id="copyPreview" class="tool" v-show="(preview=='text')" @click="doIt('copyPreview')"><!--@copy--></div>
-      <div id="peekFit" class="tool" v-show="preview=='image'" @click="doIt('fit')"><!--@fit--></div>
-      <div id="peekActual" class="tool" v-show="preview=='image'" @click="doIt('actual')"><!--@actual--></div>
+      <div id="findPreview" class="tool" :class="reading?'active':''" v-show="canRead" @click="doIt('readPreview')"><!--@pageFind--></div>
+      <div id="copyPreview" class="tool" v-show="!reading&&((preview=='text'))" @click="doIt('copyPreview')"><!--@copy--></div>
+      <div id="peekFit" class="tool" v-show="!reading&&(preview=='image')" @click="doIt('fit')"><!--@fit--></div>
+      <div id="peekActual" class="tool" v-show="!reading&&(preview=='image')" @click="doIt('actual')"><!--@actual--></div>
       <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
       <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('preview')"><!--@close--></div>
       <div id="rotate" class="tool" v-show="gallery&&preview=='image'" @click="doIt('rotate')"><!--@rotate--></div>
@@ -1452,19 +1467,30 @@ button.flat:hover{background:var(--btn-hover);}
     </div>
     <!--PREVIEW_HEAD-->
     <!--ARCHIVE_OUTLINE-->
-    <gh-img-view id="picture" class="previewPicture" v-show="preview=='image'"/>
+    <div class="readFind" v-show="reading">
+     <input id="readQuery" class="navInput" v-model="readQuery" placeholder="查找文字" @submit="doIt('readFind',1,readQuery)"/>
+     <label class="sub" v-show="!!readCount">{{readCount}}</label>
+     <div id="matchPrev" class="tool" @click="doIt('readFind',0,readQuery)"><!--@matchPrev--></div>
+     <div id="matchNext" class="tool" @click="doIt('readFind',1,readQuery)"><!--@matchNext--></div>
+     <div id="closeFind" class="tool" @click="doIt('readPreview')"><!--@close--></div>
+    </div>
+    <textarea id="readBody" class="plainPreview" :width="side-16" wrap="soft" v-show="reading"/>
+    <gh-img-view id="picture" class="previewPicture" v-show="!reading&&(preview=='image')"/>
     <!--MEDIA_PREVIEW-->
     <!--MARKDOWN_PREVIEW-->
-    <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="preview=='text'&&(!mdLines||mdSource)" />
+    <textarea id="text" class="plainPreview" :width="side-16" :class="'textStep'+(3)" wrap="soft" v-show="!reading&&(preview=='text'&&(!mdLines||mdSource))" />
     <!--PREVIEW_BODY-->
-    <div id="previewPager" class="columnHead previewPages" v-show="pdfPages>1||!!sheetName">
+    <div id="previewPager" class="columnHead previewPages" :class="side<440&&(prevSheet||nextSheet)?'slimPager':''" v-show="!reading&&(pdfPages>1||!!sheetName)">
      <div class="pageSide"><div class="sheetCaption" v-show="!!sheetName"><!--@sheet--><label class="lookCount" id="sheetCaption">{{sheetName}}</label></div></div>
      <div class="pageSteps" v-show="pdfPages>1">
       <div id="prevPreviewPage" class="tool" :enabled="pdfPage>1&&!pdfTurning" :class="pdfPage>1&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage>1?pdfPage-1:0)"><!--@left--></div>
       <input id="previewNumber" class="pageNumber" v-model="pageDraft" @submit="doIt('jumpPreview',0,pageDraft)"/><label class="lookCount"> / {{pdfPages}}</label>
       <div id="nextPreviewPage" class="tool" :enabled="pdfPage<pdfPages&&!pdfTurning" :class="pdfPage<pdfPages&&!pdfTurning?'':'off'" @click="doIt('previewPage',pdfPage+1)"><!--@right--></div>
      </div>
-     <div class="pageSide"/>
+     <div class="pageSide sheetSteps">
+      <div class="tool" id="previousSheet" v-show="prevSheet||nextSheet" :class="prevSheet?'':'off'" :enabled="prevSheet>0" @click="doIt('sheetJump',prevSheet)"><!--@backSheet--></div>
+      <div class="tool" id="followingSheet" v-show="prevSheet||nextSheet" :class="nextSheet?'':'off'" :enabled="nextSheet>0" @click="doIt('sheetJump',nextSheet)"><!--@nextSheet--></div>
+     </div>
     </div>
     <div class="columnHead" v-show="gallery"><div class="flex"/>
      <div id="galleryPrev" class="tool" :enabled="hasPrev" :class="hasPrev?'':'off'" @click="doIt('turnPhoto',0)"><!--@left--></div>

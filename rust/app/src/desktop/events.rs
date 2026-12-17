@@ -279,6 +279,12 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (c"lookClose", "关闭快速查看  Esc"),
             (c"lookPrev", "上一项  ←"),
             (c"lookNext", "下一项  →"),
+            (c"findPreview", "查找与复制文字"),
+            (c"matchPrev", "上一处"),
+            (c"matchNext", "下一处"),
+            (c"closeFind", "关闭查找"),
+            (c"previousSheet", "上一工作表"),
+            (c"followingSheet", "下一工作表"),
             (c"prevPreviewPage", "上一页"),
             (c"nextPreviewPage", "下一页"),
             (c"newTab", "新建压缩包  Ctrl+N"),
@@ -313,12 +319,15 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
         (api.text_input_set_password)(ui.find(c"secret"), 1);
         (api.text_input_set_password)(ui.find(c"keyInput"), 1);
         (api.text_area_set_read_only)(ui.find(c"text"), 1);
+        (api.text_area_set_read_only)(ui.find(c"readBody"), 1);
         for id in [
             c"address",
             c"query",
             c"editName",
             c"secret",
             c"keyInput",
+            c"readQuery",
+            c"readBody",
             c"destination",
             c"text",
         ] {

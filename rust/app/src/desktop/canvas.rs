@@ -171,6 +171,9 @@ impl Window {
         }
     }
     pub(super) fn canvas_wheel(&mut self, msg: &MSG) -> Result<bool> {
+        if self.reading.is_some() {
+            return Ok(false);
+        }
         if self.challenge.is_some() || self.editing || self.busy {
             return Ok(false);
         }

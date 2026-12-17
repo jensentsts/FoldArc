@@ -19,7 +19,10 @@ impl Drop for Apartment {
     }
 }
 
+use super::super::providers::office::workbook::Book;
+
 pub(in crate::desktop) struct PdfSource {
+    pub book: Option<Arc<Book>>,
     pub(super) bytes: Arc<Vec<u8>>,
     pub(super) office: Option<u8>,
     pub page: u32,
@@ -30,6 +33,46 @@ pub(in crate::desktop) struct PdfSource {
     pub height: u32,
     pub displayed: Instant,
 }
+impl PdfSource {
+    pub(in crate::desktop) fn is_slides(&self) -> bool {
+        self.office == Some(1)
+    }
+}
+pub(super) fn book_page(book: Arc<Book>, number: u32) -> Result<Content> {
+    let page = book.render(number)?;
+    Ok(Content::Image {
+        w: page.w,
+        h: page.h,
+        pixels: page.pixels,
+        pdf: Some(PdfSource {
+            bytes: Arc::default(),
+            office: Some(2),
+            book: Some(book),
+            sheet: page.sheet,
+            page: number,
+            pages: page.count,
+            turning: false,
+            width: page.w,
+            height: page.h,
+            displayed: Instant::now(),
+        }),
+    })
+}
+
+pub(super) fn extract(bytes: Arc<Vec<u8>>, kind: u8, cancel: &Cancel) -> Result<Content> {
+    let data = super::super::host::pipe(Arc::from([1, 0, 0, 0, kind]), bytes, cancel, true)?;
+    cancel.check()?;
+    if matches!(kind, 6 | 7 | 10 | 11) {
+        book_page(Arc::new(Book::decode(&data)?), 1)
+    } else {
+        let text = String::from_utf8(data)?;
+        if text.trim().is_empty() {
+            return Err("没有可显示的文字".into());
+        }
+        Ok(Content::Text(text))
+    }
+}
+
 // Keep the Windows PDF runtime out of the Core UI process, including at shutdown.
 pub(super) fn render(bytes: Arc<Vec<u8>>, number: u32, cancel: &Cancel) -> Result<Content> {
     render_page(bytes, number, cancel, None)
@@ -48,7 +91,7 @@ pub(super) fn render_page(
     }
     let mut header = number.to_le_bytes().to_vec();
     if let Some(kind) = office {
-        if bytes.len() > foldarc::plugins::CAP {
+        if bytes.len() > LIMIT {
             return Err("预览输入超过上限".into());
         }
         header.push(kind);
@@ -83,6 +126,7 @@ pub(super) fn render_page(
     data.truncate(pixel_end);
     data.drain(..12);
     let pdf = Some(PdfSource {
+        book: None,
         bytes,
         office,
         sheet,
@@ -183,6 +227,7 @@ pub(in crate::desktop) fn render_local(
         && pages > 1
     {
         *pdf = Some(PdfSource {
+            book: None,
             bytes,
             office: None,
             sheet: String::new(),

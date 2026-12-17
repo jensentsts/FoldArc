@@ -1,5 +1,7 @@
 //! Approximate OOXML page layout. Runs only in the bounded preview guest.
 //! No Office automation, external links, macro execution or disk extraction.
+pub mod word;
+pub mod workbook;
 use super::Result;
 use roxmltree::{Document, Node};
 use std::{
@@ -11,8 +13,8 @@ use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 
 pub fn kind(ext: &str) -> Option<u8> {
     match ext {
-        "pptx" | "ppsx" | "potx" => Some(1),
-        "xlsx" | "xltx" => Some(2),
+        "pptx" | "pptm" | "ppsx" | "potx" => Some(1),
+        "xlsx" | "xlsm" | "xltm" | "xltx" | "xlsb" | "xls" | "ods" => Some(2),
         "vsdx" => Some(3),
         _ => None,
     }
@@ -113,7 +115,7 @@ pub struct Page {
     pub sheet: String,
 }
 pub fn render(kind: u8, bytes: &[u8], page: u32) -> Result<Page> {
-    if page == 0 || bytes.len() > foldarc::plugins::CAP {
+    if page == 0 || bytes.len() > super::super::worker::pdf::LIMIT {
         return Err("无效页面".into());
     }
     let mut parts = Parts {
@@ -573,8 +575,7 @@ fn column(mut n: usize) -> String {
     s
 }
 fn sheets(parts: &mut Parts<'_>, pages: &[(String, String)], page: u32) -> Result<Page> {
-    const ROWS: usize = 22;
-    const COLS: usize = 4;
+    use workbook::{COLS, ROWS};
     let shared = if let Ok(raw) = parts.xml("xl/sharedStrings.xml") {
         parse(&raw)?
             .descendants()
@@ -586,7 +587,7 @@ fn sheets(parts: &mut Parts<'_>, pages: &[(String, String)], page: u32) -> Resul
         vec![]
     };
     let mut count = 0;
-    let mut canvas = None;
+    let mut region = None;
     let mut remaining = 40000usize;
     for (i, (name, title)) in pages.iter().enumerate() {
         let raw = parts.xml(name)?;
@@ -625,61 +626,71 @@ fn sheets(parts: &mut Parts<'_>, pages: &[(String, String)], page: u32) -> Resul
             if count != page as usize {
                 continue;
             }
-            const GUTTER: i32 = 72;
-            const CW: i32 = 228;
-            const CH: i32 = 43;
-            let w = GUTTER + CW * COLS as i32;
-            let h = CH * (ROWS as i32 + 1);
-            let mut c = Canvas::new(w, h)?;
             let label = if title.trim().is_empty() {
                 format!("Sheet {}", i + 1)
             } else {
                 title.trim().to_owned()
             };
-            // The header covers (0,0). Leave one pixel between cells and
-            // never add a gutter outside the row and column headings.
-            c.fill([0, 0, w, h], 0xe9ded4);
-            for y in 0..=ROWS {
-                for x in 0..=COLS {
-                    let left = if x == 0 {
-                        0
-                    } else {
-                        GUTTER + (x as i32 - 1) * CW
-                    };
-                    let right = GUTTER + x as i32 * CW - i32::from(x < COLS);
-                    let top = y as i32 * CH;
-                    let bottom = top + CH - i32::from(y < ROWS);
-                    let header = x == 0 || y == 0;
-                    c.fill(
-                        [left, top, right, bottom],
-                        if header { 0xfaf2ea } else { 0xffffff },
-                    );
-                    if header && (x != 0 || y != 0) {
-                        let value = if y == 0 {
-                            column(col * COLS + x - 1)
-                        } else {
-                            (row * ROWS + y).to_string()
-                        };
-                        c.text([left + 7, top, right - 2, bottom], &value, 23, true);
-                    }
-                }
-            }
-            for (x, y, value) in cells {
-                let left = GUTTER + x as i32 * CW;
-                let top = (y as i32 + 1) * CH;
-                c.text(
-                    [left + 7, top, left + CW - 7, top + CH - 1],
-                    &value,
-                    23,
-                    true,
-                );
-            }
-            canvas = Some((c, label));
+            region = Some((row, col, label, cells));
         }
     }
-    let (canvas, sheet) = canvas.ok_or("无效页面")?;
-    let mut output = canvas.finish(count)?;
-    output.sheet = sheet;
+    let (row, col, title, cells) = region.ok_or("无效页面")?;
+    draw_region(row, col, &title, &cells, count)
+}
+fn draw_region(
+    row: usize,
+    col: usize,
+    sheet: &str,
+    cells: &[(usize, usize, String)],
+    count: usize,
+) -> Result<Page> {
+    use workbook::{COLS, ROWS};
+    const GUTTER: i32 = 72;
+    const CW: i32 = 228;
+    const CH: i32 = 43;
+    let w = GUTTER + CW * COLS as i32;
+    let h = CH * (ROWS as i32 + 1);
+    let mut c = Canvas::new(w, h)?;
+    // The header covers (0,0). Leave one pixel between cells and
+    // never add a gutter outside the row and column headings.
+    c.fill([0, 0, w, h], 0xe9ded4);
+    for y in 0..=ROWS {
+        for x in 0..=COLS {
+            let left = if x == 0 {
+                0
+            } else {
+                GUTTER + (x as i32 - 1) * CW
+            };
+            let right = GUTTER + x as i32 * CW - i32::from(x < COLS);
+            let top = y as i32 * CH;
+            let bottom = top + CH - i32::from(y < ROWS);
+            let header = x == 0 || y == 0;
+            c.fill(
+                [left, top, right, bottom],
+                if header { 0xfaf2ea } else { 0xffffff },
+            );
+            if header && (x != 0 || y != 0) {
+                let value = if y == 0 {
+                    column(col * COLS + x - 1)
+                } else {
+                    (row * ROWS + y).to_string()
+                };
+                c.text([left + 7, top, right - 2, bottom], &value, 23, true);
+            }
+        }
+    }
+    for &(x, y, ref value) in cells {
+        let left = GUTTER + x as i32 * CW;
+        let top = (y as i32 + 1) * CH;
+        c.text(
+            [left + 7, top, left + CW - 7, top + CH - 1],
+            value,
+            23,
+            true,
+        );
+    }
+    let mut output = c.finish(count)?;
+    output.sheet = sheet.to_owned();
     Ok(output)
 }
 fn visio(doc: &Document<'_>) -> Result<Canvas> {

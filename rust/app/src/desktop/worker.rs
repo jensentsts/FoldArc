@@ -73,13 +73,44 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
             return Ok(result);
         }
         cancel.check()?;
-        let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
-        if let Some(kind) = super::providers::office::kind(ext)
-            && input.len() as u64 == preview.size()
-            && let Ok(page) = pdf::render_page(Arc::new(input.clone()), 1, cancel, Some(kind))
-        {
-            return Ok(page);
+        let kind = super::providers::office::kind(ext);
+        let document_kind = match *ext {
+            "docx" | "docm" | "dotx" => Some(7),
+            "odt" | "odp" => Some(9),
+            "doc" => Some(10),
+            "ppt" | "pps" => Some(11),
+            _ => None,
+        };
+        if kind.is_some() || document_kind.is_some() {
+            if preview.size() > pdf::LIMIT as u64 {
+                return Ok(Content::Note("文档预览上限为 32 MiB".into()));
+            }
+            let bytes = Arc::new(preview.prefix(pdf::LIMIT, cancel)?);
+            if bytes.len() as u64 != preview.size() {
+                return Ok(Content::Note("文档读取不完整，请重新打开".into()));
+            }
+            if kind == Some(2)
+                && let Ok(page) = pdf::extract(bytes.clone(), 6, cancel)
+            {
+                return Ok(page);
+            }
+            cancel.check()?;
+            if kind.is_some()
+                && let Ok(page) = pdf::render_page(bytes.clone(), 1, cancel, kind)
+            {
+                return Ok(page);
+            }
+            cancel.check()?;
+            if let Some(n) = document_kind
+                && let Ok(text) = pdf::extract(bytes, n, cancel)
+            {
+                return Ok(text);
+            }
+            return Ok(Content::Note(
+                "无法读取文档，可能已加密或格式不受支持。请用默认应用打开".into(),
+            ));
         }
+        let input = preview.prefix(foldarc::plugins::CAP, cancel)?;
         if let Some(result) = super::host::render_builtin(ext, input, cancel)? {
             return Ok(result);
         }
@@ -117,6 +148,11 @@ fn decode(preview: Preview, plugin: Option<Renderer>, cancel: &Cancel) -> Result
         Some("exe" | "dll" | "sys" | "msi" | "lnk")
     ) {
         return Ok(Content::Note(String::new()));
+    }
+    if extension.as_ref().is_some_and(|e| {
+        super::providers::converter::provider(e).is_some_and(|p| p.id == "documents")
+    }) {
+        return Ok(Content::Note("Office 文档预览已关闭".into()));
     }
     if extension.as_deref() == Some("pdf") {
         if preview.size() > pdf::LIMIT as u64 {
@@ -230,6 +266,8 @@ type Request = (Command, Cancel);
 enum Input {
     File(Box<Preview>, Option<Renderer>),
     Page(Arc<Vec<u8>>, u32, Option<u8>),
+    Slides(Arc<Vec<u8>>),
+    Book(Arc<super::providers::office::workbook::Book>, u32),
     Photo(Box<super::gallery::Request>),
 }
 type Read = (u64, Input, Cancel);
@@ -389,6 +427,8 @@ impl Workers {
                                 result
                             }
                             Input::File(preview, plugin) => decode(*preview, plugin, &cancel),
+                            Input::Book(book, page) => pdf::book_page(book, page),
+                            Input::Slides(bytes) => pdf::extract(bytes, 8, &cancel),
                             Input::Page(bytes, page, office) => {
                                 pdf::render_page(bytes, page, &cancel, office)
                             }
@@ -438,8 +478,15 @@ impl Workers {
     pub(super) fn photo(&mut self, request: super::gallery::Request) {
         self.enqueue(Some(Input::Photo(Box::new(request))));
     }
+    pub(super) fn slides(&mut self, source: &PdfSource) {
+        self.enqueue(Some(Input::Slides(source.bytes.clone())));
+    }
     pub(super) fn turn(&mut self, source: &PdfSource, page: u32) {
-        self.enqueue(Some(Input::Page(source.bytes.clone(), page, source.office)));
+        if let Some(book) = &source.book {
+            self.enqueue(Some(Input::Book(book.clone(), page)));
+        } else {
+            self.enqueue(Some(Input::Page(source.bytes.clone(), page, source.office)));
+        }
     }
     fn enqueue(&mut self, input: Option<Input>) {
         self.preview.stop();

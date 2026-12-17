@@ -314,6 +314,10 @@ impl Window {
     }
 
     pub(super) fn command(&mut self, mut cmd: Command) -> Result<()> {
+        if cmd.op == "textEdit" {
+            self.apply_text_edit(cmd.id);
+            return Ok(());
+        }
         let owner = self.ui.hwnd;
         if self.dialog.is_some() {
             return self.answer(&cmd);
@@ -614,7 +618,9 @@ impl Window {
             "playMedia" | "restartMedia" | "volumeMedia" | "seekMedia" | "muteMedia" => {
                 return self.media_command(&cmd);
             }
-            "previewPage" | "jumpPreview" => return self.turn_pdf(&cmd),
+            "readPreview" => return self.toggle_reading(),
+            "readFind" => return self.read_find(cmd.id != 0),
+            "previewPage" | "jumpPreview" | "sheetJump" => return self.turn_pdf(&cmd),
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),

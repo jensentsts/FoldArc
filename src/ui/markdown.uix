@@ -1,4 +1,4 @@
-    <ScrollView class="scroll" id="markdownScroll" v-show="preview=='text'&&!!mdLines&&!mdSource">
+    <ScrollView class="scroll" id="markdownScroll" v-show="!reading&&preview=='text'&&!!mdLines&&!mdSource">
      <div class="pBody">
       <div class="pLine" :width="side-48" v-for="(line,i) in (mdLines||[])" :key="i" :class="'pv'+line.kind">
        <label class="pText" :width="line.kind=='mono'||line.kind=='quote'?side-64:side-48" :wrap="true" v-show="line.kind!='cell'&&line.kind!='head'">{{line.text}}</label>

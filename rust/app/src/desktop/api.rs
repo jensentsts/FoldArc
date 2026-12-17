@@ -87,6 +87,8 @@ table! {
     page_root(H)->H;
     page_menu(H,Text)->H;
     menu_show(H,H,f32,f32);
+    foldarc_text_target(H,*mut super::text_menu::State,i32,i32)->H;
+    foldarc_text_command(H,H,i32,i32)->i32;
     menu_close(H);
     page_prepare_window(H,*const c_void)->H;
     page_set_json(H,Text,Text)->i32;
@@ -131,6 +133,7 @@ table! {
     text_input_get_text(H)->Wide;
     text_area_set_read_only(H,i32);
     text_area_set_text(H,Wide);
+    text_area_set_selection(H,i32,i32);
     gh_img_view_begin(H,H,*const u32);
     gh_img_view_set_preview(H,H,*const c_void,u32,u32,u32);
     gh_img_view_clear(H);

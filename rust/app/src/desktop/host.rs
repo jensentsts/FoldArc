@@ -5,7 +5,7 @@ use super::{Cancel, Content, Result};
 use foldarc::plugins::{self, CAP, Extension, Package};
 use std::{
     io::{self, Read, Write},
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     process::{Command, Stdio},
     sync::Arc,
     thread,
@@ -21,7 +21,7 @@ pub fn child() -> Result<()> {
     let pkg = u32::from_le_bytes(head[..4].try_into()?) as usize;
     let len = u32::from_le_bytes(head[4..].try_into()?) as usize;
     if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("pdf")) {
-        if !matches!(pkg, 4 | 5) || len > super::worker::pdf::LIMIT || pkg == 5 && len > CAP {
+        if !matches!(pkg, 4 | 5) || len > super::worker::pdf::LIMIT {
             return Err("PDF 数据过大".into());
         }
         let mut number = [0; 4];
@@ -31,6 +31,25 @@ pub fn child() -> Result<()> {
             stdin.read_exact(&mut kind)?;
             let mut bytes = vec![0; len];
             stdin.read_exact(&mut bytes)?;
+            if matches!(kind[0], 6 | 7 | 10 | 11) {
+                use super::providers::office::{word, workbook::Book};
+                let book = match kind[0] {
+                    6 => Book::read(&bytes)?,
+                    7 => word::read(&bytes)?,
+                    _ => word::legacy(&bytes, kind[0] == 11)?,
+                };
+                serde_json::to_writer(io::stdout().lock(), &book)?;
+                return Ok(());
+            }
+            if let Some(ext) = match kind[0] {
+                8 => Some("pptx"),
+                9 => Some("odt"),
+                _ => None,
+            } {
+                let text = super::providers::document(&bytes, ext)?;
+                io::stdout().lock().write_all(&text)?;
+                return Ok(());
+            }
             let sheet =
                 super::providers::office::render(kind[0], &bytes, u32::from_le_bytes(number))?;
             let mut out = io::stdout().lock();
@@ -128,7 +147,14 @@ pub(super) fn pipe(
             if Instant::now() >= deadline {
                 return Err("插件运行超时".into());
             }
-            thread::sleep(Duration::from_millis(10));
+            // Wake as soon as the guest exits even with coarse timer resolution.
+            // SAFETY: proc owns a live process handle throughout this call.
+            if unsafe {
+                windows_sys::Win32::System::Threading::WaitForSingleObject(proc.as_raw_handle(), 10)
+            } == windows_sys::Win32::Foundation::WAIT_FAILED
+            {
+                return Err(io::Error::last_os_error().into());
+            }
         }
     })();
     if result.is_err() {

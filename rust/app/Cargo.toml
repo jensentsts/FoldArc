@@ -22,6 +22,8 @@ encoding_rs = "0.8"
 wasmi = {version="2.0", default-features=false, features=["std","validate","stable"] }
 
 [target.'cfg(windows)'.dependencies]
+calamine = { version = "=0.40.0", default-features = false }
+cfb = "=0.17.0"
 roxmltree = "0.20"
 resvg = { version="0.45", default-features=false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "webp", "bmp", "gif", "tiff","ico","qoi"] }

@@ -1,5 +1,13 @@
 {
   "paths": {
+    "pageFind": "M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M16 16l5 5",
+    "backSheet": "M5 5v14M18 5l-7 7 7 7",
+    "nextSheet": "M19 5v14M6 5l7 7-7 7",
+    "matchPrev": "M5 15l7-7 7 7",
+    "matchNext": "M5 9l7 7 7-7",
+    "undoText": "M8 5L3 10l5 5M3 10h11a6 6 0 0 1 6 6v3",
+    "redoText": "M16 5l5 5-5 5M21 10H10a6 6 0 0 0-6 6v3",
+    "selectText": "M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 12l3 3 7-7",
     "photoLine": "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",
     "rotate": "M20 9a8 8 0 1 0 0 6M20 4v5h-5",
     "drive": "M3 13l3-9h12l3 9M3 13h18v7H3zM6 16.5h1m3 0h1",    "list": "M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12",    "minus": "M6 12h12",    "sort": "M8 20V4M4 8l4-4 4 4M16 4v16m-4-4 4 4 4-4",

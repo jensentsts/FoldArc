@@ -28,7 +28,7 @@ pub const ITEMS: [Provider; 3] = [
         detail: "Word · Excel · PowerPoint · Visio",
         extensions: &[
             "docx", "xlsx", "pptx", "odt", "ods", "odp", "ppt", "pps", "ppsx", "potx", "doc",
-            "dotx", "xls", "xltx", "vsd", "vsdx",
+            "dotx", "xls", "xltx", "vsd", "vsdx", "xlsm", "xltm", "xlsb", "docm", "pptm",
         ],
         option: "Documents",
         removed: "DocumentsRemoved",
@@ -192,7 +192,7 @@ fn svg(data: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
+pub(super) fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(data))?;
     if zip.len() > 2048 {
         return Err("文档条目过多".into());
@@ -201,9 +201,11 @@ fn document(data: &[u8], ext: &str) -> Result<Vec<u8>> {
         .file_names()
         .filter_map(|row| row.ok().map(|s| s.into_owned()))
         .filter(|p| match ext {
-            "docx" | "dotx" => *p == "word/document.xml",
+            "docx" | "docm" | "dotx" => *p == "word/document.xml",
             "xlsx" | "xltx" => p.starts_with("xl/worksheets/sheet") && p.ends_with(".xml"),
-            "pptx" | "ppsx" | "potx" => p.starts_with("ppt/slides/slide") && p.ends_with(".xml"),
+            "pptx" | "pptm" | "ppsx" | "potx" => {
+                p.starts_with("ppt/slides/slide") && p.ends_with(".xml")
+            }
             _ => *p == "content.xml",
         })
         .collect();

@@ -636,6 +636,19 @@ HTML 网页|HTML page|HTML ページ
 复制为文件|Copy files|ファイルをコピー
 清空搜索|Clear search|検索を消去
 就地解压|Extract here|ここに展開
+撤销|Undo|元に戻す
+重做|Redo|やり直す
+查找文字|Find text|テキストを検索
+查找与复制文字|Find and copy text|テキストの検索とコピー
+上一处|Previous match|前の一致
+下一处|Next match|次の一致
+关闭查找|Close find|検索を閉じる
+上一工作表|Previous sheet|前のシート
+下一工作表|Next sheet|次のシート
+文档预览上限为 32 MiB|Document preview is limited to 32 MiB|文書のプレビューは 32 MiB までです
+无法读取文档，可能已加密或格式不受支持。请用默认应用打开|Unable to read this document. It may be encrypted or unsupported. Open it in the default app.|暗号化されているか、未対応の文書です。既定のアプリで開いてください
+仅显示部分单元格|Some cells are not shown|一部のセルのみ表示しています
+文档读取不完整，请重新打开|Incomplete document. Reopen the file.|文書の読み込みが不完全です。開き直してください
 全选|Select all|すべて選択
 顺时针旋转|Rotate clockwise|右に回転
 已清理外部相册与拖出缓存|Albums and transfers cleared|アルバムと転送キャッシュを消去しました

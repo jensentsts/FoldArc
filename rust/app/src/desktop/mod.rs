@@ -32,11 +32,13 @@ mod picker;
 mod pointer;
 mod prefs;
 mod providers;
+mod reading;
 mod releases;
 mod shell;
 mod shell_actions;
 mod sidebar;
 mod smoke;
+mod text_menu;
 mod virtual_list;
 mod watch;
 mod worker;
@@ -90,6 +92,7 @@ struct Window {
     motion: motion::Motion,
     dialog: Option<dialog::Dialog>,
     context_target: Option<context::Target>,
+    text_target: H,
     panel_focus: i32,
     tree_focused: bool,
     panel: &'static str,
@@ -140,6 +143,7 @@ struct Window {
     collapsed: bool,
     sidebar: sidebar::Sidebar,
     last_text: String,
+    reading: Option<reading::Reading>,
 }
 
 impl Window {
@@ -189,6 +193,7 @@ impl Window {
             motion: motion::Motion::default(),
             dialog: None,
             context_target: None,
+            text_target: 0,
             editor: edits::Monitor::default(),
             panel_focus: -1,
             tree_focused: false,
@@ -241,6 +246,7 @@ impl Window {
             collapsed: false,
             sidebar: sidebar::Sidebar::default(),
             last_text: String::new(),
+            reading: None,
         };
         window.install_motion();
         window.hide_marquee();
@@ -426,6 +432,9 @@ impl Window {
     }
 
     fn request_preview(&mut self) -> Result<()> {
+        self.close_reading()?;
+        self.last_text.clear();
+        self.ui.set(c"canRead", &false)?;
         if self.pdf.take().is_some() {
             self.blur_pdf();
             self.sync_pdf()?;
@@ -501,6 +510,14 @@ impl Window {
                     (ui.api.window_relayout)(ui.win);
                     (ui.api.debug_scroll_set)(ui.find(c"markdownScroll"), 0.);
                 }
+                Content::Text(s) if self.pdf.as_ref().is_some_and(|p| p.is_slides()) => {
+                    if let Some(p) = &mut self.pdf {
+                        p.turning = false;
+                    }
+                    self.sync_pdf()?;
+                    self.last_text = s;
+                    return self.toggle_reading();
+                }
                 Content::Text(s) => {
                     ui.set(c"preview", &"text")?;
                     (ui.api.text_area_set_text)(ui.find(c"text"), wide(&s).as_ptr());
@@ -514,14 +531,25 @@ impl Window {
                         self.ui.paint();
                         return Ok(());
                     }
-                    ui.set(c"note", &note.chars().take(180).collect::<String>())?
+                    ui.set(
+                        c"note",
+                        &self.tr(&note).chars().take(180).collect::<String>(),
+                    )?
                 }
                 Content::Image { w, h, pixels, pdf } => {
                     self.photo_size(w, h)?;
                     let canvas = ui.find(c"picture");
                     let previous = self.pdf.as_ref().map(|p| {
                         let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
-                        (p.page, zoom * p.width as f32)
+                        let (mut x, mut y) = (0., 0.);
+                        (ui.api.gh_img_view_get_pan)(canvas, &mut x, &mut y);
+                        (
+                            p.page,
+                            zoom * p.width as f32,
+                            x,
+                            !p.sheet.is_empty()
+                                && pdf.as_ref().is_some_and(|next| p.sheet != next.sheet),
+                        )
                     });
                     if previous.is_none() {
                         self.follow_size = pdf.is_some() || self.cfg["AutoFit"] == true;
@@ -529,7 +557,19 @@ impl Window {
                     if pdf.is_some() {
                         self.pdf = pdf;
                         self.sync_pdf()?;
-                        ui.set(c"note", &"")?;
+                        let partial = self
+                            .pdf
+                            .as_ref()
+                            .and_then(|p| p.book.as_ref())
+                            .is_some_and(|b| b.partial);
+                        ui.set(
+                            c"note",
+                            &if partial {
+                                self.tr("预览已截取")
+                            } else {
+                                ""
+                            },
+                        )?;
                     }
                     self.has_image = true;
                     ui.set(c"preview", &"image")?;
@@ -545,13 +585,24 @@ impl Window {
                     );
                     if let Some(pdf) = &self.pdf {
                         let r = (ui.api.widget_get_rect)(canvas);
-                        let width = previous.map_or(r.r - r.l, |(_, width)| width);
+                        let width = previous.map_or(r.r - r.l, |(_, width, ..)| width);
                         (ui.api.gh_img_view_set_zoom)(canvas, width.max(1.) / w as f32);
                         let zoom = (ui.api.gh_img_view_get_zoom)(canvas);
                         self.page_height.set(r.b - r.t);
                         let y = pdf.top_offset(zoom, r.b - r.t);
-                        let x = ((w as f32 * zoom - (r.r - r.l)) / 2.).min(0.);
-                        let reverse = y > 0. && previous.is_some_and(|(page, _)| page > pdf.page);
+                        let span = (w as f32 * zoom - (r.r - r.l)) / 2.;
+                        let x =
+                            if span <= 0. {
+                                span
+                            } else {
+                                previous.map_or(span, |(_, _, x, changed)| {
+                                    if changed { span } else { x.clamp(-span, span) }
+                                })
+                            };
+                        let reverse = y > 0.
+                            && previous.is_some_and(|(page, _, _, changed)| {
+                                !changed && page == pdf.page + 1
+                            });
                         (ui.api.gh_img_view_set_pan)(canvas, x, if reverse { -y } else { y });
                     } else if self.cfg["AutoFit"] == true {
                         (ui.api.gh_img_view_fit)(canvas);
@@ -560,6 +611,7 @@ impl Window {
                     }
                 }
             }
+            ui.set(c"canRead", &self.can_read())?;
             (ui.api.window_invalidate)(ui.win);
         }
         Ok(())
@@ -739,6 +791,9 @@ impl Window {
     }
 
     fn interaction(&mut self, msg: &MSG) -> Result<bool> {
+        if self.text_context(msg)? {
+            return Ok(true);
+        }
         if matches!(
             msg.message,
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP

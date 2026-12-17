@@ -392,6 +392,30 @@ impl Window {
             self.command(Command::new("location"))?;
             return Ok(true);
         }
+        if msg.message == WM_KEYDOWN && !self.settings && !self.busy && !self.path_edit {
+            let key = msg.wParam as u16;
+            if self.reading.is_some() {
+                match key {
+                    VK_ESCAPE => self.close_reading()?,
+                    VK_F3 => self.read_find(!down(VK_SHIFT))?,
+                    0x46 if down(VK_CONTROL) => self.ui.focus(c"readQuery"),
+                    _ => return Ok(false),
+                }
+                return Ok(true);
+            }
+            if self.expanded && self.can_read() && key == 0x46 && down(VK_CONTROL) {
+                self.toggle_reading()?;
+                return Ok(true);
+            }
+            if self.pdf.is_some()
+                && matches!(key, VK_NEXT | VK_PRIOR)
+                && (self.expanded || down(VK_CONTROL))
+                && !events::in_text()
+            {
+                self.page_step(key == VK_NEXT, down(VK_CONTROL))?;
+                return Ok(true);
+            }
+        }
         if msg.message != WM_KEYDOWN
             || self.settings
             || self.is("home")

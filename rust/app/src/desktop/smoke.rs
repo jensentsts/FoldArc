@@ -350,6 +350,9 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.click(c"enterKey", false)?;
     app.shot(out, "password")?;
+    app.ui.set(c"keyText", &"sample")?;
+    app.edit_popup(c"keyInput", false, 6107, Some((out, "secret-menu")))?;
+    app.ui.set(c"keyText", &"")?;
     app.click(c"cancelKey", false)?;
     app.click(c"enterKey", false)?;
     app.ui.set(c"keyText", &"wrong")?;
@@ -469,6 +472,9 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "explorer-pack")?;
     app.verify_editor_review(out)?;
     app.verify_batch_review(out)?;
+    if let Some(source) = std::env::var_os("FOLDARC_VERIFY_OFFICE") {
+        app.verify_office_samples(out, Path::new(&source))?;
+    }
     app.ui.check()
 }
 
@@ -566,6 +572,14 @@ impl Window {
             }
             book.write_all(b"</sheetData></worksheet>")?;
         }
+        // A document with an embedded object exceeds the third-party plugin
+        // input limit. The Office guest must still receive the central directory.
+        book.start_file(
+            "xl/embeddings/sample.bin",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )?;
+        book.write_all(&vec![0u8; 300 * 1024])?;
         drop(book.finish()?);
         let long_name = "超长文件名 - 年度数据对比以及后续的安排计划书 - 评审整理电子表格 2026-12 - 最终修订稿.xlsx";
         fs::copy(dir.join("年度计划.xlsx"), dir.join(long_name))?;
@@ -627,6 +641,25 @@ impl Window {
         }
         check_origin(self)?;
         self.shot(out, "sheet-next")?;
+        if self.pdf.as_ref().is_none_or(|p| p.book.is_none()) {
+            return Err("工作表未建立索引".into());
+        }
+        self.click(c"previousSheet", false)?;
+        wait_page(self, 1)?;
+        self.click(c"followingSheet", false)?;
+        wait_page(self, 2)?;
+        self.click(c"findPreview", false)?;
+        self.ui.set(c"readQuery", &"阶段")?;
+        self.click(c"matchNext", false)?;
+        if self.reading.is_none() {
+            return Err("表格查找未开启".into());
+        }
+        self.shot(out, "sheet-find")?;
+        self.edit_popup(c"readBody", false, 6107, Some((out, "sheet-copy")))?;
+        self.click(c"closeFind", false)?;
+        if self.reading.is_some() || self.pdf.as_ref().is_none_or(|p| p.page != 2) {
+            return Err("关闭查找后页码丢失".into());
+        }
         self.click(c"lookNext", false)?;
         wait_page(self, 1)?;
         let title = self.bounds(c"lookName");
@@ -644,9 +677,143 @@ impl Window {
         self.shot(out, "sheet-long-title")?;
         self.command(Command::new("collapsePeek"))?;
         check_origin(self)?;
+        let xlsx = fs::read(out.join("工作表/年度计划.xlsx"))?;
+        let archive = out.join("项目资料.zip");
+        let mut outer = zip::ZipWriter::new(fs::File::create(&archive)?);
+        outer.start_file("混合大小写.XLSX", options)?;
+        outer.write_all(&xlsx)?;
+        drop(outer.finish()?);
+        self.command(Command::open(vec![archive]))?;
+        self.wait_ready()?;
+        let id = self.view["rows"][0]["id"]
+            .as_u64()
+            .ok_or("压缩包内的工作簿不可见")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        wait_page(self, 1)?;
+        if self
+            .pdf
+            .as_ref()
+            .is_none_or(|p| p.sheet != "预算" || p.book.is_none())
+        {
+            return Err("压缩包内工作表预览错误".into());
+        }
+        self.shot(out, "sheet-in-archive")?;
+        self.click(c"closeTab", false)?;
+        self.wait_ready()?;
+
+        let dir = out.join("嵌入对象");
+        fs::create_dir(&dir)?;
+        let mut doc = zip::ZipWriter::new(fs::File::create(dir.join("项目说明.docx"))?);
+        doc.start_file("word/document.xml", options)?;
+        doc.write_all(r#"<w:document xmlns:w="urn:word" xmlns:o="urn:office" xmlns:r="urn:rels"><w:body>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>项目安排</w:t></w:r></w:p>
+        <w:p><w:r><w:t>年度预算和交付清单见附表。</w:t></w:r></w:p>
+        <w:p><w:r><w:object><o:OLEObject r:id="rId2" ProgID="Excel.Sheet.12"/></w:object></w:r></w:p>
+        </w:body></w:document>"#.as_bytes())?;
+        doc.start_file("word/_rels/document.xml.rels", options)?;
+        doc.write_all(br#"<Relationships><Relationship Id="rId2" Target="embeddings/Book.xlsx"/></Relationships>"#)?;
+        doc.start_file("word/embeddings/Book.xlsx", options)?;
+        doc.write_all(&xlsx)?;
+        drop(doc.finish()?);
+        self.command(Command::open(vec![dir]))?;
+        self.wait_ready()?;
+        let id = self.view["rows"][0]["id"]
+            .as_u64()
+            .ok_or("嵌入对象样本不可见")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        let until = Instant::now() + Duration::from_secs(10);
+        for i in [1, 2, 3] {
+            if i > 1 {
+                self.page_step(true, true)?;
+            }
+            loop {
+                self.wait_ready()?;
+                if self
+                    .pdf
+                    .as_ref()
+                    .is_some_and(|p| p.page == i && p.pages == 3 && !p.turning)
+                {
+                    break;
+                }
+                if Instant::now() >= until {
+                    return Err("正文和嵌入表格翻页失败".into());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if i == 1 {
+                self.shot(out, "word-body")?;
+            }
+        }
+        let text = self
+            .pdf
+            .as_ref()
+            .and_then(|p| p.book.as_ref())
+            .ok_or("嵌入工作表未载入")?
+            .text();
+        if !text.contains("项目安排") || !text.contains("阶段") {
+            return Err("文档正文或内嵌工作簿的内容丢失".into());
+        }
+        self.shot(out, "word-embedded")?;
+        self.click(c"closeTab", false)?;
+        self.wait_ready()?;
         Ok(())
     }
 
+    // Optional private fixtures. Do not open a user's original directory or
+    // persist file contents in a timing report. Include the first paint.
+    fn verify_office_samples(&mut self, out: &Path, source: &Path) -> Result<()> {
+        use std::fmt::Write;
+        let mut report = String::new();
+        for (file, target) in [("legacy.xls", 1), ("large.xlsx", 2), ("embedded.docx", 2)] {
+            let dir = out.join(format!("check-{file}"));
+            fs::create_dir(&dir)?;
+            fs::copy(source.join(file), dir.join(file))?;
+            self.command(Command::open(vec![dir]))?;
+            self.wait_ready()?;
+            let id = self.view["rows"][0]["id"].as_u64().ok_or("样本不可见")? as usize;
+            for page in 1..=target {
+                let start = Instant::now();
+                if page == 1 {
+                    self.command(Command {
+                        id,
+                        ..Command::new("select")
+                    })?;
+                } else {
+                    self.page_step(true, false)?;
+                }
+                loop {
+                    self.wait_ready()?;
+                    if self.has_image
+                        && self
+                            .pdf
+                            .as_ref()
+                            .is_some_and(|p| p.page == page && p.book.is_some() && !p.turning)
+                    {
+                        break;
+                    }
+                    if start.elapsed() > Duration::from_secs(12) {
+                        return Err(format!("无法预览 {file} 第 {page} 页").into());
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                self.ui.paint();
+                writeln!(
+                    report,
+                    "{file} {page} {:.1} ms",
+                    start.elapsed().as_secs_f64() * 1000.
+                )?;
+                self.shot(out, &format!("office-{file}-{page}"))?;
+            }
+        }
+        fs::write(out.join("office-timing.txt"), report)?;
+        Ok(())
+    }
     fn verify_editor_review(&mut self, out: &Path) -> Result<()> {
         use foldarc::session::Session;
         use foldarc_core::{
@@ -1089,6 +1256,10 @@ impl Window {
         if !self.path_edit {
             return Err("无法进入地址编辑".into());
         }
+        self.edit_popup(c"address", false, 6107, Some((out, "address-menu")))?;
+        if !self.path_edit || self.ui.input(c"address") != self.get("address") {
+            return Err("地址栏右键意外跳转".into());
+        }
         self.ui.set(c"address", &"未提交")?;
         self.command(Command::new("esc"))?;
         if self.path_edit || self.ui.input(c"address") != self.get("address") {
@@ -1108,7 +1279,50 @@ impl Window {
         }
         Ok(())
     }
+    // Exercise the production message router and popup callbacks. Never read
+    // or replace the user's clipboard in --check-ui.
+    fn edit_popup(
+        &mut self,
+        id: &CStr,
+        keyboard: bool,
+        action: i32,
+        shot: Option<(&Path, &str)>,
+    ) -> Result<()> {
+        self.ui.paint();
+        let rect = self.bounds(id);
+        let dpi = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+        let x = ((rect.l + rect.r) * 0.5 * dpi).round() as isize;
+        let y = ((rect.t + rect.b) * 0.5 * dpi).round() as isize;
+        let msg = MSG {
+            hwnd: self.ui.hwnd,
+            message: if keyboard { WM_KEYDOWN } else { WM_RBUTTONUP },
+            wParam: if keyboard { 0x5d } else { 0 },
+            lParam: (x & 0xffff) | ((y & 0xffff) << 16),
+            ..MSG::default()
+        };
+        unsafe {
+            (self.ui.api.debug_set_menu_autoclose)(0);
+        }
+        if !self.interaction(&msg)? || self.text_target != self.ui.find(id) {
+            return Err(format!("右键未定位输入框 {id:?}").into());
+        }
+        self.wait_ready()?;
+        if let Some((out, name)) = shot {
+            self.popup_shot(out, name)?;
+        }
+        if unsafe { (self.ui.api.debug_menu_click_id)(self.ui.win, action) } != 0 {
+            return Err(format!("文本菜单操作失败 {id:?} {action}").into());
+        }
+        self.wait_ready()
+    }
+
     fn verify_context(&mut self, out: &Path) -> Result<()> {
+        self.ui.set(c"query", &"文本检索")?;
+        self.edit_popup(c"query", false, 6107, Some((out, "search-menu")))?;
+        self.edit_popup(c"query", false, 6106, None)?;
+        if !self.ui.input(c"query").is_empty() || self.view["count"] != 3 {
+            return Err("搜索框编辑触发了文件操作".into());
+        }
         for menu in include_str!("../../../../src/ui/menus.uix")
             .lines()
             .filter_map(|l| l.strip_prefix("<menu id=\""))
@@ -1131,6 +1345,22 @@ impl Window {
             return Err("无法通过菜单重命名".into());
         }
         self.shot(out, "rename")?;
+        let old = self.ui.input(c"editName");
+        self.edit_popup(c"editName", false, 6107, Some((out, "rename-menu")))?;
+        for (action, expected) in [
+            (6106, ""),
+            (6101, old.as_str()),
+            (6102, ""),
+            (6101, old.as_str()),
+        ] {
+            self.edit_popup(c"editName", true, action, None)?;
+            if old.is_empty()
+                || self.ui.input(c"editName") != expected
+                || self.get("name") != "设计稿"
+            {
+                return Err(format!("重命名框编辑异常 {action}").into());
+            }
+        }
         self.click(c"cancelEdit", false)?;
         self.command(Command::new("all"))?;
         self.wait_ready()?;
@@ -1158,6 +1388,30 @@ impl Window {
         if self.view["selected"] != 0 {
             return Err("空白右键未清空选择".into());
         }
+        let id = self.view["rows"]
+            .as_array()
+            .and_then(|rows| rows.iter().find(|r| r["name"] == "Notes.txt"))
+            .and_then(|r| r["id"].as_u64())
+            .ok_or("缺少文本样本")? as usize;
+        self.command(Command {
+            id,
+            ..Command::new("select")
+        })?;
+        let start = Instant::now();
+        while self.last_text.is_empty() && start.elapsed() < Duration::from_secs(3) {
+            self.wait_ready()?;
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.edit_popup(c"text", false, 6107, Some((out, "readonly-menu")))?;
+        if self.last_text.is_empty()
+            || unsafe {
+                (self.ui.api.foldarc_text_command)(self.ui.win, self.ui.find(c"text"), 46, 0)
+            } != 0
+        {
+            return Err("只读预览允许修改".into());
+        }
+        self.command(Command::new("none"))?;
+        self.wait_ready()?;
         Ok(())
     }
 }

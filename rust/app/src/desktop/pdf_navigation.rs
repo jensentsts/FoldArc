@@ -8,7 +8,9 @@ impl super::worker::PdfSource {
     }
 
     pub(super) fn wheel_target(&self, y: f32, limit: f32, steps: f32) -> Option<u32> {
-        if self.turning || self.displayed.elapsed().as_millis() < 160 {
+        if self.turning
+            || self.displayed.elapsed().as_millis() < if self.book.is_some() { 70 } else { 160 }
+        {
             return None;
         }
         if steps > 0. && y >= limit - 0.5 && self.page > 1 {
@@ -34,6 +36,14 @@ impl Window {
             .as_ref()
             .map(|p| (p.page, p.pages, p.turning))
             .unwrap_or_default();
+        for (id, forward) in [(c"prevSheet", false), (c"nextSheet", true)] {
+            let target = self
+                .pdf
+                .as_ref()
+                .and_then(|p| p.book.as_ref()?.neighbor(page, forward))
+                .unwrap_or(0);
+            self.ui.set(id, &target)?;
+        }
         self.ui.set(c"pdfPage", &page)?;
         self.ui.set(c"pdfPages", &pages)?;
         self.ui.set(

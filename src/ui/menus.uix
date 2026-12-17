@@ -216,3 +216,14 @@
  <menuitem id="1223" v-if="v.crumbs.length>1" @click="doIt('context',0,'parentsMenu')"><!--@up--><label>上级目录</label></menuitem>
  <menuitem id="1224" v-if="v.local&&!v.ShelfTop" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
 </menu>
+<menu id="editPopup" defer-items="true">
+ <menuitem id="6101" v-if="editMenu.writable" :enabled="editMenu.undo" shortcut="Ctrl+Z" @click="doIt('textEdit',90)"><!--@undoText--><label>撤销</label></menuitem>
+ <menuitem id="6102" v-if="editMenu.writable" :enabled="editMenu.redo" shortcut="Ctrl+Y" @click="doIt('textEdit',89)"><!--@redoText--><label>重做</label></menuitem>
+ <separator v-if="editMenu.writable"/>
+ <menuitem id="6103" v-if="editMenu.cut" :enabled="editMenu.selected" shortcut="Ctrl+X" @click="doIt('textEdit',88)"><!--@cut--><label>剪切</label></menuitem>
+ <menuitem id="6104" v-if="editMenu.copy" :enabled="editMenu.selected" shortcut="Ctrl+C" @click="doIt('textEdit',67)"><!--@copy--><label>复制</label></menuitem>
+ <menuitem id="6105" v-if="editMenu.writable" :enabled="editMenu.paste" shortcut="Ctrl+V" @click="doIt('textEdit',86)"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="6106" v-if="editMenu.writable" :enabled="editMenu.selected" shortcut="Del" @click="doIt('textEdit',46)"><!--@trash--><label>删除</label></menuitem>
+ <separator/>
+ <menuitem id="6107" :enabled="editMenu.hasText" shortcut="Ctrl+A" @click="doIt('textEdit',65)"><!--@selectText--><label>全选</label></menuitem>
+</menu>
