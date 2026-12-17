@@ -9,7 +9,7 @@ export default {
    animated:false,playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
    pdfPage:0,pdfPages:0,sheetName:"",pdfTurning:false,pageDraft:'',
    demoZoom:'100%',ctx:{},outline:null,mdLines:null,mdSource:false,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
-   volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',editingPath:false,showTree:true,showPreview:true,peekExpanded:false,gallery:false,photoTitle:'',photoSize:'',photoNumber:'',hasNext:false,hasPrev:false,viewerName:'',
+   volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',installed:false,editingPath:false,showTree:true,showPreview:true,peekExpanded:false,gallery:false,photoTitle:'',photoSize:'',photoNumber:'',hasNext:false,hasPrev:false,viewerName:'',
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
    grid:{Top:0,End:0,Height:32,Gap:3,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
    barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,dropColumn:-1,shownCols:[true,true,true,true,true,false]
@@ -801,6 +801,7 @@ button.flat:hover{background:var(--btn-hover);}
  <TitleBar class="windowCaption" id="caption" title="叠卷"/>
  <div class="head" v-show="settings">
   <div id="settingsBack" class="tool" @click="doIt('settings')"><!--@back--></div><label class="name">设置</label><div class="flex"/>
+  <div id="manageInstall" class="aboutLink" v-show="tab==6&&installed" @click="doIt('manageInstall')"><label>卸载应用</label><!--@external--></div>
   <div id="restore" v-show="tab!=6&&tab!=5&&tab!=3" class="tool" @click="doIt('pref',0,'reset')"><!--@restore--></div>
  </div>
  <div class="settingsDivider" v-show="settings"/>
@@ -1137,7 +1138,7 @@ button.flat:hover{background:var(--btn-hover);}
     <div class="panel changeLog">
      <div class="changeRow" :id="'previewRelease'+i" v-for="(r,i) in about.Changes" :key="r.Version" @click="doIt('changes',i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
     </div>
-    <div class="aboutHead"><label class="h2">正式版</label></div>
+    <div class="aboutHead"><label class="h2">Go 版历史</label></div>
     <div class="panel changeLog">
      <div class="changeRow" :id="'stableRelease'+i" v-for="(r,i) in about.Stable" :key="r.Version" @click="doIt('changes',about.Changes.length+i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
     </div>

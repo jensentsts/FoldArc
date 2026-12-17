@@ -8,18 +8,18 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.6.2.0",
-          "product_version": "1.6.2.0",
+          "file_version": "1.6.3.0",
+          "product_version": "1.6.3.0",
           "type": "App"
         },
         "info": {
           "0804": {
-            "FileDescription": "叠卷 · FoldArc",
+            "FileDescription": "叠卷 · FoldArc Rust",
             "InternalName": "FoldArc",
             "OriginalFilename": "FoldArc.exe",
-            "ProductName": "叠卷 · FoldArc",
-            "FileVersion": "1.6.2",
-            "ProductVersion": "1.6.2"
+            "ProductName": "叠卷 · FoldArc Rust",
+            "FileVersion": "1.6.3",
+            "ProductVersion": "1.6.3"
           }
         }
       }

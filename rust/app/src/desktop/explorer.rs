@@ -1,10 +1,10 @@
-//! Opt-in registration for the current user. The portable Rust preview has
+//! Opt-in registration for the current user. The Rust edition has
 //! its own ProgID and command verbs, independent of the installed stable app.
 mod modern;
 mod preview;
 use super::*;
 fn version() -> String {
-    env!("CARGO_PKG_VERSION").replace("-rust.", ".")
+    format!("{}.0", foldarc::VERSION)
 }
 use std::{path::Path, ptr::null};
 use windows_sys::Win32::{
@@ -172,7 +172,7 @@ fn changes(
     for item in items {
         match read(item)? {
             Some(s) if !s.eq_ignore_ascii_case(&item.value) => {
-                return Err("另一份叠卷预览版已注册，请先从原位置移除".into());
+                return Err("另一份叠卷 Rust 版已注册，请先从原位置移除".into());
             }
             Some(_) if !on => pending.push(item),
             None if on => pending.push(item),

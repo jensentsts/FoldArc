@@ -598,6 +598,7 @@ impl Window {
                     | "binOpen"
                     | "binProperties"
                     | "aboutLink"
+                    | "manageInstall"
                     | "settings"
                     | "tree"
                     | "preview"
@@ -715,6 +716,9 @@ impl Window {
             }
             "pref" => return self.preference(cmd.id, &cmd.value),
             "changes" => return self.show_release(cmd.id),
+            "manageInstall" => {
+                return shell::open_external(owner, Path::new("ms-settings:appsfeatures"));
+            }
             "aboutLink" => {
                 return shell::open_external(
                     owner,

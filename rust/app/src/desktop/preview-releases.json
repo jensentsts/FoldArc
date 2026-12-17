@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.6.3",
+    "title": [
+      "Rust 版独立安装",
+      "Install FoldArc Rust alongside FoldArc",
+      "Rust 版の独立インストール"
+    ],
+    "summary": [
+      "新增独立安装包，支持跨表查找、内嵌工作簿和输入框右键菜单。",
+      "Install side by side, search across sheets and read embedded workbooks. Right-click to edit text.",
+      "独立したインストーラー、シート横断検索、埋め込み表、入力欄の右クリックに対応。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "安装与卸载",
+          "Installation",
+          "インストール"
+        ],
+        "body": [
+          "Windows x64 安装包使用独立的程序目录、快捷方式和卸载项，可以与 Go 版并装。在设置中按需启用资源管理器集成。",
+          "The Windows x64 installer uses a separate folder, shortcut and uninstall entry. Explorer integration is opt-in.",
+          "Windows x64 では Go 版と別のフォルダー、ショートカット、削除項目を使用します。エクスプローラー連携は設定で有効にできます。"
+        ]
+      },
+      {
+        "topic": [
+          "办公预览",
+          "Office preview",
+          "文書プレビュー"
+        ],
+        "body": [
+          "从底栏切换工作表。展开后按 Ctrl+F 跨表查找，F3 和 Shift+F3 在结果间跳转。Word 正文后可以查看支持的内嵌 Excel 工作簿。",
+          "Switch sheets in the bottom bar. In expanded preview, press Ctrl+F to search sheets, then F3 or Shift+F3 to move between matches. Supported embedded workbooks follow the Word text.",
+          "下部のバーからシートを切り替え、拡大表示では Ctrl+F で検索し、F3 と Shift+F3 で移動します。Word 本文の後に対応する埋め込み表を表示します。"
+        ]
+      },
+      {
+        "topic": [
+          "操作",
+          "Controls",
+          "操作"
+        ],
+        "body": [
+          "右键或按 Shift+F10 打开输入框菜单。禁用预览插件时同步撤下其设置项，重新启用时保留预览偏好。",
+          "Right-click or press Shift+F10 in text fields. Disabling a plugin hides its controls and keeps its preview preference.",
+          "入力欄では右クリックまたは Shift+F10 でメニューを開けます。プラグイン停止時は項目を非表示にし、設定値を保持します。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.2-rust.15",
     "title": [
       "连续看图与批量审阅",

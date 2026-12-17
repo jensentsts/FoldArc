@@ -1,10 +1,14 @@
-# 叠卷 · FoldArc | Rust 开发分支
+# 叠卷 · FoldArc Rust 1.6.3
 
-从 [v1.6.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.2) 开始迁移。日常使用请下载该正式版。此分支可独立构建，应用入口、界面控制、文件操作和命令行由 Rust 实现，沿用 Core UI 和原有 UIX 资源。构建和运行均无需 Go。
+**Windows x64**　[下载安装包](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3-rust/FoldArc-Rust-1.6.3-windows-x64-setup.exe)　·　[下载便携版](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3-rust/FoldArc-Rust-1.6.3-windows-x64.zip)　·　[Go 版及其他平台](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.3)
+
+从 [v1.6.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.2) 开始迁移。应用入口、界面控制、文件操作和命令行由 Rust 实现，沿用 Core UI 和原有 UIX 资源。构建和运行均无需 Go。
+
+安装版使用独立的 FoldArc Rust 文件夹和开始菜单项，可与 Go 版并装。在 Windows「已安装的应用」里选择 FoldArc Rust 卸载。便携版请完整解压到独立目录。两版的用户数据分开保存，卸载时保留。资源管理器集成按需启用，同一时间只能选一个 ZIP 预览处理程序。安装程序未签名。
 
 ## 像打开文件夹一样处理压缩包
 
-**Rust 预览版 15** 把文件管理器、压缩包和临时收集的资料放在同一个工作台里。试试把几个项目的旧版压缩包一起打开，把常用文件夹加到左栏，再从中转站挑几项做一份新的交付包。切走时，草稿里的文件、格式、密码和保存位置会留在各自的标签里。
+**叠卷 Rust 版** 把文件管理器、压缩包和临时收集的资料放在同一个工作台里。试试把几个项目的旧版压缩包一起打开，把常用文件夹加到左栏，再从中转站挑几项做一份新的交付包。切走时，草稿里的文件、格式、密码和保存位置会留在各自的标签里。
 
 | 操作 | 当前实现 |
 | --- | --- |
@@ -14,7 +18,7 @@
 | 看内容 | 浏览包内目录和嵌套包，预览文本、图片、Office 文档和工作表、部分 DXF、Gerber 和 KiCad 图元。 |
 | 扩展 | [开发指南](docs/plugins.zh-CN.md) 提供手动收集和 WebAssembly 预览两种接口，还有可以直接安装的示例。 |
 
-### 预览版 15 新增
+### 1.6.3 与预览版 15
 
 - 在 Excel 预览底栏切换工作表，或用 Ctrl+Page Up / Page Down 跳到相邻工作表。点放大镜进入文字视图，可跨表查找、选中和复制。展开预览后也可按 Ctrl+F，按 F3 或 Shift+F3 跳到下一处或上一处，按 Esc 回到原页。
 - 预览 Word 时，正文按段落重新分页。识别到内嵌的 Excel 工作簿后，其工作表接在正文后面。无需启动本机 Office。
@@ -135,7 +139,9 @@ cargo run --locked --bin foldarc-cli -- list rust --json
 .\dist\FoldArc\FoldArc.exe --check-ui .\ui-check
 ```
 
-打包需要 Windows SDK 的 x64 版 mt.exe 和 makeappx.exe。请配套使用本预览版的 Core UI 渲染库，旧版 DLL 缺少输入框菜单接口。也可以在 Visual Studio 开发者终端中使用 CMake 和 Ninja 从源码构建渲染库。以下命令需要预先准备 Core UI 1.9.0 和 QuickJS NG 0.14.0 源码。
+生成 Windows 安装包还需要 Inno Setup 6.5 或更高的 6.x 版本。完成上面的构建后，运行 `.\tools\setup.ps1`，安装程序将写入 `dist`。可用 -Payload 指定本次构建目录，用 -Compiler 指定 ISCC.exe。
+
+打包需要 Windows SDK 的 x64 版 mt.exe 和 makeappx.exe。请配套使用本分支的 Core UI 渲染库，旧版 DLL 缺少输入框菜单接口。也可以在 Visual Studio 开发者终端中使用 CMake 和 Ninja 从源码构建渲染库。以下命令需要预先准备 Core UI 1.9.0 和 QuickJS NG 0.14.0 源码。
 
 ```powershell
 .\build.ps1 -CoreUiSource ..\core-ui -QuickJsSource ..\quickjs

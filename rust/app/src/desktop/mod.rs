@@ -170,6 +170,9 @@ impl Window {
         let (theme, nav) = events::connect(&ui, dark)?;
         let workers = Workers::new(ui.hwnd)?;
         ui.set(c"version", &foldarc::VERSION)?;
+        let installed =
+            std::env::current_exe().is_ok_and(|exe| exe.with_file_name("unins000.exe").is_file());
+        ui.set(c"installed", &installed)?;
         let mut window = Self {
             columns: Default::default(),
             viewport: Default::default(),

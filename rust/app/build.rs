@@ -97,8 +97,8 @@ fn main() {
     fs::write(out.join("main.uix"), markup).unwrap();
 }
 
-// MSVC and lld-link accept a compiled resource directly. Emit only the
-// standard numeric RT_ICON and RT_GROUP_ICON records, without invoking rc.exe.
+// MSVC and lld-link accept a compiled resource directly. Keep the icon
+// and file properties together without a build-time dependency on rc.exe.
 fn embed_icon(out: &std::path::Path) {
     fn record(res: &mut Vec<u8>, kind: u16, id: u16, bytes: &[u8]) {
         res.extend((bytes.len() as u32).to_le_bytes());
@@ -129,7 +129,67 @@ fn embed_icon(out: &std::path::Path) {
         group.extend(id.to_le_bytes());
     }
     record(&mut res, 14, 1, &group);
+    record(&mut res, 16, 1, &version_info());
     let path = out.join("foldarc.res");
     fs::write(&path, res).unwrap();
     println!("cargo:rustc-link-arg-bin=foldarc={}", path.display());
+}
+
+// Win32 VERSIONINFO nodes store byte lengths except for UTF-16 string values.
+// Each child's header starts at a DWORD boundary.
+fn version_info() -> Vec<u8> {
+    fn utf16(text: &str) -> Vec<u8> {
+        text.encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    }
+    fn node(key: &str, text: bool, value: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
+        let units = if text { value.len() / 2 } else { value.len() };
+        let mut out = vec![0, 0];
+        out.extend(u16::try_from(units).unwrap().to_le_bytes());
+        out.extend(u16::from(text).to_le_bytes());
+        out.extend(utf16(key));
+        out.resize(out.len().next_multiple_of(4), 0);
+        out.extend(value);
+        for child in children {
+            out.resize(out.len().next_multiple_of(4), 0);
+            out.extend(child);
+        }
+        let size = u16::try_from(out.len()).unwrap();
+        out[..2].copy_from_slice(&size.to_le_bytes());
+        out
+    }
+
+    let version = env!("CARGO_PKG_VERSION");
+    let major = env!("CARGO_PKG_VERSION_MAJOR").parse::<u16>().unwrap();
+    let minor = env!("CARGO_PKG_VERSION_MINOR").parse::<u16>().unwrap();
+    let patch = env!("CARGO_PKG_VERSION_PATCH").parse::<u16>().unwrap();
+    let hi = u32::from(major) << 16 | u32::from(minor);
+    let lo = u32::from(patch) << 16;
+    let fixed = [
+        0xfeef04bd, 0x10000, hi, lo, hi, lo, 0x3f, 0, 0x40004, 1, 0, 0, 0,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect::<Vec<_>>();
+    let strings = [
+        ("FileDescription", "叠卷 · FoldArc Rust"),
+        ("FileVersion", version),
+        ("ProductName", "FoldArc Rust"),
+        ("ProductVersion", version),
+        ("OriginalFilename", "FoldArc.exe"),
+    ]
+    .map(|(key, value)| node(key, true, &utf16(value), &[]));
+    let lang = node("080404B0", true, &[], &strings);
+    let translation = node("Translation", false, &[4, 8, 0xb0, 4], &[]);
+    node(
+        "VS_VERSION_INFO",
+        false,
+        &fixed,
+        &[
+            node("StringFileInfo", true, &[], &[lang]),
+            node("VarFileInfo", true, &[], &[translation]),
+        ],
+    )
 }
