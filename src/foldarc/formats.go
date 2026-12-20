@@ -52,6 +52,8 @@ func singleFormat(kind string) bool {
 // Preserve the actual extension in the list, including compound suffixes.
 // The value determines the parser; ZIP-based document packages are read only.
 var archiveKinds = map[string]string{
+	// Distribution containers. Preserve their original suffix on open.
+	"crate": "tar.gz", "gem": "tar", "ova": "tar", "conda": "zip", "wgt": "zip",
 	"iso": "iso", "ar": "ar", "a": "ar", "lib": "ar", "deb": "ar", "udeb": "ar", "ipk": "ar", "cpio": "cpio",
 	"tar.zlib": "tar.zlib", "tar.sz": "tar.sz", "sz": "sz", "snappy": "sz", "tar.snappy": "tar.sz",
 	"tbr": "tar.br", "tlzma": "tar.lzma", "tzstd": "tar.zst", "bz": "bz2", "tar.bz": "tar.bz2",
@@ -122,6 +124,31 @@ func archiveFilters() string {
 
 // Recognize common signatures when opening a renamed archive. Never use
 // the sniffed value when choosing an output encoder.
+// Only unambiguous container signatures override a filename. An SFX stub,
+// a split-volume header, or a short read retains the named decoder.
+func containerHeader(h string) string {
+	switch {
+	case strings.HasPrefix(h, "PK\x03\x04"), strings.HasPrefix(h, "PK\x05\x06"):
+		return "zip"
+	case strings.HasPrefix(h, "7z\xbc\xaf\x27\x1c"):
+		return "7z"
+	case strings.HasPrefix(h, "Rar!\x1a\x07\x00"), strings.HasPrefix(h, "Rar!\x1a\x07\x01\x00"):
+		return "rar"
+	}
+	return ""
+}
+
+func actualContainer(kind string, r io.ReaderAt) string {
+	if kind == "zip" || kind == "rar" || kind == "7z" {
+		var head [8]byte
+		n, _ := r.ReadAt(head[:], 0)
+		if k := containerHeader(string(head[:n])); k != "" {
+			return k
+		}
+	}
+	return kind
+}
+
 func detectKind(file string) string {
 	f, err := os.Open(file)
 	if err != nil {
@@ -131,17 +158,14 @@ func detectKind(file string) string {
 	var header [512]byte
 	n, _ := io.ReadFull(f, header[:])
 	h := string(header[:n])
+	if kind := containerHeader(h); kind != "" {
+		return kind
+	}
 	switch {
 	case strings.HasPrefix(h, "!<arch>\n"):
 		return "ar"
 	case strings.HasPrefix(h, "070701"), strings.HasPrefix(h, "070702"):
 		return "cpio"
-	case strings.HasPrefix(h, "PK\x03\x04"), strings.HasPrefix(h, "PK\x05\x06"):
-		return "zip"
-	case strings.HasPrefix(h, "7z\xbc\xaf\x27\x1c"):
-		return "7z"
-	case strings.HasPrefix(h, "Rar!\x1a\x07"):
-		return "rar"
 	case strings.HasPrefix(h, "\x1f\x8b\x08"):
 		return "gz"
 	case strings.HasPrefix(h, "BZh"):

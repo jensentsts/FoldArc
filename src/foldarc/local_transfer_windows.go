@@ -26,7 +26,7 @@ func (a *app) dropLocal(paths []string, ctrl, shift bool) {
 		detail = fmt.Sprintf("%s  ·  %d 项", detail, len(paths))
 	}
 	dir := a.b.file
-	if dir == pcPath {
+	if !describeLocation(dir).filesystem() {
 		dir = "请选择目标文件夹"
 	}
 	a.ask(decision{Transfer: true, Title: "如何处理拖入的文件？", Detail: detail, Note: dir, Primary: "复制", Secondary: "移动"}, func(choice int, _ string) {
@@ -84,7 +84,7 @@ func (a *app) transferToFolder(paths []string, move bool, seq uintptr, destinati
 	if destination != "" {
 		dest = destination
 	}
-	if dest == pcPath {
+	if !describeLocation(dest).filesystem() {
 		pick := a.pick("folder", "")
 		if len(pick) == 0 {
 			return

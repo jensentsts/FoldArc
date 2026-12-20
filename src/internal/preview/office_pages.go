@@ -16,6 +16,7 @@ import (
 	"image/color"
 	"image/draw"
 	"io"
+	"math"
 	"os"
 	"path"
 	"regexp"
@@ -271,6 +272,7 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 	refs := parts.links(part)
 	count := 0
 	pixels := 0
+	charts := 0
 	fallback := 48
 	elements(b, func(e xml.StartElement, dec *xml.Decoder) bool {
 		switch e.Name.Local {
@@ -280,7 +282,8 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 		}
 		count++
 		var body strings.Builder
-		var pic, placeholder, geom string
+		var pic, placeholder, geom, chart string
+		var table [][]string
 		var x, y, cx, cy, pt int
 		fill, stroke, ink := color.RGBA{}, color.RGBA{}, textInk
 		mode := ""
@@ -301,6 +304,16 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 					}
 				case "ph":
 					placeholder = attr(t, "type")
+				case "chart":
+					chart = refs[attr(t, "id")]
+				case "tr":
+					if len(table) < 40 {
+						table = append(table, nil)
+					}
+				case "tc":
+					if i := len(table) - 1; i >= 0 && len(table[i]) < 24 {
+						table[i] = append(table[i], "")
+					}
 				case "blip":
 					pic = refs[attr(t, "embed")]
 				case "prstGeom":
@@ -331,7 +344,15 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 						body.WriteByte('\n')
 					}
 				case "t":
-					body.WriteString(textOf(t, dec))
+					v := textOf(t, dec)
+					if i := len(table) - 1; i >= 0 && len(table[i]) > 0 {
+						j := len(table[i]) - 1
+						if len(table[i][j]) < 512 {
+							table[i][j] += shortenCellText(v)
+						}
+					} else {
+						body.WriteString(v)
+					}
 				}
 			case xml.EndElement:
 				if t.Name.Local == e.Name.Local {
@@ -375,7 +396,24 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 					}
 				}
 			}
-			p.words(r.Inset(4), body.String(), min(pt, max(12, cy-6)), ink)
+			if len(table) > 0 {
+				for i, row := range table {
+					for j, v := range row {
+						cell := image.Rect(r.Min.X+j*r.Dx()/len(row), r.Min.Y+i*r.Dy()/len(table), r.Min.X+(j+1)*r.Dx()/len(row), r.Min.Y+(i+1)*r.Dy()/len(table))
+						bg := color.RGBA{255, 255, 255, 255}
+						if i == 0 {
+							bg = color.RGBA{226, 238, 251, 255}
+						}
+						p.box(cell, bg, gridInk)
+						p.words(cell.Inset(4), v, min(26, cell.Dy()-10), textInk)
+					}
+				}
+			} else if strings.HasPrefix(chart, "ppt/charts/") && charts < 8 {
+				charts++
+				p.cachedChart(r, parts.get(chart, 1<<20))
+			} else {
+				p.words(r.Inset(4), body.String(), min(pt, max(12, cy-6)), ink)
+			}
 		}
 		return ctx.Err() == nil && count < 600
 	})
@@ -437,15 +475,29 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 		budget -= uint64(len(b))
 		x, y := -1, -1
 		var typ, formula, style string
+		numbers := map[cellAt]float64{}
+		flush := func() {
+			if formula != "" {
+				v := "=" + formula
+				if n, ok := previewCalc(formula, numbers); ok {
+					numbers[cellAt{x, y}] = n
+					v = formats.value(strconv.FormatFloat(n, 'g', 15, 64), style)
+				}
+				grid.add(i, x, y, v)
+				formula = ""
+			}
+		}
 		elements(b, func(e xml.StartElement, dec *xml.Decoder) bool {
 			switch e.Name.Local {
 			case "row":
+				flush()
 				y++
 				x = -1
 				if n, err := strconv.Atoi(attr(e, "r")); err == nil && n > 0 && n <= 1048576 {
 					y = n - 1
 				}
 			case "c":
+				flush()
 				x++
 				typ = attr(e, "t")
 				style = attr(e, "s")
@@ -462,7 +514,7 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 					x = idx - 1
 				}
 			case "f":
-				// Use the stored result if present. Never run a formula.
+				// Cached values take precedence over preview arithmetic.
 				formula = textOf(e, dec)
 			case "v", "t":
 				if x < 0 || y < 0 || x >= 16384 || y >= 1048576 {
@@ -470,8 +522,10 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 				}
 				v := textOf(e, dec)
 				if v == "" && formula != "" {
-					v = "=" + formula
+					flush()
+					return !grid.full()
 				}
+				formula = ""
 				if typ == "b" {
 					if v == "1" {
 						v = "TRUE"
@@ -485,12 +539,16 @@ func (d *Document) spreadsheets(ctx context.Context, parts officeParts, names []
 					}
 				}
 				if e.Name.Local == "v" && (typ == "" || typ == "n") {
+					if n, err := strconv.ParseFloat(v, 64); err == nil {
+						numbers[cellAt{x, y}] = n
+					}
 					v = formats.value(v, style)
 				}
 				grid.add(i, x, y, v)
 			}
 			return !grid.full() && ctx.Err() == nil
 		})
+		flush()
 	}
 	labels := make([]string, len(names))
 	for i, name := range names {
@@ -710,4 +768,415 @@ func visioPage(b []byte) (image.Image, error) {
 		p.words(r.Inset(6), s.label, min(28, r.Dy()-12), textInk)
 	}
 	return p.finish(), nil
+}
+
+var previewRef = regexp.MustCompile(`^[$]?([A-Z]{1,3})[$]?([1-9][0-9]{0,6})$`)
+
+func previewCalc(s string, m map[cellAt]float64) (float64, bool) {
+	if len(s) > 128 {
+		return 0, false
+	}
+	budget := 512
+	return calcExpr(strings.ToUpper(strings.TrimSpace(s)), m, 0, &budget)
+}
+
+func calcRef(t string) (cellAt, bool) {
+	a := previewRef.FindStringSubmatch(strings.TrimSpace(t))
+	if a == nil {
+		return cellAt{}, false
+	}
+	c := 0
+	for _, ch := range a[1] {
+		c = c*26 + int(ch-'A') + 1
+	}
+	r, _ := strconv.Atoi(a[2])
+	return cellAt{c - 1, r - 1}, c <= 16384 && r <= 1048576
+}
+
+// Only evaluate numeric expressions over already available cells. Unknown
+// dependencies and invalid intermediates leave the original formula visible.
+func calcExpr(s string, m map[cellAt]float64, depth int, budget *int) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if depth > 12 || s == "" {
+		return 0, false
+	}
+	finite := func(v float64) (float64, bool) { return v, !math.IsNaN(v) && !math.IsInf(v, 0) }
+	sub := func(t string) (float64, bool) { return calcExpr(t, m, depth+1, budget) }
+	level, split, priority := 0, -1, 3
+	var prev rune
+	for i, ch := range s {
+		switch ch {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '(':
+			level++
+		case ')':
+			level--
+			if level < 0 {
+				return 0, false
+			}
+		case '+', '-', '*', '/':
+			if level == 0 && prev != 0 && !strings.ContainsRune("+-*/", prev) {
+				rank := 2
+				if ch == '+' || ch == '-' {
+					rank = 1
+				}
+				if rank <= priority {
+					split, priority = i, rank
+				}
+			}
+		}
+		prev = ch
+	}
+	if level != 0 {
+		return 0, false
+	}
+	if split >= 0 {
+		a, ok := sub(s[:split])
+		if !ok {
+			return 0, false
+		}
+		b, ok := sub(s[split+1:])
+		if !ok {
+			return 0, false
+		}
+		switch s[split] {
+		case '+':
+			return finite(a + b)
+		case '-':
+			return finite(a - b)
+		case '*':
+			return finite(a * b)
+		default:
+			return finite(a / b)
+		}
+	}
+	if s[0] == '-' || s[0] == '+' {
+		n, ok := sub(s[1:])
+		if s[0] == '-' {
+			n = -n
+		}
+		return n, ok
+	}
+	if strings.HasSuffix(s, "%") {
+		v, ok := sub(s[:len(s)-1])
+		return v / 100, ok
+	}
+	if i := strings.IndexByte(s, '('); i >= 0 && strings.HasSuffix(s, ")") {
+		fn, args := strings.TrimSpace(s[:i]), s[i+1:len(s)-1]
+		if fn == "" {
+			return sub(args)
+		}
+		switch fn {
+		case "SUM", "AVERAGE", "MIN", "MAX", "COUNT":
+		default:
+			return 0, false
+		}
+		l, r, ok := strings.Cut(args, ":")
+		if !ok {
+			return 0, false
+		}
+		a, ok := calcRef(l)
+		b, yes := calcRef(r)
+		if !ok || !yes || a.col > b.col || a.row > b.row {
+			return 0, false
+		}
+		size := int64(b.col-a.col+1) * int64(b.row-a.row+1)
+		if size > int64(*budget) {
+			return 0, false
+		}
+		*budget -= int(size)
+		// Compensate for small values lost when summing dissimilar magnitudes.
+		n, correction := 0., 0.
+		for y := a.row; y <= b.row; y++ {
+			for x := a.col; x <= b.col; x++ {
+				v, found := m[cellAt{x, y}]
+				if !found || math.IsInf(v, 0) || math.IsNaN(v) {
+					return 0, false
+				}
+				switch fn {
+				case "MIN":
+					if (cellAt{x, y}) == a || v < n {
+						n = v
+					}
+				case "MAX":
+					if (cellAt{x, y}) == a || v > n {
+						n = v
+					}
+				case "COUNT":
+					n++
+				default:
+					sum := n + v
+					if math.Abs(n) >= math.Abs(v) {
+						correction += (n - sum) + v
+					} else {
+						correction += (v - sum) + n
+					}
+					n = sum
+				}
+			}
+		}
+		n += correction
+		if fn == "AVERAGE" {
+			n /= float64(size)
+		}
+		return finite(n)
+	}
+	if a, ok := calcRef(s); ok {
+		v, found := m[a]
+		if !found {
+			return 0, false
+		}
+		return finite(v)
+	}
+	// Uncached literals beyond Excel's decimal precision are ambiguous.
+	if strings.Trim(s, "0123456789.") != "" || len(strings.TrimLeft(strings.ReplaceAll(s, ".", ""), "0")) > 15 {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, false
+	}
+	return finite(v)
+}
+
+// Preserve sparse point indices when matching cached categories to values.
+// Never follow chart references to a workbook or an external data source.
+type chartPoint struct {
+	kind, name, cat string
+	idx             int
+	label           string
+	n               float64
+	series          int
+}
+
+func chartRows(data []byte) []chartPoint {
+	type series struct {
+		kind, name string
+		labels     [16]string
+		values     [16]float64
+		present    [16]bool
+	}
+	var sets []series
+	kind := ""
+	elements(data, func(e xml.StartElement, d *xml.Decoder) bool {
+		switch e.Name.Local {
+		case "lineChart", "barChart":
+			kind = e.Name.Local
+		case "barDir":
+			if attr(e, "val") == "bar" {
+				kind = ""
+			}
+		case "grouping":
+			if strings.HasSuffix(strings.ToLower(attr(e, "val")), "stacked") {
+				kind = ""
+			}
+		default:
+			if strings.HasSuffix(e.Name.Local, "Chart") {
+				kind = ""
+			}
+		}
+		if e.Name.Local != "ser" {
+			return true
+		}
+		set := series{kind: kind}
+		field := ""
+		idx := -1
+		for {
+			t, err := d.Token()
+			if err != nil {
+				return false
+			}
+			switch a := t.(type) {
+			case xml.EndElement:
+				switch a.Name.Local {
+				case "ser":
+					sets = append(sets, set)
+					return len(sets) < 4
+				case "pt":
+					idx = -1
+				case field:
+					field = ""
+				}
+			case xml.StartElement:
+				switch a.Name.Local {
+				case "tx", "cat", "xVal", "val", "yVal":
+					field = a.Name.Local
+				case "pt":
+					n, err := strconv.Atoi(attr(a, "idx"))
+					idx = -1
+					if err == nil && n >= 0 && n < 16 {
+						idx = n
+					}
+				case "v":
+					v := strings.TrimSpace(textOf(a, d))
+					if field == "tx" {
+						set.name = chartLabel(v)
+						continue
+					}
+					if idx < 0 {
+						continue
+					}
+					switch field {
+					case "cat", "xVal":
+						set.labels[idx] = chartLabel(v)
+					case "val", "yVal":
+						if n, err := strconv.ParseFloat(v, 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+							set.values[idx] = n
+							set.present[idx] = true
+						}
+					}
+				}
+			}
+		}
+	})
+	var out []chartPoint
+	for i := 0; i < 16; i++ {
+		for j, set := range sets {
+			if !set.present[i] {
+				continue
+			}
+			label := set.labels[i]
+			if label == "" {
+				label = strconv.Itoa(i + 1)
+			}
+			if set.name != "" {
+				label = set.name + " · " + label
+			} else if len(sets) > 1 {
+				label = fmt.Sprintf("S%d · %s", j+1, label)
+			}
+			out = append(out, chartPoint{set.kind, set.name, set.labels[i], i, label, set.values[i], j})
+
+		}
+	}
+	return out
+}
+func chartLabel(v string) string {
+	n := 0
+	for i := range v {
+		if n == 24 {
+			return v[:i]
+		}
+		n++
+	}
+	return v
+}
+
+// A shared zero baseline preserves sign. Keep gaps between missing points.
+func (p *paper) plotChart(r image.Rectangle, values []chartPoint, colors []color.RGBA) bool {
+	if len(values) == 0 || r.Dx() < 240 || r.Dy() < 160 {
+		return false
+	}
+	kind := values[0].kind
+	if kind == "" {
+		return false
+	}
+	var names [4]string
+	var cats [16]string
+	groups, series := 0, 0
+	lo, hi := 0., 0.
+	for _, v := range values {
+		if v.kind != kind {
+			return false
+		}
+		groups = max(groups, v.idx+1)
+		series = max(series, v.series+1)
+		names[v.series] = v.name
+		if v.cat != "" {
+			cats[v.idx] = v.cat
+		}
+		lo = min(lo, v.n)
+		hi = max(hi, v.n)
+	}
+	if math.IsInf(hi-lo, 0) {
+		return false
+	}
+	if hi == lo {
+		hi = 1
+	}
+	left, top, right, bottom := r.Min.X+70, r.Min.Y+38, r.Max.X-10, r.Max.Y-30
+	width := (right - left) / groups
+	if width < series*4 {
+		return false
+	}
+	y := func(n float64) int { return top + int((hi-n)/(hi-lo)*float64(bottom-top)) }
+	zero := y(0)
+	for i := 0; i < series; i++ {
+		x := left + i*(right-left)/series
+		name := names[i]
+		if name == "" {
+			name = fmt.Sprintf("S%d", i+1)
+		}
+		p.box(image.Rect(x, r.Min.Y+9, x+12, r.Min.Y+21), colors[i], color.RGBA{})
+		p.words(image.Rect(x+16, r.Min.Y+4, left+(i+1)*(right-left)/series, r.Min.Y+26), name, 16, textInk)
+	}
+	for _, n := range []float64{hi, lo, 0} {
+		yy := y(n)
+		ink := gridInk
+		if n == 0 {
+			ink = textInk
+		}
+		p.box(image.Rect(left, yy, right, yy+1), ink, color.RGBA{})
+		if n == 0 || max(yy-zero, zero-yy) > 17 {
+			p.words(image.Rect(r.Min.X+3, yy-9, left-2, yy+10), strconv.FormatFloat(n, 'g', 4, 64), 14, textInk)
+		}
+	}
+	for i := 0; i < groups; i++ {
+		label := cats[i]
+		if label == "" {
+			label = strconv.Itoa(i + 1)
+		}
+		x := left + i*width
+		p.words(image.Rect(x+2, bottom+4, x+width, bottom+25), label, 15, textInk)
+	}
+	var last [4]image.Point
+	var next [4]int
+	for _, v := range values {
+		j := v.series
+		x, yy := left+v.idx*width, y(v.n)
+		if kind == "lineChart" {
+			x += width / 2
+			if v.idx > 0 && next[j] == v.idx {
+				a := last[j]
+				for k := -1; k <= 1; k++ {
+					drawSegment(p.RGBA, a.X, a.Y+k, x, yy+k, colors[j])
+				}
+			}
+			last[j], next[j] = image.Pt(x, yy), v.idx+1
+			p.box(image.Rect(x-4, yy-4, x+5, yy+5), colors[j], color.RGBA{})
+		} else {
+			bar := width * 4 / 5 / series
+			x += width/10 + j*bar
+			p.box(image.Rect(x, min(yy, zero), x+bar-1, max(yy, zero)), colors[j], color.RGBA{})
+		}
+	}
+	return true
+}
+func (p *paper) cachedChart(r image.Rectangle, data []byte) {
+	values := chartRows(data)
+	colors := [...]color.RGBA{inkBlue, {31, 148, 124, 255}, {197, 105, 42, 255}, {128, 92, 176, 255}}
+	if p.plotChart(r, values, colors[:]) {
+		return
+	}
+	if len(values) > 16 {
+		values = values[:16]
+	}
+	peak := 0.
+	for _, v := range values {
+		peak = max(peak, math.Abs(v.n))
+	}
+	mid := r.Min.X + r.Dx()/2
+	for i, v := range values {
+		n := v.n
+		top := r.Min.Y + i*r.Dy()/len(values)
+		bottom := r.Min.Y + (i+1)*r.Dy()/len(values)
+		if peak > 0 && bottom-top > 4 {
+			p.box(image.Rect(mid, top+2, mid+int(n/peak*float64(r.Dx()/2)), bottom-2), colors[v.series], color.RGBA{})
+		}
+		left, right := r.Min.X, mid
+		if n < 0 {
+			left, right = mid, r.Max.X
+		}
+		p.words(image.Rect(left+4, top, right, bottom), strconv.FormatFloat(n, 'g', 6, 64)+"  "+v.label, min(24, bottom-top), textInk)
+	}
 }

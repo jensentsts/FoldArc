@@ -120,7 +120,7 @@ func (s shelfStore) load(ctx context.Context, b *book) error {
 func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 	var out []int
 	l.visible = branch{packed: -1}
-	query := newNameQuery(q)
+	query := compileSearch(q)
 	now := time.Now()
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1-l.days)
 	for _, id := range ids {
@@ -129,7 +129,7 @@ func (l *shelfListing) filter(b *book, ids []int, q string) []int {
 		if r == nil || l.kind > 0 && r.Kind != shelfTypes[l.kind] || l.days > 0 && r.Created.Before(start) {
 			continue
 		}
-		if q == "" || query.matches(e.name) || query.matches(l.search[e.name]) {
+		if query.matchesEntry(e.name, "", l.search[e.name], e.dir, e.size, r.Created) {
 			out = append(out, id)
 			if e.dir {
 				l.visible.folders++
@@ -147,6 +147,11 @@ func (a *app) shelfAction(c command) bool {
 	case "pluginPreview":
 		a.previewPluginAction(c.Index, c.Text)
 	case "pluginDetail":
+		if c.Index == 0 && a.v.Settings == 6 {
+			a.pluginDetail = 0
+			a.pluginPanel()
+			return true
+		}
 		if a.v.Settings == 6 && (c.Index == clipID || c.Index == stationID) && a.v.Plugins != nil && a.cfg.plugin(c.Index).State != removed {
 			if a.pluginDetail == c.Index {
 				a.pluginDetail = 0
@@ -325,7 +330,7 @@ func (a *app) depositSelection() {
 	a.sendSelectionTo(stationID)
 }
 func (a *app) sendSelectionTo(target int) {
-	if !a.canReceive(target) || target == clipID || a.b == nil || a.v.Computer || a.v.Shelf == target || len(a.selection) == 0 {
+	if !a.canReceive(target) || target == clipID || a.b == nil || a.v.Collection || a.v.Shelf == target || len(a.selection) == 0 {
 		return
 	}
 	snapshot := &app{b: a.b, sources: a.sources, selection: maps.Clone(a.selection)}

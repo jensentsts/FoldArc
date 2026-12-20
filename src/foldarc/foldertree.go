@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const computerNode = -2000000
+const systemRootNode = -2000000
 
 type folderBranch struct {
 	children     []string
@@ -88,7 +88,7 @@ func (d *diskNavigation) folder(p string) *folderBranch {
 func (d *diskNavigation) remember(b *book) { d.rememberBelow(b, "") }
 
 // A workspace root has its own visible tree. Visiting a shelf must not
-// reveal its private backing store or reopen This PC in the manager.
+// reveal its private backing store or reopen the root collection in the manager.
 func (d *diskNavigation) rememberBelow(b *book, root string) {
 	if len(d.folders) > 1024 {
 		d.resetFolders()
@@ -112,7 +112,7 @@ func (d *diskNavigation) rememberBelow(b *book, root string) {
 		}
 	}
 	if root == "" {
-		d.pcClosed = false
+		d.rootClosed = false
 	}
 }
 
@@ -157,7 +157,7 @@ func (a *app) folderRows(current string) []nodeView {
 	d.nodes = map[int]string{}
 	nodes := make([]nodeView, 0, 32)
 	add := func(p, label, icon string, level int, active, open, branch bool) {
-		id := computerNode - 1 - len(d.nodes)
+		id := systemRootNode - 1 - len(d.nodes)
 		d.nodes[id] = p
 		nodes = append(nodes, nodeView{ID: id, Name: label, Icon: icon, Depth: level, Indent: fmt.Sprintf("indent%d", min(level, 10)), Active: active, Branch: branch, Open: open})
 	}
@@ -170,8 +170,8 @@ func (a *app) folderRows(current string) []nodeView {
 				seen[s.dir] = true
 			}
 		}
-		nodes = append(nodes, nodeView{ID: computerNode, Name: a.translate("此电脑"), Icon: "pc", Active: a.b != nil && a.b.file == pcPath, Branch: true, Open: !d.pcClosed})
-		if d.pcClosed {
+		nodes = append(nodes, nodeView{ID: systemRootNode, Name: a.translate(systemRoot().collectionTitle), Icon: systemRoot().icon, Active: a.b != nil && a.b.file == systemRoot().address, Branch: true, Open: !d.rootClosed})
+		if d.rootClosed {
 			return nodes
 		}
 	}
@@ -184,8 +184,8 @@ func (a *app) folderRows(current string) []nodeView {
 		n := d.folders[p]
 		open := n != nil && n.open
 		add(p, label, icon, depth, p == current, open, n == nil || !n.loaded || len(n.children) != 0)
-		if icon == "drive" && len(filepath.VolumeName(p)) == 2 {
-			nodes[len(nodes)-1].Volume = "(" + strings.ToUpper(filepath.VolumeName(p)) + ")"
+		if icon == "drive" {
+			nodes[len(nodes)-1].Volume = volumeSuffix(p)
 		}
 		if !open || depth >= 64 {
 			return
@@ -210,7 +210,7 @@ func (a *app) folderRows(current string) []nodeView {
 		}
 	}
 	for _, root := range roots {
-		label := a.driveTitle(driveView{Name: root})
+		label := a.driveTitle(locationTile{Name: root})
 		for _, drive := range d.volumes {
 			if strings.EqualFold(drive.Name, root) {
 				label = a.driveTitle(drive)
@@ -238,18 +238,18 @@ func (a *app) navigateFolderTree(c command) bool {
 			n.open = false
 			n.limit = 120
 		}
-		d.pcClosed = false
+		d.rootClosed = false
 		return false
 	}
 	if c.Op != "dir" && c.Op != "expand" {
 		return false
 	}
-	if c.Index == computerNode {
+	if c.Index == systemRootNode {
 		if c.Op == "dir" && a.b.local {
-			a.explore(pcPath, "", "dir")
+			a.explore(systemRoot().address, "", "dir")
 			return true
 		}
-		d.pcClosed = !d.pcClosed
+		d.rootClosed = !d.rootClosed
 		a.treeRows()
 		return true
 	}

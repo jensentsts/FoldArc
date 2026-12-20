@@ -1,0 +1,127 @@
+--- a/src/ui/ui_window.cpp
++++ b/src/ui/ui_window.cpp
+@@ -432,6 +432,20 @@
+ }
+ 
++// Let the shell choose transition timing and respect both accessibility settings.
++static void FoldArcTransitions(HWND hwnd) {
++    BOOL effects = FALSE;
++    ANIMATIONINFO windows{sizeof(ANIMATIONINFO)};
++    BOOL disable = !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &effects, 0)
++        || !effects || !SystemParametersInfoW(SPI_GETANIMATION, sizeof(windows), &windows, 0)
++        || !windows.iMinAnimate;
++    DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &disable, sizeof(disable));
++}
++
+ void UiWindowImpl::Show() {
+     if (!hwnd_) return;
++    if (borderless_ && resizable_ && !toolWindow_ && !layeredCanvas_ && !canvasMode_) {
++        ShowImmediate(true);
++        return;
++    }
+     if (layeredCanvas_) {
+         ShowLayeredCanvas(true);
+@@ -597,4 +611,16 @@
+     startMaximizedPending_ = false;
+ 
++    if (borderless_ && resizable_ && !toolWindow_ && !canvasMode_) {
++        // Keep the resize frame without a legacy caption clip after layered reveal.
++        const LONG style = GetWindowLongW(hwnd_, GWL_STYLE);
++        const LONG frame = (style & ~(WS_POPUP | WS_CAPTION)) | WS_BORDER;
++        if (style && style != frame) {
++            SetWindowLongW(hwnd_, GWL_STYLE, frame);
++            framePrepared_ = false;
++        }
++        const int round = 2; // DWMWCP_ROUND, ignored before Windows 11
++        DwmSetWindowAttribute(hwnd_, 33, &round, sizeof(round));
++        FoldArcTransitions(hwnd_);
++    }
+     if (!framePrepared_) {
+         /* 未经 PrepareRT 的直接 show: 仍需 FRAMECHANGED 触发 NCCALCSIZE
+@@ -1270,9 +1296,9 @@
+         if (tb->MaxBtn()) {
+             tb->MaxBtn()->onClick = [hwnd]() {
+-                ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
++                PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+             };
+         }
+         if (tb->MinBtn()) {
+-            tb->MinBtn()->onClick = [hwnd]() { ShowWindow(hwnd, SW_MINIMIZE); };
++            tb->MinBtn()->onClick = [hwnd]() { PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0); };
+         }
+     }
+@@ -1625,4 +1651,8 @@
+ LRESULT UiWindowImpl::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
+     switch (msg) {
++    case WM_SETTINGCHANGE:
++        if (borderless_ && resizable_ && !toolWindow_ && !layeredCanvas_ && !canvasMode_)
++            FoldArcTransitions(hwnd_);
++        break;
+     case WM_PAINT:
+     case WM_DISPLAYCHANGE:
+@@ -2425,5 +2455,26 @@
+         case WM_NCPAINT: return 0;
+         case WM_NCHITTEST: return OnNcHitTest(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
++        case WM_NCMOUSEMOVE:
++            if (wParam == HTMAXBUTTON) {
++                POINT p{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
++                ScreenToClient(hwnd_, &p);
++                const bool saved = moveFromSim_;
++                moveFromSim_ = true; // suppress client leave tracking
++                OnMouseMove((float)p.x, (float)p.y);
++                moveFromSim_ = saved;
++                TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE | TME_NONCLIENT, hwnd_, 0};
++                TrackMouseEvent(&track);
++            }
++            break; // let DefWindowProc handle Snap Layouts
++        case WM_NCMOUSELEAVE:
++            if (dynamic_cast<CaptionButtonWidget*>(hoveredWidget_))
++                HandleMessage(WM_MOUSELEAVE, 0, 0);
++            break;
+         case WM_NCLBUTTONDOWN:
++            if (wParam == HTMAXBUTTON && !activeMenu_) {
++                POINT p{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
++                ScreenToClient(hwnd_, &p);
++                return HandleMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(p.x, p.y));
++            }
+             /* L90: 菜单开着时, 点窗口非客户区 (含 canvas mode 下 OnNcHitTest 把
+              * 整窗/画布判成 HTCAPTION 的可拖区) 先关菜单并消掉本次点击 —— 对齐
+@@ -2459,4 +2510,6 @@
+             break;
+         case WM_NCLBUTTONDBLCLK:
++            if (wParam == HTMAXBUTTON)
++                return HandleMessage(WM_NCLBUTTONDOWN, wParam, lParam);
+             if (wParam == HTCAPTION) {
+                 /* build 323: 画布模式整窗返回 HTCAPTION 只是为了拖窗, 没有标题栏
+@@ -2471,5 +2524,5 @@
+                                       : resizable_;
+                 if (!canMaximize) return 0;
+-                ShowWindow(hwnd_, maximized_ ? SW_RESTORE : SW_MAXIMIZE);
++                PostMessageW(hwnd_, WM_SYSCOMMAND, maximized_ ? SC_RESTORE : SC_MAXIMIZE, 0);
+                 return 0;
+             }
+@@ -3253,5 +3306,6 @@
+         }
+ 
+-        if (dynamic_cast<SliderWidget*>(hit) ||
++        if (dynamic_cast<CaptionButtonWidget*>(hit) ||
++            dynamic_cast<SliderWidget*>(hit) ||
+             dynamic_cast<ScrollViewWidget*>(hit) ||
+             dynamic_cast<ImageViewWidget*>(hit) ||
+@@ -3391,5 +3445,6 @@
+         }
+ 
+-        if (dynamic_cast<SliderWidget*>(w) ||
++        if (dynamic_cast<CaptionButtonWidget*>(w) ||
++            dynamic_cast<SliderWidget*>(w) ||
+             dynamic_cast<ScrollViewWidget*>(w) ||
+             dynamic_cast<ImageViewWidget*>(w) ||
+@@ -3888,4 +3943,8 @@
+         if (hit && (hit != root_.get() || canvasMode_)) {
+             if (dynamic_cast<TitleBarWidget*>(hit)) return HTCAPTION;
++            if (resizable_ && !canvasMode_ && !layeredCanvas_ && !toolWindow_) {
++                auto* bar = dynamic_cast<TitleBarWidget*>(hit->Parent());
++                if (bar && hit == bar->MaxBtn() && hit->visible) return HTMAXBUTTON;
++            }
+             /* dragWindow 属性沿 parent chain 向上查 — L53 修复:
+              *

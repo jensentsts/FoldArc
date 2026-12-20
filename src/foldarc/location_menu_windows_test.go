@@ -35,11 +35,11 @@ func TestNativeContextTargets(t *testing.T) {
 	a := newApp()
 	defer a.shutdown()
 	a.cfg.HideTree = true
-	a.b = &book{file: pcPath, kind: "folder", local: true, drives: []driveView{{Name: `D:\`}}}
+	a.b = &book{file: systemRoot().address, kind: "folder", local: true, drives: []locationTile{{Name: `D:\`}}}
 	a.list()
 	var c command
 	m := &listMouse{a: a, enabled: func() bool { return true }, enqueue: func(x command) { c = x }}
-	a.act(command{Op: "pickDrive", Index: 0})
+	a.act(command{Op: "pickLocation", Index: 0})
 	a.disk.nodes = map[int]string{-77: `E:\`}
 	if m.treeMenuFor(&nodeView{ID: -77}) != "driveMenu" || m.menuPath != `E:\` || a.shellPaths()[0] != `D:\` {
 		t.Fatal("right-click on a different branch changed the list target")
@@ -47,7 +47,7 @@ func TestNativeContextTargets(t *testing.T) {
 	if m.treeMenuFor(nil) != "treeMenu" || m.menuPath != "" {
 		t.Fatal("blank tree inherited a drive")
 	}
-	if m.treeMenuFor(&nodeView{ID: computerNode}) != "computerMenu" || m.menuPath != pcPath {
+	if m.treeMenuFor(&nodeView{ID: systemRootNode}) != "rootLocationMenu" || m.menuPath != systemRoot().address {
 		t.Fatal("computer root target")
 	}
 	if !m.shortcut(13, false, false, true) || c.Op != "properties" {
@@ -71,7 +71,7 @@ func TestNativeContextTargets(t *testing.T) {
 		if kind == "driveMenu" && (!ops["openTarget"] || !ops["targetProps"] || !ops["targetShell"] || ops["up"] || ops["all"] || ops["paste"] || ops["addFiles"]) {
 			t.Fatal(kind, ops)
 		}
-		if kind == "computerEmptyMenu" && (!ops["refreshDir"] || ops["targetShell"] || ops["copyTarget"] || ops["up"] || ops["paste"]) {
+		if kind == "rootBackgroundMenu" && (!ops["refreshDir"] || ops["targetShell"] || ops["copyTarget"] || ops["up"] || ops["paste"]) {
 			t.Fatal(kind, ops)
 		}
 	}

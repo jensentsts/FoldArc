@@ -39,11 +39,14 @@ type nodeView struct {
 	Active, Open, Branch bool
 }
 type navigator struct {
-	dir, offset int
-	reenter     int
-	top         int
-	expanded    map[int]bool
-	treeLimit   int
+	resultsInPane bool   // A recursive search has its own rows. Do not also filter the location list.
+	matches       branch // matching files only, without double-counting descendants
+	dir, offset   int
+	reenter       int
+	top           int
+	scroll        float64
+	expanded      map[int]bool
+	treeLimit     int
 	// Reuse one unfiltered order when returning from search or a small
 	// subdirectory. Only IDs are retained, scoped to this book/level.
 	cachedDir      int
@@ -382,14 +385,16 @@ func (a *app) treeRows() {
 }
 func (a *app) visibleItems() []int {
 	d := a.b.tree.dirs[a.nav.dir]
+	a.nav.matches = branch{packed: -1}
 	if shelf := a.b.shelf; shelf != nil {
-		return shelf.filter(a.b, d.children, a.query)
+		ids := shelf.filter(a.b, d.children, a.query)
+		a.nav.matches = shelf.visible
+		return ids
 	}
 	if a.query == "" {
 		return slices.Clone(d.children)
 	}
-	q := newNameQuery(a.query)
-	full := strings.Contains(q.lower, "/")
+	q := compileSearch(a.query)
 	var ids []int
 	stack := []int{a.nav.dir}
 	// Only stack subdirectories. A flat list, however large, needs no copy.
@@ -397,16 +402,24 @@ func (a *app) visibleItems() []int {
 		k := len(stack) - 1
 		children := a.b.tree.dirs[stack[k]].children
 		stack = stack[:k]
-		for _, id := range children {
+		for index, id := range children {
 			e := &a.b.items[id]
-			name := e.name
-			if !full {
-				name = e.leaf()
-			}
-			if q.matches(name) {
+			if q.matchesEntry(e.leaf(), e.name, "", e.dir, e.size, e.mod) {
+				// Estimate a broad result only after enough actual matches.
+				// Bound speculation to 1 MiB on x64, even on huge volumes.
+				if a.b.flat && len(ids) == 256 && len(children) > 1024 {
+					estimate := min(1<<17, len(children)*257/(index+1))
+					ids = slices.Grow(ids, estimate-len(ids))
+				}
 				ids = append(ids, id)
+				if e.dir {
+					a.nav.matches.folders++
+				} else {
+					a.nav.matches.files++
+					a.nav.matches.bytes += max(0, e.size)
+				}
 			}
-			if e.dir {
+			if e.dir && !a.b.flat {
 				stack = append(stack, id)
 			}
 		}

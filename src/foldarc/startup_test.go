@@ -179,7 +179,7 @@ func TestListFramesOnFailure(t *testing.T) {
 	local.history.launching = true
 	local.explore(filepath.Join(dir, "missing-dir"), "", "start")
 	waitForListFrames(t, local)
-	if !local.v.Failed || !local.v.Local || !local.v.Computer || local.v.Vacant || local.v.Opening {
+	if !local.v.Failed || !local.v.Local || !local.v.Collection || local.v.Vacant || local.v.Opening {
 		t.Fatal("folder failure left the manager")
 	}
 	fresh := newShelfTest(t)

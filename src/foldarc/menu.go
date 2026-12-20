@@ -62,13 +62,13 @@ var menuActions = map[string]menuAction{
 	"properties":       {"properties", "属性", "info", "Alt+Enter"},
 	"moreShell":        {"moreShell", "系统菜单", "more", "Shift+F10"},
 	"openTarget":       {"openTarget", "打开", "folder", "Enter"},
-	"openComputer":     {"openTarget", "打开", "pc", "Enter"},
+	"openSystemRoot":   {"openTarget", "打开", systemRoot().icon, "Enter"},
 	"exploreTarget":    {"exploreTarget", "在文件资源管理器中打开", "explorer", ""},
 	"copyTarget":       {"copyTarget", "复制路径", "path", ""},
 	"pinTarget":        {"pinTarget", "加入文件工作台", "adddir", ""},
 	"targetProps":      {"targetProps", "属性", "info", "Alt+Enter"},
 	"targetShell":      {"targetShell", "系统菜单", "more", "Shift+F10"},
-	"pcProps":          {"targetProps", "系统属性", "info", "Alt+Enter"},
+	"rootProps":        {"targetProps", "系统属性", "info", "Alt+Enter"},
 	"openFolderRoot":   {"openFolderRoot", "打开文件夹…", "adddir", ""},
 	"pinFolder":        {"pinFolder", "将当前文件夹加入工作区", "adddir", ""},
 	"removeFolderRoot": {"removeFolderRoot", "从工作区移除", "close", ""},
@@ -130,7 +130,7 @@ var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", 
 
 // Virtual locations and Windows Shell nodes have their own commands. Keep
 // Windows verbs out of the browser frontend.
-var desktopMenuTypes = append(append([]string(nil), menuTypes...), "driveMenu", "computerMenu", "computerEmptyMenu", "savedRootMenu", "mixedFilesMenu", "diskFolderMenu", "memberMenu",
+var desktopMenuTypes = append(append([]string(nil), menuTypes...), "driveMenu", "locationMenu", "locationGroupMenu", "rootLocationMenu", "rootBackgroundMenu", "savedRootMenu", "mixedFilesMenu", "diskFolderMenu", "memberMenu",
 	"diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu", "binMenu", "treeFolderMenu", "treeSourceMenu", "workspaceEmptyMenu", "clipEmptyMenu", "stationEmptyMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "shelfChildManyMenu", "shelfManyMenu", "localGalleryMenu")
 
 type menuNode struct {
@@ -302,15 +302,21 @@ func menuTree(kind string, portable bool) []menuNode {
 	case "memberMenu":
 		add("openMember", "memberCopy", "", "memberProps")
 		return items
+	case "locationMenu":
+		add("openTarget", "copyTarget")
+		return items
+	case "locationGroupMenu":
+		add("copyTarget")
+		return items
 	case "driveMenu":
 		add("openTarget", "windowTarget", "pinTarget", "", "copyTarget", "pasteInto", "", "targetProps")
 		sub("更多", "more", "exploreTarget", "targetShell")
 		return items
-	case "computerMenu":
-		add("openComputer", "exploreTarget", "", "pcProps")
+	case "rootLocationMenu":
+		add("openSystemRoot", "exploreTarget", "", "rootProps")
 		return items
-	case "computerEmptyMenu":
-		add("refreshDir", "exploreTarget", "binOpen", "", "pcProps")
+	case "rootBackgroundMenu":
+		add("refreshDir", "exploreTarget", "binOpen", "", "rootProps")
 		return items
 	case "rootMenu", "savedRootMenu":
 		add("switchRoot", "renameRoot", "closeRoot", "")

@@ -2,10 +2,82 @@
 // retains only the assets referenced by its frontend.
 package ui
 
-import _ "embed"
+import (
+	_ "embed"
+	"encoding/json"
+	"strings"
+)
 
 //go:embed main.uix
-var Desktop string
+var desktop string
+
+//go:embed peer.uix
+var peer string
+
+//go:embed browser.uix
+var browser string
+
+//go:embed browser.json
+var bindings []byte
+
+// The browser owns the markup. A binding selects the live or parked model,
+// event target and widget namespace, independently of split orientation.
+func browserSlot(parked bool) string {
+	var props map[string][2]string
+	if err := json.Unmarshal(bindings, &props); err != nil {
+		panic(err)
+	}
+	column := 0
+	if parked {
+		column = 1
+	}
+	var pairs []string
+	for key, pair := range props {
+		pairs = append(pairs, "__"+key+"__", pair[column])
+	}
+	return strings.NewReplacer(pairs...).Replace(browser)
+}
+
+func composeBrowsers(page string) string {
+	page = strings.Replace(page, "<!--BROWSER-->", browserSlot(false), 1)
+	slot := strings.Replace(peer, "<!--BROWSER-->", browserSlot(true), 1)
+	for _, side := range []string{"Top", "Left", "Right", "Bottom"} {
+		content := strings.NewReplacer("SHOW_SIDE", "panes.PeerSide=='"+side+"'", "SIDE", side).Replace(slot)
+		page = strings.Replace(page, "<!--PEER_"+strings.ToUpper(side)+"-->", content, 1)
+	}
+	return page
+}
+
+//go:embed text_action.uix
+var textAction string
+
+// Expand at startup, not on focus changes. Stable widget IDs preserve the caret,
+// the IME context and the command handlers when a field changes state.
+func expandFields(page string) string {
+	const start = "<!--FIELD:"
+	var out strings.Builder
+	for {
+		before, rest, found := strings.Cut(page, start)
+		out.WriteString(before)
+		if !found {
+			return out.String()
+		}
+		spec, rest, _ := strings.Cut(rest, "-->")
+		extra, tail, ok := strings.Cut(rest, "<!--/FIELD-->")
+		var field struct{ Input, Model, Submit, Button, Icon string }
+		if !ok || json.Unmarshal([]byte(spec), &field) != nil || field.Input == "" || field.Model == "" || field.Submit == "" || field.Button == "" || field.Icon == "" {
+			panic("invalid text action: " + spec)
+		}
+		out.WriteString(strings.NewReplacer(
+			"FIELD_INPUT", field.Input, "FIELD_MODEL", field.Model,
+			"FIELD_SUBMIT", field.Submit, "FIELD_BUTTON", field.Button,
+			"FIELD_ICON", field.Icon, "FIELD_EXTRA", extra,
+		).Replace(textAction))
+		page = tail
+	}
+}
+
+var Desktop = composeBrowsers(expandFields(desktop))
 
 //go:embed assets/foldarc.png
 var Icon []byte

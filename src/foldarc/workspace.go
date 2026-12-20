@@ -544,7 +544,7 @@ func (a *app) workspaceAction(c command) bool {
 			}
 		}
 	case "pinFolder":
-		if a.v.Local && !a.v.Computer && a.v.listing() {
+		if a.v.Local && !a.v.Collection && a.v.listing() {
 			a.pinFolder(a.b.file)
 			a.treeRows()
 		}

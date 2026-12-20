@@ -17,8 +17,8 @@ func (m *listMouse) beginLook() {
 	a := m.a
 	q := quickLook{visit: a.v.Visit, dir: a.v.Dir, index: -1}
 	switch {
-	case a.v.Computer && a.v.DrivePicked > 0:
-		q.index, q.count = a.v.DrivePicked-1, len(a.v.Drives)
+	case a.v.Collection && a.v.LocationPicked > 0:
+		q.index, q.count = a.v.LocationPicked-1, len(a.v.Locations)
 	case a.v.Selected == 1:
 		for id := range a.selection {
 			q.index = slices.Index(a.order, id)
@@ -60,11 +60,11 @@ func (m *listMouse) stepLook(delta int) {
 	if i == q.index {
 		return
 	}
-	if a.v.Computer {
-		if len(a.v.Drives) != q.count {
+	if a.v.Collection {
+		if len(a.v.Locations) != q.count {
 			return
 		}
-		a.act(command{Op: "pickDrive", Index: i})
+		a.act(command{Op: "pickLocation", Index: i})
 	} else {
 		if len(a.order) != q.count || a.v.Selected != 1 {
 			return
@@ -89,7 +89,7 @@ func (m *listMouse) restoreList() {
 	if q.visit != a.v.Visit || q.dir != a.v.Dir {
 		return
 	}
-	if a.v.Computer {
+	if a.v.Collection {
 		if q.changed {
 			m.showDrive()
 		}
@@ -109,16 +109,16 @@ func (m *listMouse) restoreList() {
 
 func (m *listMouse) moveDrive(key uintptr) {
 	v := &m.a.v
-	if len(v.Drives) == 0 {
+	if len(v.Locations) == 0 {
 		return
 	}
-	i := v.DrivePicked - 1
+	i := v.LocationPicked - 1
 	cols := max(1, m.geometry.Drive.Columns)
 	switch key {
 	case 36, 33:
 		i = 0
 	case 35, 34:
-		i = len(v.Drives) - 1
+		i = len(v.Locations) - 1
 	case 37:
 		i--
 	case 39:
@@ -132,13 +132,13 @@ func (m *listMouse) moveDrive(key uintptr) {
 			i += cols
 		}
 	}
-	i = max(0, min(i, len(v.Drives)-1))
-	m.a.act(command{Op: "pickDrive", Index: i})
+	i = max(0, min(i, len(v.Locations)-1))
+	m.a.act(command{Op: "pickLocation", Index: i})
 	m.showDrive()
 }
 
 func (m *listMouse) showDrive() {
-	i := m.a.v.DrivePicked - 1
+	i := m.a.v.LocationPicked - 1
 	g := m.geometry.Drive
 	if i < 0 || g.Columns < 1 {
 		return

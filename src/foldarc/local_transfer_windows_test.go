@@ -232,7 +232,7 @@ func TestManagerDropInvalidTarget(t *testing.T) {
 	must(t, os.WriteFile(file, []byte("data"), 0600))
 	a.explore(dir, "", "start")
 	awaitOpen(t, a)
-	for _, dest := range []string{"", pcPath, recyclePath} {
+	for _, dest := range []string{"", systemRoot().address, recyclePath} {
 		a.dropFolder([]string{file}, dest, true, false)
 		if a.v.Busy || a.v.Dialog != nil || a.v.inWorkspace() {
 			t.Fatal("unexpected drop", dest)
@@ -296,5 +296,29 @@ func TestManagerDropOverFolder(t *testing.T) {
 	a.dropFolder([]string{src}, filepath.Join(src, "inside"), true, false)
 	if a.v.Busy || !a.v.Failed {
 		t.Fatal("recursive drop accepted")
+	}
+}
+
+func TestManagerPeerDropPreservesSource(t *testing.T) {
+	a := newShelfTest(t)
+	root := t.TempDir()
+	folder := filepath.Join(root, "child")
+	file := filepath.Join(root, "sample.txt")
+	must(t, os.Mkdir(folder, 0700))
+	must(t, os.WriteFile(file, []byte("peer transfer"), 0600))
+	a.explore(root, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "paneSplit"})
+	a.dropIntoPeer([]string{file}, folder, true, false)
+	awaitOpen(t, a)
+	if a.b.file != folder || !a.panes.peerFirst() || a.panes.peerTab() == nil || a.panes.peerTab().at.file != root {
+		t.Fatalf("incorrect pane after drop: %q %v %s", a.b.file, a.paneModel(), a.v.Status)
+	}
+	for _, p := range []string{file, filepath.Join(folder, "sample.txt")} {
+		got, err := os.ReadFile(p)
+		must(t, err)
+		if string(got) != "peer transfer" {
+			t.Fatal("unexpected copy content")
+		}
 	}
 }

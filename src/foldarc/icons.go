@@ -134,9 +134,9 @@ func nativeMarkup(s string) string {
 	s = strings.Replace(s, "<!--@contextMenus-->", nativeMenus(), 1)
 	var cells strings.Builder
 	for i := range fileColumns {
-		fmt.Fprintf(&cells, `<div class="cellBox" v-show="cellWidth%[1]d>0" :width="cellWidth%[1]d"><label class="fileCell" :class="cellLayout.Slots[%[1]d].Key=='name'?(r.Mark?'filename pickedTitle':'filename'):'sub'">{{r[cellLayout.Slots[%[1]d].Field]}}</label></div>`, i)
+		fmt.Fprintf(&cells, `<div class="cellBox" v-show="cellWidth%[1]d>0" :width="cellWidth%[1]d"><label class="fileCell" :highlights="cellLayout.Slots[%[1]d].Key=='name'?r.Hits:null" :class="cellLayout.Slots[%[1]d].Key=='name'?(r.Mark?'filename pickedTitle':'filename'):'sub'">{{r[cellLayout.Slots[%[1]d].Field]}}</label></div>`, i)
 	}
-	s = strings.Replace(s, "<!--@columnCells-->", cells.String(), 1)
+	s = strings.ReplaceAll(s, "<!--@columnCells-->", cells.String())
 	var opts strings.Builder
 	var singles []string
 	var ordered []string

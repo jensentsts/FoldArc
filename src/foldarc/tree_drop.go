@@ -65,7 +65,7 @@ func (c treeCopy) release() {
 }
 
 func (a *app) dropSelectionOnTree() {
-	if !a.v.inWorkspace() || a.v.Settings != 0 || a.b == nil || len(a.selection) == 0 || a.v.Computer {
+	if !a.v.inWorkspace() || a.v.Settings != 0 || a.b == nil || len(a.selection) == 0 || a.v.Collection {
 		return
 	}
 	if len(a.edit.copies) > 0 {

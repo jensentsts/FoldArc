@@ -44,10 +44,10 @@ func (a *app) suggestDestination() {
 	if !validLeaf(base) {
 		base = defaultName
 	}
-	if dir != "" && dir != pcPath && !filepath.IsAbs(dir) {
+	if dir != "" && describeLocation(dir).filesystem() && !filepath.IsAbs(dir) {
 		dir, _ = filepath.Abs(dir)
 	}
-	if dir == pcPath || !filepath.IsAbs(dir) {
+	if !describeLocation(dir).acceptsFiles() {
 		dir, _ = os.UserHomeDir()
 	}
 	suffix := "." + createFormats[d.options.Format]

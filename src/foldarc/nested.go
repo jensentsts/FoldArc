@@ -249,7 +249,7 @@ func (a *app) recoverOpening() {
 	if a.v.Local && a.b == nil {
 		// No directory was opened. A virtual computer root is safe to show
 		// and refresh, with no write target pointing at an unavailable path.
-		a.b = &book{kind: "folder", local: true, file: pcPath, drives: a.disk.volumes}
+		a.b = &book{kind: "folder", local: true, file: systemRoot().address, drives: a.disk.volumes}
 		a.visit++
 		a.list()
 		return

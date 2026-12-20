@@ -16,20 +16,21 @@ import (
 
 type bounds struct{ l, t, r, b float32 }
 type gesture struct {
-	root, target, shelf        int
-	focused, dragging, after   bool
-	parent, openOnRelease      bool
-	pointerX, pointerY         float32
-	x, y, top, h               float32
-	id                         int
-	ctrl, shift, check, boxing bool
-	original                   map[int]bool
-	lastLo, lastHi             int
+	root, target, shelf              int
+	focused, dragging, after         bool
+	parent, openOnRelease, locations bool
+	pointerX, pointerY               float32
+	x, y, top, h                     float32
+	id                               int
+	ctrl, shift, check, boxing       bool
+	original                         map[int]bool
+	lastLo, lastHi                   int
 }
 
 const wakeInput = 0x8000 + 0x5af // WM_APP
 
 type listMouse struct {
+	finder                         fileFinder
 	reading                        *readPane
 	input                          inputHint
 	captionDrag                    captionDrag
@@ -51,7 +52,7 @@ type listMouse struct {
 	accentChanged, scanningDevices bool
 	look                           quickLook
 	devicesChanged                 time.Time
-	dropTree                       bool
+	dropTree, dropPeer             bool
 	dropShelf                      int
 	treeHint                       string
 	treeFocused                    bool
@@ -68,6 +69,9 @@ type listMouse struct {
 	resizeTrace                    *resizeTrace
 	sizingWindow                   bool
 	resizeWake                     time.Time
+	tabDrag                        *tabDrag
+	tabInbox                       tabEnvelope
+	tabSent                        tabSnapshot
 	column                         *columnDrag
 	pathBar                        pathBar
 	treeGrip, peekGrip             uintptr
@@ -80,6 +84,9 @@ type listMouse struct {
 	lastTree, lastPeek             int
 	expanded, minimized            bool
 	splitter                       *splitterDrag
+	hotGrip                        int
+	captionOpen                    bool
+	captionChanged                 func()
 	a                              *app
 	ui                             uiCall
 	win, overlay, scroll, query    uintptr
@@ -87,10 +94,13 @@ type listMouse struct {
 	enqueue                        func(command)
 	enabled                        func() bool
 	gesture                        *gesture
-	typing                         bool
+	typing, queryFocused           bool
 }
 
 func (m *listMouse) rect(w uintptr) bounds {
+	if m.finder.Pane && w == m.scroll {
+		return bounds{}
+	}
 	// The Win64 ABI passes a hidden output buffer for a 16-byte structure.
 	var b bounds
 	m.ui("widget_get_rect", uintptr(unsafe.Pointer(&b)), w)
@@ -132,7 +142,12 @@ func (m *listMouse) finish(cancel bool) {
 	if g.boxing {
 		m.ui("widget_set_visible", m.overlay, 0)
 		m.ui("window_invalidate", m.win)
-		if cancel {
+		if cancel && g.locations {
+			if m.a.v.Collection {
+				m.a.markLocations(g.original, g.id)
+				m.a.revision++
+			}
+		} else if cancel {
 			m.a.selection = g.original
 			m.a.rows()
 			m.a.revision++
@@ -151,11 +166,17 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 		return true
 	}
 	a := m.a
-	if a.v.Computer {
-		if a.v.DrivePicked > 0 && within(m.rect(m.find("driveScroll")), x, y) && m.driveAt(x, y) < 0 {
-			a.act(command{Op: "none"})
+	if a.v.Collection {
+		clip := m.rect(m.find("driveScroll"))
+		grid := m.geometry.Drive
+		if !within(clip, x, y) || x >= clip.r-12 || grid.Columns < 1 || grid.Tile < 1 || grid.Height < 1 || len(a.v.Locations) == 0 {
+			return false
 		}
-		return false
+		first := m.rect(m.find("driveTile"))
+		id := m.driveAt(x, y)
+		check := id >= 0 && grid.onCheck(x-first.l-float32(id%grid.Columns*grid.Tile), y-first.t-float32(id/grid.Columns*grid.Height))
+		m.ui("window_focus_widget", m.win, 0)
+		return m.captureList(&gesture{x: x, y: y, id: id, locations: true, top: first.t, h: float32(grid.Height), ctrl: flags&8 != 0, shift: flags&4 != 0, check: check, lastLo: -2, lastHi: -2, openOnRelease: double && id >= 0 && !check})
 	}
 	clip := m.rect(m.scroll)
 	if x < clip.l || y < clip.t || y >= clip.b || x >= clip.r-12 || len(a.v.Rows) == 0 && a.v.mountedLead() == 0 {
@@ -187,6 +208,10 @@ func (m *listMouse) press(x, y float32, flags uintptr, double bool) bool {
 	m.gesture.parent = n == parentSlot
 	// A quick second press may become a drag. Only open on a click.
 	m.gesture.openOnRelease = double && id >= 0 && !check
+	return m.captureList(m.gesture)
+}
+func (m *listMouse) captureList(g *gesture) bool {
+	m.gesture = g
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
 		user.NewProc("SetCapture").Call(owner)
 	}
@@ -257,12 +282,19 @@ func (m *listMouse) move(x, y float32) {
 	}
 	a := m.a
 	clip := m.rect(m.scroll)
+	if g.locations {
+		if !a.v.Collection {
+			m.finish(false)
+			return
+		}
+		clip = m.rect(m.find("driveScroll"))
+	}
 	if !g.boxing {
 		dx, dy := abs32(x-g.x), abs32(y-g.y)
 		if dx < 4 && dy < 4 {
 			return
 		}
-		if m.canDragRow(g, clip, x, y) {
+		if !g.locations && m.canDragRow(g, clip, x, y) {
 			if !a.selection[g.id] {
 				a.act(command{Op: "select", Index: g.id})
 			}
@@ -274,7 +306,11 @@ func (m *listMouse) move(x, y float32) {
 		}
 		g.boxing = true
 		a.v.ParentFocus = false
-		g.original = a.selection
+		if g.locations {
+			g.original = a.v.locationSet()
+		} else {
+			g.original = a.selection
+		}
 		m.ui("widget_set_visible", m.overlay, 1)
 	}
 	g.pointerX, g.pointerY = x, y
@@ -290,31 +326,45 @@ func (m *listMouse) move(x, y float32) {
 	m.ui("widget_set_rect", m.overlay, uintptr(unsafe.Pointer(&paint)))
 	runtime.KeepAlive(&paint)
 	m.ui("window_invalidate", m.win)
-	cols := m.across()
-	lo, hi := g.hits(y, clip.t, len(a.order), cols, a.v.leadingSlots())
-	if cols == 1 && lo == g.lastLo && hi == g.lastHi {
+	cols, tile, count, lead, left0 := m.across(), m.geometry.Tile, len(a.order), a.v.leadingSlots(), clip.l
+	if g.locations {
+		d := m.geometry.Drive
+		cols, tile, count, lead, left0 = max(1, d.Columns), d.Tile, len(a.v.Locations), 0, m.rect(m.find("driveTile")).l
+	}
+	lo, hi := g.hits(y, clip.t, count, cols, lead)
+	if !g.locations && cols == 1 && lo == g.lastLo && hi == g.lastHi {
 		return
 	}
-	g.lastLo = lo
-	g.lastHi = hi
-	a.selection = map[int]bool{}
+	g.lastLo, g.lastHi = lo, hi
+	set := map[int]bool{}
 	if g.ctrl || g.shift {
-		maps.Copy(a.selection, g.original)
+		maps.Copy(set, g.original)
 	}
 	for i := lo; i < hi; i++ {
-		if cols > 1 {
-			left := clip.l + float32((i+a.v.leadingSlots())%cols*m.geometry.Tile)
-			if left >= box.r || left+float32(m.geometry.Tile) <= box.l {
+		if cols > 1 || g.locations {
+			left := left0 + float32((i+lead)%cols*tile)
+			if left >= box.r || left+float32(tile) <= box.l {
 				continue
 			}
 		}
-		id := a.order[i]
-		if g.ctrl && a.selection[id] {
-			delete(a.selection, id)
+		id := i
+		if !g.locations {
+			id = a.order[i]
+		}
+		if g.ctrl && set[id] {
+			delete(set, id)
 		} else {
-			a.selection[id] = true
+			set[id] = true
 		}
 	}
+	if g.locations {
+		if !maps.Equal(set, a.v.locationSet()) {
+			a.markLocations(set, lo)
+			a.revision++
+		}
+		return
+	}
+	a.selection = set
 	a.rows()
 	a.revision++
 }
@@ -341,7 +391,11 @@ func (m *listMouse) autoScroll() {
 		m.finish(true)
 		return
 	}
-	clip := m.rect(m.scroll)
+	scroll := m.scroll
+	if g.locations {
+		scroll = m.find("driveScroll")
+	}
+	clip := m.rect(scroll)
 	delta := float32(0)
 	if g.pointerY > clip.b-10 {
 		delta = 12
@@ -351,9 +405,19 @@ func (m *listMouse) autoScroll() {
 	if delta == 0 {
 		return
 	}
-	y := m.firstRect().t
-	m.ui("debug_scroll_set", m.scroll, uintptr(math.Float32bits(clip.t-y+float32(m.a.v.firstSlot()/m.across())*g.h+delta)))
-	top := m.firstRect().t
+	offset := float32(0)
+	first := func() float32 {
+		if g.locations {
+			return m.rect(m.find("driveArea")).t
+		}
+		return m.firstRect().t
+	}
+	if !g.locations {
+		offset = float32(m.a.v.firstSlot()/m.across()) * g.h
+	}
+	y := first()
+	m.ui("debug_scroll_set", scroll, uintptr(math.Float32bits(max(0, clip.t-y+offset+delta))))
+	top := first()
 	if top != y {
 		g.y += top - y
 		g.top += top - y
@@ -381,6 +445,12 @@ func (m *listMouse) release() {
 		}
 		return
 	}
+	if g.locations && g.boxing {
+		if m.a.v.Collection {
+			m.a.v.driveAnchor = m.a.v.LocationPicked
+		}
+		return
+	}
 	if g.boxing {
 		m.a.refreshPreview()
 		m.a.revision++
@@ -395,7 +465,11 @@ func (m *listMouse) release() {
 		return
 	}
 	if g.openOnRelease {
-		m.enqueue(command{Op: "enter", Index: g.id})
+		if g.locations {
+			m.enqueue(command{Op: "dir", Index: g.id})
+		} else {
+			m.enqueue(command{Op: "enter", Index: g.id})
+		}
 		return
 	}
 	if g.parent {
@@ -419,6 +493,10 @@ func (m *listMouse) release() {
 	case g.check || g.ctrl:
 		mode = "toggle"
 	}
+	if g.locations {
+		m.a.act(command{Op: "pickLocation", Index: g.id, Mode: mode})
+		return
+	}
 	// A second plain click must not restart a decoder or reset playback.
 	if mode == "" && len(m.a.selection) == 1 && m.a.selection[g.id] && m.a.v.Preview.Note == "" && !m.a.v.Failed {
 		m.a.anchor = g.id
@@ -438,9 +516,9 @@ func (m *listMouse) context(x, y float32) bool {
 	if !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("treeScroll")), x, y) {
 		return m.popup(m.treeMenuFor(m.treeAt(x, y)), x, y)
 	}
-	if m.a.v.Computer {
-		if !m.a.previewHidden() && within(m.rect(m.find("inspector")), x, y) && m.a.v.DrivePicked > 0 {
-			return m.driveMenuAt(m.a.v.DrivePicked-1, x, y)
+	if m.a.v.Collection {
+		if !m.a.previewHidden() && within(m.rect(m.find("inspector")), x, y) && m.a.v.LocationPicked > 0 {
+			return m.driveMenuAt(m.a.v.LocationPicked-1, x, y)
 		}
 		if m.expanded || !within(m.rect(m.find("driveScroll")), x, y) {
 			return false
@@ -449,18 +527,18 @@ func (m *listMouse) context(x, y float32) bool {
 	}
 	if !m.a.previewHidden() && len(m.a.selection) > 0 {
 		side := m.rect(m.find("inspector"))
-		if x >= side.l && x < side.r && y >= side.t+34 && y < side.b {
+		if within(side, x, y) && y >= m.rect(m.find("previewBar")).b {
 			for id := range m.a.selection {
 				return m.popup(m.a.menuFor(id), x, y)
 			}
 		}
 	}
-	grid := m.rect(m.find("grid"))
-	if x >= grid.l && x < grid.r && y >= grid.t && y < grid.t+34 {
+	if within(m.rect(m.find("tableHead")), x, y) {
 		m.enqueue(command{Op: "viewMenu", Text: "header", Index: int(x), End: int(y)})
 		return true
 	}
-	if x < grid.l || x >= grid.r || y < grid.t+34 || y >= grid.b {
+	grid := m.rect(m.find("listBody"))
+	if !within(grid, x, y) {
 		return false
 	}
 	id := -1
@@ -485,12 +563,34 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if m.finder.Active && m.enabled() && !m.pathBar.focused && !m.expanded {
+		if k == 27 {
+			m.enqueue(command{Op: "search"})
+			m.ui("window_focus_widget", m.win, 0)
+			return true
+		}
+		if m.finder.Pane && !m.typing && !m.treeFocused && !alt {
+			switch {
+			case ctrl && k == 'C':
+				m.enqueue(command{Op: "lookupCopy", Index: m.finder.Pick})
+				return true
+			case !ctrl && k == 13:
+				m.enqueue(command{Op: "lookupOpen", Index: m.finder.Pick})
+				return true
+			case !ctrl && (k == 38 || k == 40 || k == 33 || k == 34 || k == 36 || k == 35):
+				m.enqueue(command{Op: "lookupMove", Index: int(k)})
+				return true
+			case k == 46 || k == 0x71 || k == 0x5d || ctrl && (k == 'A' || k == 'X' || k == 'V' || k == 'I' || k == 'Z'):
+				return true
+			}
+		}
+	}
 	if (m.enabled() || m.gallery != nil && m.gallery()) && !m.typing && !m.pathBar.focused && m.sourceInput == 0 && !ctrl {
 		if k == 13 && alt && !shift {
 			m.enqueue(command{Op: "properties"})
 			return true
 		}
-		if k == 0x79 && shift && !alt && m.a.b != nil && m.a.b.local && m.a.b.shelf == nil && (!m.a.v.Computer || m.a.v.DrivePicked > 0) {
+		if k == 0x79 && shift && !alt && m.a.b != nil && m.a.b.local && m.a.b.shelf == nil && (!m.a.v.Collection || m.a.v.LocationPicked > 0) {
 			m.keyboardShell()
 			return true
 		}
@@ -507,14 +607,35 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			if m.lookKey(k) {
 				return true
 			}
-			if k == 13 && m.a.v.DrivePicked > 0 {
-				m.enqueue(command{Op: "dir", Index: m.a.v.DrivePicked - 1})
+			if k == 13 && m.a.v.LocationPicked > 0 {
+				m.enqueue(command{Op: "dir", Index: m.a.v.LocationPicked - 1})
 				return true
 			}
 		}
 		// A hidden list must not receive destructive operations or focus.
 		if !(ctrl && k == 'C' || !ctrl && !alt && (k == 13 || k == 32)) {
 			return false
+		}
+	}
+	if !alt && !m.typing && !m.pathBar.focused && !m.expanded && !m.finder.Pane && m.enabled() && m.a.managerVisible() {
+		p := &m.a.panes
+		switch {
+		case ctrl && k == 'T' && !shift:
+			m.enqueue(command{Op: "paneNew"})
+			return true
+		case ctrl && k == 'W' && !shift && len(p.tabs) > 1:
+			m.enqueue(command{Op: "paneClose", Index: p.active.id})
+			return true
+		case ctrl && k == 9 && len(p.tabs) > 1:
+			step := 1
+			if shift {
+				step = -1
+			}
+			m.enqueue(command{Op: "paneCycle", Index: step})
+			return true
+		case !ctrl && !shift && k == 0x75 && p.peerTab() != nil:
+			m.enqueue(command{Op: "paneActivate"})
+			return true
 		}
 	}
 	if ctrl && !alt && m.enabled() {
@@ -585,13 +706,13 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		return true
 	}
 	if !ctrl && !shift && !alt && !m.typing {
-		if m.a.v.Computer {
+		if m.a.v.Collection {
 			switch k {
 			case 37, 38, 39, 40, 33, 34, 35, 36:
 				m.moveDrive(k)
 				return true
 			case 13:
-				if i := m.a.v.DrivePicked; i > 0 {
+				if i := m.a.v.LocationPicked; i > 0 {
 					m.enqueue(command{Op: "dir", Index: i - 1})
 				}
 				return true
@@ -602,11 +723,12 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		return false
 	}
 	op := ""
+	if !m.a.v.Vacant && (ctrl && k == 'F' || !ctrl && !alt && !shift && !m.typing && k == 0x72) {
+		m.ui("window_focus_widget", m.win, m.query)
+		m.ui("text_input_select_all", m.query)
+		return true
+	}
 	if ctrl {
-		if k == 'F' {
-			m.ui("window_focus_widget", m.win, m.query)
-			return true
-		}
 		if m.typing {
 			return false
 		}
@@ -627,7 +749,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 				op = "shelfRestore"
 			}
 		case 'X':
-			if m.a.v.Local && !m.a.v.Computer {
+			if m.a.v.Local && !m.a.v.Collection {
 				op = "cutFiles"
 			}
 		case 'V':
@@ -658,6 +780,9 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 				return true
 			}
 			if m.typing {
+				if m.queryFocused {
+					m.enqueue(command{Op: "search"})
+				}
 				m.ui("window_focus_widget", m.win, 0)
 				return true
 			}
@@ -671,7 +796,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 				op = "playMedia"
 			} else if m.expanded {
 				op = "collapsePeek"
-			} else if m.a.v.Selected > 0 || m.a.v.DrivePicked > 0 {
+			} else if m.a.v.Selected > 0 || m.a.v.LocationPicked > 0 {
 				op = "expandPeek"
 			}
 		case 0x74:
@@ -681,7 +806,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		case 0x71:
 			op = "rename"
 		case 0x2e:
-			if alt || m.a.v.Computer || m.a.v.Vacant || len(m.a.selection) == 0 {
+			if alt || m.a.v.Collection || m.a.v.Vacant || len(m.a.selection) == 0 {
 				return false
 			}
 			switch {
@@ -745,7 +870,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	ui("widget_set_visible", m.overlay, 0)
 	ui("widget_set_layout_pinned", m.overlay, 1)
 	m.installDragCard()
-	for _, id := range []string{"plainPreview", "readQuery", "readBody"} {
+	for _, id := range []string{"plainPreview", "readQuery", "readBody", "settingsQuery"} {
 		text := find(id)
 		ui("widget_on_focus", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
 		ui("widget_on_blur", text, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
@@ -753,8 +878,20 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	pageNumber := find("previewNumber")
 	ui("widget_on_focus", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; ui("text_input_select_all", pageNumber); return 0 }), 0)
 	ui("widget_on_blur", pageNumber, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
-	ui("widget_on_focus", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = true; return 0 }), 0)
-	ui("widget_on_blur", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr { m.typing = false; return 0 }), 0)
+	ui("widget_on_focus", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr {
+		m.typing, m.queryFocused = true, true
+		if m.setField != nil {
+			m.setField("queryFocus", true)
+		}
+		return 0
+	}), 0)
+	ui("widget_on_blur", m.query, syscall.NewCallback(func(_, _ uintptr) uintptr {
+		m.typing, m.queryFocused = false, false
+		if m.setField != nil {
+			m.setField("queryFocus", false)
+		}
+		return 0
+	}), 0)
 	comctl := syscall.NewLazyDLL("comctl32.dll")
 	next := comctl.NewProc("DefSubclassProc")
 	getPos := user.NewProc("GetCursorPos")
@@ -786,6 +923,24 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			if done := m.resizeTrace.message(msg); done != nil {
 				defer done()
 			}
+		}
+		if msg == 0x200 && (m.captionOpen || int16(lp>>16) < 160) {
+			scale := scaleFor(hwnd)
+			m.captionPoint(float32(int16(lp))*scale, float32(int16(lp>>16))*scale)
+		} else if m.captionOpen && (msg == 0x2a3 || msg == 8 || msg == 0xA0) {
+			m.captionPoint(-1, -1)
+		}
+		if (msg == 0x2a3 || msg == 8) && m.splitter == nil {
+			m.setHotGrip("")
+		}
+		if msg == tabOffer || msg == tabAccepted {
+			if m.tabInbox.msg == 0 {
+				m.tabInbox = tabEnvelope{msg, wp, lp}
+			}
+			return 0
+		}
+		if m.tabEvent(msg, wp, lp) {
+			return 0
 		}
 		if msg == wakeInput {
 			if m.flushInput != nil {
@@ -965,6 +1120,12 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				m.dropShelf = max(0, m.rootAt(float32(pt[0])*k, float32(pt[1])*k)-shelfBase)
 			}
 			m.dropFolder = m.pointFolder(float32(pt[0])*k, float32(pt[1])*k)
+			m.dropPeer = false
+			if ok != 0 && !m.dropTree {
+				if dir, _, peer := m.peerDropTarget(float32(pt[0])*k, float32(pt[1])*k); peer {
+					m.dropFolder, m.dropPeer = dir, true
+				}
+			}
 		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
 			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
 				setCursor.Call(resizeCursor)
@@ -1039,6 +1200,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 			if msg == 0x200 && m.gesture == nil {
 				factor := scaleFor(hwnd)
+				if m.splitter == nil {
+					m.setHotGrip(m.splitterAt(float32(int16(lp))*factor, float32(int16(lp>>16))*factor))
+				}
 				m.hoverRoot(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
 				m.hover(float32(int16(lp))*factor, float32(int16(lp>>16))*factor)
 			}
@@ -1047,6 +1211,14 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			}
 			scale := scaleFor(hwnd)
 			x, y := float32(int16(lp))*scale, float32(int16(lp>>16))*scale
+			// Result rows are UIX controls. Do not hit test the hidden grid
+			// or start a selection rectangle underneath them.
+			if m.finder.Pane && m.gesture == nil && m.splitter == nil && within(m.rect(m.find("lookupPane")), x, y) {
+				if msg == 0x201 {
+					m.treeFocused = false
+				}
+				break
+			}
 			if m.enabled() && (msg == 0x201 || msg == 0x203 || msg == 0x205) {
 				switch {
 				case !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("directory")), x, y):
@@ -1088,6 +1260,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				if before != m.a.revision && m.a.wake != nil {
 					m.a.wake()
 				}
+				if resizing {
+					m.setHotGrip(m.splitterAt(x, y))
+				}
 				if resizing && m.splitterAt(x, y) == "" {
 					// Capture suppresses WM_SETCURSOR. Restore the control's
 					// usual cursor if the drag stopped at a width limit.
@@ -1110,10 +1285,8 @@ func (m *listMouse) rowHeight() float32 {
 	if m.geometry.Height > 0 && m.a.v.listing() {
 		return float32(m.geometry.Height)
 	}
-	if m.a.cfg.Compact {
-		return 26
-	}
-	return 29
+	height, _ := m.a.cfg.listRowMetrics()
+	return float32(height)
 }
 func (m *listMouse) setPadding() {
 	a := m.a

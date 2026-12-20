@@ -180,7 +180,7 @@ func (a *app) refreshPreview() {
 		a.v.Preview = p
 		return
 	}
-	if b.file == pcPath {
+	if describeLocation(b.file).collection() {
 		a.describeDrives(&p)
 		a.v.Preview = p
 		return
@@ -246,6 +246,10 @@ func (a *app) refreshPreview() {
 				}
 			}
 		}
+		if len(a.selection) == 0 && a.query != "" {
+			d = &a.nav.matches
+			p.Info = a.v.Summary
+		}
 		p.pair("文件", fmt.Sprint(d.files))
 		p.pair("文件夹", fmt.Sprint(d.folders))
 		if b.local || b.sources {
@@ -264,13 +268,13 @@ func (a *app) refreshPreview() {
 		if id != rootID && len(a.selection) == 1 {
 			p.Note = "双击打开文件夹"
 		}
-		if (b.local || b.sources) && id >= 0 {
+		if (b.local || b.sources) && id >= 0 && (a.query == "" || len(a.selection) != 0) {
 			p.Lines = nil
 			if b.shelf != nil {
 				p.pair("大小", size(d.bytes))
 			}
 		}
-		if id == rootID && b.kind != "folder" {
+		if id == rootID && b.kind != "folder" && a.query == "" {
 			p.add("section", "智能解压")
 			if len(d.children) == 1 {
 				i := d.children[0]

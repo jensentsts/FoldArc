@@ -118,7 +118,7 @@ func (m *listMouse) splitterAt(x, y float32) string {
 		widget uintptr
 		key    string
 		hidden bool
-	}{{m.treeGrip, "treeWidth", m.a.cfg.HideTree}, {m.peekGrip, "previewWidth", m.a.cfg.HidePreview}} {
+	}{{m.treeGrip, "treeWidth", m.a.cfg.HideTree}, {m.peekGrip, "previewWidth", m.a.cfg.HidePreview || m.finder.Pane}} {
 		if s.hidden || s.widget == 0 {
 			continue
 		}
@@ -127,6 +127,22 @@ func (m *listMouse) splitterAt(x, y float32) string {
 		}
 	}
 	return ""
+}
+
+// The visible divider is a hairline, but its highlight covers the entire grab area.
+func (m *listMouse) setHotGrip(key string) {
+	var next int
+	switch key {
+	case "treeWidth":
+		next = 1
+	case "previewWidth":
+		next = 2
+	}
+	if next != m.hotGrip && m.setField != nil {
+		m.hotGrip = next
+		m.setField("gripHot", next)
+		m.ui("window_invalidate", m.win)
+	}
 }
 
 func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
@@ -152,6 +168,7 @@ func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
 		d.width = d.peek
 	}
 	m.splitter = d
+	m.setHotGrip(key)
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(owner); visible != 0 {
 		user.NewProc("SetCapture").Call(owner)
 	}
@@ -180,6 +197,9 @@ func (m *listMouse) endSplitter(cancel bool) {
 		return
 	}
 	m.splitter = nil
+	if cancel {
+		m.setHotGrip("")
+	}
 	if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
 		user.NewProc("ReleaseCapture").Call()
 	}

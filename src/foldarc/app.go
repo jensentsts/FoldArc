@@ -14,18 +14,25 @@ import (
 	"time"
 )
 
-const version = "1.6.3"
+const version = "1.7.0"
 const pageSize = 48
 
 type row struct {
-	Origin                                                            string `json:",omitempty"`
-	Thumb                                                             string `json:",omitempty"`
+	Hits                                                              labelSpans `json:",omitempty"`
+	Origin                                                            string     `json:",omitempty"`
+	Thumb                                                             string     `json:",omitempty"`
 	Archive                                                           bool
 	CanOpen, Picture, Package                                         bool
 	ID                                                                int
 	Name, Display, Type, Size, Packed, Date, Ratio, Mark, Class, Icon string
 }
+
+// LocationCapabilities describes the operations a location provider implements.
+// It is separate from selection, edit locks and other transient command state.
 type view struct {
+	Actions                                    locationCapabilities
+	RootPreference                             string
+	TabIcons                                   map[int]string
 	FailureTitle, FailureMessage               string     `json:",omitempty"`
 	About                                      *aboutView `json:",omitempty"`
 	Vacant                                     bool
@@ -42,10 +49,11 @@ type view struct {
 	HasDraft                                   bool
 	DraftID                                    uint64           `json:",omitempty"`
 	Options                                    *creationOptions `json:",omitempty"`
-	Computer                                   bool
-	DrivePicked                                int
-	LocationIcon                               string      `json:",omitempty"`
-	Drives                                     []driveView `json:",omitempty"`
+	Collection                                 bool
+	LocationPicked, LocationCount              int
+	driveAnchor                                int
+	LocationIcon                               string         `json:",omitempty"`
+	Locations                                  []locationTile `json:",omitempty"`
 	ThumbRev                                   uint64
 	ThumbBusy                                  bool
 	Opening                                    bool
@@ -60,6 +68,7 @@ type view struct {
 	CanEdit, Exit                              bool
 	Tree, Crumbs, Places                       []nodeView
 	Dir, Offset, ScrollRow                     int
+	ScrollDIP                                  float64
 	CanUp, CanBack, CanForward, MoreDirs       bool
 	ParentFocus, EmptyArchive                  bool
 	Address                                    string
@@ -76,6 +85,8 @@ type view struct {
 	Rows                                                                                                           []row
 }
 type command struct {
+	TabID                            int    // Originating tab for pane-local events. Zero means the current command target.
+	searchInPane                     bool   // The desktop scanner owns the results for a recursive folder query.
 	dragVisit                        uint64 // File drag commands refer to a row of this listing only.
 	lockAfterSave                    bool   // Only carried by the user's explicit save-and-lock request.
 	Spanned                          bool
@@ -86,6 +97,7 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	panes        managerPanes
 	noticeID     int
 	changeID     int
 	pluginDetail int
@@ -461,6 +473,11 @@ func (a *app) orderEntries() {
 	a.nav.top = 0
 	if !a.restoreOrder() {
 		a.order = a.visibleItems()
+		// A local scan already stores children in natural name order.
+		// Filtering is stable; avoid sorting the same rows on each edit.
+		if a.b.flat && a.nav.dir == rootID && a.b.shelf == nil && (a.sortBy == "" || a.sortBy == "name") && !a.descending {
+			return
+		}
 		items := a.b.items
 		var types func(int) string
 		if a.sortBy == "type" {
@@ -618,30 +635,7 @@ func (a *app) renderRows(scroll bool) {
 			continue
 		}
 		e := a.b.items[id]
-		r := row{ID: id, Name: e.name, Type: typeName(e), Ratio: savingsLabel(e), Size: size(e.size), Packed: size(e.packed), Date: "—"}
-		if a.query == "" {
-			r.Name = e.leaf()
-		}
-		if !e.mod.IsZero() {
-			r.Date = e.mod.Format("2006-01-02 15:04")
-		}
-		r.Picture = e.picture
-		if e.picture {
-			r.Icon = "image"
-			r.CanOpen = true
-		} else {
-			r.Icon = fileIcon(r)
-			r.Archive = !e.dir && nestedArchive(e.name)
-			r.Package = a.b.local && !e.dir && !r.Archive && archivePath(e.name)
-			if r.Archive {
-				r.Icon = "archive"
-			}
-			r.CanOpen = !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name))
-		}
-		if b := a.b; b.local && b.shelf == nil && e.dir {
-			r.Size = "—"
-		}
-		r.Display = r.Name
+		r := describeRow(id, e, a.query != "", a.b.local, a.b.local && a.b.shelf == nil)
 		if ref := a.b.reference(e.name); ref != nil {
 			r.Display = "↗  " + r.Name
 			if e.dir {
@@ -679,6 +673,36 @@ func (a *app) renderRows(scroll bool) {
 	if !scroll {
 		a.selectionSummary()
 	}
+}
+
+// Active and parked browsers share the same metadata, icons and display names.
+// Drafts and shelf references add their own data after the common description.
+func describeRow(id int, e entry, search, local, folder bool) row {
+	r := row{ID: id, Name: e.name, Type: typeName(e), Ratio: savingsLabel(e), Size: size(e.size), Packed: size(e.packed), Date: "—"}
+	if !search {
+		r.Name = e.leaf()
+	}
+	if !e.mod.IsZero() {
+		r.Date = e.mod.Format("2006-01-02 15:04")
+	}
+	r.Picture = e.picture
+	if e.picture {
+		r.Icon = "image"
+		r.CanOpen = true
+	} else {
+		r.Icon = fileIcon(r)
+		r.Archive = !e.dir && nestedArchive(e.name)
+		r.Package = local && !e.dir && !r.Archive && archivePath(e.name)
+		if r.Archive {
+			r.Icon = "archive"
+		}
+		r.CanOpen = !e.dir && (canChooseEditor(e.name) || local && localProgram(e.name))
+	}
+	if folder && e.dir {
+		r.Size = "—"
+	}
+	r.Display = r.Name
+	return r
 }
 
 func (a *app) markRow(r *row, position int) {
@@ -726,18 +750,21 @@ func (a *app) selectionSummary() {
 	case v.Draft:
 		v.CanAdd = len(a.files) > 0
 		v.Summary = "共 " + strconv.Itoa(len(a.files)) + " 个来源"
-	case a.query != "":
-		if v.Computer {
-			n = len(v.Drives)
+	case a.query != "" && !a.nav.resultsInPane:
+		if v.Collection {
+			n = len(v.Locations)
 		}
 		v.Summary = "匹配 " + strconv.Itoa(n) + " 项"
-	case v.Computer:
-		v.Summary = strconv.Itoa(len(v.Drives)) + " 个驱动器"
+	case v.Collection:
+		v.Summary = v.locationSummary()
 	default:
 		v.Summary = "当前 " + strconv.Itoa(n) + " 项"
 	}
-	if v.Computer {
-		v.Description = "此电脑"
+	if v.Collection {
+		v.Description = a.translate(describeLocation(a.b.file).collectionTitle)
+		if v.LocationCount > 0 {
+			v.Summary += "   ·   已选 " + strconv.Itoa(v.LocationCount)
+		}
 	}
 	if v.Selected > 0 {
 		v.Summary += "   ·   已选 " + strconv.Itoa(v.Selected)
@@ -747,6 +774,8 @@ func (a *app) selectionSummary() {
 	switch {
 	case v.Vacant || v.Draft:
 		v.Estimate = ""
+	case a.query != "" && v.Selected == 0 && !v.Collection:
+		v.Estimate = size(a.nav.matches.bytes)
 	case v.HasArchive && v.Selected > 0:
 		v.Estimate = "已选  " + size(a.selectedSize()) + "    ·    预计解压后  " + size(a.b.total)
 	case v.HasArchive:
@@ -758,7 +787,7 @@ func (a *app) selectionSummary() {
 		if bytes := a.localSelectionSize(); bytes >= 0 {
 			v.Estimate = "已选  " + size(bytes)
 		}
-	case v.Computer:
+	case v.Collection:
 		v.Estimate = ""
 	case a.b.shelf != nil && len(a.order) != len(a.b.items):
 		v.Estimate = size(a.b.shelf.visible.bytes)
@@ -1007,6 +1036,13 @@ func (a *app) pick(kind, hint string) []string {
 	return p
 }
 func (a *app) act(c command) {
+	if c.TabID != 0 {
+		a.routeTabCommand(c)
+		return
+	}
+	if !a.browserCommands().allows(c.Op) {
+		return
+	}
 	a.revision++
 	if c.Op == "answer" {
 		a.answer(c)
@@ -1044,6 +1080,11 @@ func (a *app) act(c command) {
 		a.review(func() { a.act(c) })
 		return
 	}
+	switch c.Op {
+	case "paneNew", "paneMove", "paneClose", "paneSelect", "paneSplit", "paneDock", "paneActivate", "paneUp", "panePick", "paneOpen", "panePrev", "paneNext", "paneCycle":
+		a.paneAction(c)
+		return
+	}
 	if a.shelfAction(c) || a.workspaceAction(c) || requiresWrite(c.Op) && a.denyWrite() {
 		return
 	}
@@ -1075,9 +1116,22 @@ func (a *app) act(c command) {
 		a.renameSelected()
 	case "insert", "insertDir", "replace", "delete", "editFile", "chooseEditor", "review":
 		a.editAction(c)
-	case "settings":
-		a.noticeID, a.changeID = 0, 0
+	case "settings", "settingsReturn":
+		if c.Op == "settingsReturn" && a.v.Settings == 0 {
+			return
+		}
+		if c.Op == "settings" && a.v.Settings == 6 && a.pluginDetail != 0 {
+			a.pluginDetail = 0
+			a.pluginPanel()
+			return
+		}
+		a.noticeID, a.changeID, a.pluginDetail = 0, 0, 0
 		if a.v.Settings != 0 {
+			if len(a.history.past) == 0 {
+				a.v.Settings = 0
+				a.historyFlags()
+				return
+			}
 			a.travel(false)
 		} else {
 			a.remember()
@@ -1105,6 +1159,7 @@ func (a *app) act(c command) {
 	case "tab":
 		if a.v.Settings != 0 && c.Index >= 0 && c.Index <= aboutTab+1 {
 			a.noticeID, a.changeID = 0, 0
+			a.pluginDetail = 0
 			a.v.Settings = c.Index + 1
 			if c.Index == 4 || c.Index == 5 {
 				a.refreshPreviewOptions()
@@ -1116,6 +1171,10 @@ func (a *app) act(c command) {
 	case "backDir", "forwardDir":
 		a.travel(c.Op == "forwardDir")
 	case "home":
+		if a.v.Screen == "home" && a.v.Settings != 0 {
+			a.act(command{Op: "settingsReturn"})
+			return
+		}
 		if a.v.Screen == "home" {
 			return
 		}
@@ -1144,7 +1203,7 @@ func (a *app) act(c command) {
 			a.startDraft(nil)
 			a.loadSources()
 		} else {
-			here := a.v.listing() && b != nil && b.local && b.file != pcPath
+			here := a.v.listing() && b != nil && b.local && describeLocation(b.file).filesystem()
 			a.stage(nil)
 			if here && a.sources != nil {
 				// A draft created in a folder keeps that destination even if
@@ -1354,10 +1413,9 @@ func (a *app) act(c command) {
 					}
 				}
 			}
-		case "pickDrive":
-			if a.v.Computer && b.local && c.Index >= -1 && c.Index < len(a.v.Drives) {
-				a.v.DrivePicked = c.Index + 1
-				a.refreshPreview()
+		case "pickLocation":
+			if a.v.Collection && b.local && c.Index >= -1 && c.Index < len(a.v.Locations) {
+				a.selectLocations(c)
 			}
 		case "browseOutline":
 			a.navigateOutline(c)
@@ -1378,7 +1436,19 @@ func (a *app) act(c command) {
 				a.anchor = -1
 			}
 			a.query = strings.TrimSpace(c.Text)
-			a.reorder()
+			a.nav.resultsInPane = c.searchInPane && a.query != ""
+			if c.searchInPane && a.query != "" && b.local && b.shelf == nil && describeLocation(b.file).filesystem() && len(b.tree.dirs[rootID].dirs) != 0 {
+				// The background scan includes the current folder. Sorting and
+				// matching the same entries here would block the input callback.
+				a.page, a.nav.offset, a.nav.top = 0, 0, 0
+				a.order = nil
+				a.nav.matches = branch{packed: -1}
+				a.v.ParentFocus = false
+				a.rows()
+				a.refreshPreview()
+			} else {
+				a.reorder()
+			}
 		case "sort":
 			a.setSort(c.Text, c.Index == 1)
 		case "focusParent", "select", "all", "none", "invert", "batch", "marquee":

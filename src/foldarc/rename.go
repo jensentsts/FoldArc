@@ -42,7 +42,7 @@ func (a *app) askRename(e entry, detail, action string, apply func(string)) {
 }
 
 func (a *app) renameSelected() {
-	if !a.v.listing() || a.b == nil || a.v.Computer || a.v.Settings != 0 {
+	if !a.v.listing() || a.b == nil || a.v.Collection || a.v.Settings != 0 {
 		return
 	}
 	if a.v.HasArchive {

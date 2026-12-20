@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.6.3'
+VER='1.7.0'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
 TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
@@ -88,6 +88,7 @@ def license_text():
                       "internal/snapref/LICENSE", "zstd/internal/xxhash/LICENSE.txt"):
             if (root / extra).is_file():
                 include(f"{label} / {extra}", read(root / extra))
+    include("Pinyin lookup data | pypinyin 0.55.0 and pinyin-data", read(ROOT / "src/phonetic/NOTICE.txt"))
     return "\n".join(parts).encode("utf-8")
 
 
@@ -202,6 +203,7 @@ def source():
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", "CHANGELOG.md", "RELEASE.md", ".gitignore", ".gitattributes",
         "notices.go", "src/**/*.go", "src/plugins/*.json", "docs/examples/*.json", "docs/examples/*.faplug", "docs/examples/hex-preview/*.wat", "docs/examples/hex-preview/*.json", "docs/*.svg", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
+        "src/phonetic/han.bin", "src/phonetic/NOTICE.txt", "src/phonetic/generate.py", "src/phonetic/queries.json",
         "src/windows/*.cmake", "src/windows/*.cpp", "src/windows/*.h", "src/windows/*.patch", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
         "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/**/*.go", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
         "src/ui/assets/*.json", "src/ui/assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",

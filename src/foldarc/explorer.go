@@ -6,61 +6,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 )
-
-const recyclePath = "shell:RecycleBinFolder"
-const pcPath = "shell:MyComputerFolder"
 
 type shortcut struct {
 	dir, label, icon string
 }
 
 type diskNavigation struct {
-	volumes   []driveView
-	shortcuts []shortcut
-	folders   map[string]*folderBranch
-	nodes     map[int]string
-	pcClosed  bool
+	volumes    []locationTile
+	shortcuts  []shortcut
+	folders    map[string]*folderBranch
+	nodes      map[int]string
+	rootClosed bool
 
 	places []string
 	last   string
-}
-
-// Read only this level. Local entries identify actual files, never
-// synthesized archive directories.
-func readDirectory(ctx context.Context, dir string) (*book, error) {
-	if dir == pcPath {
-		b := &book{file: dir, kind: "folder", local: true}
-		b.drives = scanDrives(ctx)
-		return b, ctx.Err()
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	f, err := os.Open(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b := &book{file: dir, kind: "folder", local: true}
-	if err = scanDirectory(ctx, f, b); err != nil {
-		return nil, err
-	}
-	// buildDiskTree produces the photo index and display order together.
-	b.flat = true
-	return b, nil
-}
-
-func folderLabel(dir string) string {
-	if dir == pcPath {
-		return "此电脑"
-	}
-	if filepath.Dir(dir) == dir {
-		return dir
-	}
-	return filepath.Base(dir)
 }
 
 // Prefer the exact list that supplied this draft, including its selection
@@ -93,31 +54,13 @@ func (a *app) browseSources() {
 		}
 	}
 	if dir == "" {
-		if runtime.GOOS == "windows" {
-			dir = pcPath
-		} else {
-			var err error
-			dir, err = os.UserHomeDir()
-			if err != nil {
-				a.status(err.Error(), true)
-				return
-			}
-		}
+		dir = initialFolder()
 	}
 	a.explore(dir, "", "start")
 }
 
 func (a *app) managerStart() {
-	if runtime.GOOS == "windows" {
-		a.explore(pcPath, "", "start")
-		return
-	}
-	dir, err := os.UserHomeDir()
-	if err != nil {
-		a.status(err.Error(), true)
-		return
-	}
-	a.explore(dir, "", "start")
+	a.explore(initialFolder(), "", "start")
 }
 
 func (a *app) showManager() {
@@ -137,7 +80,7 @@ func (a *app) showManager() {
 func (a *app) fileManager(op string) {
 	b := a.b
 	if op == "explore" {
-		if runtime.GOOS == "windows" && a.v.Screen == "home" {
+		if a.v.Screen == "home" && describeLocation(initialFolder()).collection() {
 			a.managerStart()
 			return
 		}
@@ -224,20 +167,16 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 	// subfolder, going up or restoring history must not create more roots.
 	pin := op == "pin" || old != nil && !old.local && (op == "address" || op == "dir")
 	shortcuts := a.disk.shortcuts
-	picked := a.v.pickedVolume()
+	picked := a.v.rememberLocations()
 	cfg := a.cfg
 	a.run("正在读取目录…", func(ctx context.Context, _ progress) (func(), error) {
-		var err error
-		if dir != pcPath {
-			dir, err = filepath.Abs(dir)
-		}
+		loc := describeLocation(dir)
+		absolute, err := loc.absolute()
 		if err != nil {
 			return nil, err
 		}
-		if op == "address" && dir == pcPath {
-			op = "dir"
-		}
-		if op == "address" {
+		dir = absolute
+		if op == "address" && loc.filesystem() {
 			info, err := os.Stat(dir)
 			if err != nil {
 				if input := archiveAncestor(dir); input != nil {
@@ -263,7 +202,7 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 		if err != nil {
 			return nil, err
 		}
-		b.managerDrop = op == "managerDrop" || op == "refresh" && old != nil && old.managerDrop
+		b.managerDrop = op == "pane" || op == "managerDrop" || op == "refresh" && old != nil && old.managerDrop
 		if s, ok := cfg.shelfAt(dir); ok && fileKey(s.files) == fileKey(dir) {
 			if b.managerDrop {
 				return nil, errors.New("请从工作台打开此插件")
@@ -284,15 +223,15 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 		return func() {
 			d := &a.disk
 			d.shortcuts = shortcuts
-			if dir == pcPath {
+			if loc.collection() {
 				d.volumes = b.drives
 			} else if op == "refresh" {
 				d.volumes = nil
 			}
-			if op != "refresh" && (op != "archive" || len(a.history.past) > 0) && (a.v.Screen != "list" || old == nil || !old.local || old.file != dir) {
+			if op != "pane" && op != "refresh" && (op != "archive" || len(a.history.past) > 0) && (a.v.Screen != "list" || old == nil || !old.local || old.file != dir) {
 				a.remember()
 			}
-			if old != nil && old.local && old.file != dir && filepath.Dir(old.file) == dir && focus == "" {
+			if op != "pane" && old != nil && old.local && old.file != dir && filepath.Dir(old.file) == dir && focus == "" {
 				focus = filepath.Base(old.file)
 			}
 			if pin && focus == "" && (op == "pin" || a.containingFolder(dir) == nil) {
@@ -302,14 +241,14 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 				d.rememberBelow(b, root.dir)
 			} else {
 				d.last = dir
-				if dir == pcPath {
-					d.pcClosed = false
+				if loc.collection() {
+					d.rootClosed = false
 				} else {
 					d.remember(b)
 				}
 			}
 			query, sortBy, descending := a.query, a.sortBy, a.descending
-			top := a.nav.top
+			top, resultsInPane := a.nav.top, a.nav.resultsInPane
 			a.closeBooks()
 			a.initNav()
 			a.b = b
@@ -317,7 +256,8 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 			a.sortBy, a.descending = "", false
 			if op == "refresh" && old != nil && old.local && fileKey(old.file) == fileKey(dir) {
 				a.sortBy, a.descending = sortBy, descending
-				if focus != "" || dir == pcPath || done != nil {
+				a.nav.resultsInPane = resultsInPane
+				if focus != "" || loc.collection() || done != nil {
 					a.query = query
 				}
 			}
@@ -325,8 +265,10 @@ func (a *app) exploreThen(dir, focus, op string, done func()) {
 			a.cache = frames{}
 			settings := a.v.Settings
 			a.list()
-			if op == "refresh" && dir == pcPath {
-				a.restoreDrive(picked)
+			if op == "refresh" && loc.collection() {
+				a.v.restoreLocations(picked)
+				a.selectionSummary()
+				a.refreshPreview()
 			} else if done != nil && op == "refresh" && focus == "" && top > 0 && len(a.order) > 0 && old != nil && fileKey(old.file) == fileKey(dir) {
 				// Keep the visible neighborhood after file operations, including
 				// in icon mode where a row spans several entries.
@@ -387,8 +329,9 @@ func (a *app) localSelectionSize() int64 {
 
 func (a *app) localRows() {
 	v, b, d := &a.v, a.b, &a.disk
-	v.CanUp = b.file != pcPath
-	v.Computer = b.file == pcPath
+	loc := describeLocation(b.file)
+	v.CanUp = loc.parent() != ""
+	v.Collection = loc.collection()
 	var top string
 	if v.FolderID > shelfBase {
 		v.Shelf = v.FolderID - shelfBase
@@ -407,13 +350,6 @@ func (a *app) localRows() {
 			}
 		}
 	}
-	if v.Computer {
-		v.CanUp = a.query != ""
-		picked := v.pickedVolume()
-		v.Drives = a.displayDrives(b.drives)
-		v.selectVolume(picked)
-	}
-
 	v.MoreDirs = false
 	d.places = nil
 	place := func(p string) int {
@@ -427,11 +363,7 @@ func (a *app) localRows() {
 		}
 		return -2 - i
 	}
-	if v.Computer {
-		v.Crumbs = []nodeView{{ID: rootID, Name: a.translate("此电脑"), Icon: "pc", Active: true}}
-		if !a.cfg.HideTree {
-			v.Tree = a.folderRows("")
-		}
+	if loc.presentCollection(a) {
 		return
 	}
 	for p := b.file; ; p = filepath.Dir(p) {
@@ -441,9 +373,7 @@ func (a *app) localRows() {
 			break
 		}
 		if p == filepath.Dir(p) {
-			if len(p) == 3 && p[1] == ':' {
-				v.Crumbs[len(v.Crumbs)-1].Icon = "drive"
-			}
+			v.Crumbs[len(v.Crumbs)-1].Icon = describeLocation(p).displayIcon()
 			break
 		}
 	}
@@ -463,14 +393,11 @@ func (a *app) navigateDisk(c command) bool {
 			a.browse(rootID, false)
 		} else if a.v.ShelfTop {
 			return true
-		} else if up := filepath.Dir(b.file); up != b.file {
+		} else if up := describeLocation(b.file).parent(); up != "" {
 			a.explore(up, "", c.Op)
-		} else if b.file != pcPath {
-			a.explore(pcPath, "", "up")
 		}
 	case "dir":
-		if b.file == pcPath && c.Index >= 0 && c.Index < len(a.v.Drives) {
-			a.explore(a.v.Drives[c.Index].Name, "", "dir")
+		if describeLocation(b.file).openChild(a, c.Index) {
 			return true
 		}
 		if c.Index == rootID {

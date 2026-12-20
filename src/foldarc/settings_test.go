@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"foldarc/src/ui"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,7 @@ func TestPreferenceRoundTrip(t *testing.T) {
 		{Op: "pref", Text: "theme", Index: 2},
 		{Op: "pref", Text: "compact"},
 		{Op: "pref", Text: "packed"},
+		{Op: "pref", Text: "newTabRoot"},
 		{Op: "pref", Text: "loop"},
 		{Op: "pref", Text: "prefetch"},
 		{Op: "pref", Text: "reveal"},
@@ -45,7 +47,7 @@ func TestPreferenceRoundTrip(t *testing.T) {
 	must(t, err)
 	var fields map[string]any
 	must(t, json.Unmarshal(data, &fields))
-	if len(fields) != 8 || strings.Contains(string(data), a.savedPassword) || strings.Contains(string(data), a.files[0]) {
+	if len(fields) != 9 || fields["NewTabRoot"] != false || strings.Contains(string(data), a.savedPassword) || strings.Contains(string(data), a.files[0]) {
 		t.Fatal("unexpected session data in settings")
 	}
 
@@ -162,10 +164,78 @@ func TestMarkupIcons(t *testing.T) {
 // The bootstrap columns have no Order until the first layout. Duplicate keys
 // can orphan Core UI bindings when the first real set of columns replaces them.
 func TestNativeColumnSlotKeys(t *testing.T) {
-	raw, err := os.ReadFile("../ui/main.uix")
+	raw, err := os.ReadFile("../ui/browser.uix")
 	must(t, err)
 	const keyed = `v-for="(c,slot) in gridLayout.Slots" :key="slot"`
 	if strings.Count(string(raw), keyed) != 2 || strings.Contains(string(raw), `:key="c.Order"`) {
 		t.Fatal("header and parent row require unique column keys before the first layout")
+	}
+}
+
+func TestListRowMetrics(t *testing.T) {
+	for _, c := range []struct {
+		mode, zoom     int
+		compact, tight bool
+		height, gap    int
+	}{
+		{0, 0, false, false, 38, 4},
+		{0, 100, false, true, 34, 0},
+		{1, 100, false, false, 36, 4},
+		{0, 100, true, false, 30, 4},
+		{1, 100, true, true, 26, 0},
+		{0, 150, false, false, 55, 4},
+		{0, 70, true, false, 28, 4},
+	} {
+		p := preferences{Compact: c.compact, TiledTight: c.tight}
+		p.Table.Mode, p.Table.Zoom = c.mode, c.zoom
+		if h, gap := p.listRowMetrics(); h != c.height || gap != c.gap {
+			t.Errorf("row metrics %+v: got height %d, gap %d", c, h, gap)
+		}
+	}
+}
+
+func TestSettingsReturnRestoresSplitLocation(t *testing.T) {
+	a := newShelfTest(t)
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "current.txt"), []byte("text"), 0600))
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "paneSplit"})
+	a.act(command{Op: "select", Index: a.order[0]})
+	active, peer := a.panes.active, a.panes.peerTab()
+	a.act(command{Op: "settings"})
+	a.act(command{Op: "tab", Index: 5})
+	a.pluginDetail = 1
+	a.act(command{Op: "settingsReturn"})
+	awaitOpen(t, a)
+	if a.v.Settings != 0 || a.pluginDetail != 0 || a.b.file != dir || a.panes.active != active || a.panes.peerTab() != peer || len(a.selection) != 1 {
+		t.Fatalf("lost browsing state after leaving plugin details: %v / %v", a.v.Settings, a.paneModel())
+	}
+}
+
+func TestToolbarNavigationAndFloatingProgress(t *testing.T) {
+	// Verify the composed page, including the shared text-action controls.
+	layout := ui.Desktop
+	if strings.Count(layout, `id="statusArea"`) != 1 || !strings.Contains(layout, `<div id="statusArea" class="statusArea" v-show="!v.Settings">`) {
+		t.Fatal("settings must reclaim the entire footer")
+	}
+	_, bottom, _ := strings.Cut(layout, `id="statusArea"`)
+	footer, overlay, ok := strings.Cut(bottom, `<div class="taskRail" hit-transparent="true">`)
+	if !ok || !strings.Contains(footer, `id="lookupNext"`) || !strings.Contains(footer, `id="cancel"`) ||
+		!strings.Contains(layout, `.taskRail{position:absolute;left:0;bottom:0;width:100%;height:3px;`) ||
+		!strings.Contains(overlay, `id="taskFill" class="taskFill" hit-transparent="true"`) ||
+		!strings.HasSuffix(strings.TrimSpace(strings.ReplaceAll(overlay, "\r\n", "\n")), "</div>\n</div>\n</template>") {
+		t.Fatal("progress must float above the bottom edge independently of the status controls")
+	}
+	_, bar, ok := strings.Cut(layout, `class="pathbar"`)
+	if !ok {
+		t.Fatal("missing navigation row")
+	}
+	for _, id := range []string{"treeSwitch", "backDir", "location", "copyAddress", "addressSlot", "goAddress", "paneSplit", "searchGroup", "searchBox", "query", "find", "previewSwitch"} {
+		token := `id="` + id + `"`
+		_, bar, ok = strings.Cut(bar, token)
+		if !ok || strings.Count(layout, token) != 1 {
+			t.Fatalf("%s must occur once in the navigation row in visual order", id)
+		}
 	}
 }

@@ -25,6 +25,10 @@ func (a *app) selectEntries(c command) {
 	if c.Op == "focusParent" && (!a.v.CanUp || a.v.Offset != 0) {
 		return
 	}
+	if a.v.Collection {
+		a.selectLocations(c)
+		return
+	}
 	// The parent can take focus but must never enter the file selection.
 	a.v.ParentFocus = c.Op == "focusParent"
 	defer a.refreshPreview()
@@ -40,7 +44,7 @@ func (a *app) selectEntries(c command) {
 	}
 	switch c.Op {
 	case "none", "focusParent":
-		a.v.DrivePicked = 0
+		a.v.LocationPicked = 0
 		a.resetSelection()
 		a.anchor = -1
 	case "all", "invert":

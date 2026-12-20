@@ -24,6 +24,7 @@ type directorySync struct {
 }
 
 type directorySnapshot struct {
+	matches     branch
 	from, next  *book
 	query, sort string
 	desc        bool
@@ -39,7 +40,7 @@ func (d *directorySync) close() {
 
 func (d *directorySync) follow(b *book) {
 	dir := ""
-	if b != nil && b.local && b.shelf == nil && b.file != pcPath && !b.sources {
+	if b != nil && b.local && b.shelf == nil && describeLocation(b.file).filesystem() && !b.sources {
 		dir = b.file
 	}
 	if dir == d.dir {
@@ -152,7 +153,7 @@ func (r directorySnapshot) scan(ctx context.Context, out chan<- directorySnapsho
 	// Prepare even a non-default sort and search away from the UI thread.
 	model := app{b: b, nav: navigator{dir: rootID}, query: r.query, sortBy: r.sort, descending: r.desc}
 	model.orderEntries()
-	r.next, r.order = b, model.order
+	r.next, r.order, r.matches = b, model.order, model.nav.matches
 }
 
 func (d *directorySync) changed(now time.Time) {
@@ -247,6 +248,7 @@ func (r directorySnapshot) install(a *app, top int) int {
 	a.stopTiles()
 	a.b, a.order, a.selection, a.anchor = b, r.order, selected, anchor
 	a.nav.cachedOrder = nil
+	a.nav.matches = r.matches
 	a.nav.top, a.nav.reenter = nextTop, reenter
 	a.nav.offset = a.windowStart(nextTop - a.rowCapacity()/4)
 	a.page = a.nav.offset / pageSize

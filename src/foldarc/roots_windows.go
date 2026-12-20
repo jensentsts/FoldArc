@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"math"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -83,8 +86,8 @@ func quietDrives() func() {
 	}
 }
 
-func driveInfo(i int, p string) driveView {
-	d := driveView{ID: i, Name: p, kind: "驱动器"}
+func driveInfo(i int, p string) locationTile {
+	d := locationTile{ID: i, Name: p, kind: "驱动器"}
 	ptr, err := windows.UTF16PtrFromString(p)
 	if err != nil {
 		return d
@@ -105,4 +108,78 @@ func driveInfo(i int, p string) driveView {
 		d.free, d.total = int64(min(free, total)), int64(total)
 	}
 	return d
+}
+
+const recyclePath = "shell:RecycleBinFolder"
+
+func systemRoot() browserLocation {
+	return browserLocation{address: "shell:MyComputerFolder", kind: locationCollection, collectionTitle: "此电脑", icon: "pc"}
+}
+func initialFolder() string { return systemRoot().address }
+func folderIcon(path string) string {
+	if filepath.VolumeName(path) != "" && filepath.Dir(path) == path {
+		return "drive"
+	}
+	return "folder"
+}
+func volumeSuffix(path string) string {
+	if vol := filepath.VolumeName(path); len(vol) == 2 && vol[1] == ':' {
+		return "(" + strings.ToUpper(vol) + ")"
+	}
+	return ""
+}
+func (a *app) driveTitle(d locationTile) string {
+	vol := filepath.VolumeName(d.Name)
+	if len(vol) != 2 || vol[1] != ':' {
+		return d.Name
+	}
+	title := d.label
+	if title == "" {
+		title = a.translate(d.kind)
+		if title == "" {
+			title = a.translate("驱动器")
+		}
+	}
+	return title + " (" + strings.ToUpper(vol) + ")"
+}
+
+const rootPreference = "新标签页打开「此电脑」"
+
+var resolveShellAddress = func(s string) (int, string) { return 0, s }
+
+// Only the native resolver can authorize opening an external namespace item.
+// Its root result carries no output path.
+func resolveLocation(s string) (browserLocation, bool) {
+	root := systemRoot()
+	for _, name := range []string{root.address, root.collectionTitle, "This PC", "这台电脑", "PC", "この PC", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"} {
+		if strings.EqualFold(s, name) {
+			return root, true
+		}
+	}
+	kind, dest := resolveShellAddress(s)
+	switch kind {
+	case 0:
+	case 1:
+		s = dest
+	case 2:
+		return root, true
+	case 3:
+		return browserLocation{kind: shellTarget, address: dest}, dest != ""
+	default:
+		return browserLocation{}, false
+	}
+	if len(s) == 2 && s[1] == ':' && filepath.VolumeName(s) == s {
+		s += string(filepath.Separator)
+	}
+	return browserLocation{address: s}, s != ""
+}
+
+var registeredLocations = func() []locationTile { return nil }
+
+func platformLocations(ctx context.Context) ([]locationTile, []locationTile) {
+	volumes := scanDrives(ctx)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	return volumes, registeredLocations()
 }

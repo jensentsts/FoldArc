@@ -6,6 +6,7 @@ import (
 	"context"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 	"unsafe"
 )
@@ -141,11 +142,84 @@ func (m *listMouse) paintTreeDrop(paint bounds) {
 	m.ui("window_invalidate", m.win)
 }
 
+// The inactive pane uses the same three presentations as the focused one.
+// Return a hit with no destination for a non-writable area so the drag cannot
+// fall through to the folder that owns the source files.
+func (m *listMouse) peerDropTarget(x, y float32) (string, bounds, bool) {
+	t := m.a.panes.peerTab()
+	if t == nil || !m.enabled() || m.finder.Pane || m.expanded || !m.a.managerVisible() {
+		return "", bounds{}, false
+	}
+	side := m.a.panes.peerSide()
+	area := m.rect(m.find("peer" + side))
+	if !within(area, x, y) {
+		return "", bounds{}, false
+	}
+	root := t.at.file
+	collection := describeLocation(root).collection()
+	host, prefix := "peerScroll", "peerRow"
+	offset, count := t.page*panePageSize, panePageSize
+	if collection {
+		host, prefix, offset, count = "peerDriveScroll", "peerDrive", 0, len(t.locations)
+	} else if m.geometry.Mode >= 2 {
+		prefix = "peerTile"
+	}
+	list := m.find(host + side)
+	clip := m.rect(list)
+	if within(clip, x, y) {
+		start := 0
+		if !collection {
+			count = min(count, len(t.entries)-offset)
+		}
+		if prefix == "peerRow" && count > 0 {
+			first := m.childRect(list, prefix+side+"0")
+			if step := first.b - first.t; step > 0 && y >= first.t {
+				start = int((y - first.t) / step)
+				count = min(count, start+1)
+			}
+		}
+		for slot := start; slot < count; slot++ {
+			item := m.childRect(list, prefix+side+strconv.Itoa(slot))
+			if !within(item, x, y) {
+				continue
+			}
+			item.l, item.r = max(item.l, clip.l), min(item.r, clip.r)
+			item.t, item.b = max(item.t, clip.t), min(item.b, clip.b)
+			if collection {
+				d := t.locations[slot]
+				if !d.Virtual && filepath.IsAbs(d.Name) {
+					return d.Name, item, true
+				}
+			} else if e := t.entries[offset+slot]; e.dir && filepath.IsAbs(root) {
+				return filepath.Join(root, e.name), item, true
+			}
+			break
+		}
+	}
+	if collection || !filepath.IsAbs(root) {
+		return "", bounds{}, true
+	}
+	return root, area, true
+}
+
+func (a *app) dropIntoPeer(paths []string, dest string, ctrl, shift bool) {
+	peer := a.panes.peerTab()
+	if peer == nil || !filepath.IsAbs(dest) || sameDropLocation(paths, dest) {
+		return
+	}
+	root := peer.at.file
+	a.changePane(command{Op: "paneActivate"}, func() {
+		if a.b != nil && a.panes.active == peer && fileKey(a.b.file) == fileKey(root) {
+			a.dropFolder(paths, dest, ctrl, shift)
+		}
+	})
+}
+
 func (a *app) dropFolder(paths []string, dest string, ctrl, shift bool) {
 	if !a.v.Local || a.v.inWorkspace() || a.v.Busy || a.v.Dialog != nil || len(paths) == 0 || a.b == nil {
 		return
 	}
-	if dest == "" || dest == pcPath || dest == recyclePath || !filepath.IsAbs(dest) {
+	if !describeLocation(dest).acceptsFiles() {
 		a.status("请拖到具体的文件夹或驱动器", false)
 		return
 	}
@@ -179,10 +253,10 @@ func (m *listMouse) listFolderTarget(x, y float32) (string, bounds) {
 	if !m.enabled() || !a.v.Local || a.v.inWorkspace() || a.b == nil || a.b.shelf != nil || m.expanded {
 		return "", bounds{}
 	}
-	if a.v.Computer {
+	if a.v.Collection {
 		if within(m.rect(m.find("driveScroll")), x, y) {
-			if i := m.driveAt(x, y); i >= 0 && i < len(a.v.Drives) {
-				return a.v.Drives[i].Name, bounds{}
+			if i := m.driveAt(x, y); i >= 0 && i < len(a.v.Locations) && !a.v.Locations[i].Virtual {
+				return a.v.Locations[i].Name, bounds{}
 			}
 		}
 		return "", bounds{}

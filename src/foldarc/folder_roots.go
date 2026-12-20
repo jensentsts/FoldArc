@@ -44,7 +44,7 @@ func (a *app) pinFolder(dir string) {
 	if _, ok := a.cfg.shelfAt(dir); ok {
 		return
 	}
-	if dir == "" || dir == pcPath {
+	if dir == "" || !describeLocation(dir).filesystem() {
 		return
 	}
 	for _, f := range a.folders {

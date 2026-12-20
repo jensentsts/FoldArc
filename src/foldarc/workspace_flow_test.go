@@ -453,7 +453,7 @@ func TestManagerCaptionFallback(t *testing.T) {
 			must(t, os.Remove(dir))
 		}
 		workspaceStep(t, a, "manager", 0)
-		if !a.v.Local || a.v.inWorkspace() || runtime.GOOS == "windows" && !a.v.Computer {
+		if !a.v.Local || a.v.inWorkspace() || runtime.GOOS == "windows" && !a.v.Collection {
 			t.Fatal("missing manager start", a.v.Title)
 		}
 		workspaceStep(t, a, "archives", 0)

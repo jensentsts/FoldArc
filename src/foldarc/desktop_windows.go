@@ -50,10 +50,12 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	if err != nil {
 		return err
 	}
+	bindLocations(lib)
 	calls := map[string]*syscall.Proc{}
 	// Older / incomplete portable installs may still have an incompatible DLL.
 	// Report that at startup before binding any new text or controls.
-	for _, name := range []string{"page_load_language_string", "page_set_locale", "text_area_set_text", "text_area_set_selection"} {
+	for _, name := range []string{"page_load_language_string", "page_set_locale", "text_area_set_text", "text_area_set_selection",
+		"foldarc_tab_attach", "foldarc_tab_preview", "foldarc_tab_remember", "foldarc_tab_offer", "foldarc_tab_take", "foldarc_tab_child", "foldarc_tab_reply", "foldarc_tab_confirm"} {
 		p, e := lib.FindProc("ui_" + name)
 		if e != nil {
 			return fmt.Errorf("core-ui.dll 与当前叠卷版本不匹配，请完整解压或重新安装：%w", e)
@@ -91,6 +93,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	}
 	refreshAccent()
 	assets := &desktopAssets{ui: ui}
+	stopWarm := assets.warmIcons(a)
+	defer stopWarm()
 	assets.update(&a.tiles)
 	defer assets.clear()
 	defer func() {
@@ -321,6 +325,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	var fileRows fileWindow
 	var treeRows repeatedRegion[nodeView]
 	var previewLines repeatedRegion[previewLine]
+	var lastPanes paneView
+	var resetPeer bool
 	push := func() {
 		focus := false
 		if d := a.v.Dialog; d != nil && d.ID != lastDialog {
@@ -344,8 +350,10 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		if v.Failed && a.failureDetail != "" {
 			v.FailureMessage, _ = shortCrumb(v.FailureMessage, 286)
 		}
-		assets.decorate(a, &v)
+		model := a.paneModel()
+		assets.decoratePanes(a, &v, &model)
 		if mouse != nil {
+			mouse.rememberTab(&lastPanes, &model)
 			v = mouse.folderView(v)
 		}
 		if mouse != nil {
@@ -382,7 +390,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		// across slot reuse, never to the old viewport position.
 		treeRows.publish("treeRows", v.Tree, regions)
 		previewLines.publish("previewLines", v.Preview.Lines, regions)
-		v.Rows = fileRows.project(v.Rows, v.listing() && !v.Computer)
+		v.markSearchRows(false)
+		v.Rows = fileRows.project(v.Rows, v.listing() && !v.Collection)
 		if !slices.Equal(fileRows.previous, v.Rows) {
 			if mouse != nil {
 				mouse.paintHover(mouse.hoverFile, outsideRows)
@@ -393,6 +402,13 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			}
 		}
 		v.Tree, v.Rows, v.Preview.Lines = nil, nil, nil
+		if lastPanes.Items == nil || model.changed(&lastPanes) {
+			if model.Split && (!lastPanes.Split || model.Stacked != lastPanes.Stacked || model.PeerLeft != lastPanes.PeerLeft || model.PeerPage != lastPanes.PeerPage || model.PeerTitle != lastPanes.PeerTitle) {
+				resetPeer = true
+			}
+			set("panes", model)
+			lastPanes = model
+		}
 		set("v", v)
 		if noticeControl != 0 && notice != lastNotice {
 			ptr := wide(notice)
@@ -498,13 +514,17 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		runtime.KeepAlive(f)
 	}
 	syncCaption := installCaption(ui, win, bar, enqueue)
-	syncCaption(a, dark, inSettings)
+	syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && (mouse == nil || !mouse.expanded && !mouse.finder.Pane), mouse != nil && mouse.captionOpen)
 	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.listing() }, enqueue)
 	if mouseErr != nil {
 		return mouseErr
 	}
 	defer mouse.input.release()
 	mouse.setField = set
+	mouse.captionChanged = func() {
+		syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && !mouse.expanded && !mouse.finder.Pane, mouse.captionOpen)
+	}
+	defer mouse.finder.halt()
 	mouse.installViewPicker()
 	mouse.installHomeGlow(rounded)
 	mouse.installScrollLayer()
@@ -601,6 +621,25 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	action := cstr("action")
 	ui("page_watch", page, uintptr(unsafe.Pointer(action)), watch, 0)
 	runtime.KeepAlive(action)
+	// The input owns its text and caret. Only submit the most recent edit
+	// after a short pause. A navigation or an explicit submit supersedes it.
+	var pendingSearch string
+	var searchDue time.Time
+	var searchVisit uint64
+	queryField := cstr("q")
+	ui("page_watch", page, uintptr(unsafe.Pointer(queryField)), syscall.NewCallback(func(_ uintptr, _ *byte, js *byte, _ uintptr) uintptr {
+		searchDue = time.Time{}
+		if mouse.queryFocused && json.Unmarshal(readC(js), &pendingSearch) == nil {
+			value := strings.TrimSpace(pendingSearch)
+			mouse.finder.editingQuery(value)
+			if value != a.query || mouse.finder.editing {
+				searchVisit = a.v.Visit
+				searchDue = time.Now().Add(160 * time.Millisecond)
+			}
+		}
+		return 0
+	}), 0)
+	runtime.KeepAlive(queryField)
 	ui("combobox_on_changed", find("formatSelect"), syscall.NewCallback(func(_ uintptr, index int32, _ uintptr) uintptr {
 		if index >= 0 && int(index) < len(formatOrder) && formatOrder[index] != a.cfg.Format {
 			enqueue(command{Op: "pref", Text: "format", Index: formatOrder[index]})
@@ -725,11 +764,23 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	maximized := user.NewProc("IsZoomed")
 	var layoutNext bool
 
+	var refreshUntil time.Time
 	tickFn := func(_, _, _, _ uintptr) uintptr {
 		if ticking {
 			return 0
 		}
 		ticking = true
+		if !refreshUntil.IsZero() && !time.Now().Before(refreshUntil) {
+			refreshUntil = time.Time{}
+			set("refreshPulse", false)
+			ui("window_invalidate", win)
+		}
+		if mouse.tabInbox.msg != 0 && !inSettings {
+			mouse.receiveTab()
+		}
+		if mouse.hotGrip != 0 && mouse.splitter == nil && (!mouse.enabled() || mouse.expanded) {
+			mouse.setHotGrip("")
+		}
 		if t := mouse.resizeTrace; t != nil && t.active {
 			defer t.tick()()
 		}
@@ -752,6 +803,15 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		}
 		a.drain()
 		a.pluginTick()
+		if assets.iconTimeout(time.Now()) {
+			a.revision++
+		}
+		if !searchDue.IsZero() && len(commands)+len(drops) == 0 && !time.Now().Before(searchDue) {
+			searchDue = time.Time{}
+			if searchVisit == a.v.Visit && mouse.enabled() && !mouse.expanded && !a.v.Vacant && (mouse.finder.editing || a.query != strings.TrimSpace(pendingSearch)) {
+				enqueue(command{Op: "search", Index: 1, Text: pendingSearch})
+			}
+		}
 		// Only real directory listings need filesystem notifications. A hidden
 		// or busy window keeps a single pending change until safe to commit.
 		if a.v.Screen == "list" && a.sources == nil && smoke == "" {
@@ -817,12 +877,12 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			user.NewProc("PostMessageW").Call(owner, 16, 0, 0)
 			return 0
 		}
-		if a.v.listing() && mouse.enabled() && !mouse.expanded && len(a.order) > 0 && (len(commands) > 0 || len(drops) > 0) {
-			a.nav.top = max(0, int(mouse.scrollPosition()/mouse.rowHeight())*mouse.across()-a.v.leadingSlots())
+		if len(commands) > 0 || len(drops) > 0 {
+			mouse.captureTabScroll()
 		}
 		if len(drops) > 0 && inSettings && a.v.Settings == 6 {
 			a.installPluginFile(drops)
-			mouse.dropTree, mouse.dropShelf = false, 0
+			mouse.dropTree, mouse.dropShelf, mouse.dropPeer = false, 0, false
 			drops = nil
 		}
 		if len(drops) > 0 {
@@ -832,6 +892,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			}
 			if mouse.dropShelf != 0 {
 				a.receiveShelf(mouse.dropShelf, drops)
+			} else if mouse.dropPeer {
+				a.dropIntoPeer(drops, mouse.dropFolder, dropCtrl, dropShift)
 			} else if mouse.dropTree && a.v.Local && !a.v.inWorkspace() {
 				a.dropFolder(drops, mouse.dropFolder, dropCtrl, dropShift)
 			} else if mouse.dropTree {
@@ -839,7 +901,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			} else {
 				a.dropWithKeys(drops, dropCtrl, dropShift)
 			}
-			mouse.dropTree, mouse.dropShelf = false, 0
+			mouse.dropTree, mouse.dropShelf, mouse.dropPeer = false, 0, false
 			drops = nil
 		}
 		queue := commands
@@ -848,7 +910,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		area := mouse.rect(root)
 		// An idle tick only needs to drain worker updates and observe geometry.
 		// Keep a second layout pass after state changes for Core UI flex inputs.
-		layout := last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || mouse.sourceInput != 0 || a.v.Dialog != nil
+		mouse.finder.poll(a)
+		layout := mouse.finder.dirty || last != a.revision || area != lastArea || len(queue) > 0 || mouse.splitter != nil || mouse.typing || mouse.sourceInput != 0 || a.v.Dialog != nil
 		if area.b-area.t != lastArea.b-lastArea.t {
 			set("windowHeight", int(area.b-area.t))
 		}
@@ -890,6 +953,46 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			return 0
 		}
 		for i, c := range queue {
+			if c.Op == "togglePattern" {
+				value, on := strings.CutPrefix(c.Text, "re:")
+				if !on {
+					value = "re:" + c.Text
+				}
+				set("q", value)
+				ui("window_focus_widget", win, mouse.query)
+				c = command{Op: "search", Text: value, Index: 1}
+			}
+			if c.Op == "refreshDir" && !inSettings && a.v.Local {
+				refreshUntil = time.Now().Add(170 * time.Millisecond)
+				set("refreshPulse", true)
+				ui("window_invalidate", win)
+			}
+			if mouse.finder.Pane && !inSettings {
+				// Grid operations carry IDs from the folder underneath the
+				// search panel. Never apply one to an unrelated folder entry.
+				switch c.Op {
+				case "up":
+					c = command{Op: "search"}
+				case "refreshDir":
+					c = command{Op: "lookupRetry"}
+				case "remove", "delete", "permanent", "rename", "cutFiles", "copyFiles", "paste",
+					"drag", "enter", "select", "all", "none", "invert", "batch", "marquee",
+					"properties", "newFolder", "addStation", "pack", "deleteLocal", "deleteForever",
+					"packSelection", "sendStation", "joinDraft", "packNow", "packEach",
+					"pasteInto", "toFolder", "moveFolder", "viewMenu", "newMenu", "undoBin":
+					continue
+				}
+			}
+			if mouse.lookupAction(c) {
+				continue
+			}
+			if c.TabID != 0 {
+				a.act(c)
+				continue
+			}
+			if !inSettings && !a.browserCommands().allows(c.Op) {
+				continue
+			}
 			// Send at most one decoder update per group of slider events in this tick.
 			if (c.Op == "seekMedia" || c.Op == "volumeMedia") && i+1 < len(queue) && queue[i+1].Op == c.Op {
 				continue
@@ -1009,7 +1112,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				if mouse.enabled() {
 					address := a.v.Address
 					if c.Op == "copyDrive" {
-						address = a.v.pickedVolume()
+						address = a.v.locationPaths()
 						if address == "" {
 							continue
 						}
@@ -1027,7 +1130,13 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			case "page", "sort", "search", "dir", "up", "enter", "address":
 				mouse.editAddress(false)
 				before := a.nav.dir
+				f := &mouse.finder
+				here := a.b != nil && f.Here && f.root == a.b.file && !a.v.Collection
+				c.searchInPane = c.Op == "search" && !here && a.v.Shelf == 0
 				a.act(c)
+				if c.Op == "search" {
+					f.start(a, c.Index == 0, here)
+				}
 				if c.Op == "search" || before != a.nav.dir {
 					mouse.setExpanded(false)
 				}
@@ -1035,7 +1144,10 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 					resetScroll = true
 				}
 				if c.Op != "sort" && c.Op != "page" {
-					set("q", a.query)
+					searchDue = time.Time{}
+					if !(c.Op == "search" && c.Index == 1) {
+						set("q", a.query)
+					}
 				}
 			case "paste":
 				if mouse.enabled() && a.v.Shelf != 0 {
@@ -1287,6 +1399,19 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			}
 			if a.v.listing() {
 				mouse.setPadding()
+				if resetPeer && lastPanes.Split {
+					id := "peerScroll" + lastPanes.PeerSide
+					offset := float32(lastPanes.PeerScroll)
+					if lastPanes.PeerView.Collection {
+						id = "peerDriveScroll" + lastPanes.PeerSide
+					} else if first := lastPanes.PeerView.Offset; first > 0 {
+						offset -= float32((first+1)/mouse.across()) * mouse.rowHeight()
+					}
+					if scroll := find(id); scroll != 0 {
+						ui("debug_scroll_set", scroll, dip(max(float32(0), offset)))
+					}
+					resetPeer = false
+				}
 				if mouse.hoverDir.preview != nil {
 					ui("debug_scroll_set", mouse.scroll, 0)
 				} else if mouse.hoverDir.restoring && !switched {
@@ -1298,10 +1423,21 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				}
 				if resetScroll {
 					offset := float32(0)
-					if switched && a.v.ScrollRow > 0 {
-						offset = float32((a.v.ScrollRow+a.v.leadingSlots())/mouse.across()) * mouse.rowHeight()
+					scroll := mouse.scroll
+					if a.v.Collection {
+						scroll = find("driveScroll")
 					}
-					ui("debug_scroll_set", mouse.scroll, uintptr(math.Float32bits(offset)))
+					if switched && a.v.ScrollDIP > 0 {
+						offset = float32(a.v.ScrollDIP)
+					} else if switched && a.v.ScrollRow > 0 {
+						if a.v.Collection {
+							grid := mouse.geometry.Drive
+							offset = float32(a.v.ScrollRow / max(1, grid.Columns) * grid.Height)
+						} else {
+							offset = float32((a.v.ScrollRow+a.v.leadingSlots())/mouse.across()) * mouse.rowHeight()
+						}
+					}
+					ui("debug_scroll_set", scroll, uintptr(math.Float32bits(offset)))
 					resetScroll = false
 				}
 			}
@@ -1311,7 +1447,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				frameID = 0
 			}
 		}
-		syncCaption(a, dark, inSettings)
+		mouse.publishFinder()
+		syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && (mouse == nil || !mouse.expanded && !mouse.finder.Pane), mouse != nil && mouse.captionOpen)
 		mouse.syncDemo()
 		if inSettings {
 			if a.v.Settings == 4 {
@@ -1456,7 +1593,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 					a.stage([]string{smoke, filepath.Join(smoke, "demo.zip")})
 				case 1:
 					snap("sources")
-					a.explore(pcPath, "", "start")
+					a.explore(systemRoot().address, "", "start")
 				case 2:
 					snap("drives")
 					a.explore(smoke, "demo.zip", "dir")
@@ -1943,6 +2080,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	if timer == 0 {
 		return ex
 	}
+	mouse.linkTabs()
+	defer ui("foldarc_tab_attach", owner, 0)
 	if ready != nil {
 		ready(mouse)
 	}

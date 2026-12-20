@@ -3,7 +3,7 @@
 function(foldarc_theme)
     find_package(Git REQUIRED)
     set(fa "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
-    set(patch "${fa}/interaction.patch" "${fa}/resize.patch" "${fa}/text_context.patch")
+    set(patch "${fa}/interaction.patch" "${fa}/resize.patch" "${fa}/text_context.patch" "${fa}/widget_lifetime.patch" "${fa}/search_highlights.patch" "${fa}/caret.patch" "${fa}/motion.patch")
     set(temp "${CMAKE_BINARY_DIR}/foldarc-input")
     set(out "${CMAKE_BINARY_DIR}/foldarc-ui")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
@@ -27,7 +27,7 @@ function(foldarc_theme)
     list(TRANSFORM units PREPEND "${out}/" REGEX "^src/ui/")
     set_property(TARGET core-ui PROPERTY SOURCES "${units}")
     target_include_directories(core-ui BEFORE PRIVATE "${out}/src/ui" "${fa}")
-    target_sources(core-ui PRIVATE "${fa}/theme.cpp" "${fa}/text_context.cpp")
+    target_sources(core-ui PRIVATE "${fa}/theme.cpp" "${fa}/text_context.cpp" "${fa}/locations.cpp" "${fa}/tab_link.cpp" "${fa}/tab_visual.cpp")
 
     # Compare indexed and unindexed CSS with the actual application rules.
     # This executable is a build-time check, never part of the distribution.
@@ -39,5 +39,10 @@ function(foldarc_theme)
         "${out}/src/ui/css/cascade.cpp")
     target_compile_features(foldarc-style-test PRIVATE cxx_std_17)
     target_include_directories(foldarc-style-test PRIVATE "${out}/src/ui" "${fa}")
+
+    add_executable(foldarc-input-test EXCLUDE_FROM_ALL "${fa}/input_test.cpp")
+    target_compile_features(foldarc-input-test PRIVATE cxx_std_17)
+    target_include_directories(foldarc-input-test PRIVATE "${out}/include")
+    target_link_libraries(foldarc-input-test PRIVATE core-ui)
 endfunction()
 cmake_language(DEFER CALL foldarc_theme)

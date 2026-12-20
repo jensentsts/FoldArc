@@ -34,7 +34,7 @@ func (a *app) currentAddress() string {
 }
 
 // A typed address is a navigation request. Never dispatch it to the OS
-// shell or execute the selected document.
+// shell or execute a document. A known namespace entry can be opened by ID.
 func (a *app) jump(text string) {
 	if a.v.Screen != "list" || a.b == nil {
 		return
@@ -47,12 +47,25 @@ func (a *app) jump(text string) {
 		a.status("路径无效", true)
 		return
 	}
+	dest, ok := resolveLocation(text)
+	if !ok {
+		a.status("路径无效", true)
+		return
+	}
+	switch dest.kind {
+	case locationCollection:
+		a.explore(dest.address, "", "address")
+		return
+	case shellTarget:
+		if err := openLocation(dest.address); err != nil {
+			a.status(err.Error(), true)
+		}
+		return
+	}
+	text = dest.address
 	if text == ".." {
 		a.navigate(command{Op: "up"})
 		return
-	}
-	if filepath.Separator == '\\' && len(text) == 2 && filepath.VolumeName(text) == text && text[1] == ':' {
-		text += "\\"
 	}
 	name := filepath.ToSlash(text)
 	if !a.b.local && !a.v.Vacant {

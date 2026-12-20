@@ -1,0 +1,191 @@
+--- a/src/ui/handle_table.h
++++ b/src/ui/handle_table.h
+@@ -19,6 +19,10 @@
+ class UI_API HandleTable {
+ public:
+     uint64_t Insert(std::shared_ptr<Widget> widget);
++    // Looking up an existing UIX control must not keep a discarded row alive.
++    // Factory and page-root handles still own their widgets.
++    uint64_t Borrow(Widget* widget);
++    void ForgetBorrowed(const Widget* widget);
+     std::shared_ptr<Widget> Lookup(uint64_t handle) const;
+     Widget* LookupRaw(uint64_t handle) const;
+     bool Remove(uint64_t handle);
+@@ -29,6 +33,8 @@
+ 
+ private:
+     std::unordered_map<uint64_t, std::shared_ptr<Widget>> handles_;
++    std::unordered_map<uint64_t, std::weak_ptr<Widget>> borrowed_;
++    std::unordered_map<const Widget*, uint64_t> borrowedIds_;
+     uint64_t nextId_ = 1;
+ };
+ 
+--- a/src/ui/handle_table.cpp
++++ b/src/ui/handle_table.cpp
+@@ -9,27 +9,56 @@
+     return id;
+ }
+ 
++uint64_t HandleTable::Borrow(Widget* widget) {
++    if (!widget) return 0;
++    if (auto id = FindHandle(widget)) return id;
++    auto weak = widget->weak_from_this();
++    if (weak.expired()) return 0;
++    const auto id = nextId_++;
++    borrowed_.emplace(id, std::move(weak));
++    borrowedIds_.emplace(widget, id);
++    return id;
++}
++
++void HandleTable::ForgetBorrowed(const Widget* widget) {
++    auto id = borrowedIds_.find(widget);
++    if (id == borrowedIds_.end()) return;
++    borrowed_.erase(id->second);
++    borrowedIds_.erase(id);
++}
++
+ std::shared_ptr<Widget> HandleTable::Lookup(uint64_t handle) const {
+     auto it = handles_.find(handle);
+     if (it != handles_.end()) return it->second;
+-    return nullptr;
++    auto ref = borrowed_.find(handle);
++    return ref == borrowed_.end() ? nullptr : ref->second.lock();
+ }
+ 
+ Widget* HandleTable::LookupRaw(uint64_t handle) const {
+     auto it = handles_.find(handle);
+     if (it != handles_.end()) return it->second.get();
+-    return nullptr;
++    // UI-thread lookup only. As for owned handles, a raw result may not
++    // cross callbacks that can rebuild the tree.
++    auto ref = borrowed_.find(handle);
++    return ref == borrowed_.end() ? nullptr : ref->second.lock().get();
+ }
+ 
+ bool HandleTable::Remove(uint64_t handle) {
+-    return handles_.erase(handle) > 0;
++    auto ref = borrowed_.find(handle);
++    if (ref == borrowed_.end()) return handles_.erase(handle) > 0;
++    if (auto w = ref->second.lock()) borrowedIds_.erase(w.get());
++    borrowed_.erase(ref);
++    return true;
+ }
+ 
+ void HandleTable::Clear() {
++    borrowedIds_.clear();
++    borrowed_.clear();
+     handles_.clear();
+ }
+ 
+ uint64_t HandleTable::FindHandle(const Widget* widget) const {
++    if (auto it = borrowedIds_.find(widget); it != borrowedIds_.end()) return it->second;
+     for (auto& [id, w] : handles_) {
+         if (w.get() == widget) return id;
+     }
+--- a/src/ui/ui_context.cpp
++++ b/src/ui/ui_context.cpp
+@@ -255,6 +255,7 @@
+     // try to ping back through here. The shuttingDown_ flag is set at
+     // the top of Shutdown(), before windows_.clear() runs.
+     if (shuttingDown_) return;
++    handles.ForgetBorrowed(w);
+     // O(n_windows) per widget destruction. Typical app has 1-2 windows;
+     // a v-for tear-down with N rows is N × n_windows, which is fine.
+     for (auto& [id, win] : windows_) {
+--- a/src/ui/ui_api.cpp
++++ b/src/ui/ui_api.cpp
+@@ -1894,8 +1894,7 @@
+     if (!found) return UI_INVALID;
+     // 若已在 handle table 里就复用；否则新插入一个句柄（markup / HTML 构建
+     // 的 widget 默认不在 handle table 里，直接 FindHandle 会返回 0）。
+-    uint64_t h = Ctx().handles.FindHandle(found);
+-    if (!h) h = Ctx().handles.Insert(found->shared_from_this());
++    uint64_t h = Ctx().handles.Borrow(found);
+     // CustomWidget 在 OnDraw / 鼠标 / 键盘回调里会把 apiHandle 传回给用户，
+     // 用户拿这个 handle 调 ui_custom_focus / ui_widget_invalidate 等 API。
+     // ui_custom() 创建路径里 apiHandle 在工厂里就 stamp 了；HTML 工厂构造
+--- a/src/ui/page/page_api.cpp
++++ b/src/ui/page/page_api.cpp
+@@ -863,8 +863,7 @@
+         // Reuse / register a handle for the freshly-mounted widget so the
+         // C callback gets a stable identifier (matches ui_widget_find_by_id
+         // semantics).
+-        uint64_t h = ui::GetContext().handles.FindHandle(w);
+-        if (!h && w) h = ui::GetContext().handles.Insert(w->shared_from_this());
++        uint64_t h = ui::GetContext().handles.Borrow(w);
+         cb(pageHandle, h, userdata);
+     });
+ }
+--- a/src/ui/markup/markup_api.cpp
++++ b/src/ui/markup/markup_api.cpp
+@@ -102,7 +102,7 @@
+ UI_API UiWidget ui_layout_find_by_id(UiLayout l, const char* id) {
+     auto* m = Registry().Get(l);
+     if (!m || !id) return UI_INVALID;
+-    return ui::markup::WidgetToHandle(m->FindById(id));
++    return ui::GetContext().handles.Borrow(m->FindById(id));
+ }
+ 
+ // ================================================================
+--- a/src/ui/widget.cpp
++++ b/src/ui/widget.cpp
+@@ -108,6 +108,11 @@
+ // — otherwise OnMouseMove dereferences a freed pointer after a v-for
+ // row destroys itself out from under the cursor.
+ Widget::~Widget() {
++    // A callback, or a native factory handle, may outlive the row that
++    // owned this widget. Never let a surviving child walk a dead parent.
++    // A scroll wrapper can already have reparented its children.
++    for (auto& c : children_)
++        if (c && c->parent_ == this) c->parent_ = nullptr;
+     GetContext().NotifyWidgetDestroyed(this);
+ }
+ 
+@@ -130,7 +135,11 @@
+ void Widget::RemoveChild(Widget* child) {
+     children_.erase(
+         std::remove_if(children_.begin(), children_.end(),
+-            [child](const WidgetPtr& p) { return p.get() == child; }),
++            [this, child](const WidgetPtr& p) {
++                if (p.get() != child) return false;
++                if (p && p->parent_ == this) p->parent_ = nullptr;
++                return true;
++            }),
+         children_.end());
+ }
+ 
+@@ -138,8 +147,10 @@
+     if (victims.empty() || children_.empty()) return;
+     children_.erase(
+         std::remove_if(children_.begin(), children_.end(),
+-            [&victims](const WidgetPtr& p) {
+-                return p && victims.count(p.get()) != 0;
++            [this, &victims](const WidgetPtr& p) {
++                if (!p || !victims.count(p.get())) return false;
++                if (p->parent_ == this) p->parent_ = nullptr;
++                return true;
+             }),
+         children_.end());
+ }
+@@ -151,6 +162,10 @@
+ 
+     /* 一趟 erase (整段, 一次 memmove) */
+     if (removeCount > 0) {
++        for (size_t i = at; i < at + removeCount; ++i) {
++            auto& c = children_[i];
++            if (c && c->parent_ == this) c->parent_ = nullptr;
++        }
+         children_.erase(children_.begin() + static_cast<ptrdiff_t>(at),
+                         children_.begin() + static_cast<ptrdiff_t>(at + removeCount));
+     }
+--- a/src/ui/controls.cpp
++++ b/src/ui/controls.cpp
+@@ -2474,7 +2474,7 @@
+ }
+ 
+ void ScrollViewWidget::SetContent(WidgetPtr content) {
+-    children_.clear();
++    ReplaceChildRange(0, children_.size(), {});
+     content_ = content;
+     if (content_) AddChild(content_);
+ }

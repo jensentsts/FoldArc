@@ -53,7 +53,7 @@ func TestWindowsHomeOpensComputer(t *testing.T) {
 	a.disk.last = t.TempDir()
 	a.act(command{Op: "explore"})
 	waitView(t, a, func() bool { return !a.v.Busy })
-	if !a.v.Computer || a.b.file != pcPath {
+	if !a.v.Collection || a.b.file != systemRoot().address {
 		t.Fatal("not computer")
 	}
 }

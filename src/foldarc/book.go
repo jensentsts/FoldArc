@@ -66,7 +66,7 @@ type book struct {
 	shelf                        *shelfListing
 	tab                          *archiveTab
 	projection                   *projection
-	drives                       []driveView
+	drives, locations            []locationTile
 	local, nested, sources       bool
 	scannedAt                    time.Time // start of local enumeration
 	flat                         bool      // directory scan with one level of unique leaves
@@ -307,6 +307,15 @@ func (b *book) sortPhotos() {
 }
 func (b *book) index(ctx context.Context, pw string) error {
 	kind := archiveKinds[b.kind]
+	if b.parts == nil && (kind == "zip" || kind == "rar" || kind == "7z") {
+		src, _, err := b.sourceAt()
+		if err != nil {
+			return err
+		}
+		if actual := actualContainer(kind, src); actual != kind {
+			kind, b.kind = actual, actual
+		}
+	}
 	switch kind {
 	case "zip":
 		src, length, err := b.sourceAt()

@@ -61,6 +61,7 @@ type treeViewport struct {
 	address string
 	index   int
 	height  float32
+	compact bool
 }
 
 func (t *treeViewport) sync(m *listMouse) {
@@ -82,7 +83,7 @@ func (t *treeViewport) sync(m *listMouse) {
 		*t = treeViewport{}
 		return
 	}
-	next := treeViewport{v.Address, index, height}
+	next := treeViewport{v.Address, index, height, m.a.cfg.Compact}
 	if *t == next || height <= 0 {
 		return
 	}
@@ -96,7 +97,7 @@ func (t *treeViewport) sync(m *listMouse) {
 	const inset = 7
 	step := row + 2
 	y := inset + float32(index)*step + (row-height)/2
-	if t.address == next.address && t.height == height {
+	if t.address == next.address && t.height == height && t.compact == next.compact {
 		y = clip.t + inset - first.t + float32(index-t.index)*step
 	}
 	m.ui("debug_scroll_set", scroll, dip(max(0, y)))

@@ -115,11 +115,11 @@ func TestDiskDisclosureAndNavigation(t *testing.T) {
 		return 0
 	}
 	id := node(child)
-	if id >= computerNode {
+	if id >= systemRootNode {
 		t.Fatal("disclosure not rendered")
 	}
 	a.act(command{Op: "expand", Index: id})
-	waitView(t, a, func() bool { return node(filepath.Join(child, "deeper")) < computerNode })
+	waitView(t, a, func() bool { return node(filepath.Join(child, "deeper")) < systemRootNode })
 	if a.b.file != root || node(filepath.Join(root, "beta")) == 0 {
 		t.Fatal("disclosure changed directory")
 	}

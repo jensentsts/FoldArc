@@ -59,6 +59,22 @@ func (t tablePrefs) scale() int {
 	}
 	return t.Zoom
 }
+
+// The row includes its two half-gaps. Keep the gap in logical pixels so
+// zooming changes the file target without changing the blank-area gesture.
+func (p preferences) listRowMetrics() (height, gap int) {
+	body := 34
+	if p.Compact {
+		body = 26
+	} else if p.Table.Mode == 1 {
+		body = 32
+	}
+	if !p.TiledTight {
+		gap = 4
+	}
+	return max(24, body*p.Table.scale()/100) + gap, gap
+}
+
 func (p *preferences) tablePreference(key string, index int) bool {
 	t := &p.Table
 	switch key {

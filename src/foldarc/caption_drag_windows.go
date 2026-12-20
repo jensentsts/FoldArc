@@ -134,8 +134,8 @@ func (d captionDrag) destination(v *view, b *book) (string, bool) {
 	if d.op == "archives" && v.inWorkspace() {
 		return "", true
 	}
-	if d.op == "manager" && !v.inWorkspace() && v.Local && !v.Computer && b != nil {
-		if dir := b.file; dir != "" && dir != pcPath && dir != recyclePath {
+	if d.op == "manager" && !v.inWorkspace() && v.Local && !v.Collection && b != nil {
+		if dir := b.file; dir != "" && describeLocation(dir).filesystem() {
 			return dir, true
 		}
 	}

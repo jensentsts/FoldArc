@@ -55,7 +55,7 @@ func (a *app) newItem(c command) {
 	}
 	if t.local {
 		t.dir = a.b.file
-		if t.dir == pcPath {
+		if !describeLocation(t.dir).filesystem() {
 			picked := a.pick("folder", "")
 			if len(picked) == 0 {
 				return

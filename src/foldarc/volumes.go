@@ -321,6 +321,9 @@ func (b *book) sourceAt() (io.ReaderAt, int64, error) {
 	if b.parts != nil {
 		return b.parts, b.parts.total, nil
 	}
+	if b.source != nil {
+		return b.source, b.snapshot.Size(), nil
+	}
 	f, err := openArchiveFile(b.file)
 	if err != nil {
 		return nil, 0, err

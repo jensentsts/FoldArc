@@ -131,14 +131,18 @@ func (m *listMouse) drawScrollRows(ctx uintptr, r bounds) {
 				xpad = pad
 			}
 			fill(bounds{left + xpad, top + pad, left + width - xpad, top + h - pad}, selected)
-			text("✓", bounds{left + 14, top, left + 32, top + min(h, 29)}, main, 14, 2)
+			checkHeight := h
+			if tile {
+				checkHeight = min(h, 29)
+			}
+			text("✓", bounds{left + 14, top, left + 32, top + checkHeight}, main, 14, 2)
 		}
 		x, y, sz := left+43, top+(h-17)/2, float32(17)
 		if tile {
 			sz = float32(m.geometry.IconSize)
 			x, y = left+(width-sz)/2, top+(h-24-sz)/2
 		}
-		m.drawListIcon(ctx, m.assets.icons[m.a.iconKey(row)].bitmap, row.Icon, x, y, sz)
+		m.drawListIcon(ctx, m.assets.rowBitmap(m.a, row), row.Icon, x, y, sz)
 		if tile {
 			text(row.Display, bounds{left + 6, y + sz + 5, left + width - 6, y + sz + 27}, main, font, 2)
 			continue

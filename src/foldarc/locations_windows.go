@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,8 +24,8 @@ func (a *app) locationKey() string {
 	if b == nil || a.v.ShelfTop || a.v.Vacant {
 		return ""
 	}
-	if a.v.Computer {
-		return pcPath
+	if a.v.Collection {
+		return systemRoot().address
 	}
 	if b.local && iconPath(b.file) {
 		return b.file
@@ -43,8 +44,8 @@ func (a *app) nodeKey(n nodeView) string {
 		if iconPath(n.Hint) {
 			return n.Hint
 		}
-	case a.v.Local && n.ID == computerNode:
-		return pcPath
+	case a.v.Local && n.ID == systemRootNode:
+		return systemRoot().address
 	case a.v.Local:
 		if key := a.disk.nodes[n.ID]; key == recyclePath || iconPath(key) {
 			return key
@@ -55,17 +56,39 @@ func (a *app) nodeKey(n nodeView) string {
 
 // Address, sidebar, file list and inspector share one Shell result. Never
 // write a transient asset handle into the book, history or source rows.
+// Shell roots enumerate devices, not ordinary file objects. Other providers
+// can advertise a different combination without changing the command strip.
 func (r *desktopAssets) decorateLocations(a *app, v *view, lookup func(string) string, wanted map[string]bool) {
-	v.LocationIcon = lookup(a.locationKey())
-	if v.Computer {
-		for i, drive := range v.Drives {
-			if key := lookup(drive.Name); key != "" {
-				v.Drives = writableSlice(v.Drives, a.v.Drives)
-				v.Drives[i].Thumb = key
+	location := a.locationKey()
+	v.LocationIcon = lookup(location)
+	if a.managerVisible() {
+		a.panes.init()
+		v.TabIcons = make(map[int]string, len(a.panes.tabs))
+		for _, t := range a.panes.tabs {
+			key := a.tabLocation(t)
+			if key != systemRoot().address && key != recyclePath && !iconPath(key) {
+				continue
+			}
+			if icon := lookup(key); icon != "" && icon != iconPending {
+				v.TabIcons[t.id] = icon
 			}
 		}
-		if v.pickedVolume() != "" {
-			v.Preview.FileIcon = v.Drives[v.DrivePicked-1].Thumb
+	}
+	if !v.Collection && !isDriveRoot(location) {
+		v.LocationIcon = r.nativeSlot(v.LocationIcon, location, v.Local)
+	}
+	if v.Collection {
+		for i, drive := range v.Locations {
+			if drive.Device {
+				continue
+			}
+			if key := lookup(drive.Name); key != "" {
+				v.Locations = writableSlice(v.Locations, a.v.Locations)
+				v.Locations[i].Thumb = key
+			}
+		}
+		if v.pickedVolume() != "" && v.LocationCount <= 1 {
+			v.Preview.FileIcon = v.Locations[v.LocationPicked-1].Thumb
 		} else {
 			v.Preview.FileIcon = v.LocationIcon
 		}
@@ -78,7 +101,7 @@ func (r *desktopAssets) decorateLocations(a *app, v *view, lookup func(string) s
 		}
 		if key := lookup(a.iconKey(row)); key != "" {
 			v.Rows = writableSlice(v.Rows, a.v.Rows)
-			v.Rows[i].Thumb = key
+			v.Rows[i].Thumb = r.nativeSlot(key, row.Name, row.Icon == "dir")
 		}
 		if v.Selected == 1 && row.Mark != "" && (v.Preview.Kind == "info" || row.Icon == "dir" && (v.Local || v.Draft)) {
 			v.Preview.FileIcon = v.Rows[i].Thumb
@@ -89,6 +112,9 @@ func (r *desktopAssets) decorateLocations(a *app, v *view, lookup func(string) s
 		if key != "" && (wanted[key] || len(wanted) < 320) {
 			if thumb := lookup(key); thumb != "" && thumb != n.Thumb {
 				v.Tree = writableSlice(v.Tree, a.v.Tree)
+				if n.Icon == "" && n.TabID == 0 || n.Icon == "folder" {
+					thumb = r.nativeSlot(thumb, key, true)
+				}
 				v.Tree[i].Thumb = thumb
 			}
 		}
@@ -121,7 +147,7 @@ func deviceArtwork(key string) []byte {
 		}
 		return stockArtwork(31)
 	}
-	if key == pcPath {
+	if key == systemRoot().address {
 		// Parsing name of FOLDERID_ComputerFolder.
 		if png := objectArtwork("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", nil); len(png) > 0 {
 			return png
@@ -167,7 +193,18 @@ func loadShellIcon(k string) (icon shellTile) {
 		}
 	}()
 	switch {
-	case k == recyclePath || k == pcPath || isDriveRoot(k):
+	case strings.HasPrefix(k, "::{"):
+		if id := registeredIcon(k); id != 0 {
+			icon.data = iconArtwork(id, &icon.bitmap)
+		}
+	case k == folderClass:
+		if exe, err := os.Executable(); err == nil {
+			icon.data = objectArtwork(filepath.Dir(exe), &icon.bitmap)
+		}
+		if len(icon.data) == 0 {
+			icon.data = stockArtwork(3)
+		}
+	case k == recyclePath || k == systemRoot().address || isDriveRoot(k):
 		icon.data = deviceArtwork(k)
 	case iconPath(k):
 		if strings.EqualFold(filepath.Ext(k), ".lnk") {
@@ -197,8 +234,13 @@ func (m *listMouse) syncDevices() {
 	m.scanningDevices = true
 	m.devicesChanged = time.Time{}
 	book := a.b
+	listProviders := a.v.Collection
 	go func() {
 		drives := scanDrives(context.Background())
+		var extra []locationTile
+		if listProviders {
+			extra = registeredLocations()
+		}
 		a.update <- func() {
 			m.scanningDevices = false
 			if !m.devicesChanged.IsZero() {
@@ -213,6 +255,9 @@ func (m *listMouse) syncDevices() {
 			if changed {
 				m.assets.resetDevices()
 			}
+			if a.v.Collection {
+				a.b.locations = extra
+			}
 			a.applyDevices(drives)
 		}
 	}()
@@ -224,19 +269,19 @@ func (r *desktopAssets) resetDevices() {
 	}
 	r.iconRequest = ""
 	for k := range r.icons {
-		if iconPath(k) || k == pcPath || k == recyclePath {
+		if iconPath(k) || k == systemRoot().address || k == recyclePath {
 			delete(r.icons, k)
 		}
 	}
 }
 
-func (a *app) applyDevices(drives []driveView) {
+func (a *app) applyDevices(drives []locationTile) {
 	a.disk.volumes = drives
-	if a.v.Computer {
+	if a.v.Collection {
 		a.b.drives = drives
 	}
 	a.treeRows()
-	if a.v.Computer {
+	if a.v.Collection {
 		a.rows()
 		a.refreshPreview()
 	}

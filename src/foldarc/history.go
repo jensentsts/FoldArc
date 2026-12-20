@@ -10,15 +10,17 @@ import (
 // Keep identifiers only. In particular, history must not keep open archive
 // readers, passwords, preview buffers or clipboard snapshots alive.
 type location struct {
-	visit                                                uint64 // identify the page covered by a settings overlay
-	folderID, shelfDays, shelfKind                       int
-	tabID                                                int
-	screen, file, dir, query, sort, photo, anchor, drive string
-	local, descending                                    bool
-	settings, top                                        int
-	members, folders                                     []string
-	selected                                             map[string]bool
-	draft                                                *sourceDraft
+	visit                                         uint64 // identify the page covered by a settings overlay
+	folderID, shelfDays, shelfKind                int
+	tabID                                         int
+	screen, file, dir, query, sort, photo, anchor string
+	places                                        locationSelection
+	scroll                                        float64
+	local, descending                             bool
+	settings, top                                 int
+	members, folders                              []string
+	selected                                      map[string]bool
+	draft                                         *sourceDraft
 }
 
 type journey struct {
@@ -61,9 +63,8 @@ func (a *app) location() location {
 	}
 	p.file, p.local = a.b.outputFile(), a.b.local
 	p.folderID, p.shelfDays, p.shelfKind = a.v.FolderID, a.v.ShelfDays, a.v.ShelfKind
-	if n := a.v.DrivePicked; a.v.Computer && n > 0 && n <= len(a.v.Drives) {
-		p.drive = a.v.Drives[n-1].Name
-	}
+	p.places = a.v.rememberLocations()
+	p.scroll = a.nav.scroll
 	p.query, p.sort, p.descending = a.query, a.sortBy, a.descending
 	p.top = max(a.nav.offset, a.nav.top)
 	for _, l := range a.parents {
@@ -353,19 +354,18 @@ func (a *app) restoreRows(p location, resume func()) {
 		}
 	}
 	a.nav.top = min(p.top, max(0, len(a.order)-1))
+	a.nav.scroll = p.scroll
 	a.nav.offset = a.windowStart(a.nav.top - 10)
 	a.rows()
 	a.v.ScrollRow = a.nav.top
-	a.refreshPreview()
-	if a.v.Computer {
-		a.v.DrivePicked = 0
-		for i, d := range a.v.Drives {
-			if d.Name == p.drive {
-				a.act(command{Op: "pickDrive", Index: i})
-				break
-			}
-		}
+	a.v.ScrollDIP = a.nav.scroll
+	if a.v.Collection {
+		a.v.restoreLocations(p.places)
+		a.nav.top = min(p.top, max(0, len(a.v.Locations)-1))
+		a.v.ScrollRow = a.nav.top
+		a.selectionSummary()
 	}
+	a.refreshPreview()
 	if p.screen == "gallery" {
 		for pos, id := range a.b.photos {
 			if a.itemKey(id) == p.photo {

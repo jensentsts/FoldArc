@@ -24,6 +24,20 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test -count=1 ./...
+      - name: Validate FileManager1 over an isolated session bus
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          if ! command -v dbus-run-session || ! command -v gdbus || ! /usr/bin/python3 -c "import dbus, gi"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y dbus-daemon libglib2.0-bin python3-dbus python3-gi
+          fi
+          dbus-run-session -- /usr/bin/python3 tools/test_filemanager.py \
+            go test -count=1 -v -run "^TestPortableFileManagerBus$" ./src/foldarc
+      - name: Reveal a temporary file with Finder
+        if: runner.os == 'macOS'
+        timeout-minutes: 2
+        run: FOLDARC_TEST_FINDER=1 go test -count=1 -v -run '^TestPortableFinder$' ./src/foldarc
       - run: go vet ./...
       - run: go build -trimpath -buildvcs=false ./src/foldarc
       - if: runner.os == 'Windows'

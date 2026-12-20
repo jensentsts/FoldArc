@@ -62,7 +62,7 @@ func writableSlice[T any](data, original []T) []T {
 // The output field, tab and title must agree, even after switching
 // languages. The destination is a filename once a draft has one.
 func (a *app) displayTitle(title string) string {
-	if a.v.Screen == "home" || a.v.Computer || a.v.ShelfTop || a.v.Draft && title == "新建压缩包" && a.activeTab() == nil {
+	if a.v.Screen == "home" || a.v.Collection || a.v.ShelfTop || a.v.Draft && title == "新建压缩包" && a.activeTab() == nil {
 		return a.translate(title)
 	}
 	return title
@@ -70,6 +70,8 @@ func (a *app) displayTitle(title string) string {
 
 func (a *app) present() view {
 	v := a.v
+	v.Actions = a.browserCommands()
+	v.RootPreference = a.translate(rootPreference)
 	v.CanStoreFiles = a.cfg.permitsShelf(stationID, "files.import")
 	v.CanRecordPaths = a.cfg.permitsShelf(clipID, "history.paths")
 	v.SendArchive = a.canSendArchive()
@@ -334,6 +336,8 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 全部第三方声明|Third-party notices|サードパーティの声明
 组件、版权与许可原文|Components and full licenses|コンポーネントとライセンス原文
 项目主页|Project page|プロジェクトページ
+返回插件|Back to plugins|プラグインに戻る
+启用插件|Enable plugin|プラグインを有効化
 返回关于页|Back to About|概要に戻る
 无法打开链接|Unable to open link|リンクを開けません
 按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
@@ -456,6 +460,23 @@ PCB 电路板与原理图|PCB layouts and schematics|基板と回路図
 放入|Add|追加
 所有日期|Any date|全期間
 今天|Today|今日
+退出搜索|Exit search|検索を終了
+含子目录|Include subfolders|サブフォルダーを含む
+返回驱动器|Back to drives|ドライブに戻る
+正在搜索|Searching|検索中
+已停止|Stopped|停止しました
+结果已达上限，请缩小范围|Limit reached. Narrow your search.|上限に達しました。条件を絞ってください
+请检查筛选条件|Check your filters|検索条件を確認してください
+项结果|results|件
+已检查|Checked|確認済み
+已跳过|Skipped|スキップ
+停止搜索|Stop|停止
+重新搜索|Search again|再検索
+正则表达式 · 匹配文件名|Regular expression · File name|正規表現 · ファイル名
+请检查搜索表达式|Check the search expression|検索式を確認してください
+搜索  Enter|Search  Enter|検索  Enter
+所在目录|Location|場所
+定位|Locate|表示
 近 7 天|7 days|7 日間
 全部|All|すべて
 文本|Text|テキスト
@@ -648,6 +669,9 @@ Joliet 文件名须在 64 个字符内且不含分号或末尾句点|Joliet name
 仅跟随系统时可用|Only with system defaults|システム設定時のみ
 添加顺序|Added order|追加順
 紧凑行距|Compact rows|行間を狭くする
+新标签页打开「位置」|Open Locations in new tabs|新しいタブで「場所」を開く
+新标签页打开「此电脑」|Open This PC in new tabs|新しいタブで「PC」を開く
+分栏 / 解除分栏|Split or ungroup|分割または分割解除
 隐藏「压缩后」列|Hide packed size|圧縮後のサイズを隠す
 新建压缩包|New archive|新規アーカイブ
 新建文件夹|New folder|新しいフォルダー
@@ -835,6 +859,7 @@ HTML 网页|HTML page|HTML ページ
 删除所选|Delete selection|選択を削除
 复制文件|Copy files|ファイルをコピー
 搜索|Search|検索
+空格组合关键词，双引号匹配短语。示例：报告 ext:pdf,xlsx -草稿 或 *.zip|Combine terms with spaces, quote phrases. Try report ext:pdf,xlsx -draft or *.zip|空白で複数語、引用符でフレーズを検索。例：報告 ext:pdf,xlsx -下書き または *.zip
 预览窗格|Preview pane|プレビュー欄
 取消选择|Deselect|選択解除
 全选搜索结果|Select all matches|検索結果をすべて選択

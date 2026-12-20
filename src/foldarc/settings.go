@@ -37,10 +37,11 @@ type preferences struct {
 	HidePreview                                                             bool        `json:",omitempty"`
 	Theme, Format, Level                                                    int
 	TiledTight                                                              bool `json:",omitempty"`
+	NewTabRoot                                                              bool
 	Compact, HidePacked, Loop, Prefetch, Reveal                             bool
 }
 
-func defaults() preferences { return preferences{Loop: true, Prefetch: true} }
+func defaults() preferences { return preferences{Loop: true, Prefetch: true, NewTabRoot: true} }
 func (p preferences) valid() bool {
 	return p.DeleteMode >= deleteSystem && p.DeleteMode <= deletePermanent && p.Clip.valid() && p.Station.valid() && p.Table.valid() && (p.TempRoot == "" || filepath.IsAbs(string(p.TempRoot))) && p.Language >= 0 && p.Language < 3 && (p.TreeWidth == 0 || p.TreeWidth >= minTree && p.TreeWidth <= maxTree) &&
 		(p.PreviewWidth == 0 || p.PreviewWidth >= minPeek && p.PreviewWidth <= maxPeek) && p.Theme >= 0 && p.Theme < 3 && p.Format >= 0 && p.Format < len(createFormats) && p.Level >= 0 && p.Level < 4 &&
@@ -95,7 +96,7 @@ func (a *app) loadPreferences() {
 		return
 	}
 	p := defaults()
-	if err != nil || json.Unmarshal(buf, &p) != nil || !p.valid() {
+	if err != nil || decodePreferences(buf, &p) != nil || !p.valid() {
 		a.preferenceError("无法读取设置，已使用默认值")
 		return
 	}
@@ -170,6 +171,8 @@ func (a *app) configure(key string, index int) {
 		p.HideTree = !p.HideTree
 	case "preview":
 		p.HidePreview = !p.HidePreview
+	case "newTabRoot":
+		p.NewTabRoot = !p.NewTabRoot
 	case "compact":
 		p.Compact = !p.Compact
 	case "packed":
@@ -234,7 +237,7 @@ func (a *app) configure(key string, index int) {
 		if languageChanged || key == "tree" || key == "reset" {
 			a.treeRows()
 		}
-		if languageChanged && a.v.Computer {
+		if languageChanged && a.v.Collection {
 			a.refreshPreview()
 		}
 		if languageChanged && a.v.Draft {
@@ -263,7 +266,7 @@ func readProviderSettings() (preferences, error) {
 		return preferences{}, err
 	}
 	var p preferences
-	if json.Unmarshal(b, &p) != nil || !p.valid() {
+	if decodePreferences(b, &p) != nil || !p.valid() {
 		return preferences{}, errors.New("设置无效")
 	}
 	return p, nil
@@ -287,4 +290,16 @@ func (p *preferences) preservePlugins() {
 	p.OfficeGraphics, p.EngineeringTools = stored.OfficeGraphics, stored.EngineeringTools
 	p.StationFirst = stored.StationFirst
 	p.Clip, p.Station = stored.Clip, stored.Station
+}
+
+// Retain the old preference when upgrading, with the current key taking precedence.
+func decodePreferences(data []byte, p *preferences) error {
+	var keys struct{ NewTabComputer, NewTabRoot *bool }
+	if err := json.Unmarshal(data, &keys); err != nil {
+		return err
+	}
+	if keys.NewTabRoot == nil && keys.NewTabComputer != nil {
+		p.NewTabRoot = *keys.NewTabComputer
+	}
+	return json.Unmarshal(data, p)
 }

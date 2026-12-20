@@ -68,7 +68,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 	table[1] = syscall.NewCallback(func(uintptr) uintptr { references++; return references })
 	table[2] = syscall.NewCallback(func(uintptr) uintptr { references--; return references })
 	format := dragFormat{id: cfHDROP, aspect: 1, index: -1, medium: tymedHGlobal}
-	var files, over, mayMove bool
+	var files, over, mayMove, peer bool
 	var highlight bounds
 	var shelf int
 	var dest string
@@ -98,7 +98,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 		if !files || m.a.v.Busy || m.a.v.Opening || m.a.v.Dialog != nil {
 			*effect = 0
 		}
-		shelf = 0
+		shelf, peer = 0, false
 		if files && m.trackCaption(x, y) {
 			if highlight != (bounds{}) && m.captionDrag.op == "" {
 				m.hideDrop()
@@ -150,8 +150,11 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 					clip := m.rect(m.find("treeScroll"))
 					next = bounds{clip.l + 4, clip.t + 2, clip.r - 8, clip.b - 2}
 				} else {
-					dest, next = m.listFolderTarget(x, y)
-					if m.sameDragTarget(dest) {
+					dest, next, peer = m.peerDropTarget(x, y)
+					if !peer {
+						dest, next = m.listFolderTarget(x, y)
+					}
+					if (peer && dest == "") || m.sameDragTarget(dest) {
 						next = bounds{}
 						*effect = 0
 					}
@@ -221,6 +224,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 			helper = nil
 		}
 		m.dropTree = over || dest != ""
+		m.dropPeer = peer
 		m.dropShelf = shelf
 		m.dropFolder = dest
 		m.dragConsumed = m.dragOrigin != nil

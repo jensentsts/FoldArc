@@ -17,7 +17,7 @@ import (
 func (m *listMouse) contextAvailable(op string) bool {
 	a := m.a
 	v := &a.v
-	if v.ReadOnly && requiresWrite(op) {
+	if !a.browserCommands().allows(op) || v.ReadOnly && requiresWrite(op) {
 		return false
 	}
 	switch op {
@@ -39,8 +39,6 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "renameRoot":
 		t := a.tab(a.menuTab)
 		return t != nil && !t.locked
-	case "cutFiles", "pinFolder":
-		return !v.Computer
 	case "smart", "test", "extract", "delete", "insert", "insertDir", "replace":
 		return v.HasArchive
 	case "editFile", "chooseEditor":
@@ -54,7 +52,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "toggleLock":
 		return v.TabID != 0 && !v.FixedLock && v.ReadOnly
 	case "deleteLocal", "deleteForever", "toFolder", "moveFolder", "packNow", "packEach":
-		return v.Local && !v.Computer && v.Shelf == 0 && v.Selected > 0 && !v.ReadOnly && !m.expanded
+		return v.Local && v.Shelf == 0 && v.Selected > 0 && !v.ReadOnly && !m.expanded
 	case "undoBin":
 		return len(m.undoBin) > 0 && v.Local && v.Shelf == 0 && !m.expanded
 	case "pasteInto", "paste":
@@ -79,7 +77,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 	case "peek":
 		return v.Selected == 1
 	case "rename":
-		return !v.Computer && v.Selected == 1 && !v.ReadOnly
+		return v.Selected == 1 && !v.ReadOnly
 	case "windowTarget", "copyBranch":
 		return filepath.IsAbs(m.menuPath)
 	}
@@ -202,7 +200,7 @@ func (m *listMouse) fileCommand(op string) {
 			}, nil
 		})
 	case "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
-		if a.b == nil || !a.v.listing() || a.v.Computer {
+		if a.b == nil || !a.v.listing() || a.v.Collection {
 			return
 		}
 		a.setSort(strings.ToLower(op[4:]), true)

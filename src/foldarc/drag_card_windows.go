@@ -55,7 +55,7 @@ func (m *listMouse) makeDragCard(g *gesture) *dragCard {
 				}
 			}
 			if picture == nil && m.assets != nil {
-				picture = m.assets.icons[m.a.iconKey(r)].bitmap
+				picture = m.assets.rowBitmap(m.a, r)
 			}
 			break
 		}

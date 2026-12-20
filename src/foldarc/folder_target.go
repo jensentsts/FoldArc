@@ -31,7 +31,7 @@ func (a *app) managerTarget(id int) string {
 		return ""
 	}
 	p := a.disk.nodes[id]
-	if p == pcPath || p == recyclePath || !filepath.IsAbs(p) {
+	if !describeLocation(p).acceptsFiles() {
 		return ""
 	}
 	for _, n := range a.v.Tree {

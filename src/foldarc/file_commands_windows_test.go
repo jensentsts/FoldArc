@@ -64,7 +64,7 @@ func TestTargetMenus(t *testing.T) {
 		t.Fatal(kind, a.selection)
 	}
 	check(kind, []string{"contextNew", "contextView", "paste", "undoBin", "properties"}, []string{"deleteLocal", "deleteForever", "cutFiles", "rename"})
-	for _, name := range []string{"computerEmptyMenu", "driveMenu", "parentMenu", "binMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "sourcesMenu", "sourceEmptyMenu", "memberMenu", "filesMenu", "batchMenu", "emptyMenu"} {
+	for _, name := range []string{"rootBackgroundMenu", "driveMenu", "parentMenu", "binMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "sourcesMenu", "sourceEmptyMenu", "memberMenu", "filesMenu", "batchMenu", "emptyMenu"} {
 		check(name, nil, []string{"deleteLocal", "deleteForever", "moveFolder"})
 	}
 	check("binMenu", []string{"binProperties", "binOpen", "undoBin", "deletePrefs"}, nil)
@@ -72,7 +72,7 @@ func TestTargetMenus(t *testing.T) {
 }
 
 func TestLocalDeleteGuards(t *testing.T) {
-	for _, p := range []string{`C:\`, `C:\x\..\y`, `\\host\share\`, `\\?\C:\folder`, `\\.\PhysicalDrive0`, `C:\$RECYCLE.BIN\other\item`, pcPath, recyclePath, ".."} {
+	for _, p := range []string{`C:\`, `C:\x\..\y`, `\\host\share\`, `\\?\C:\folder`, `\\.\PhysicalDrive0`, `C:\$RECYCLE.BIN\other\item`, systemRoot().address, recyclePath, ".."} {
 		if removablePath(p) {
 			t.Errorf("unsafe delete path %q", p)
 		}

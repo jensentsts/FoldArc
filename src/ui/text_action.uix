@@ -1,0 +1,4 @@
+ <div class="queryClip"><input id="FIELD_INPUT" v-model="FIELD_MODEL" class="queryInput flex" @submit="FIELD_SUBMIT"/></div>
+ FIELD_EXTRA
+ <div class="searchDivider" hit-transparent="true"/>
+ <div id="FIELD_BUTTON" class="tool fieldAction" @click="FIELD_SUBMIT"><!--@FIELD_ICON--></div>

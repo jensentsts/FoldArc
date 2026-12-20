@@ -31,7 +31,7 @@ type shellDialog struct {
 func (m *listMouse) startShellDialog(files []string, op string) {
 	a := m.a
 	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
-	req.Background = op == "moreShell" && a.v.Local && !a.v.Computer && a.v.Shelf == 0 && len(a.actionSelection()) == 0
+	req.Background = op == "moreShell" && a.v.Local && !a.v.Collection && a.v.Shelf == 0 && len(a.actionSelection()) == 0
 	msg := "无法打开属性"
 	if req.Menu {
 		msg = "无法显示系统菜单"
@@ -41,7 +41,7 @@ func (m *listMouse) startShellDialog(files []string, op string) {
 	// Never let the completion of a slow extension refresh another visit.
 	visit := a.v.Visit
 	dir := ""
-	if a.b != nil && a.b.local && !a.v.Computer && a.b.shelf == nil && !req.Reveal {
+	if a.b != nil && a.b.local && !a.v.Collection && a.b.shelf == nil && !req.Reveal {
 		dir = a.b.file
 	}
 	go func() {

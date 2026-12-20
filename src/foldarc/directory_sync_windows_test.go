@@ -121,7 +121,7 @@ func TestDirectoryChangeCoalescingAndNavigation(t *testing.T) {
 	if old.Err() != context.Canceled || d.result != nil || !d.due.IsZero() {
 		t.Fatal("result escaped old visit")
 	}
-	d.follow(&book{local: true, file: pcPath})
+	d.follow(&book{local: true, file: systemRoot().address})
 	if d.dir != "" {
 		t.Fatal("virtual path must not be watched")
 	}

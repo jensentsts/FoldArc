@@ -152,7 +152,7 @@ func (s shelfStore) ensure() error {
 	return nil
 }
 func (p preferences) shelfAt(path string) (shelfStore, bool) {
-	if path == "" || path == pcPath || !p.hasShelves() {
+	if path == "" || !describeLocation(path).filesystem() || !p.hasShelves() {
 		return shelfStore{}, false
 	}
 	for id := 1; id < p.providerCount(); id++ {

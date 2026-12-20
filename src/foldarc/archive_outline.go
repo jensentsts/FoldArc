@@ -86,6 +86,7 @@ func outlineKind(name string) string {
 func (d *previewData) archiveDirectory(ctx context.Context, r io.ReaderAt, n int64, kind string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	kind = actualContainer(kind, r)
 	budget := int64(32 << 20)
 	if kind == "zip" {
 		budget = 12 << 20

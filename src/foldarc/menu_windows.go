@@ -139,9 +139,9 @@ func (m *listMouse) keyboardMenu() bool {
 	if !m.enabled() || m.typing || m.pathBar.focused {
 		return false
 	}
-	if m.a.v.Computer {
+	if m.a.v.Collection {
 		x, y := m.keyboardAnchor()
-		return m.driveMenuAt(m.a.v.DrivePicked-1, x, y)
+		return m.driveMenuAt(m.a.v.LocationPicked-1, x, y)
 	}
 	clip := m.rect(m.scroll)
 	first := m.firstRect()

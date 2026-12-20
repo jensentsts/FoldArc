@@ -52,22 +52,24 @@ func toolbarSize(width, preview, language int) toolbarMetrics {
 		preview = 300
 	}
 	b := toolbarMetrics{Search: max(165, min(preview-11, width/2)), Volume: 110, Format: 104, Level: 108, SaveLabel: width >= 1000}
-	// Leave both side switches fixed. A single flexible field absorbs the
-	// remaining space after the command group and compression options.
-	// 345 through View, 10 for the spacer, 60 for the separator,
-	// preview and right inset, 24 between fields and 44 for the icon.
-	reserved := 345 + 10 + 60 + 24 + 44 + 7
-	// Editing replaces the inactive cut slot with New, compact on small windows.
+	// Only the creation row participates here. The tree and preview live
+	// entirely in the path bar, whose width depends on the preview panel.
+	const tool = 30 + 5
+	const divider = 1 + 2*4 + 5
+	const view = 47 + 5
+	const saveIcon = 44
+	const gaps = 10 + 4*6 + 7
+	reserved := 2*11 + 4*tool + 2*divider + view + saveIcon + gaps // Add, Paste, Copy, Remove
 	if width >= 1050 {
-		reserved += 51
+		reserved += 86 + 5
 	} else {
-		reserved += 15
+		reserved += 50 + 5
 	}
 	if width >= 1120 {
-		reserved += 35 // Rename next to Copy, when the editor has room.
+		reserved += tool + 44 // Rename and the optional station action.
 	}
-	if width < 960 {
-		reserved -= 35
+	if width >= 960 {
+		reserved += tool // Invert selection
 	}
 	if width < 1070 {
 		b.Volume, b.Format, b.Level = 94, 82, 94

@@ -6,18 +6,33 @@ import (
 	"math"
 )
 
+// Device rows reserve an independent checkbox column. Keep artwork,
+// text and the hit target separate at every zoom.
+const (
+	tileInset   = 2
+	tilePadding = 6
+	tileGap     = 8
+	tileCheck   = 18
+	tileChrome  = 2*(tileInset+tilePadding+tileGap) + tileCheck
+)
+
 type driveLayout struct {
 	Columns, Tile, Icon, Bar, Height int
 }
 
-// Use the same column count for wrapping, scrolling and arrow-key navigation.
+func (g driveLayout) onCheck(x, y float32) bool {
+	return x >= 0 && x <= tileInset+tilePadding+tileCheck+tileGap/4 &&
+		abs32(y-float32(g.Height)/2) <= tileCheck/2+tileGap/2
+}
+
+// Wrapping, scrolling and arrow navigation share these measurements.
 func layoutDrives(width, zoom int) driveLayout {
 	avail := max(1, width-32)
 	icon := min(72, max(36, 48*zoom/100))
-	minTile := 202 + icon
+	minTile := tileChrome + icon + 152
 	cols := max(1, avail/minTile)
 	tile := min(minTile+36, avail/cols)
-	return driveLayout{Columns: cols, Tile: tile, Icon: icon, Bar: max(1, tile-30-icon), Height: max(72, icon+18)}
+	return driveLayout{Columns: cols, Tile: tile, Icon: icon, Bar: max(1, tile-tileChrome-icon), Height: max(72, icon+18)}
 }
 
 type tableGeometry struct {
@@ -80,15 +95,9 @@ func (m *listMouse) sizeTable() {
 	}
 	g := tableGeometry{Width: w, Mode: p.Table.Mode, Zoom: p.Table.scale(), Count: 1}
 	g.Drive = layoutDrives(w, g.Zoom)
-	g.Height = 29
-	if p.Compact {
-		g.Height = 26
-	}
-	if g.Mode == 1 {
-		g.Height = 28
-	}
-	g.Height = max(24, g.Height*g.Zoom/100)
-	if g.Mode >= 2 {
+	if g.Mode < 2 {
+		g.Height, g.Gap = p.listRowMetrics()
+	} else {
 		tile := 112
 		if g.Mode == 3 {
 			tile = 156
@@ -111,13 +120,10 @@ func (m *listMouse) sizeTable() {
 			size = 64
 		}
 		g.IconSize = min(g.Tile-16, g.Height-34, size*g.Zoom/100)
-	}
-	if !p.TiledTight {
-		g.Gap = 4
-		if g.Mode >= 2 {
+		if !p.TiledTight {
 			g.Gap = 6
+			g.Height += g.Gap
 		}
-		g.Height += g.Gap
 	}
 	g.Slots = m.a.columnLayout(w, p)
 	// The header observes the current sort directly. A direction change

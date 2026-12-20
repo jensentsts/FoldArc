@@ -19,7 +19,7 @@ type deleteItem struct {
 // intentionally means "properties of the current folder".
 func (a *app) deleteTargets() []deleteItem {
 	b := a.b
-	if b == nil || !b.local || b.shelf != nil || a.sources != nil || !a.v.listing() || a.v.Settings != 0 || !a.v.Local || a.v.Computer || a.v.Shelf != 0 || a.v.Vacant || a.v.ReadOnly || len(a.selection) == 0 || len(a.selection) > maxTransferItems || !filepath.IsAbs(b.file) {
+	if b == nil || !b.local || b.shelf != nil || a.sources != nil || !a.v.listing() || a.v.Settings != 0 || !a.v.Local || a.v.Collection || a.v.Shelf != 0 || a.v.Vacant || a.v.ReadOnly || len(a.selection) == 0 || len(a.selection) > maxTransferItems || !filepath.IsAbs(b.file) {
 		return nil
 	}
 	if _, ok := a.cfg.shelfAt(b.file); ok {

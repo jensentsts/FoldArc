@@ -106,13 +106,13 @@ func TestArchiveDoesNotExposeDiskPlaces(t *testing.T) {
 	must(t, a.b.add(entry{name: "nested/file.txt"}))
 	a.list()
 	for _, node := range a.present().Tree {
-		if node.ID <= computerNode {
+		if node.ID <= systemRootNode {
 			t.Fatal(node)
 		}
 	}
 }
 func TestVirtualComputerHasNoFileEntries(t *testing.T) {
-	b, e := readDirectory(context.Background(), pcPath)
+	b, e := readDirectory(context.Background(), systemRoot().address)
 	must(t, e)
 	if len(b.items) != 0 || len(b.drives) != len(diskRoots()) {
 		t.Fatal(b.drives)

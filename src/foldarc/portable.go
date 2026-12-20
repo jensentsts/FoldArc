@@ -72,6 +72,13 @@ func launch(p string) error {
 	if runtime.GOOS == "darwin" {
 		opener = "/usr/bin/open"
 	}
+	if opener == "xdg-open" && filepath.IsAbs(p) {
+		if _, err := exec.LookPath("gio"); err == nil {
+			if err := runPortableManager("gio", "open", p); err == nil {
+				return nil
+			}
+		}
+	}
 	cmd := exec.Command(opener, p)
 	if err := cmd.Start(); err != nil {
 		return err
@@ -598,7 +605,9 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.activeTab().hasSecret = c.HasSecret
 	}
 	a.applyDraftOptions(c.Options)
-	if c.Op == "trashLocal" {
+	if c.Op == "revealItems" || c.Op == "openDefault" {
+		a.portableItem(c.Op, c.Index, c.Visit, c.Revision)
+	} else if c.Op == "trashLocal" {
 		// A queued event from the previous folder cannot delete the new selection.
 		if portableTrashEnabled() && !a.v.Busy && a.v.Dialog == nil {
 			if c.Visit == a.v.Visit && c.Revision == a.revision {
@@ -616,7 +625,7 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.sendSelectionTo(a.visibleShelfTarget(c.Index))
 		}
 	} else if c.Op == "managerDrop" {
-		if target := a.managerTarget(c.Index); target != "" && c.Visit == a.v.Visit && a.b != nil && !a.v.Computer && c.End >= 0 && c.End < len(a.b.items) {
+		if target := a.managerTarget(c.Index); target != "" && c.Visit == a.v.Visit && a.b != nil && !a.v.Collection && c.End >= 0 && c.End < len(a.b.items) {
 			var paths []string
 			if a.selection[c.End] {
 				for _, id := range a.order {
@@ -650,11 +659,14 @@ func (s *localSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Set("Content-Type", "application/json")
+	v := a.present()
+	v.markSearchRows(true)
 	_ = json.NewEncoder(w).Encode(struct {
 		Config          preferences
 		View            view
+		Panes           paneView
 		Revision, Frame uint64
-	}{a.cfg, a.present(), a.revision, a.frameID})
+	}{a.cfg, v, a.paneModel(), a.revision, a.frameID})
 }
 func desktop(a *app) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

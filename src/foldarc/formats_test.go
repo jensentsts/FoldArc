@@ -198,3 +198,56 @@ func TestStreamCancelAndCorruption(t *testing.T) {
 		t.Fatal("accepted invalid stream")
 	}
 }
+
+func TestDistributionContainers(t *testing.T) {
+	ctx := context.Background()
+	for ext, base := range map[string]string{"crate": "tar.gz", "gem": "tar", "ova": "tar", "conda": "zip", "wgt": "zip"} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "manifest.txt")
+		must(t, os.WriteFile(file, []byte("test"), 0600))
+		original := filepath.Join(dir, "app."+base)
+		must(t, pack(ctx, []string{file}, original, "fast", nil))
+		dst := filepath.Join(dir, "app."+strings.ToUpper(ext))
+		must(t, os.Rename(original, dst))
+		b, err := openBook(ctx, dst, "")
+		must(t, err)
+		if len(b.items) != 1 || b.items[0].name != "manifest.txt" {
+			t.Fatal(ext, b.items)
+		}
+		must(t, b.unpack(ctx, "", nil, false, nil))
+		b.Close()
+	}
+}
+
+func TestContainerIdentityWinsOverWrongSuffix(t *testing.T) {
+	for _, tc := range []struct{ header, kind string }{
+		{"Rar!\x1a\x07\x00", "rar"},
+		{"Rar!\x1a\x07\x01\x00", "rar"},
+		{"Rar!\x1a\x07", "zip"},
+		{"Rar!\x1a\x07\x02", "zip"},
+		{"7z\xbc\xaf\x27\x1c", "7z"},
+		{"MZ", "zip"},
+	} {
+		if got := actualContainer("zip", strings.NewReader(tc.header)); got != tc.kind {
+			t.Errorf("header %x returned %s", tc.header, got)
+		}
+	}
+	var data bytes.Buffer
+	z := zip.NewWriter(&data)
+	w, e := z.Create("entry.txt")
+	must(t, e)
+	_, e = w.Write([]byte("text"))
+	must(t, e)
+	must(t, z.Close())
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mislabelled.rar")
+	must(t, os.WriteFile(path, data.Bytes(), 0600))
+	var d previewData
+	must(t, d.archiveDirectory(ctx, bytes.NewReader(data.Bytes()), int64(data.Len()), "rar"))
+	b, e := openBook(ctx, path, "")
+	must(t, e)
+	defer b.Close()
+	if b.kind != "zip" || b.formatForUpdate() != "" || len(b.items) != 1 || d.Kind != "archive" {
+		t.Fatal("mismatched archive was misread or writable")
+	}
+}

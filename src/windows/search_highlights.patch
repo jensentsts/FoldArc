@@ -1,0 +1,151 @@
+--- a/src/ui/controls.h
++++ b/src/ui/controls.h
+@@ -31,6 +31,8 @@
+     WidgetPtr TextColor(const D2D1_COLOR_F& c) override { color_ = c; customColor_ = true; return shared_from_this(); }
+     WidgetPtr Align(int a) override { align_ = (DWRITE_TEXT_ALIGNMENT)a; return shared_from_this(); }
+ 
++    // UTF-16 start and length pairs in the original label, independent of text.
++    std::unique_ptr<std::vector<DWRITE_TEXT_RANGE>> highlights;
+     void SetText(const std::wstring& t) { text_ = t; ClearSelection(); ui::RequestLayout(); }
+     const std::wstring& Text() const { return text_; }
+     void SetWrap(bool w) { wrap_ = w; }
+--- a/src/ui/page/page_state.cpp
++++ b/src/ui/page/page_state.cpp
+@@ -810,6 +810,21 @@
+                 for (const auto& it : v.AsArray()) items.push_back(ToWide(it.ToString()));
+             }
+             combo->SetItems(std::move(items));
++        }
++        return;
++    }
++    if (prop == "highlights") {
++        if (auto* lbl = dynamic_cast<LabelWidget*>(w)) {
++            auto& marks = lbl->highlights;
++            if (!v.IsArray() || v.AsArray().empty()) { marks.reset(); return; }
++            if (!marks) marks = std::make_unique<std::vector<DWRITE_TEXT_RANGE>>();
++            marks->clear();
++            const auto& xs = v.AsArray();
++            for (size_t i = 1; i < xs.size() && marks->size() < 128; i += 2) {
++                const double start = xs[i - 1].ToNumber(), len = xs[i].ToNumber();
++                if (start >= 0 && len > 0 && start + len <= 1048576)
++                    marks->push_back({static_cast<UINT32>(start), static_cast<UINT32>(len)});
++            }
+         }
+         return;
+     }
+--- a/src/ui/controls.cpp
++++ b/src/ui/controls.cpp
+@@ -132,7 +132,7 @@
+         r.DrawText(text_, textRect, c, fs, align_, weight, vAlign, true);
+         r.PopClip();
+     } else {
+-        r.DrawText(text_, textRect, c, fs, align_, weight, vAlign, wrap_);
++        r.DrawText(text_, textRect, c, fs, align_, weight, vAlign, wrap_, nullptr, highlights.get());
+     }
+ }
+ 
+--- a/src/ui/renderer.h
++++ b/src/ui/renderer.h
+@@ -199,7 +199,8 @@
+                   DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL,
+                   DWRITE_PARAGRAPH_ALIGNMENT vAlign = DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                   bool wordWrap = false,
+-                  const wchar_t* family = nullptr);
++                  const wchar_t* family = nullptr,
++                  const std::vector<DWRITE_TEXT_RANGE>* highlights = nullptr);
+     float MeasureTextWidth(const std::wstring& text, float fontSize,
+                            const wchar_t* family = nullptr,  /* nullptr = 用 DefaultFontFamily() */
+                            DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL);
+--- a/src/ui/display_list.h
++++ b/src/ui/display_list.h
+@@ -7,6 +7,7 @@
+ #include <cstdint>
+ #include <string>
+ #include <vector>
++#include <memory>
+ 
+ namespace ui {
+ 
+@@ -81,6 +82,7 @@
+     int paragraph_alignment = 0;
+     int weight = 400;
+     bool word_wrap = false;
++    std::shared_ptr<const std::vector<DWRITE_TEXT_RANGE>> highlights;
+ };
+ 
+ struct GradientStopRef {
+--- a/src/ui/renderer.cpp
++++ b/src/ui/renderer.cpp
+@@ -1724,7 +1724,8 @@
+ 
+ void Renderer::DrawText(const std::wstring& text, const D2D1_RECT_F& rect, const D2D1_COLOR_F& color,
+                          float fontSize, DWRITE_TEXT_ALIGNMENT align, DWRITE_FONT_WEIGHT weight,
+-                         DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool wordWrap, const wchar_t* family) {
++                         DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool wordWrap, const wchar_t* family,
++                         const std::vector<DWRITE_TEXT_RANGE>* highlights) {
+     if (auto* recorder = ActiveDisplayListRecorder()) {
+         TextStyle style;
+         style.color = color;
+@@ -1734,6 +1735,8 @@
+         style.paragraph_alignment = static_cast<int>(vAlign);
+         style.weight = static_cast<int>(weight);
+         style.word_wrap = wordWrap;
++        if (highlights && !highlights->empty())
++            style.highlights = std::make_shared<const std::vector<DWRITE_TEXT_RANGE>>(*highlights);
+         recorder->DrawText(text, rect, style);
+         if (!ctx_) return;
+     }
+@@ -1758,8 +1761,33 @@
+         drawLayoutH += kVerticalOverhangPad * 2.0f;
+     }
+ 
++    // Paint behind the actual shaped glyphs, including mixed scripts, DPI
++    // scaling, clipping and bidi runs. Never modify a shared cached layout.
++    auto draw = [&](IDWriteTextLayout* shaped) {
++        if (highlights && !highlights->empty()) {
++            const auto fill = theme::IsDark() ? theme::Rgba(255, 196, 72, .33f)
++                                              : theme::Rgba(255, 202, 59, .58f);
++            PushClip(rect);
++            for (const auto range : *highlights) {
++                if (range.startPosition >= text.size() ||
++                    range.length > text.size() - range.startPosition) continue;
++                DWRITE_HIT_TEST_METRICS hits[32];
++                UINT32 count = 0;
++                if (FAILED(shaped->HitTestTextRange(range.startPosition, range.length,
++                    rect.left, drawTop, hits, 32, &count))) continue;
++                for (UINT32 i = 0; i < count; ++i) {
++                    const auto& h = hits[i];
++                    if (h.isTrimmed || !h.isText || h.width <= 0) continue;
++                    FillRoundedRect({h.left - .6f, h.top, h.left + h.width + .6f,
++                                     h.top + h.height}, 2, 2, fill);
++                }
++            }
++            PopClip();
++        }
++        ctx_->DrawTextLayout({rect.left, drawTop}, shaped, brush.Get());
++    };
+     if (auto* run = textCache_.next(text, fmt.Get(), layoutW, drawLayoutH, align, vAlign, wordWrap)) {
+-        ctx_->DrawTextLayout({rect.left, drawTop}, run, brush.Get());
++        draw(run);
+         return;
+     }
+     ComPtr<IDWriteTextLayout> layout;
+@@ -1782,7 +1810,7 @@
+     }
+ 
+     textCache_.store(layout.Get());
+-    ctx_->DrawTextLayout({rect.left, drawTop}, layout.Get(), brush.Get());
++    draw(layout.Get());
+ }
+ 
+ ComPtr<IDWriteTextLayout> Renderer::CreateTextLayout(const std::wstring& text,
+@@ -3047,7 +3075,8 @@
+                      static_cast<DWRITE_FONT_WEIGHT>(cmd.text_style.weight),
+                      static_cast<DWRITE_PARAGRAPH_ALIGNMENT>(cmd.text_style.paragraph_alignment),
+                      cmd.text_style.word_wrap,
+-                     cmd.text_style.font_family.empty() ? nullptr : cmd.text_style.font_family.c_str());
++                     cmd.text_style.font_family.empty() ? nullptr : cmd.text_style.font_family.c_str(),
++                     cmd.text_style.highlights.get());
+             break;
+         }
+         case DrawCommandType::DrawImage: {

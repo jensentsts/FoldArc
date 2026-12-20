@@ -24,15 +24,23 @@ func (g driveLayout) indexAt(first bounds, x, y float32, n int) int {
 }
 
 func (m *listMouse) driveAt(x, y float32) int {
-	return m.geometry.Drive.indexAt(m.rect(m.find("driveTile")), x, y, len(m.a.v.Drives))
+	return m.geometry.Drive.indexAt(m.rect(m.find("driveTile")), x, y, len(m.a.v.Locations))
 }
 
 func (m *listMouse) driveMenuAt(i int, x, y float32) bool {
-	m.a.act(command{Op: "pickDrive", Index: i})
+	if i >= 0 && i < len(m.a.v.Locations) && m.a.v.Locations[i].Picked && m.a.v.LocationCount > 1 {
+		m.menuPath = m.a.v.locationPaths()
+		return m.popup("locationGroupMenu", x, y)
+	}
+	m.a.act(command{Op: "pickLocation", Index: i})
+	if i >= 0 && i < len(m.a.v.Locations) && m.a.v.Locations[i].Virtual {
+		m.menuPath = m.a.v.Locations[i].Name
+		return m.popup("locationMenu", x, y)
+	}
 	m.menuPath = m.a.v.pickedVolume()
 	if m.menuPath == "" {
-		m.menuPath = pcPath
-		return m.popup("computerEmptyMenu", x, y)
+		m.menuPath = systemRoot().address
+		return m.popup("rootBackgroundMenu", x, y)
 	}
 	return m.popup("driveMenu", x, y)
 }
@@ -61,9 +69,9 @@ func (m *listMouse) treeMenuFor(n *nodeView) string {
 			return "savedRootMenu"
 		}
 		return "rootMenu"
-	case a.v.Local && n.ID == computerNode:
-		m.menuPath = pcPath
-		return "computerMenu"
+	case a.v.Local && n.ID == systemRootNode:
+		m.menuPath = systemRoot().address
+		return "rootLocationMenu"
 	case a.v.Local && a.disk.nodes[n.ID] != "":
 		m.menuPath = a.disk.nodes[n.ID]
 		if m.menuPath == recyclePath {
@@ -162,10 +170,10 @@ func (m *listMouse) keyboardAnchor() (float32, float32) {
 	if m.expanded {
 		return 52, 78
 	}
-	if m.a.v.Computer {
+	if m.a.v.Collection {
 		r := m.rect(m.find("driveScroll"))
 		g := m.geometry.Drive
-		if i := m.a.v.DrivePicked - 1; i >= 0 && g.Columns > 0 {
+		if i := m.a.v.LocationPicked - 1; i >= 0 && g.Columns > 0 {
 			b := m.rect(m.find("driveTile"))
 			return b.l + float32(i%g.Columns*g.Tile) + 54, min(r.b-8, max(r.t+8, b.t+float32(i/g.Columns*g.Height)+36))
 		}
@@ -193,11 +201,14 @@ func (a *app) shellPaths() []string {
 	if a.b == nil || a.v.Vacant {
 		return nil
 	}
-	if a.v.Computer {
+	if a.v.Collection {
 		if v := a.v.pickedVolume(); v != "" {
+			if strings.HasPrefix(v, "::{") || a.v.LocationCount > 1 {
+				return nil
+			}
 			return []string{v}
 		}
-		return []string{pcPath}
+		return []string{systemRoot().address}
 	}
 	if !a.b.local && a.sources == nil {
 		return nil
@@ -277,13 +288,15 @@ func (m *listMouse) locationAction(op string) {
 			a.archiveProperties(map[int]bool{id: true})
 		}
 	case "pinTarget":
-		if p != "" && p != pcPath {
+		if p != "" && p != systemRoot().address {
 			a.pinFolder(p)
 			a.treeRows()
 			a.status("已加入文件工作台", false)
 		}
 	case "openTarget":
-		if p != "" {
+		if strings.HasPrefix(p, "::{") {
+			err = openLocation(p)
+		} else if p != "" {
 			a.explore(p, "", "dir")
 		}
 	case "showTarget":
@@ -291,7 +304,7 @@ func (m *listMouse) locationAction(op string) {
 			m.startShellDialog([]string{p}, "reveal")
 		}
 	case "systemFolder":
-		if a.b != nil && a.b.local && !a.v.Computer && len(a.actionSelection()) > 0 {
+		if a.b != nil && a.b.local && !a.v.Collection && len(a.actionSelection()) > 0 {
 			if items := a.shellPaths(); len(items) > 0 {
 				m.startShellDialog(items, "reveal")
 				return
@@ -322,7 +335,7 @@ func (m *listMouse) locationAction(op string) {
 			} else {
 				a.status("请选择文件或文件夹", true)
 			}
-		case files[0] == pcPath:
+		case files[0] == systemRoot().address:
 			err = launch("ms-settings:about")
 		default:
 			m.startShellDialog(files, op)

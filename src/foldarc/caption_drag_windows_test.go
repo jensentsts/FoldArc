@@ -74,7 +74,7 @@ func TestCaptionDragDestination(t *testing.T) {
 	reject(&view{Screen: "list", Local: true, FolderID: 1}, b)
 	reject(&view{Screen: "list", Local: true, Opening: true}, b)
 	reject(local, nil)
-	for _, p := range []string{"", pcPath, recyclePath} {
+	for _, p := range []string{"", systemRoot().address, recyclePath} {
 		reject(local, &book{file: p, local: true})
 	}
 	if dest, ok := d.destination(local, b); !ok || dest != dir {

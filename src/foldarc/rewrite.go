@@ -34,7 +34,7 @@ func (b *book) formatForUpdate() string {
 	if b == nil || b.nested || b.kind == "folder" || b.encrypted || b.parts != nil {
 		return ""
 	}
-	if b.kind == "zip" || b.kind == "cbz" {
+	if (b.kind == "zip" || b.kind == "cbz") && archiveKinds[formatOf(b.file)] == "zip" {
 		return "zip"
 	}
 	k := archiveKinds[b.kind]

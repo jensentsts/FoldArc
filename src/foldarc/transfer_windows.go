@@ -91,7 +91,7 @@ func watchDrag(ctx context.Context, cancel context.CancelCauseFunc) {
 func (a *app) movableDrag() bool {
 	b := a.b
 	return b != nil && b.kind == "folder" && b.local && b.shelf == nil &&
-		a.sources == nil && !a.v.Computer && !a.temporaryInput(b.file)
+		a.sources == nil && !a.v.Collection && !a.temporaryInput(b.file)
 }
 
 // Keep hit testing independent of selection changes during Shell navigation.
@@ -119,7 +119,7 @@ func (a *app) dragSource() *dragSource {
 // the same bounded, cancellable preparation as clipboard transfers.
 func (m *listMouse) prepareFileDrag(id int) {
 	a, origin := m.a, m.a.b
-	if origin == nil || a.v.Computer || m.pendingDrag != nil || m.dragOrigin != nil {
+	if origin == nil || a.v.Collection || m.pendingDrag != nil || m.dragOrigin != nil {
 		return
 	}
 	card := m.makeDragCard(&gesture{id: id})
@@ -176,7 +176,7 @@ func (m *listMouse) prepareFileDrag(id int) {
 func (a *app) transfer(op string, send func(*transferBatch, os.FileInfo)) {
 	drag := op == "dragFiles"
 	cut := op == "cutFiles"
-	if cut && (!a.v.listing() || !a.v.Local || a.v.Computer || a.b == nil || !a.b.local) {
+	if cut && (!a.v.listing() || !a.v.Local || a.v.Collection || a.b == nil || !a.b.local) {
 		return
 	}
 	if a.v.Busy || a.b == nil || (!a.v.listing() && (drag || a.v.Screen != "gallery")) {

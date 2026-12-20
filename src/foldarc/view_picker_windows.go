@@ -256,7 +256,7 @@ func (m *listMouse) toggleViewPicker(area bounds, c command, dark bool) {
 		if m.a.v.ReadOnly {
 			height = 86
 		}
-		p.rootFirst = (m.treeFocused && !m.a.cfg.HideTree && !m.expanded) || m.a.v.Computer || m.a.v.ReadOnly
+		p.rootFirst = (m.treeFocused && !m.a.cfg.HideTree && !m.expanded) || m.a.v.Collection || m.a.v.ReadOnly
 		m.setField("newRootFirst", p.rootFirst)
 		p.focus = 1 // Enter defaults to the action for the focused pane.
 	}
