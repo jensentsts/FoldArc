@@ -62,7 +62,13 @@ func runManagerContext(ctx context.Context, name string, args ...string) error {
 			return nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	// LaunchServices can take several seconds to start Finder after login.
+	// Still wait for open's exit status so a failed reveal is reported.
+	timeout := 2 * time.Second
+	if name == "/usr/bin/open" {
+		timeout = 15 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	err := exec.CommandContext(ctx, name, args...).Run()
 	if ctx.Err() != nil {
