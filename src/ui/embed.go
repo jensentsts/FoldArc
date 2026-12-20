@@ -8,6 +8,17 @@ import (
 	"strings"
 )
 
+//go:embed icons.json
+var icons []byte
+
+func Icons() (map[string]string, map[string]string) {
+	var data struct{ Paths, Colors map[string]string }
+	if err := json.Unmarshal(icons, &data); err != nil {
+		panic(err)
+	}
+	return data.Paths, data.Colors
+}
+
 //go:embed main.uix
 var desktop string
 

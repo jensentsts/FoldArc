@@ -14,9 +14,13 @@ python3 - <<'PY'
 from pathlib import Path
 import subprocess, zipfile
 subprocess.run(["./foldarc", str(Path("sample").resolve())], check=True, timeout=25)
-for image in ["desktop", "menu", "multi-menu", "split", "packed"]:
+for image in ["desktop", "menu", "multi-menu", "split", "packed", "dark", "home", "home-dark"]:
     assert Path(image+".png").stat().st_size > 0
 with zipfile.ZipFile("sample/example.zip") as z:
     assert z.namelist() == ["example.txt"]
+    assert z.read("example.txt") == Path("sample/example.txt").read_bytes()
+with zipfile.ZipFile("edited.zip") as z:
+    assert sorted(z.namelist()) == ["additional.txt", "example.txt"]
+    assert z.read("additional.txt") == b"extra"
     assert z.read("example.txt") == Path("sample/example.txt").read_bytes()
 PY

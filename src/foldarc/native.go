@@ -39,10 +39,10 @@ func desktop(a *app) error {
 }
 
 type widgetAction struct {
-	Op, Value, Password string
-	Paths               []string
-	ID                  int
-	Multi, Range        bool
+	Op, Value, Password, Level string
+	Paths                      []string
+	ID                         int
+	Multi, Range               bool
 }
 
 func (a *app) widgetSession(in io.Reader, out io.Writer) error {
@@ -116,7 +116,7 @@ func (a *app) widgetAction(q widgetAction) {
 		if strings.HasPrefix(q.Op, "pack") {
 			a.quickPack(q.Op, paths)
 		} else if len(paths) == 1 && nestedArchive(paths[0]) {
-			action := map[string]string{"archiveSmart": "smart", "archiveExtract": "extract", "archiveTest": "test"}[q.Op]
+			action := map[string]string{"archiveSmart": "smart", "archiveExtract": "quick", "archiveTest": "test"}[q.Op]
 			a.openInput(&archiveInput{file: paths[0], member: -1, action: action}, "")
 		}
 		return
@@ -169,15 +169,30 @@ func (a *app) widgetAction(q widgetAction) {
 			a.act(command{Op: "new"})
 		}
 		if len(q.Paths) > 0 {
-			a.stage(q.Paths)
+			a.addInputs(q.Paths)
 		}
 		return
 	case "save":
-		if a.sources != nil && a.v.Options != nil && filepath.IsAbs(q.Value) {
-			a.sources.draft.options.Destination = q.Value
-			a.v.Options.Destination = q.Value
-			c.Format = formatOf(q.Value)
+		if a.v.Options == nil || !filepath.IsAbs(q.Value) {
+			return
+		}
+		switch q.Level {
+		case "fast", "max", "store":
+			c.Mode = q.Level
+		default:
 			c.Mode = "normal"
+		}
+		a.v.Options.Destination = q.Value
+		c.Format = formatOf(q.Value)
+	case "lock":
+		c.Op = "toggleLock"
+	case "archiveRemove":
+		if a.v.ReadOnly || (!a.v.HasArchive && !a.v.Draft) {
+			return
+		}
+		c.Op = "delete"
+		if a.v.Draft {
+			c.Op = "removeSources"
 		}
 	case "extract":
 		if !filepath.IsAbs(q.Value) {
@@ -188,7 +203,7 @@ func (a *app) widgetAction(q widgetAction) {
 		if q.Value != "reveal" && q.Value != "revealPack" && q.Value != "revealInApp" {
 			return
 		}
-	case "address", "up", "home", "search", "sort", "all", "none", "invert", "test", "smart", "lock", "paneNew", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
+	case "address", "up", "home", "search", "sort", "all", "none", "invert", "test", "smart", "paneNew", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
 	default:
 		return
 	}
@@ -247,7 +262,7 @@ func (a *app) widgetFrame() map[string]any {
 		text.WriteString(strings.TrimSpace(line.Text+"  "+line.Right+"  "+line.Third) + "\n")
 	}
 	state := map[string]any{
-		"paths": a.widgetFiles(), "packedFiles": a.publishedFiles(), "locked": v.ReadOnly, "home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
+		"paths": a.widgetFiles(), "packedFiles": a.publishedFiles(), "locked": v.ReadOnly, "fixedLock": v.FixedLock, "home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
 		"busy": v.Busy || v.Opening, "progress": v.Progress, "hasDirty": v.HasUnsaved, "dialog": v.Dialog, "rows": rows, "selected": v.Selected, "page": a.page, "pages": v.Pages,
 		"localFolder": a.managerVisible() && !v.Collection, "archive": v.HasArchive, "draft": v.Draft, "locationGrid": v.Collection,
 		"previewTitle": v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {

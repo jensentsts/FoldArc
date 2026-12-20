@@ -98,7 +98,7 @@ var menuActions = map[string]menuAction{
 	"cutFiles":      {"cutFiles", "剪切", "cut", "Ctrl+X"},
 	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},
 	"chooseLocal":   {"chooseLocal", "选择其他应用…", "app", ""},
-	"openLocal":     {"enter", "打开", "folder", "Enter"},
+	"openLocal":     {"enter", "打开文件夹", "folder", "Enter"},
 	"packSelection": {"packSelection", "压缩所选…", "box", ""},
 	"showTarget":    {"showTarget", "在文件资源管理器中显示", "explorer", ""},
 	"revealItems":   {"systemFolder", "在文件资源管理器中显示", "explorer", ""},
@@ -518,7 +518,7 @@ func nativeMenus() string {
 			conditional = ` v-if="menuEnabled.enter"`
 		case "toggleLock":
 			conditional = ` v-if="v.TabID&&v.ReadOnly&&!v.FixedLock"`
-		case "paste", "pasteInto", "none", "peek", "rename":
+		case "none", "peek", "rename":
 			conditional = ` v-if="menuEnabled.` + n.Op + `"`
 		case "replace", "delete", "removeSources", "pickSources", "contextNew":
 			conditional = ` v-if="!v.ReadOnly"`

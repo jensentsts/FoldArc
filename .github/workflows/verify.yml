@@ -50,7 +50,7 @@ jobs:
             bash tools/setup-qt-macos.sh
           else
             sudo apt-get update -qq
-            sudo apt-get install -y qt6-base-dev
+            sudo apt-get install -y qt6-base-dev qt6-svg-dev fonts-noto-cjk
           fi
       - name: Native window and selection smoke test
         if: runner.os != 'Windows'

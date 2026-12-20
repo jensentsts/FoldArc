@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/foldarc">
+        <file alias="icons.json">../ui/icons.json</file>
+        <file alias="mark.png">../ui/assets/foldarc.png</file>
+        <file alias="caption.png">../ui/assets/caption.png</file>
+        <file alias="desktop.qss">desktop.qss</file>
+    </qresource>
+</RCC>
