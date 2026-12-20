@@ -1,4 +1,5 @@
 #pragma once
+#include "layout.h"
 #include <QSvgRenderer>
 #include <QtWidgets>
 
@@ -33,6 +34,7 @@ inline void setTheme(bool dark) {
     night = dark;
     icons.clear();
     QString css = QString::fromUtf8(resource("desktop.qss"));
+    css.replace("@rowHeight", QString::number(layout::row - 2));
     for (auto token : colors) {
         const auto hex = dark ? token.dark : token.light;
         palette[token.name] = QColor(hex);
@@ -108,13 +110,121 @@ inline QToolButton *tool(QWidget *owner, QAction *action, int w, int h, int icon
     return b;
 }
 
+// Segments are derived from the address that the session actually opened.
+class Breadcrumbs final : public QWidget {
+    struct Part {
+        QString label, path;
+        QRect bounds;
+    };
+    QVector<Part> parts;
+    QString current;
+    QLineEdit *edit;
+    int first = 0;
+    void mousePressEvent(QMouseEvent *e) override {
+        if (e->button() != Qt::LeftButton)
+            return;
+        for (int i = first; i < parts.size(); ++i)
+            if (parts[i].bounds.contains(e->pos())) {
+                if (i + 1 == parts.size())
+                    break;
+                edit->setText(parts[i].path);
+                emit edit->returnPressed();
+                return;
+            }
+        if (first && e->position().x() < 54) {
+            QMenu menu;
+            for (int i = first - 1; i >= 0; --i) {
+                const auto dest = parts[i].path;
+                menu.addAction(glyph("folder"), dest, this, [this, dest] {
+                    edit->setText(dest);
+                    emit edit->returnPressed();
+                });
+            }
+            menu.exec(mapToGlobal(QPoint(0, height())));
+            return;
+        }
+        edit->setVisible(true);
+        edit->setFocus();
+        edit->selectAll();
+    }
+    void mouseMoveEvent(QMouseEvent *) override { update(); }
+    void leaveEvent(QEvent *) override { update(); }
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        const auto cursor = mapFromGlobal(QCursor::pos());
+        int available = width() - 28;
+        first = parts.size();
+        while (first > 0) {
+            int w = fontMetrics().horizontalAdvance(parts[first - 1].label) + 30;
+            if (first < parts.size() && available < w + (first > 1 ? 32 : 0))
+                break;
+            --first;
+            available -= w;
+        }
+        glyph(parts.size() == 1 ? "volumeArt" : "folder").paint(&painter, 4, (height() - 16) / 2, 16, 16);
+        int left = 25;
+        if (first) {
+            glyph("more").paint(&painter, 26, (height() - 16) / 2, 16, 16);
+            left += 26;
+        }
+        for (int i = first; i < parts.size(); ++i) {
+            if (i > first || first) {
+                glyph("right").paint(&painter, left, (height() - 12) / 2, 12, 12);
+                left += 16;
+            }
+            auto &part = parts[i];
+            auto fm = fontMetrics();
+            part.bounds = QRect(left, 3, qMax(0, qMin(width() - left, fm.horizontalAdvance(part.label) + 12)),
+                                height() - 6);
+            if (underMouse() && part.bounds.contains(cursor)) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(foldarc::palette["hover"]);
+                painter.drawRoundedRect(part.bounds, 4, 4);
+            }
+            painter.setPen(foldarc::palette[i + 1 == parts.size() ? "chosen" : "secondary"]);
+            painter.drawText(part.bounds, Qt::AlignCenter,
+                             fm.elidedText(part.label, Qt::ElideMiddle, qMax(0, part.bounds.width() - 10)));
+            left += part.bounds.width() + 2;
+        }
+    }
+
+  public:
+    explicit Breadcrumbs(QLineEdit *editor) : edit(editor) { setMouseTracking(true); }
+    void setLocation(QString path) {
+        if (current == path)
+            return;
+        current = path;
+        parts.clear();
+        if (path.isEmpty())
+            return;
+        parts.append({"/", "/", {}});
+        QString dest;
+        for (auto &label : path.split('/', Qt::SkipEmptyParts)) {
+            dest += "/" + label;
+            parts.append({label, dest, {}});
+        }
+        setToolTip(path);
+        update();
+    }
+    bool available() const { return !parts.isEmpty(); }
+};
 // A single field owns its border, edit focus, separator and trailing action.
 class Field final : public QFrame {
     QLineEdit *edit;
     QAction *trailing;
     bool location;
+    Breadcrumbs *crumbs = nullptr;
+    QString original;
+    void switchMode(bool focus) {
+        if (!crumbs)
+            return;
+        auto show = !focus && crumbs->available();
+        crumbs->setVisible(show);
+        edit->setVisible(!show);
+    }
     void sync() {
         bool focus = edit->hasFocus();
+        switchMode(focus);
         setProperty("focus", focus);
         style()->unpolish(this);
         style()->polish(this);
@@ -132,10 +242,14 @@ class Field final : public QFrame {
         auto *layout = new QHBoxLayout(this);
         layout->setContentsMargins(7, 1, 3, 1);
         layout->setSpacing(3);
-        setFixedHeight(35);
+        setFixedHeight(layout::field);
         setMinimumWidth(126);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         edit->setMinimumWidth(44);
+        if (location) {
+            crumbs = new Breadcrumbs(edit);
+            layout->addWidget(crumbs, 1);
+        }
         layout->addWidget(edit, 1);
         edit->installEventFilter(this);
         auto *line = new QFrame(this);
@@ -154,7 +268,27 @@ class Field final : public QFrame {
         });
         sync();
     }
+    void setAddress(QString text, QString directory) {
+        original = text;
+        if (!edit->hasFocus())
+            edit->setText(text);
+        crumbs->setLocation(directory);
+        switchMode(edit->hasFocus());
+    }
+    void beginEditing() {
+        edit->setVisible(true);
+        edit->setFocus();
+        edit->selectAll();
+    }
     bool eventFilter(QObject *o, QEvent *e) override {
+        if (o == edit && location && e->type() == QEvent::KeyPress &&
+            static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
+            edit->setText(original);
+            edit->clearFocus();
+            return true;
+        }
+        if (o == edit && location && e->type() == QEvent::FocusOut)
+            edit->setText(original);
         if (o == edit && (e->type() == QEvent::FocusIn || e->type() == QEvent::FocusOut))
             sync();
         return QFrame::eventFilter(o, e);
@@ -165,7 +299,7 @@ class DesktopStyle final : public QProxyStyle {
     int pixelMetric(PixelMetric metric, const QStyleOption *opt = nullptr,
                     const QWidget *widget = nullptr) const override {
         if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight)
-            return 17;
+            return layout::check;
         if (metric == PM_ToolBarItemMargin || metric == PM_ToolBarFrameWidth)
             return 0;
         return QProxyStyle::pixelMetric(metric, opt, widget);

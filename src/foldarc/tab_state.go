@@ -1,5 +1,3 @@
-//go:build !portable
-
 package main
 
 import (
@@ -7,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -75,7 +74,7 @@ func (d tabPage) location() (location, bool) {
 		p.file = systemRoot().address
 	case "folder":
 		path := filepath.FromSlash(d.Path)
-		if !filepath.IsAbs(path) || strings.Contains(path[len(filepath.VolumeName(path)):], ":") || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, `\\.\`) || strings.HasPrefix(path, `\\?\`) {
+		if !filepath.IsAbs(path) || runtime.GOOS == "windows" && strings.Contains(path[len(filepath.VolumeName(path)):], ":") || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, `\\.\`) || strings.HasPrefix(path, `\\?\`) {
 			return location{}, false
 		}
 		p.file = filepath.Clean(path)
@@ -84,7 +83,7 @@ func (d tabPage) location() (location, bool) {
 	}
 	names := make(map[string]bool, len(d.Selected))
 	for _, key := range d.Selected {
-		if key == "" || strings.ContainsRune(key, 0) || names[key] || d.Kind == "folder" && (key == "." || key == ".." || strings.ContainsAny(key, `\/:`)) {
+		if key == "" || strings.ContainsRune(key, 0) || names[key] || d.Kind == "folder" && (key == "." || key == ".." || strings.Contains(key, "/") || runtime.GOOS == "windows" && strings.ContainsAny(key, "\\:")) {
 			return location{}, false
 		}
 		names[key] = true

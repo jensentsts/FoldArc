@@ -40,6 +40,7 @@ func desktop(a *app) error {
 
 type widgetAction struct {
 	Op, Value, Password, Level string
+	Scroll                     float64
 	Paths                      []string
 	ID                         int
 	Multi, Range               bool
@@ -57,8 +58,20 @@ func (a *app) widgetSession(in io.Reader, out io.Writer) error {
 		}
 		a.drain()
 		a.pluginTick()
-		a.widgetAction(req)
-		if err := enc.Encode(a.widgetFrame()); err != nil {
+		var wire string
+		if req.Op == "tabExport" {
+			if t, ok := a.tabSnapshot(req.ID); ok && !a.v.Busy {
+				t.at.scroll = req.Scroll
+				wire = encodeTab(t)
+			}
+		} else {
+			a.widgetAction(req)
+		}
+		state := a.widgetFrame()
+		if req.Op == "tabExport" {
+			state["wire"] = wire
+		}
+		if err := enc.Encode(state); err != nil {
 			return err
 		}
 	}
@@ -95,6 +108,34 @@ func (a *app) widgetAction(q widgetAction) {
 		c.Op = "refreshDir"
 	case "back", "forward":
 		c.Op += "Dir"
+	case "tabImport":
+		state, ok := decodeTab(q.Value)
+		if !ok || len(q.Value) > 4*maxTabUnits {
+			a.status("标签数据无效", true)
+			return
+		}
+		done := func() {
+			if !a.importTabState(state) {
+				a.status("无法恢复标签", true)
+			}
+		}
+		if a.v.Screen == "home" && a.b == nil {
+			a.exploreThen(state.at.file, "", "pane", done)
+		} else {
+			a.changePane(command{Op: "paneImport", Text: state.at.file}, done)
+		}
+		return
+	case "tabWindow":
+		if exe, e := os.Executable(); e == nil && len(q.Value) < 128 {
+			cmd := exec.Command(exe)
+			cmd.Env = append(os.Environ(), "FOLDARC_TAB_JOIN="+q.Value)
+			if e = cmd.Start(); e != nil {
+				a.status(e.Error(), true)
+			} else {
+				go cmd.Wait()
+			}
+		}
+		return
 	case "window":
 		if !filepath.IsAbs(q.Value) {
 			return
@@ -203,7 +244,7 @@ func (a *app) widgetAction(q widgetAction) {
 		if q.Value != "reveal" && q.Value != "revealPack" && q.Value != "revealInApp" {
 			return
 		}
-	case "address", "up", "home", "search", "sort", "all", "none", "invert", "test", "smart", "paneNew", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
+	case "jumpPreview", "address", "up", "home", "search", "sort", "all", "none", "invert", "test", "smart", "paneNew", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
 	default:
 		return
 	}
@@ -270,10 +311,13 @@ func (a *app) widgetFrame() map[string]any {
 		}
 	}
 	state := map[string]any{
+		"sort": a.sortBy, "desc": a.descending, "canUp": v.CanUp, "canBack": v.CanBack, "canForward": v.CanForward,
 		"paths": a.widgetFiles(), "packedFiles": a.publishedFiles(), "locked": v.ReadOnly, "fixedLock": v.FixedLock, "home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
 		"busy": v.Busy || v.Opening, "progress": v.Progress, "hasDirty": v.HasUnsaved, "dialog": v.Dialog, "rows": rows, "selected": v.Selected, "page": a.page, "pages": v.Pages,
 		"localFolder": a.managerVisible() && !v.Collection, "archive": v.HasArchive, "draft": v.Draft, "locationGrid": v.Collection,
-		"previewPending": v.Preview.Kind == "loading" && a.peek.stop != nil && a.peek.data == nil,
+		"previewPage": v.Preview.Page, "previewPages": v.Preview.Pages, "sheet": v.Preview.SheetName,
+		"note":           v.Preview.Note,
+		"previewPending": v.Preview.Turning || v.Preview.Kind == "loading" && a.peek.stop != nil && a.peek.data == nil,
 		"pairs":          pairs,
 		"previewTitle":   v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {
 			paneView
@@ -288,6 +332,9 @@ func (a *app) widgetFrame() map[string]any {
 		state["error"] = v.Status
 	}
 	if d := a.peek.data; d != nil && d.frame != nil {
+		state["reading"] = d.readingText
+		state["prevSheet"] = d.adjacentSheet(false)
+		state["nextSheet"] = d.adjacentSheet(true)
 		var b bytes.Buffer
 		if d.frame.png(&b) == nil {
 			state["image"] = b.Bytes()

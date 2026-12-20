@@ -24,3 +24,18 @@ with zipfile.ZipFile("edited.zip") as z:
     assert z.read("additional.txt") == b"extra"
     assert z.read("example.txt") == Path("sample/example.txt").read_bytes()
 PY
+
+# Window-manager controls are outside QWidget::grab(). Exercise real decorations separately.
+if [[ "$(uname)" == Darwin ]]; then
+  QT_QPA_PLATFORM=cocoa FOLDARC_VERIFY_FRAME=1 ./foldarc "$PWD/sample"
+elif command -v openbox >/dev/null && command -v xvfb-run >/dev/null; then
+  QT_QPA_PLATFORM=xcb FOLDARC_VERIFY_FRAME=1 xvfb-run -a -s "-screen 0 1440x900x24" bash -ec '
+    openbox --sm-disable >/dev/null 2>&1 &
+    wm=$!
+    sleep 1
+    ./foldarc "$PWD/sample"
+    kill "$wm" || true'
+elif [[ -n "${CI:-}" ]]; then
+  echo 'Missing window manager for decoration test' >&2
+  exit 1
+fi

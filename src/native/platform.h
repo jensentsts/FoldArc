@@ -3,6 +3,9 @@
 #include <QtWidgets>
 
 namespace platform {
+#ifdef FOLDARC_UI_TEST
+bool verifyDecoration(QWidget &window);
+#endif
 void addFileActions(QMenu &menu, const QStringList &files, QWidget *window);
 void putFiles(const QStringList &files, bool cut);
 QString shareLabel(const QStringList &files);

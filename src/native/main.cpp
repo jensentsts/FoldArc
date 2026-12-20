@@ -14,7 +14,8 @@ using foldarc::glyph;
 #include <system_error>
 
 namespace {
-constexpr int ActionWidth = 52, ActionHeight = 38;
+namespace metrics = foldarc::layout;
+constexpr int ActionWidth = metrics::menuWidth, ActionHeight = metrics::menuHeight;
 QStringList strings(const QJsonValue &value) {
     QStringList result;
     for (auto item : value.toArray())
@@ -92,7 +93,9 @@ static QString droppedFolder(const QMimeData *data) {
 class FolderTabs final : public QTabBar {
   public:
     std::function<void(QString)> openFolder;
-    QSize tabSizeHint(int) const override { return {qBound(62, width() / qMax(1, count()), 196), 36}; }
+    QSize tabSizeHint(int) const override {
+        return {qBound(62, width() / qMax(1, count()), metrics::tabWidth), metrics::caption};
+    }
     QSize minimumTabSizeHint(int i) const override { return tabSizeHint(i); }
     void insertPage() {
         int i = addTab("");
@@ -161,7 +164,7 @@ class FolderTabs final : public QTabBar {
         setAcceptDrops(true);
         setMouseTracking(true);
         setIconSize({16, 16});
-        setFixedHeight(36);
+        setFixedHeight(metrics::caption);
         setExpanding(false);
         setElideMode(Qt::ElideMiddle);
         setMovable(true);
@@ -184,12 +187,51 @@ class FolderTabs final : public QTabBar {
     }
 };
 
+class ListHeader final : public QHeaderView {
+    QRect checkbox() const {
+        return {sectionViewportPosition(0) + 8, (height() - metrics::check) / 2, metrics::check,
+                metrics::check};
+    }
+    void paintSection(QPainter *p, const QRect &bounds, int section) const override {
+        p->save();
+        QHeaderView::paintSection(p, bounds, section);
+        p->restore();
+        if (section != 0)
+            return;
+        auto rect = checkbox();
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setPen(QPen(foldarc::palette["secondary"], 1));
+        p->setBrush(state == Qt::Unchecked ? QColor(Qt::transparent) : QColor("#2864d1"));
+        p->drawRoundedRect(rect.adjusted(1, 1, -1, -1), 4, 4);
+        if (state == Qt::Checked)
+            glyph("check", "white").paint(p, rect.adjusted(3, 3, -3, -3));
+        if (state == Qt::PartiallyChecked) {
+            p->setPen(QPen(Qt::white, 2));
+            p->drawLine(rect.center() - QPoint(4, 0), rect.center() + QPoint(4, 0));
+        }
+        p->restore();
+    }
+    void mousePressEvent(QMouseEvent *e) override {
+        if (e->button() == Qt::LeftButton && checkbox().adjusted(-5, -5, 5, 5).contains(e->pos())) {
+            if (toggle)
+                toggle(state != Qt::Checked);
+            return;
+        }
+        QHeaderView::mousePressEvent(e);
+    }
+
+  public:
+    Qt::CheckState state = Qt::Unchecked;
+    std::function<void(bool)> toggle;
+    ListHeader() : QHeaderView(Qt::Horizontal) {}
+};
 class Listing final : public QTreeWidget {
   public:
     std::function<void(Frame, bool)> pick;
     void mousePressEvent(QMouseEvent *e) override {
         auto *item = itemAt(e->pos());
-        if (item && e->button() == Qt::LeftButton) {
+        if (item && !parentRow(row(item)) && e->button() == Qt::LeftButton) {
             QStyleOptionViewItem option;
             initViewItemOption(&option);
             option.rect = visualItemRect(item);
@@ -205,25 +247,33 @@ class Listing final : public QTreeWidget {
     }
     void keyPressEvent(QKeyEvent *e) override {
         if (e->key() == Qt::Key_Space && currentItem()) {
-            pick(row(currentItem()), true);
+            if (!parentRow(row(currentItem())))
+                pick(row(currentItem()), true);
             return;
         }
         QTreeWidget::keyPressEvent(e);
     }
+    ListHeader *columns = new ListHeader;
     Listing() {
+        setHeader(columns);
         setRootIsDecorated(false);
+        setObjectName("entries");
         setIconSize(QSize(18, 18));
-        header()->setFixedHeight(38);
+        header()->setFixedHeight(metrics::header);
         header()->setStretchLastSection(false);
         header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        setColumnWidth(1, 74);
-        setColumnWidth(2, 98);
+        setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         setUniformRowHeights(true);
         setSelectionMode(ExtendedSelection);
         setHeaderLabels({"名称", "类型", "大小", "修改时间"});
         header()->setSectionResizeMode(0, QHeaderView::Stretch);
         header()->setSectionsClickable(true);
-        setColumnWidth(3, 150);
+        setColumnWidth(1, metrics::type);
+        setColumnWidth(2, metrics::bytes);
+        setColumnWidth(3, metrics::modified);
+        header()->setMinimumSectionSize(56);
+        header()->setSortIndicatorShown(true);
+        header()->setSortIndicator(0, Qt::AscendingOrder);
         setDragEnabled(true);
         setContextMenuPolicy(Qt::CustomContextMenu);
     }
@@ -253,9 +303,13 @@ class Listing final : public QTreeWidget {
             drag.setPixmap(currentItem()->icon(0).pixmap(32, 32));
         drag.exec(Qt::CopyAction);
     }
-    void populate(QJsonArray rows, QString key) {
+    static bool parentRow(const Frame &r) { return r.value("parentRow").toBool(); }
+    void populate(QJsonArray rows, QString key, bool canUp) {
+        if (canUp)
+            rows.prepend(Frame{{"parentRow", true}, {"name", "返回上一级目录"}, {"id", -1}});
         QSignalBlocker guard(this);
-        const bool reuse = property("location").toString() == key && topLevelItemCount() == rows.size();
+        const bool reuse = property("location").toString() == key && topLevelItemCount() == rows.size() &&
+                           (rows.isEmpty() || parentRow(row(topLevelItem(0))) == canUp);
         int offset = verticalScrollBar()->value();
         bool sameWindow = property("location").toString() == key;
         auto focus = row(currentItem());
@@ -268,6 +322,14 @@ class Listing final : public QTreeWidget {
             const auto r = it.toObject();
             auto *line = reuse ? topLevelItem(i) : new QTreeWidgetItem(this);
             ++i;
+            if (parentRow(r)) {
+                line->setData(0, Qt::UserRole, r);
+                line->setFlags(Qt::ItemIsEnabled);
+                line->setText(0, name(r));
+                line->setIcon(0, glyph("parentFolder"));
+                line->setFirstColumnSpanned(true);
+                continue;
+            }
             auto date = r["date"].toString(r["Date"].toString());
             if (date.isEmpty() && r["mtime"].toInteger() > 0)
                 date = QDateTime::fromSecsSinceEpoch(r["mtime"].toInteger()).toString("yyyy-MM-dd HH:mm");
@@ -288,6 +350,11 @@ class Listing final : public QTreeWidget {
             if (sameWindow && !focus.isEmpty() && id(focus) == id(r))
                 setCurrentItem(line, 0, QItemSelectionModel::NoUpdate);
         }
+        const int checked = selectedItems().size();
+        columns->state = !checked
+                             ? Qt::Unchecked
+                             : (checked == rows.size() - int(canUp) ? Qt::Checked : Qt::PartiallyChecked);
+        columns->viewport()->update();
         setUpdatesEnabled(true);
         setProperty("location", key);
         if (sameWindow)
@@ -308,6 +375,7 @@ class Desktop final : public QMainWindow {
     FolderTabs *tabs = new FolderTabs;
     Listing *mainList = new Listing, *peer = new Listing;
     QSplitter *split = new QSplitter;
+    foldarc::Field *addressField = nullptr;
     QLineEdit *path = new QLineEdit, *search = new QLineEdit;
     QStackedWidget *pages = new QStackedWidget;
     QTextBrowser *preview = new QTextBrowser;
@@ -316,6 +384,7 @@ class Desktop final : public QMainWindow {
     QTimer poll, resizeDelay;
     QLabel *title = new QLabel("叠卷   ·   FoldArc");
     QLabel *art = new QLabel, *detailsTitle = new QLabel, *detailsMeta = new QLabel;
+    QAction *backAction, *nextAction, *upAction;
     QAction *theme, *cut, *copy, *renameFile, *pasteFiles, *deleteFiles;
     QLabel *page = new QLabel;
     QProgressBar *progress = new QProgressBar;
@@ -455,7 +524,7 @@ class Desktop final : public QMainWindow {
             auto *b = static_cast<QToolButton *>(bar->widgetForAction(a));
             b->setObjectName(role);
             b->setIconSize((caption || nav) ? QSize(16, 16) : QSize(18, 18));
-            b->setFixedSize(width, caption ? 36 : (nav ? 31 : 34));
+            b->setFixedSize(width, caption ? metrics::caption : (nav ? 31 : 34));
             b->setAccessibleName(a->text());
             if (!caption && !nav && width > 40)
                 b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -475,7 +544,7 @@ class Desktop final : public QMainWindow {
             bar->addWidget(stretch);
         };
         auto *mark = new QLabel;
-        mark->setFixedSize(28, 36);
+        mark->setFixedSize(28, metrics::caption);
         mark->setPixmap(QIcon(":/foldarc/caption.png").pixmap(20, 20));
         caption->addWidget(mark);
         auto *strip = new QWidget;
@@ -498,17 +567,20 @@ class Desktop final : public QMainWindow {
                 [this, plus] { plus->setVisible(newTab->isVisible()); });
         layout->addStretch(0);
         caption->addWidget(strip);
-        action(caption, "首页", "home", [this] { send("home"); }, {}, 46);
-        action(caption, "文件管理器", "folder", [this] { send("manager"); }, {}, 46);
+        action(caption, "首页", "home", [this] { send("home"); }, {}, metrics::systemButton);
+        action(caption, "文件管理器", "folder", [this] { send("manager"); }, {}, metrics::systemButton);
         theme = action(
             caption, "切换主题", "moon",
             [this] {
                 applyTheme(!foldarc::night);
                 QSettings("FoldArc", "Desktop").setValue("dark", foldarc::night);
             },
-            {}, 46);
-        action(caption, "新建压缩包", "box", [this] { send("new"); }, QKeySequence::New, 46);
-        action(caption, "设置", "gear", [this] { settings(); }, QKeySequence::Preferences, 46);
+            {}, metrics::systemButton);
+        action(
+            caption, "新建压缩包", "box", [this] { send("new"); }, QKeySequence::New, metrics::systemButton);
+        action(
+            caption, "设置", "gear", [this] { settings(); }, QKeySequence::Preferences,
+            metrics::systemButton);
 
         action(commands, "新建", "newCircle", [this] { send("new"); }, {}, 72);
         action(commands, "打开", "explorer", [this] { open(); }, QKeySequence::Open);
@@ -564,21 +636,29 @@ class Desktop final : public QMainWindow {
             button(navigation, a, icon, 28, "panelToggle");
         };
         toggle(folders, "tree");
-        action(navigation, "后退", "left", [this] { send("back"); }, QKeySequence::Back, 28);
-        action(navigation, "前进", "right", [this] { send("forward"); }, QKeySequence::Forward, 28);
-        action(navigation, "上一级", "up", [this] { send("up"); }, QKeySequence("Alt+Up"), 28);
+        backAction = action(navigation, "后退", "left", [this] { send("back"); }, QKeySequence::Back, 28);
+        nextAction =
+            action(navigation, "前进", "right", [this] { send("forward"); }, QKeySequence::Forward, 28);
+        upAction = action(navigation, "上一级", "up", [this] { send("up"); }, QKeySequence("Alt+Up"), 28);
         action(navigation, "刷新", "refresh", [this] { send("refresh"); }, QKeySequence::Refresh, 28);
-        navigation->addWidget(new foldarc::Field(path, true));
+        addressField = new foldarc::Field(path, true);
+        navigation->addWidget(addressField);
+        auto *addressKey = new QShortcut(QKeySequence("Ctrl+L"), this);
+        connect(addressKey, &QShortcut::activated, this, [this] {
+            if (navigation->isVisible())
+                addressField->beginEditing();
+        });
         connect(path, &QLineEdit::returnPressed, this, [this] {
+            const auto target = path->text();
             mainList->setFocus();
-            send("address", 0, path->text());
+            send("address", 0, target);
         });
         divide = action(navigation, "分栏", "split", [this] { send("paneSplit"); }, {}, 28);
         search->setPlaceholderText("搜索  " +
                                    QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText));
         search->setClearButtonEnabled(true);
         auto *query = new foldarc::Field(search, false);
-        query->setMaximumWidth(300);
+        query->setMaximumWidth(metrics::search);
         navigation->addWidget(query);
         connect(search, &QLineEdit::textEdited, this, [this](const QString &s) { send("search", 0, s); });
         connect(search, &QLineEdit::returnPressed, this, [this] { send("search", 0, search->text()); });
@@ -621,7 +701,13 @@ class Desktop final : public QMainWindow {
         tree->setUniformRowHeights(true);
         tree->setObjectName("folders");
         tree->setIconSize({18, 18});
-        tree->setIndentation(18);
+        tree->setIndentation(14);
+        tree->setTextElideMode(Qt::ElideMiddle);
+        tree->setAnimated(false);
+        tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+        tree->setExpandsOnDoubleClick(false);
         static foldarc::DirectoryArt directoryArt;
         directories->setIconProvider(&directoryArt);
         tree->setDragEnabled(true);
@@ -969,6 +1055,8 @@ class Desktop final : public QMainWindow {
     }
     void listMenu(Listing *source, QPoint point) {
         auto row = source->row(source->itemAt(point));
+        if (Listing::parentRow(row))
+            return;
         auto pos = source->viewport()->mapToGlobal(point);
         if (source == peer || (!row.isEmpty() && !row["selected"].toBool())) {
             pendingMenu = true;
@@ -1007,6 +1095,10 @@ class Desktop final : public QMainWindow {
         }
     }
     void enter(Frame row) {
+        if (Listing::parentRow(row)) {
+            send("up");
+            return;
+        }
         const auto path = Listing::path(row);
         if (view["locationGrid"].toBool())
             send("address", 0, path);
@@ -1061,7 +1153,7 @@ class Desktop final : public QMainWindow {
         }
         bool visible = panes["Open"].toBool();
         tabs->setVisible(visible);
-        tabs->setMaximumWidth(qMax(1, tabs->count()) * 196);
+        tabs->setMaximumWidth(qMax(1, tabs->count()) * metrics::tabWidth);
         tabs->refreshArt();
         title->setVisible(!visible);
         divide->setVisible(visible);
@@ -1080,6 +1172,9 @@ class Desktop final : public QMainWindow {
         commands->setVisible(!home);
         updateFileActions();
         navigation->setVisible(!home);
+        backAction->setEnabled(view["canBack"].toBool());
+        nextAction->setEnabled(view["canForward"].toBool());
+        upAction->setEnabled(view["canUp"].toBool());
         syncPanels(home, busy);
         const auto status = view["status"].toString();
         statusBar()->showMessage(view["summary"].toString() + "   " +
@@ -1087,8 +1182,7 @@ class Desktop final : public QMainWindow {
         progress->setVisible(busy);
         if (!search->hasFocus())
             search->setText(view["query"].toString());
-        if (!path->hasFocus())
-            path->setText(view["address"].toString());
+        addressField->setAddress(view["address"].toString(), view["folderPath"].toString());
         auto number = view["page"].toInt(), count = qMax(1, view["pages"].toInt());
         previous->setVisible(count > 1);
         previous->setEnabled(number > 0);
@@ -1098,19 +1192,35 @@ class Desktop final : public QMainWindow {
         page->setText(QString("%1 / %2").arg(number + 1).arg(count));
         QString key = QString::number(active) + "|" + view["address"].toString() + "|" +
                       QString::number(number) + "|" + view["query"].toString();
-        mainList->populate(view["rows"].toArray(), key);
+        const bool canUp = view["canUp"].toBool() && number == 0 && view["query"].toString().isEmpty();
+        const auto column = [](QString sort) {
+            return sort == "type" ? 1 : sort == "size" ? 2 : (sort == "date" || sort == "modified") ? 3 : 0;
+        };
+        mainList->header()->setSortIndicator(column(view["sort"].toString()), view["desc"].toBool()
+                                                                                  ? Qt::DescendingOrder
+                                                                                  : Qt::AscendingOrder);
+        mainList->populate(view["rows"].toArray(), key, canUp);
         peer->setVisible(dual);
         if (dual) {
             split->setOrientation(panes["Stacked"].toBool() ? Qt::Vertical : Qt::Horizontal);
             int index = panes["PeerLeft"].toBool() ? 0 : 1;
             if (split->indexOf(peer) != index)
                 split->insertWidget(index, peer);
-            peer->populate(panes["PeerRows"].toArray(), panes["PeerTitle"].toString());
+            const auto peerView = panes["PeerView"].toObject();
+            const bool peerUp = peerView["canUp"].toBool(peerView["CanUp"].toBool()) &&
+                                peerView["Query"].toString(peerView["query"].toString()).isEmpty() &&
+                                !panes["PeerPage"].toInt();
+            peer->populate(panes["PeerRows"].toArray(),
+                           QString::number(panes["PeerID"].toInt()) + "|" + panes["PeerTitle"].toString(),
+                           peerUp);
             int ratio = panes["Ratio"].toInt(500);
             if (!resizeDelay.isActive())
                 split->setSizes({ratio, 1000 - ratio});
         }
         auto archive = view["archive"].toBool(), draft = view["draft"].toBool();
+        for (auto *a : {lock, add, save, test, extract})
+            a->setVisible(archive || draft);
+        compress->setVisible(!archive && !draft);
         lock->setEnabled(archive && !draft && !view["fixedLock"].toBool());
         lock->setChecked(archive && !draft && !view["locked"].toBool(true));
         save->setEnabled(draft || lock->isChecked());
@@ -1273,12 +1383,16 @@ class Desktop final : public QMainWindow {
         auto checkLayout = [this] {
             const auto origin = tabs->mapTo(this, QPoint());
             const auto control = caption->widgetForAction(theme)->geometry();
-            auto *entry = mainList->topLevelItem(0);
+            auto *entry = mainList->topLevelItem(1);
             return origin.y() >= 0 && origin.y() + tabs->height() <= caption->height() &&
                    control.size() == QSize(46, 36) && caption->rect().contains(control) &&
                    commands->widgetForAction(compress)->size() == QSize(104, 34) && entry &&
                    !entry->text(1).isEmpty() && !entry->icon(0).isNull();
         };
+        if (!Listing::parentRow(mainList->row(mainList->topLevelItem(0))) ||
+            !(windowFlags() & Qt::WindowMinimizeButtonHint) ||
+            !(windowFlags() & Qt::WindowMaximizeButtonHint) || !(windowFlags() & Qt::WindowCloseButtonHint))
+            return 32;
         if (!checkLayout() || files.first()->text(1) != "TXT" || files.first()->text(3).isEmpty())
             return 29;
         const auto toolbarSize = commands->size();
@@ -1361,19 +1475,20 @@ class Desktop final : public QMainWindow {
 #endif
     Desktop() {
         setAcceptDrops(true);
+        metrics::configureWindow(*this);
         caption->setObjectName("caption");
         navigation->setObjectName("navigation");
         outputs->setObjectName("results");
         for (auto *bar : {caption, commands, navigation}) {
             bar->setMovable(false);
             bar->setFloatable(false);
-            bar->setFixedHeight(bar == caption ? 36 : 43);
+            bar->setFixedHeight(bar == caption ? metrics::caption : metrics::command);
             bar->setIconSize(bar == commands ? QSize(18, 18) : QSize(16, 16));
             bar->layout()->setContentsMargins(0, 0, 0, 0);
         }
         insertToolBarBreak(commands);
         insertToolBarBreak(navigation);
-        statusBar()->setFixedHeight(28);
+        statusBar()->setFixedHeight(metrics::status);
         statusBar()->setSizeGripEnabled(false);
         setMinimumSize(880, 560);
         auto inset = [](QToolBar *bar, int width, int height) {
@@ -1381,12 +1496,12 @@ class Desktop final : public QMainWindow {
             spacer->setFixedSize(width, height);
             bar->addWidget(spacer);
         };
-        inset(caption, 8, 36);
-        inset(commands, 8, 43);
-        inset(navigation, 8, 43);
+        inset(caption, metrics::gutter, metrics::caption);
+        inset(commands, metrics::gutter, metrics::command);
+        inset(navigation, metrics::gutter, metrics::command);
         createActions();
-        inset(commands, 8, 43);
-        inset(navigation, 8, 43);
+        inset(commands, metrics::gutter, metrics::command);
+        inset(navigation, metrics::gutter, metrics::command);
         divide->setCheckable(true);
         createPanels();
         for (auto *panel : {folders, inspector}) {
@@ -1448,7 +1563,7 @@ class Desktop final : public QMainWindow {
         for (auto *dock : {folders, inspector}) {
             auto *head = new QWidget;
             head->setObjectName("panelHeader");
-            head->setFixedHeight(38);
+            head->setFixedHeight(metrics::header);
             auto *h = new QHBoxLayout(head);
             h->setContentsMargins(12, 0, 6, 0);
             h->addWidget(new QLabel(dock->windowTitle()), 1);
@@ -1486,25 +1601,41 @@ class Desktop final : public QMainWindow {
             send("paneMove", tabs->tabData(to).toJsonObject()["ID"].toInt(),
                  QString::number(to + (from < to)));
         });
-        connect(peer, &QTreeWidget::itemActivated, this,
-                [this](auto *item, int) { send("paneOpen", Listing::id(peer->row(item))); });
+        connect(peer, &QTreeWidget::itemActivated, this, [this](auto *item, int) {
+            const auto row = peer->row(item);
+            if (Listing::parentRow(row))
+                send("paneUp");
+            else
+                send("paneOpen", Listing::id(row));
+        });
         for (auto *list : {mainList, peer}) {
             connect(list, &QWidget::customContextMenuRequested, this,
                     [this, list](QPoint p) { listMenu(list, p); });
+            list->columns->toggle = [this, list](bool all) {
+                if (list == peer)
+                    send("paneActivate");
+                send(all ? "all" : "none");
+            };
             list->pick = [this, list](Frame row, bool toggle) {
                 send(list == peer ? "panePick" : "select", Listing::id(row), {}, {}, toggle);
             };
-            connect(list, &QTreeWidget::itemClicked, this,
-                    [list](auto *item, int) { list->pick(list->row(item), false); });
+            connect(list, &QTreeWidget::itemClicked, this, [list](auto *item, int) {
+                if (!Listing::parentRow(list->row(item)))
+                    list->pick(list->row(item), false);
+            });
         }
         connect(mainList, &QTreeWidget::itemActivated, this,
                 [this](auto *item, int) { enter(mainList->row(item)); });
 
-        connect(mainList->header(), &QHeaderView::sectionClicked, this,
-                [this](int i) { send("sort", 0, QStringList{"name", "type", "size", "modified"}.at(i)); });
+        for (auto *list : {mainList, peer})
+            connect(list->header(), &QHeaderView::sectionClicked, this, [this, list](int i) {
+                if (list == peer)
+                    send("paneActivate");
+                send("sort", 0, QStringList{"name", "type", "size", "modified"}.at(i));
+            });
         connect(&input, &QSocketNotifier::activated, this, [this] { receive(); });
         resize(1180, 726);
-        resizeDocks({folders, inspector}, {218, 300}, Qt::Horizontal);
+        resizeDocks({folders, inspector}, {metrics::tree, metrics::details}, Qt::Horizontal);
         applyTheme(foldarc::night);
         mainList->setFocus();
         send("state");
@@ -1517,14 +1648,16 @@ int main(int argc, char **argv) {
     app.setStyle(new foldarc::DesktopStyle);
     app.setWindowIcon(QIcon(":/foldarc/mark.png"));
     const auto systemDark = app.palette().color(QPalette::Window).lightness() < 128;
-    auto font = app.font();
-    font.setPixelSize(13);
-    app.setFont(font);
+    app.setFont(metrics::interfaceFont());
     foldarc::setTheme(QSettings("FoldArc", "Desktop").value("dark", systemDark).toBool());
     Desktop window;
     window.show();
 #ifdef FOLDARC_UI_TEST
     QTimer::singleShot(400, &window, [&] {
+        if (qEnvironmentVariableIsSet("FOLDARC_VERIFY_FRAME")) {
+            app.exit(platform::verifyDecoration(window) ? 0 : 40);
+            return;
+        }
         const int code = window.verify();
         if (code)
             qWarning() << "desktop test step" << code;
