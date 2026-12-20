@@ -182,11 +182,16 @@ func TestManagerPaneIndependentGroupLifecycle(t *testing.T) {
 		t.Fatalf("split must create a fresh peer in the active directory: %+v", m)
 	}
 	third := m.Items[2].ID
+	if m.Ratio != 500 || run("paneResize", third, "357").Ratio != 357 ||
+		run("paneActivate", 0, "").Ratio != 357 || run("paneResize", third, "800").Ratio != 357 ||
+		run("paneActivate", 0, "").Ratio != 357 || run("paneResize", third, "1000").Ratio != 357 {
+		t.Fatal("ratio must follow the pair and reject stale or invalid commands")
+	}
 	if m = run("paneSelect", first, ""); m.Split || m.Items[1].Part != 1 || m.Items[2].Part != 2 || a.b.file != dir {
 		t.Fatal("switching away lost group")
 	}
 	m = run("paneSplit", 0, "")
-	if len(m.Items) != 4 || len(a.panes.groups) != 2 || m.Items[0].ID != first || !m.Items[1].Peer {
+	if m.Ratio != 500 || len(m.Items) != 4 || len(a.panes.groups) != 2 || m.Items[0].ID != first || !m.Items[1].Peer {
 		t.Fatal("second pair reused another tab")
 	}
 	fourth := m.Items[1].ID

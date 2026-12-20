@@ -31,6 +31,7 @@ type paneContents struct {
 }
 
 type paneView struct {
+	Ratio                          int
 	PeerID                         int
 	PeerView                       paneContents
 	PeerScroll                     float64
@@ -71,6 +72,7 @@ type managerPanes struct {
 type panePair struct {
 	first, second *managerTab
 	stacked       bool
+	ratio         int // Left/top share in thousandths, independent of the focused tab.
 }
 
 func (p *managerPanes) pair(t *managerTab) panePair {
@@ -121,7 +123,7 @@ func (p *managerPanes) bind(t, other *managerTab, side string) {
 	if side == "right" || side == "bottom" {
 		t, other = other, t
 	}
-	p.groups = append(p.groups, panePair{t, other, side == "top" || side == "bottom"})
+	p.groups = append(p.groups, panePair{first: t, second: other, stacked: side == "top" || side == "bottom", ratio: 500})
 	// Keep the same order when ungrouping and when cycling with Ctrl+Tab.
 	i, j := slices.Index(p.tabs, t), slices.Index(p.tabs, other)
 	if i > j {
@@ -246,7 +248,8 @@ func (a *app) paneModel() paneView {
 	}
 	v.Split, v.PeerLeft, v.PeerTitle = true, p.peerFirst(), t.at.file
 	v.PeerID, v.PeerSide = t.id, p.peerSide()
-	v.Stacked = p.pair(p.active).stacked
+	group := p.pair(p.active)
+	v.Stacked, v.Ratio = group.stacked, group.ratio
 	v.PeerScroll = t.at.scroll
 	at := t.at
 	content := &v.PeerView
@@ -337,6 +340,17 @@ func (a *app) changePane(c command, after func()) {
 	peer := p.peerTab()
 	var open *paneEntry
 	switch c.Op {
+	case "paneResize":
+		ratio, err := strconv.Atoi(c.Text)
+		if err == nil && ratio > 0 && ratio < 1000 && peer != nil && peer == target {
+			for i, group := range p.groups {
+				if group.first == p.active || group.second == p.active {
+					p.groups[i].ratio = ratio
+					break
+				}
+			}
+		}
+		return
 	case "paneMove":
 		if gap, err := strconv.Atoi(c.Text); err == nil {
 			p.move(target, gap)

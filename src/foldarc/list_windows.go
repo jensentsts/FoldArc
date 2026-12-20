@@ -65,7 +65,8 @@ type listMouse struct {
 	toolbar                        toolbarMetrics
 	lastTurn                       time.Time
 	textStep                       int
-	geometry                       tableGeometry
+	geometry, peerGeometry         tableGeometry
+	peerSpan                       int
 	resizeTrace                    *resizeTrace
 	sizingWindow                   bool
 	resizeWake                     time.Time
@@ -265,7 +266,7 @@ func (m *listMouse) move(x, y float32) {
 		return
 	}
 	if m.splitter != nil {
-		m.dragSplitter(x)
+		m.dragSplitter(x, y)
 		return
 	}
 	g := m.gesture
@@ -898,24 +899,41 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 	client := user.NewProc("ScreenToClient")
 	setCursor := user.NewProc("SetCursor")
 	resizeCursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32644) // IDC_SIZEWE
-	atSplitter := func(hwnd uintptr) bool {
-		if m.splitter != nil || m.column != nil && m.column.resize {
-			return true
+	rowCursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32645)
+	setGripCursor := func(key string) {
+		if key == "splitY" {
+			setCursor.Call(rowCursor)
+		} else {
+			setCursor.Call(resizeCursor)
+		}
+	}
+	atSplitter := func(hwnd uintptr) string {
+		if m.splitter != nil {
+			return m.splitter.key
+		}
+		if m.column != nil && m.column.resize {
+			return "column"
 		}
 		if m.volumeOpen || m.picker.open || !m.enabled() || m.gesture != nil {
-			return false
+			return ""
 		}
 		var pt [2]int32
 		if ok, _, _ := getPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
-			return false
+			return ""
 		}
 		if ok, _, _ := client.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok == 0 {
-			return false
+			return ""
 		}
 		scale := scaleFor(hwnd)
 		x, y := float32(pt[0])*scale, float32(pt[1])*scale
 		_, edge, _ := m.headerAt(x, y)
-		return edge || m.splitterAt(x, y) != ""
+		if key := m.splitterAt(x, y); key != "" {
+			return key
+		}
+		if edge {
+			return "column"
+		}
+		return ""
 	}
 	var proc uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
@@ -1127,8 +1145,8 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				}
 			}
 		case 0x20: // WM_SETCURSOR, only override HTCLIENT in our own window.
-			if wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && atSplitter(hwnd) {
-				setCursor.Call(resizeCursor)
+			if key := atSplitter(hwnd); wp == hwnd && uint16(lp) == 1 && resizeCursor != 0 && key != "" {
+				setGripCursor(key)
 				return 1
 			}
 		case 0x7b: // WM_CONTEXTMENU from a keyboard or touch driver
@@ -1235,7 +1253,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			case 0x201, 0x203:
 				if m.press(x, y, wp, msg == 0x203) {
 					if m.splitter != nil && resizeCursor != 0 {
-						setCursor.Call(resizeCursor)
+						setGripCursor(m.splitter.key)
 					}
 					return 0
 				}
@@ -1244,7 +1262,7 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 					m.move(x, y)
 					// Captured mouse moves do not send WM_SETCURSOR.
 					if m.splitter != nil && resizeCursor != 0 {
-						setCursor.Call(resizeCursor)
+						setGripCursor(m.splitter.key)
 					}
 				} else {
 					m.finish(true)

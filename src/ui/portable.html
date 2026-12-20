@@ -563,8 +563,6 @@ main>.bar{padding-block:3px;height:auto;min-height:36px}
 .managerTabs button[data-do=paneSelect],.peerPane button:is([data-do=panePick],[data-do=paneActivate]){flex:1;justify-content:flex-start;min-width:0}
 .folderTab span,.peerPane span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .peerPane{display:flex;flex-direction:column;min-width:0;flex:1 1 0;background:var(--panel)}
-.peerPane.left{border-right:1px solid var(--edge)}
-.peerPane.right{border-left:1px solid var(--edge)}
 .peerHead,.peerPager{flex:none;background:var(--heads);height:33px;padding-inline:4px}
 .peerList{flex:1;overflow:auto}
 .peerList>div{display:flex;align-items:center;padding:2px 4px;border-bottom:1px solid var(--edge)}
@@ -592,11 +590,15 @@ button[data-tab-id]{touch-action:none;user-select:none}
 .tabDrop{background:#3888fa22;border:2px solid #3888fa99}
 .tabHint{background:var(--panel,white);box-shadow:0 3px 12px #0002;padding:6px 12px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--edge,#b3c4dd)}
 .paneArea{display:flex;flex:1 1 0;min-width:0;min-height:0}
+.paneGrip{position:relative;flex:0 0 1px;touch-action:none;cursor:col-resize;z-index:2;background:var(--edge,#d7e0eb)}
+.paneGrip:before{content:"";position:absolute;inset:0 -4px}
+.stacked>.paneGrip{cursor:row-resize}
+.stacked>.paneGrip:before{inset:-4px 0}
+.paneGrip:is(:hover,:focus-visible,.dragging){background:#4687ee;box-shadow:0 0 0 1px #4687ee}
 .paneArea.stacked{flex-direction:column}
 
 .location [data-do=copyAddress]{border-radius:0 4px 4px 0;border-left:1px solid var(--edge)}
 .browse .paneArea.stacked>:is(.peerPane,.files){min-height:0;flex:1 1 0;border-inline:none}
-.paneArea.stacked>:last-child{border-top:1px solid var(--edge)}
 :is(.location [data-do=copyAddress],.searchGroup [data-do=search]):hover{background:#dceaff;color:#1358ce}
 :is(.location [data-do=copyAddress],.searchGroup [data-do=search]):active{background:#bfd9ff}
 .dark :is(.location [data-do=copyAddress],.searchGroup [data-do=search]):hover{background:#3b506b;color:#c1dfff}
@@ -1780,6 +1782,64 @@ function folderTabs(p){
  const items=p.Items.map(t=>'<div class="folderTab part'+t.Part+' '+(t.Active?'current':'')+'"><button class="tool" data-do="paneSelect" draggable="true" data-tab-id="'+t.ID+'" data-id="'+t.ID+'" aria-pressed="'+t.Active+'" title="'+esc(t.Title)+'">'+svg(t.Icon||'folder')+'<span>'+esc(t.Title)+'</span></button>'+(p.Items.length>1?btn('paneClose','close',tx('关闭标签页'),t.ID):'')+'</div>').join('');
  return '<div class="managerTabs"><div class="tabStrip">'+items+'</div>'+btn('paneNew','plus',tx('新建标签页'))+'</div>'
 }
+// A split belongs to a pair. The fixed share always measures from the left/top.
+function paneSeparator(area,p,save){
+ if(!area)return;
+ area.querySelector('.paneGrip')?.remove();
+ const [a,b]=area.children;
+ for(const child of [a,b])if(child)child.style.removeProperty('flex');
+ if(!p.Open||!p.Split||!b)return;
+ const stacked=p.Stacked,axis=stacked?'clientY':'clientX',minimum=stacked?100:150;
+ const first=p.PeerLeft?area.querySelector('.peerPane,#peer'):area.querySelector('.files,#listing');
+ const second=first===a?b:a;
+ const grip=document.createElement('div');
+ grip.className='paneGrip';grip.tabIndex=0;
+ grip.setAttribute('role','separator');
+ grip.setAttribute('aria-label','调整分栏大小');
+ grip.setAttribute('aria-orientation',stacked?'horizontal':'vertical');
+ grip.setAttribute('aria-valuemin','0');grip.setAttribute('aria-valuemax','100');
+ area.insertBefore(grip,first===a?b:a);
+ let drag=null,ratio=p.Ratio||500;
+ function apply(next){
+  ratio=next;
+  const min='min('+minimum+'px, (100% - 1px) / 2)';
+  first.style.flex='0 0 clamp('+min+', (100% - 1px) * '+ratio/1000+', 100% - 1px - '+min+')';
+  second.style.flex='1 1 0px';
+  grip.setAttribute('aria-valuenow',Math.round(ratio/10));
+ }
+ function finish(next){
+  drag=null;
+  grip.classList.remove('dragging');
+  apply(next);
+  if(next!==(p.Ratio||500))save(next);
+ }
+ apply(ratio);
+ grip.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('dragging');
+  drag={id:e.pointerId,at:e[axis],initial:stacked?first.offsetHeight:first.offsetWidth};
+  e.stopPropagation();
+ };
+ grip.onpointermove=e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const span=Math.max(2,(stacked?area.clientHeight:area.clientWidth)-1);
+  const min=Math.min(minimum,span/2);
+  const px=Math.min(span-min,Math.max(min,drag.initial+e[axis]-drag.at));
+  apply(Math.round(px*1000/span));
+ };
+ grip.onpointerup=e=>{if(drag?.id===e.pointerId)finish(ratio)};
+ grip.onlostpointercapture=grip.onpointercancel=e=>{if(drag?.id===e.pointerId)finish(p.Ratio||500)};
+ grip.ondblclick=()=>finish(500);
+ grip.onkeydown=e=>{
+  const keys=stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight'];
+  if(e.key==='Escape'&&drag)finish(p.Ratio||500);
+  else if(e.key==='Enter'||e.key==='Home')finish(500);
+  else if(keys.includes(e.key))finish(Math.max(1,Math.min(999,ratio+(keys[0]===e.key?-25:25))));
+  else return;
+  e.preventDefault();e.stopPropagation();
+ };
+}
 function peerPane(p){
  if(!p.Open||!p.Split)return '';
  const rows=p.PeerRows.map(r=>'<div class="'+(r.Selected?'chosen':'')+'"><button class="tool" data-do="panePick" data-id="'+r.ID+'" aria-pressed="'+r.Selected+'" title="'+esc(r.Name)+'">'+svg(r.Icon=='drive'?'drive':r.Dir?'folder':'file')+'<span>'+esc(r.Name)+'</span><small>'+esc(r.Size)+'</small></button>'+btn('paneOpen','right',tx('打开'),r.ID)+'</div>').join('');
@@ -1953,6 +2013,7 @@ async function renderView(data){
  const emptyHint=canPaste?'<small>'+tx('拖入文件或文件夹，或按 Ctrl+V 粘贴文件、图片或文字')+'</small>':'';
  const empty=v.Opening?'<div class="empty">'+svg(v.Local?'folder':'zip')+esc(v.Title)+'</div>':v.Rows.length||v.Collection?'':'<div class="empty">'+svg(v.Vacant||v.EmptyArchive?'box':'search')+emptyText+emptyHint+'</div>';
  main.innerHTML=txt+'</tbody></table>'+empty+'</div>'+(panes.PeerLeft?'':peer)+'</div>'+(cfg.HidePreview?'':splitter('previewWidth'))+inspector(v.Preview)+'</div>';
+ paneSeparator(main.querySelector('.paneArea'),panes,ratio=>send('paneResize',panes.PeerID,String(ratio)));
  if($('.peerList'))$('.peerList').scrollTop=peerTop;
  if($('.tabStrip')){
   $('.tabStrip').scrollLeft=stripLeft;
@@ -2330,7 +2391,7 @@ function send(op,index=-1,sort=''){
   if(tab<0)lastScroll=$('.box')?.scrollTop||0;
   else {send('settingsReturn');return}
  }
- let cmd={Op:op,Index:index,Text:op==='sort'||op==='paneDock'||op==='paneMove'||op.startsWith('plugin')?sort:q,Format:formats[fmt],Mode:modes[mode]};
+ let cmd={Op:op,Index:index,Text:op==='sort'||op==='paneDock'||op==='paneMove'||op==='paneResize'||op.startsWith('plugin')?sort:q,Format:formats[fmt],Mode:modes[mode]};
  if(op.startsWith('width-')||['mode','zoom','column','columnsReset','moveColumn','systemPreview','wheelZoom','language','tree','preview','treeWidth','previewWidth','theme','format','level','internalViewer','loop','prefetch','spacing','compact','packed','newTabRoot','quickDelete','deleteKeys','reveal-pref','reset'].includes(op))cmd={Op:'pref',Index:index,Text:op==='reveal-pref'?'reveal':op};
  if(op==='toggleLock'&&view.Options){maskPasswords();cmd.Password=secret}
  if(op==='save'){maskPasswords();if(fmt===22&&$('#rarMode').selectedIndex===1)cmd.Mode='rar-compress';cmd.Spanned=fmt===0&&volume>0&&$('#zipStyle').selectedIndex===1;cmd.Volume=volume===6?volumeSize+'M':['','10M','100M','500M','1G','4095M'][volume];if([0,4].includes(fmt))cmd.Password=secret;updateFormat()}

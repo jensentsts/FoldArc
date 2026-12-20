@@ -2,13 +2,17 @@
 
 package main
 
-import "math"
+import (
+	"math"
+	"strconv"
+)
 
 type splitterDrag struct {
-	key        string
-	start      float32
-	width      int
-	tree, peek int
+	key         string
+	start       float32
+	width       int
+	tree, peek  int
+	peer, ratio int
 }
 
 // Core UI text inputs keep a default width even in a flex row. Match the
@@ -53,6 +57,45 @@ func (m *listMouse) setExpanded(on bool) {
 	m.sizePanels()
 }
 
+func (m *listMouse) splitSide() string {
+	if m.finder.Pane || m.expanded || !m.a.managerVisible() {
+		return ""
+	}
+	return m.a.panes.peerSide()
+}
+
+func (m *listMouse) splitRange(stacked bool) (int, int) {
+	r := m.rect(m.find("paneArea"))
+	span, limit := int(math.Round(float64(r.r-r.l)))-1, 150
+	if stacked {
+		span, limit = int(math.Round(float64(r.b-r.t)))-1, 100
+	}
+	return max(2, span), min(limit, max(1, span/2))
+}
+
+func (m *listMouse) sizeSplit() {
+	if m.splitSide() == "" {
+		return
+	}
+	p := &m.a.panes
+	group := p.pair(p.active)
+	span, limit := m.splitRange(group.stacked)
+	ratio := group.ratio
+	if drag := m.splitter; drag != nil && drag.peer == p.peerTab().id {
+		ratio = drag.ratio
+	}
+	size := min(span-limit, max(limit, (span*ratio+500)/1000))
+	if !p.peerFirst() {
+		size = span - size
+	}
+	if size != m.peerSpan {
+		m.peerSpan = size
+		m.setField("peerSpan", size)
+		m.ui("window_relayout", m.win)
+		m.ui("window_invalidate", m.win)
+	}
+}
+
 func (m *listMouse) sizePanels() {
 	if !m.enabled() {
 		return
@@ -64,7 +107,7 @@ func (m *listMouse) sizePanels() {
 	tree, peek := panelWidths(int(r.r-r.l), m.a.cfg, "")
 	if m.expanded {
 		tree, peek = 0, int(r.r-r.l)
-	} else if d := m.splitter; d != nil {
+	} else if d := m.splitter; d != nil && d.peer == 0 {
 		tree, peek = d.tree, d.peek
 	}
 	bar := toolbarSize(int(r.r-r.l), peek, m.a.lang)
@@ -102,6 +145,7 @@ func (m *listMouse) sizePanels() {
 		m.ui("window_relayout", m.win)
 		m.ui("window_invalidate", m.win)
 	}
+	m.sizeSplit()
 }
 
 func (r bounds) onSplitter(x, y float32) bool {
@@ -126,6 +170,16 @@ func (m *listMouse) splitterAt(x, y float32) string {
 			return s.key
 		}
 	}
+	if side := m.splitSide(); side != "" {
+		r := m.rect(m.find("split" + side))
+		if side == "Top" || side == "Bottom" {
+			if r.b > r.t && y >= r.t-4 && y <= r.b+4 && x >= r.l && x < r.r {
+				return "splitY"
+			}
+		} else if r.onSplitter(x, y) {
+			return "splitX"
+		}
+	}
 	return ""
 }
 
@@ -137,6 +191,8 @@ func (m *listMouse) setHotGrip(key string) {
 		next = 1
 	case "previewWidth":
 		next = 2
+	case "splitX", "splitY":
+		next = 3
 	}
 	if next != m.hotGrip && m.setField != nil {
 		m.hotGrip = next
@@ -150,22 +206,39 @@ func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
 	if key == "" {
 		return false
 	}
-	if double {
-		m.enqueue(command{Op: "pref", Text: key})
-		return true
-	}
 	d := &splitterDrag{key: key, start: x}
-	if !m.a.cfg.HideTree {
-		r := m.rect(m.find("directory"))
-		d.tree = int(r.r - r.l)
-	}
-	if !m.a.cfg.HidePreview {
-		r := m.rect(m.find("inspector"))
-		d.peek = int(r.r - r.l)
-	}
-	d.width = d.tree
-	if key == "previewWidth" {
-		d.width = d.peek
+	if key == "splitX" || key == "splitY" {
+		p := &m.a.panes
+		d.peer = p.peerTab().id
+		d.ratio = p.pair(p.active).ratio
+		if double {
+			m.enqueue(command{Op: "paneResize", Index: d.peer, Text: "500"})
+			return true
+		}
+		r := m.rect(m.find("split" + p.peerSide()))
+		area := m.rect(m.find("paneArea"))
+		d.width = int(math.Round(float64(r.l - area.l)))
+		if key == "splitY" {
+			d.start = y
+			d.width = int(math.Round(float64(r.t - area.t)))
+		}
+	} else {
+		if double {
+			m.enqueue(command{Op: "pref", Text: key})
+			return true
+		}
+		if !m.a.cfg.HideTree {
+			r := m.rect(m.find("directory"))
+			d.tree = int(r.r - r.l)
+		}
+		if !m.a.cfg.HidePreview {
+			r := m.rect(m.find("inspector"))
+			d.peek = int(r.r - r.l)
+		}
+		d.width = d.tree
+		if key == "previewWidth" {
+			d.width = d.peek
+		}
 	}
 	m.splitter = d
 	m.setHotGrip(key)
@@ -174,9 +247,20 @@ func (m *listMouse) beginSplitter(x, y float32, double bool) bool {
 	}
 	return true
 }
-func (m *listMouse) dragSplitter(x float32) {
+func (m *listMouse) dragSplitter(x, y float32) {
 	d := m.splitter
 	if d == nil {
+		return
+	}
+	if d.peer != 0 {
+		if d.key == "splitY" {
+			x = y
+		}
+		span, limit := m.splitRange(d.key == "splitY")
+		desired := d.width + int(math.Round(float64(x-d.start)))
+		d.ratio = (min(span-limit, max(limit, desired))*1000 + span/2) / span
+		m.sizeSplit()
+		m.sizeTable()
 		return
 	}
 	cfg := m.a.cfg
@@ -202,6 +286,14 @@ func (m *listMouse) endSplitter(cancel bool) {
 	}
 	if hwnd, _, _ := user.NewProc("GetCapture").Call(); hwnd == owner {
 		user.NewProc("ReleaseCapture").Call()
+	}
+	if d.peer != 0 {
+		if !cancel && d.ratio != m.a.panes.pair(m.a.panes.active).ratio {
+			m.a.act(command{Op: "paneResize", Index: d.peer, Text: strconv.Itoa(d.ratio)})
+		}
+		m.sizeSplit()
+		m.sizeTable()
+		return
 	}
 	width := d.tree
 	if d.key == "previewWidth" {

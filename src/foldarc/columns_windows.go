@@ -58,8 +58,6 @@ func (g tableGeometry) cells() cellLayout {
 	return c
 }
 
-var cellWidths = [...]string{"cellWidth0", "cellWidth1", "cellWidth2", "cellWidth3", "cellWidth4", "cellWidth5"}
-
 func (m *listMouse) publishTable(old, g tableGeometry) {
 	if old.Width == 0 || old.cells() != g.cells() {
 		m.setField("cellLayout", g.cells())
@@ -93,50 +91,18 @@ func (m *listMouse) sizeTable() {
 	if w < 100 {
 		return
 	}
-	g := tableGeometry{Width: w, Mode: p.Table.Mode, Zoom: p.Table.scale(), Count: 1}
-	g.Drive = layoutDrives(w, g.Zoom)
-	if g.Mode < 2 {
-		g.Height, g.Gap = p.listRowMetrics()
-	} else {
-		tile := 112
-		if g.Mode == 3 {
-			tile = 156
-		}
-		g.Count = min(12, max(1, (w-listGutter)/max(86, tile*g.Zoom/100)))
-		g.Tile = (w - listGutter) / g.Count
-		g.Height = max(76, (tile-12)*g.Zoom/100)
-		// With only one or two tiles across, a large parent tile can cover
-		// the centered empty hint. Reserve just enough room below the tile.
-		if g.Count <= 2 && m.a.v.CanUp && len(m.a.v.Rows) == 0 {
-			body := m.rect(m.find("listBody"))
-			if height := int(body.b - body.t); height > 0 {
-				const hintSpace = 96
-				g.Height = min(g.Height, max(76, height-hintSpace))
-				g.HintInset = min(g.Height, max(0, 2*g.Height+hintSpace-height))
+	if side := m.splitSide(); side != "" {
+		peer := m.rect(m.find("peer" + side))
+		if width := int(peer.r - peer.l); width >= 100 {
+			parked := m.tableFor(width, p, true)
+			if parked != m.peerGeometry {
+				m.setField("peerGrid", parked)
+				m.peerGeometry = parked
+				m.ui("window_relayout", m.win)
 			}
 		}
-		size := 42
-		if g.Mode == 3 {
-			size = 64
-		}
-		g.IconSize = min(g.Tile-16, g.Height-34, size*g.Zoom/100)
-		if !p.TiledTight {
-			g.Gap = 6
-			g.Height += g.Gap
-		}
 	}
-	g.Slots = m.a.columnLayout(w, p)
-	// The header observes the current sort directly. A direction change
-	// alone cannot move the cells or require two more layout passes.
-	for i := range g.Slots {
-		g.Slots[i].Direction = 0
-	}
-	for _, s := range g.Slots {
-		if s.Width > 0 {
-			g.First = s.Order
-			break
-		}
-	}
+	g := m.tableFor(w, p, false)
 	if g == m.geometry {
 		return
 	}
@@ -169,6 +135,54 @@ func (m *listMouse) sizeTable() {
 	if anchor >= 0 {
 		m.ui("debug_scroll_set", m.scroll, dip(float32(anchor/g.Count*g.Height)))
 	}
+}
+
+func (m *listMouse) tableFor(w int, p preferences, parked bool) tableGeometry {
+	g := tableGeometry{Width: w, Mode: p.Table.Mode, Zoom: p.Table.scale(), Count: 1}
+	g.Drive = layoutDrives(w, g.Zoom)
+	if g.Mode < 2 {
+		g.Height, g.Gap = p.listRowMetrics()
+	} else {
+		tile := 112
+		if g.Mode == 3 {
+			tile = 156
+		}
+		g.Count = min(12, max(1, (w-listGutter)/max(86, tile*g.Zoom/100)))
+		g.Tile = (w - listGutter) / g.Count
+		g.Height = max(76, (tile-12)*g.Zoom/100)
+		// With only one or two tiles across, a large parent tile can cover
+		// the centered empty hint. Reserve just enough room below the tile.
+		if g.Count <= 2 && !parked && m.a.v.CanUp && len(m.a.v.Rows) == 0 {
+			body := m.rect(m.find("listBody"))
+			if height := int(body.b - body.t); height > 0 {
+				const hintSpace = 96
+				g.Height = min(g.Height, max(76, height-hintSpace))
+				g.HintInset = min(g.Height, max(0, 2*g.Height+hintSpace-height))
+			}
+		}
+		size := 42
+		if g.Mode == 3 {
+			size = 64
+		}
+		g.IconSize = min(g.Tile-16, g.Height-34, size*g.Zoom/100)
+		if !p.TiledTight {
+			g.Gap = 6
+			g.Height += g.Gap
+		}
+	}
+	g.Slots = m.a.columnLayout(w, p)
+	// The header observes the current sort directly. A direction change
+	// alone cannot move the cells or require two more layout passes.
+	for i := range g.Slots {
+		g.Slots[i].Direction = 0
+	}
+	for _, s := range g.Slots {
+		if s.Width > 0 {
+			g.First = s.Order
+			break
+		}
+	}
+	return g
 }
 
 // The text stays aligned to the cells. The hover and resize regions start

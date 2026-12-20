@@ -42,7 +42,11 @@ func composeBrowsers(page string) string {
 	page = strings.Replace(page, "<!--BROWSER-->", browserSlot(false), 1)
 	slot := strings.Replace(peer, "<!--BROWSER-->", browserSlot(true), 1)
 	for _, side := range []string{"Top", "Left", "Right", "Bottom"} {
-		content := strings.NewReplacer("SHOW_SIDE", "panes.PeerSide=='"+side+"'", "SIDE", side).Replace(slot)
+		axis := "width"
+		if side == "Top" || side == "Bottom" {
+			axis = "height"
+		}
+		content := strings.NewReplacer("SPLIT_AXIS", axis, "gridLayout.", "peerGrid.", "cellLayout.", "peerGrid.", "<!--@columnCells-->", "<!--@peerColumnCells-->", "SHOW_SIDE", "panes.PeerSide=='"+side+"'", "SIDE", side).Replace(slot)
 		page = strings.Replace(page, "<!--PEER_"+strings.ToUpper(side)+"-->", content, 1)
 	}
 	return page

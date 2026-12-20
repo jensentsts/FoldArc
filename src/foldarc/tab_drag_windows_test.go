@@ -39,7 +39,7 @@ func TestManagerPaneRegroupOnlyParticipants(t *testing.T) {
 	deck.bind(e, f, "top")
 	deck.bind(d, b, "bottom")
 	if len(deck.groups) != 2 || deck.pair(a).first != nil || deck.pair(c).first != nil ||
-		deck.pair(b) != (panePair{b, d, true}) || deck.pair(e) != (panePair{e, f, true}) {
+		deck.pair(b) != (panePair{b, d, true, 500}) || deck.pair(e) != (panePair{e, f, true, 500}) {
 		t.Fatal("drag should release old peers without changing the unrelated pair")
 	}
 	for i, tab := range []*managerTab{a, b, d, c, e, f} {

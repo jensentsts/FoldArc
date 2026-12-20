@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+var cellWidths = [...]string{"cellWidth0", "cellWidth1", "cellWidth2", "cellWidth3", "cellWidth4", "cellWidth5"}
+
 // Drawn on the same 24-unit grid in Core UI and the portable window.
 var paths = map[string]string{
 	"officeDoc":  "M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16M8 16H13",
@@ -137,6 +139,11 @@ func nativeMarkup(s string) string {
 		fmt.Fprintf(&cells, `<div class="cellBox" v-show="cellWidth%[1]d>0" :width="cellWidth%[1]d"><label class="fileCell" :highlights="cellLayout.Slots[%[1]d].Key=='name'?r.Hits:null" :class="cellLayout.Slots[%[1]d].Key=='name'?(r.Mark?'filename pickedTitle':'filename'):'sub'">{{r[cellLayout.Slots[%[1]d].Field]}}</label></div>`, i)
 	}
 	s = strings.ReplaceAll(s, "<!--@columnCells-->", cells.String())
+	parked := strings.ReplaceAll(cells.String(), "cellLayout.", "peerGrid.")
+	for i, field := range cellWidths {
+		parked = strings.ReplaceAll(parked, field, fmt.Sprintf("peerGrid.Slots[%d].Width", i))
+	}
+	s = strings.ReplaceAll(s, "<!--@peerColumnCells-->", parked)
 	var opts strings.Builder
 	var singles []string
 	var ordered []string

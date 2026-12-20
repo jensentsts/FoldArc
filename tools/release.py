@@ -202,7 +202,8 @@ def source():
     # Include only build inputs, project documents and assets.
     patterns = (
         "LICENSE", "THIRD_PARTY.txt", "README.md", "CHANGELOG.md", "RELEASE.md", ".gitignore", ".gitattributes",
-        "notices.go", "src/**/*.go", "src/plugins/*.json", "docs/examples/*.json", "docs/examples/*.faplug", "docs/examples/hex-preview/*.wat", "docs/examples/hex-preview/*.json", "docs/*.svg", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.html", "build.ps1",
+        "notices.go", "src/**/*.go", "src/plugins/*.json", "src/foldarc/testdata/*.json",
+        "src/platform/*.json", "src/platform/*.md", "src/platform/android/*.java", "src/platform/apple/*.swift", "src/platform/harmony/*.ets", "docs/examples/*.json", "docs/examples/*.faplug", "docs/examples/hex-preview/*.wat", "docs/examples/hex-preview/*.json", "docs/*.svg", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.json", "src/ui/*.html", "build.ps1",
         "src/phonetic/han.bin", "src/phonetic/NOTICE.txt", "src/phonetic/generate.py", "src/phonetic/queries.json",
         "src/windows/*.cmake", "src/windows/*.cpp", "src/windows/*.h", "src/windows/*.patch", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
         "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/**/*.go", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",

@@ -17,7 +17,7 @@ export default {
    panes:{PeerView:{Locations:[],drives:[]},Open:false,Items:[],Split:false,PeerLeft:false,PeerRows:[],PeerPage:1,PeerPages:1},queryFocus:false,
    finder:{Active:false,Pane:false,Collection:false,Count:0},lookupRows:[],lookupStats:{Seen:0,Skipped:0},
    editMenu:{},reading:false,readQuery:'',readCount:'',canRead:false,prevSheet:0,nextSheet:0,
-   fileRows:[],treeRows:[],previewLines:[],about:{Changes:[],Credits:[],Name:"",Release:"",Sections:[]},demoZoom:"",pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,hoverTab:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,windowHeight:726,cellWidth0:300,cellWidth1:0,cellWidth2:0,cellWidth3:0,cellWidth4:0,cellWidth5:0,cellLayout:{Mode:0,Height:38,Gap:4,Slots:[{Field:'Display',Key:'name'},{},{},{},{},{}]},gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],menuEnabled:{},canUndoRemoval:false,deleteLabel:'删除',hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Actions:{},TabIcons:{},Preview:{Title:'',Info:'',Note:'',Kind:''},Crumbs:[],Screen:'',Settings:0,Title:'',Status:'就绪',Result:''},
+   fileRows:[],treeRows:[],previewLines:[],about:{Changes:[],Credits:[],Name:"",Release:"",Sections:[]},demoZoom:"",pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,hoverTab:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,windowHeight:726,cellWidth0:300,cellWidth1:0,cellWidth2:0,cellWidth3:0,cellWidth4:0,cellWidth5:0,cellLayout:{Mode:0,Height:38,Gap:4,Slots:[{Field:'Display',Key:'name'},{},{},{},{},{}]},peerSpan:220,peerGrid:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],menuEnabled:{},canUndoRemoval:false,deleteLabel:'删除',hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Actions:{},TabIcons:{},Preview:{Title:'',Info:'',Note:'',Kind:''},Crumbs:[],Screen:'',Settings:0,Title:'',Status:'就绪',Result:''},
    player:'',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,installed:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  computed:{
@@ -907,6 +907,8 @@ input{caret-color:#174999;}
 .paneBoundary{width:1px;flex-shrink:0;background:#d9e2ee;}
 .paneDivider{height:1px;flex-shrink:0;background:#d9e2ee;}
 .night .paneDivider,.night .paneBoundary{background:#373737;}
+.grid.parked{flex:none;}
+.splitHot,.night .splitHot{background:#4687ee;}
 .regexGlyph{font-size:16px;font-weight:600;}
 /* Core UI draws text and SVGs in separate child widgets. Tint both. */
 .actions .locked label,.actions .locked .glyph{color:#778498;}
@@ -1479,17 +1481,17 @@ input{caret-color:#174999;}
    </div>
   <div class="paneArea" id="paneArea" v-show="!peekExpanded&&!finder.Pane">
   <!--PEER_TOP-->
-  <div class="paneDivider" v-show="panes.PeerSide=='Top'"/>
+  <div class="paneDivider" id="splitTop" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Top'"/>
   <div class="paneRow">
   <!--PEER_LEFT-->
-  <div class="paneBoundary" v-show="panes.PeerSide=='Left'"/>
+  <div class="paneBoundary" id="splitLeft" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Left'"/>
   <div class="grid" id="grid" v-show="!peekExpanded&&!finder.Pane">
    <!--BROWSER-->
   </div>
-  <div class="paneBoundary" v-show="panes.PeerSide=='Right'"/>
+  <div class="paneBoundary" id="splitRight" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Right'"/>
   <!--PEER_RIGHT-->
   </div>
-  <div class="paneDivider" v-show="panes.PeerSide=='Bottom'"/>
+  <div class="paneDivider" id="splitBottom" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Bottom'"/>
   <!--PEER_BOTTOM-->
   </div>
    <div id="previewGrip" class="grip" v-show="!finder.Pane&&(!cfg.HidePreview && !peekExpanded)"><div class="gripLine" :class="gripHot==2?'gripHot':''"/></div>

@@ -24,30 +24,31 @@
 
 ## 下载与安装
 
-[Go 正式版 1.6.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.3) · 文件在本机处理。完整包大小请看发布页。
+[Go 正式版 1.7.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0) · 文件在本机处理。完整包大小请看发布页。
 
-Windows x64 还可下载 [Rust 版 1.6.3](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.3-rust)，有独立安装包和便携包，可与下方的 Go 版并装。
+Windows x64 还可下载 [Rust 版 1.7.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0-rust)，有独立安装包和便携包，可与下方的 Go 版并装。
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3/FoldArc-1.6.3-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上和 Windows 11 使用原生界面。便携版请完整解压后启动 `FoldArc.exe`。Windows 安装程序未签名。
 
 macOS 和 Linux 在默认浏览器中打开本地界面。macOS 版未使用 Developer ID 签名，也未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
 
-## 1.7.0 开发版的桌面交互
+## 1.7.0 的桌面交互
 
 - 在 Windows 上把目录标签拖出窗口，看到目录缩略图时松开，新窗口会落在鼠标所在的屏幕上。移入另一个叠卷窗口时，缩略图收起，松开即可合并。接收方确认打开后才移除原标签。按 Esc 取消拖动。
 - 拖到文件区边缘可上下或左右分栏。分组只用浅底和细线连接，选中标签有底部强调线。点任意窗格会同步切换标签、路径和预览。
+- 拖动两栏之间的分隔线，调整左右宽度或上下高度。每组标签在本次分栏期间保留各自的比例，双击分隔线恢复均分。
 - 在 macOS 或 Linux 的本地浏览器界面中选中单个本地项目，可从工具栏或右键菜单定位。macOS 使用访达，Linux 优先请求文件管理器选中目标，不支持时打开所在目录。浏览器的安全边界限制了跨窗口标签接管。
 - Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，其他页面保留状态栏。
 
-## Windows 文件搜索（开发版）
+## Windows 文件搜索
 
 在文件列表按 `Ctrl+F`。普通文件夹默认连同子目录一起搜索，输入后稍停即可看到结果，也可切到「当前文件夹」。在「此电脑」输入时先筛选驱动器，按 `Enter` 或点击放大镜才会搜索本机固定磁盘。搜索框中按 `Esc` 清空并返回原列表。
 

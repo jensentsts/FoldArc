@@ -1081,7 +1081,7 @@ func (a *app) act(c command) {
 		return
 	}
 	switch c.Op {
-	case "paneNew", "paneMove", "paneClose", "paneSelect", "paneSplit", "paneDock", "paneActivate", "paneUp", "panePick", "paneOpen", "panePrev", "paneNext", "paneCycle":
+	case "paneNew", "paneMove", "paneResize", "paneClose", "paneSelect", "paneSplit", "paneDock", "paneActivate", "paneUp", "panePick", "paneOpen", "panePrev", "paneNext", "paneCycle":
 		a.paneAction(c)
 		return
 	}

@@ -465,7 +465,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		w := ui("widget_find_by_id", root, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
 		switch id {
-		case "tableHead", "parentRow", "parentTile", "driveScroll", "listBody", "caption", "newTop", "managerTop", "grid", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "destination", "destinationSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
+		case "tableHead", "parentRow", "parentTile", "driveScroll", "listBody", "caption", "newTop", "managerTop", "grid", "paneArea", "splitLeft", "splitRight", "splitTop", "splitBottom", "peerTop", "peerBottom", "peerLeft", "peerRight", "browser", "inspector", "directory", "mediaHost", "crumbSpace", "addressBlank", "address", "addressSlot", "destination", "destinationSlot", "pwd", "pwdSlot", "query", "secret", "secretSlot", "treeScroll", "previewScroll", "topGap", "endGap":
 			stable[id] = w
 		}
 		return w
