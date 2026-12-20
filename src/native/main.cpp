@@ -468,18 +468,22 @@ class Desktop final : public QMainWindow {
         buffer.append(bytes, int(n));
         if (!buffer.endsWith('\n'))
             return;
-        auto doc = QJsonDocument::fromJson(buffer);
+        view = QJsonDocument::fromJson(buffer).object();
         buffer.clear();
-        if (!doc.isObject()) {
+        if (view.isEmpty()) {
             qApp->exit(1);
             return;
         }
-        view = doc.object();
         if (preferences)
             preferences->sync(view);
         apply();
+        // The reader now owns one page. Release decoded wire payloads before
+        // the next response, including an exported session once published.
+        for (auto key : {"image", "rgba", "drawing", "reading"})
+            view.remove(key);
         awaiting = false;
         afterTransfer();
+        view.remove("wire");
         pump();
         finishMenu();
     }
@@ -1559,8 +1563,12 @@ class Desktop final : public QMainWindow {
         if (preview->toPlainText().trimmed().isEmpty())
             return 30;
         if (qEnvironmentVariableIsSet("FOLDARC_MEASURE")) {
+            QFile ready("idle.ready");
+            if (!ready.open(QIODevice::WriteOnly))
+                return 52;
+            ready.close();
             QEventLoop idle;
-            QTimer::singleShot(900, &idle, &QEventLoop::quit);
+            QTimer::singleShot(1400, &idle, &QEventLoop::quit);
             idle.exec();
         }
         if (!snapshot("desktop"))
@@ -1714,8 +1722,12 @@ class Desktop final : public QMainWindow {
                 return 50;
             }
             mainList->pick(mainList->row(docs.first()), false);
-            if (!settled() || !reader->hasImage() || !snapshot("document")) {
-                qWarning() << "document" << preview->toPlainText().left(120) << view.keys();
+            if (!settled() || !reader->hasImage() || !snapshot("document") ||
+                !reader->paintedText.join("").contains("文档预览与表格") ||
+                !reader->verifyText("文档预览与表格") || !view["localFolder"].toBool() ||
+                !tabs->isVisible() || tree->property("path").toString() != view["folderPath"].toString()) {
+                qWarning() << "document" << reader->paintedText << tabs->isVisible() << view["folderPath"]
+                           << tree->property("path");
                 return 51;
             }
             if (qEnvironmentVariableIsSet("FOLDARC_MEASURE")) {
