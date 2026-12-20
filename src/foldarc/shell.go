@@ -135,3 +135,33 @@ func (a *app) setupShell(disable bool, scope shellScope) {
 		return func() { a.status("就绪", false) }, err
 	})
 }
+
+func (a *app) quickPack(op string, paths []string) {
+	if len(paths) == 0 || len(paths) != len(a.selection) {
+		return
+	}
+	method := "zip"
+	if op == "packEach" {
+		method = "separate"
+	} else {
+		paths = a.compressionInputs(paths)
+		if op == "packSeven" {
+			method = "7z"
+		}
+	}
+	dir := filepath.Dir(paths[0])
+	a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
+		outputs, err := packBeside(ctx, method, paths, fn)
+		return func() {
+			a.exploreThen(dir, "", "refresh", func() {
+				if err != nil {
+					a.status(err.Error(), true)
+				} else {
+					a.focusPaths(outputs)
+					a.status("已创建  "+outputs[len(outputs)-1], false)
+					a.packedOutputs(outputs)
+				}
+			})
+		}, nil
+	})
+}

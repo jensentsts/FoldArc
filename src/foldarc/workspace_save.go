@@ -275,4 +275,5 @@ func (a *app) savedTab(t *archiveTab, b *book, dir string, confirmed, lock bool)
 	} else {
 		a.status("已保存压缩包", false)
 	}
+	a.packedOutputs(t.outputFiles())
 }

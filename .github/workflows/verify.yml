@@ -47,9 +47,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
-            brew install qtbase
-            echo "$(brew --prefix qtbase)/bin" >> "$GITHUB_PATH"
-            echo "CMAKE_PREFIX_PATH=$(brew --prefix qtbase)" >> "$GITHUB_ENV"
+            bash tools/setup-qt-macos.sh
           else
             sudo apt-get update -qq
             sudo apt-get install -y qt6-base-dev

@@ -982,8 +982,8 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				case "remove", "delete", "permanent", "rename", "cutFiles", "copyFiles", "paste",
 					"drag", "enter", "select", "all", "none", "invert", "batch", "marquee",
 					"properties", "newFolder", "addStation", "pack", "deleteLocal", "deleteForever",
-					"packSelection", "sendStation", "joinDraft", "packNow", "packEach",
-					"pasteInto", "folderTab", "tabDuplicate", "tabClose", "tabNew", "tabCopyPath", "viewMenu", "newMenu", "undoBin":
+					"packSelection", "sendStation", "joinDraft", "packNow", "packEach", "packSeven",
+					"pasteInto", "folderTab", "tabDuplicate", "tabRight", "tabBottom", "tabDetach", "tabKeep", "tabClose", "tabNew", "tabCopyPath", "viewMenu", "newMenu", "undoBin":
 					continue
 				}
 			}
@@ -1104,13 +1104,31 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 					mouse.treeFocused = false
 				}
 				mouse.toggleViewPicker(area, command{Op: op, Text: "header", Index: mouse.menuLeft, End: mouse.menuTop}, dark)
-			case "deleteLocal", "deleteForever", "undoBin", "binOpen", "binProperties", "binEmpty", "deletePrefs", "folderTab", "tabDuplicate", "tabClose", "tabNew", "tabCopyPath", "pasteInto", "copyBranch", "windowTarget", "linkLocation", "packNow", "packEach", "archiveSmart", "archiveQuick", "archiveTest", "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
+			case "deleteLocal", "deleteForever", "undoBin", "binOpen", "binProperties", "binEmpty", "deletePrefs", "folderTab", "tabDuplicate", "tabRight", "tabBottom", "tabDetach", "tabKeep", "tabClose", "tabNew", "tabCopyPath", "pasteInto", "copyBranch", "windowTarget", "linkLocation", "packNow", "packEach", "packSeven", "archiveSmart", "archiveQuick", "archiveTest", "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
 				if mouse.enabled() || inSettings && (c.Op == "binOpen" || c.Op == "binProperties") {
 					mouse.fileCommand(c.Op)
 				}
 			case "parentsMenu":
 				if mouse.enabled() {
 					mouse.parentsMenu()
+				}
+			case "revealPacked", "copyPacked", "copyPackedPath":
+				if paths := a.publishedFiles(); len(paths) > 0 && !a.v.Busy && !inSettings {
+					var err error
+					switch c.Op {
+					case "revealPacked":
+						a.showOutputs(paths, false)
+						continue
+					case "copyPacked":
+						err = copyTransfer(paths, dropCopy)
+					case "copyPackedPath":
+						err = copyPathText(strings.Join(paths, "\r\n"))
+					}
+					if err != nil {
+						a.status(err.Error(), true)
+					} else {
+						a.status("已复制", false)
+					}
 				}
 			case "copyAddress", "copyDrive":
 				if mouse.enabled() {

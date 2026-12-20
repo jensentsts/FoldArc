@@ -58,7 +58,7 @@ func TestTargetMenus(t *testing.T) {
 	if kind != "mixedFilesMenu" || len(a.deleteTargets()) != 2 {
 		t.Fatal(kind, a.selection)
 	}
-	check(kind, []string{"deleteLocal", "packEach"}, []string{"toFolder", "moveFolder", "folderTab", "rename", "enter", "pasteInto"})
+	check(kind, []string{"deleteLocal", "rename", "packEach"}, []string{"toFolder", "moveFolder", "folderTab", "enter", "pasteInto"})
 	kind = m.desktopMenu(a.menuFor(-1))
 	if kind != "localEmptyMenu" || len(a.selection) != 0 || len(a.deleteTargets()) != 0 {
 		t.Fatal(kind, a.selection)

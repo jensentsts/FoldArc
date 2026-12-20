@@ -401,6 +401,28 @@ func (a *app) changePane(c command, after func()) {
 			path = systemRoot().address
 		}
 		target = &managerTab{at: location{file: path, local: true, screen: "list"}}
+	case "paneDetach":
+		if target != nil {
+			p.detach(target)
+		}
+		return
+	case "paneKeep":
+		if target == nil {
+			return
+		}
+		// Activate before closing anything. A missing directory leaves the old deck intact.
+		keep := func() {
+			if p.active == target {
+				p.tabs = []*managerTab{target}
+				p.groups = nil
+			}
+		}
+		if target == p.active {
+			keep()
+		} else {
+			a.changePane(command{Op: "paneSelect", Index: target.id}, keep)
+		}
+		return
 	case "paneClose":
 		if len(p.tabs) == 1 || target == nil {
 			return

@@ -30,6 +30,10 @@ var menuActions = map[string]menuAction{
 	"tabNew":        {"tabNew", "新建标签页", "plus", "Ctrl+T"},
 	"tabDuplicate":  {"tabDuplicate", "复制标签页", "copy", ""},
 	"tabCopyPath":   {"tabCopyPath", "复制路径", "path", ""},
+	"tabRight":      {"tabRight", "左右分栏", "grid", ""},
+	"tabBottom":     {"tabBottom", "上下分栏", "grid", ""},
+	"tabDetach":     {"tabDetach", "解除分栏", "list", ""},
+	"tabKeep":       {"tabKeep", "关闭其他标签页", "close", ""},
 	"tabClose":      {"tabClose", "关闭标签页", "close", ""},
 	"pasteInto":     {"pasteInto", "粘贴到此文件夹", "paste", ""},
 	"copyBranch":    {"copyBranch", "复制文件夹", "copy", ""},
@@ -38,6 +42,7 @@ var menuActions = map[string]menuAction{
 	"openShortcut":  {"enter", "打开快捷方式", "external", "Enter"},
 	"openApp":       {"enter", "打开", "app", "Enter"},
 	"packNow":       {"packNow", "快速压缩为 ZIP", "zip", ""},
+	"packSeven":     {"packSeven", "快速压缩为 7Z", "zip", ""},
 	"packEach":      {"packEach", "分别压缩为 ZIP", "zip", ""},
 	"archiveSmart":  {"archiveSmart", "智能解压", "smart", ""},
 	"archiveQuick":  {"archiveQuick", "解压到…", "extract", ""},
@@ -202,11 +207,11 @@ func menuTree(kind string, portable bool) []menuNode {
 	localFiles := func(many bool) {
 		sub("整理", "list", "pathsShortcut", "copyNames", "sendStation")
 		if kind == "diskArchiveMenu" {
-			sub("压缩与解压", "box", "archiveQuick", "archiveTest", "", "packSelection", "packNow", "joinDraft")
+			sub("压缩与解压", "box", "archiveQuick", "archiveTest", "", "packSelection", "packNow", "packSeven", "joinDraft")
 		} else if many {
-			sub("压缩", "box", "packSelection", "packNow", "packEach", "joinDraft")
+			sub("压缩", "box", "packSelection", "packNow", "packSeven", "packEach", "joinDraft")
 		} else {
-			sub("压缩", "box", "packSelection", "packNow", "joinDraft")
+			sub("压缩", "box", "packSelection", "packNow", "packSeven", "joinDraft")
 		}
 		add("properties")
 		var other []string
@@ -228,7 +233,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	if !portable {
 		switch kind {
 		case "tabMenu":
-			add("tabNew", "tabDuplicate", "tabCopyPath", "", "tabClose")
+			add("tabNew", "tabDuplicate", "windowTarget", "tabCopyPath", "", "tabRight", "tabBottom", "tabDetach", "", "tabClose", "tabKeep")
 			return items
 		case "binMenu":
 			add("binOpen", "undoBin", "", "binEmpty", "", "deletePrefs", "binProperties")
@@ -271,11 +276,7 @@ func menuTree(kind string, portable bool) []menuNode {
 			add("properties")
 		case "localPhotoMenu", "localFileMenu", "localPackageMenu", "localMenu", "diskFolderMenu", "localManyMenu", "mixedFilesMenu", "diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu":
 			many := kind == "localManyMenu" || kind == "mixedFilesMenu"
-			if many {
-				toolbar("cutFiles", "localCopy", "deleteLocal")
-			} else {
-				toolbar("cutFiles", "localCopy", "rename", "deleteLocal")
-			}
+			toolbar("cutFiles", "localCopy", "rename", "deleteLocal")
 			switch kind {
 			case "diskFolderMenu":
 				add("openLocal", "folderTab", "pasteInto", "")
@@ -539,6 +540,7 @@ func nativeMenus() string {
 			conditional = ` v-if="hasOpener"`
 		}
 		if n.Toolbar {
+			conditional = "" // Keep every action in its slot, including disabled actions.
 			fmt.Fprintf(&out, `<menuitem id="%d"%s data-toolbar="true" title="%s" :enabled="menuEnabled.%s" @click="doIt('%s')"><div class="menuActionCell">%s</div></menuitem>`+"\n", n.ID, conditional, n.Label, n.Op, n.Op, icon)
 			return
 		}

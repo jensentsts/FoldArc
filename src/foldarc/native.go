@@ -40,6 +40,7 @@ func desktop(a *app) error {
 
 type widgetAction struct {
 	Op, Value, Password string
+	Paths               []string
 	ID                  int
 	Multi, Range        bool
 }
@@ -94,6 +95,31 @@ func (a *app) widgetAction(q widgetAction) {
 		c.Op = "refreshDir"
 	case "back", "forward":
 		c.Op += "Dir"
+	case "window":
+		if !filepath.IsAbs(q.Value) {
+			return
+		}
+		if exe, err := os.Executable(); err == nil {
+			cmd := exec.Command(exe, q.Value)
+			if err = cmd.Start(); err != nil {
+				a.status(err.Error(), true)
+			} else {
+				go cmd.Wait()
+			}
+		}
+		return
+	case "revealPacked":
+		a.showOutputs(a.publishedFiles(), false)
+		return
+	case "packNow", "packSeven", "packEach", "archiveSmart", "archiveTest", "archiveExtract":
+		paths := a.widgetFiles()
+		if strings.HasPrefix(q.Op, "pack") {
+			a.quickPack(q.Op, paths)
+		} else if len(paths) == 1 && nestedArchive(paths[0]) {
+			action := map[string]string{"archiveSmart": "smart", "archiveExtract": "extract", "archiveTest": "test"}[q.Op]
+			a.openInput(&archiveInput{file: paths[0], member: -1, action: action}, "")
+		}
+		return
 	case "compress":
 		c.Op = "packSelection"
 	case "page":
@@ -130,9 +156,20 @@ func (a *app) widgetAction(q widgetAction) {
 			}
 			return
 		}
-	case "add":
-		if filepath.IsAbs(q.Value) {
-			a.stage([]string{q.Value})
+	case "new", "add":
+		if len(q.Paths) == 0 && q.Value != "" {
+			q.Paths = []string{q.Value}
+		}
+		for _, path := range q.Paths {
+			if !filepath.IsAbs(path) {
+				return
+			}
+		}
+		if q.Op == "new" {
+			a.act(command{Op: "new"})
+		}
+		if len(q.Paths) > 0 {
+			a.stage(q.Paths)
 		}
 		return
 	case "save":
@@ -151,11 +188,24 @@ func (a *app) widgetAction(q widgetAction) {
 		if q.Value != "reveal" && q.Value != "revealPack" && q.Value != "revealInApp" {
 			return
 		}
-	case "address", "up", "home", "new", "search", "sort", "all", "none", "invert", "test", "smart", "lock", "paneNew", "paneClose", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
+	case "address", "up", "home", "search", "sort", "all", "none", "invert", "test", "smart", "lock", "paneNew", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneMove", "paneDock", "paneResize", "panePick", "paneOpen", "paneActivate", "paneUp", "paneNext", "panePrev", "previewPage", "cancel", "dismissError":
 	default:
 		return
 	}
 	a.act(c)
+}
+
+func (a *app) widgetFiles() []string {
+	if !a.managerVisible() || a.b == nil || a.v.Collection || a.v.Shelf != 0 || len(a.selection) == 0 {
+		return nil
+	}
+	files := make([]string, 0, len(a.selection))
+	for _, id := range a.order {
+		if a.selection[id] {
+			files = append(files, filepath.Join(a.b.file, a.b.items[id].name))
+		}
+	}
+	return files
 }
 
 func (a *app) widgetFrame() map[string]any {
@@ -172,6 +222,7 @@ func (a *app) widgetFrame() map[string]any {
 				m["icon"] = "folder"
 			}
 			if a.managerVisible() && !v.Collection && v.Shelf == 0 {
+				m["archive"] = nestedArchive(x.Name)
 				m["path"] = filepath.Join(a.b.file, x.Name)
 			}
 			rows = append(rows, m)
@@ -196,7 +247,7 @@ func (a *app) widgetFrame() map[string]any {
 		text.WriteString(strings.TrimSpace(line.Text+"  "+line.Right+"  "+line.Third) + "\n")
 	}
 	state := map[string]any{
-		"home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
+		"paths": a.widgetFiles(), "packedFiles": a.publishedFiles(), "locked": v.ReadOnly, "home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
 		"busy": v.Busy || v.Opening, "progress": v.Progress, "hasDirty": v.HasUnsaved, "dialog": v.Dialog, "rows": rows, "selected": v.Selected, "page": a.page, "pages": v.Pages,
 		"localFolder": a.managerVisible() && !v.Collection, "archive": v.HasArchive, "draft": v.Draft, "locationGrid": v.Collection,
 		"previewTitle": v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {
@@ -204,6 +255,9 @@ func (a *app) widgetFrame() map[string]any {
 			Items []tab
 		}{panes, tabs},
 		"prefs": map[string]bool{"reveal": a.cfg.Reveal, "revealPack": a.cfg.RevealPack, "revealInApp": a.cfg.RevealInApp},
+	}
+	if a.b != nil && a.managerVisible() && !v.Collection && v.Shelf == 0 {
+		state["folderPath"] = a.b.file
 	}
 	if v.Failed {
 		state["error"] = v.Status

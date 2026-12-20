@@ -1667,8 +1667,12 @@ input{caret-color:#174999;}
    <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!v.Busy&&!v.Failed"><!--SHELF_FILTERS--></div>
    <label class="note" :class="v.Failed?'error':''">{{v.Status=='就绪'||v.Status=='已保存'?'':v.Status}}</label>
    <label class="small" v-show="v.Busy">{{v.Progress}}%</label>
+   <div class="tool" id="revealPacked" title="定位压缩包" v-show="v.Published&&!v.Busy&&!peekExpanded&&!finder.Pane" @click="doIt('revealPacked')"><!--@folder--></div>
+   <div class="tool" id="copyPacked" title="复制压缩包文件" v-show="v.Published&&!v.Busy&&!peekExpanded&&!finder.Pane" @click="doIt('copyPacked')"><!--@copy--></div>
+   <div class="tool" id="copyPackedPath" title="复制压缩包路径" v-show="v.Published&&!v.Busy&&!peekExpanded&&!finder.Pane" @click="doIt('copyPackedPath')"><!--@path--></div>
+   <div class="tool" id="verifyPacked" title="校验压缩包" v-show="v.Published&&!v.Busy&&!peekExpanded&&!finder.Pane" @click="doIt('test')"><!--@verify--></div>
    <div id="cancel" class="tool" v-show="v.Busy" @click="doIt('cancel')"><!--@close--></div>
-   <div id="reveal" class="tool" v-show="v.Result!=''&&!v.Settings&&!v.Busy" @click="doIt('reveal')"><!--@folder--></div>
+   <div id="reveal" class="tool" v-show="v.Result!=''&&!v.Published&&!v.Settings&&!v.Busy" @click="doIt('reveal')"><!--@folder--></div>
    <div class="tool" v-show="v.Result!=''&&v.Draft&&!v.Settings&&!v.Busy" @click="doIt('inspect')"><!--@zip--></div>
    <label class="small" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!v.Busy&&!v.Failed&&windowWidth>=900">{{v.ShelfUsage}}</label>
    <label v-show="!(v.ShelfTop&&v.ShelfBar=='status')&&v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed" class="detail">{{v.Description}}</label>

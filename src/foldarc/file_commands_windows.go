@@ -51,7 +51,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return false
 	case "toggleLock":
 		return v.TabID != 0 && !v.FixedLock && v.ReadOnly
-	case "deleteLocal", "deleteForever", "packNow", "packEach":
+	case "deleteLocal", "deleteForever", "packNow", "packEach", "packSeven":
 		return v.Local && v.Shelf == 0 && v.Selected > 0 && !v.ReadOnly && !m.expanded
 	case "undoBin":
 		return len(m.undoBin) > 0 && v.Local && v.Shelf == 0 && !m.expanded
@@ -80,8 +80,19 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return v.Selected == 1 && !v.ReadOnly
 	case "folderTab", "tabNew", "tabDuplicate":
 		return m.tabsReady() && len(a.panes.tabs) < maxManagerTabs
-	case "tabClose":
+	case "tabClose", "tabKeep":
 		return len(a.panes.tabs) > 1
+	case "tabRight", "tabBottom", "tabDetach":
+		for _, tab := range a.panes.tabs {
+			if tab.id == m.menuPane {
+				paired := a.panes.pair(tab).first != nil
+				if op == "tabDetach" {
+					return paired
+				}
+				return paired || tab != a.panes.active || len(a.panes.tabs) < maxManagerTabs
+			}
+		}
+		return false
 	case "tabCopyPath":
 		return m.menuPath != ""
 	case "windowTarget", "copyBranch":
@@ -174,8 +185,10 @@ func (m *listMouse) fileCommand(op string) {
 		a.openFolderTab(m.menuPath)
 	case "tabNew":
 		a.act(command{Op: "paneNew"})
-	case "tabClose":
-		a.act(command{Op: "paneClose", Index: m.menuPane})
+	case "tabClose", "tabKeep", "tabDetach":
+		a.act(command{Op: "pane" + strings.TrimPrefix(op, "tab"), Index: m.menuPane})
+	case "tabRight", "tabBottom":
+		a.act(command{Op: "paneDock", Index: m.menuPane, Text: strings.ToLower(strings.TrimPrefix(op, "tab"))})
 	case "tabCopyPath":
 		err = copyPathText(m.menuPath)
 	case "archiveSmart", "archiveQuick", "archiveTest":
@@ -183,32 +196,8 @@ func (m *listMouse) fileCommand(op string) {
 			action := map[string]string{"archiveSmart": "smart", "archiveQuick": "extract", "archiveTest": "test"}[op]
 			a.openInput(&archiveInput{file: paths[0], member: -1, action: action}, "")
 		}
-	case "packNow", "packEach":
-		paths := a.shellPaths()
-		if len(paths) == 0 || len(paths) != len(a.selection) {
-			return
-		}
-		method := "zip"
-		if op == "packEach" {
-			method = "separate"
-		} else {
-			paths = a.compressionInputs(paths)
-		}
-		dir := filepath.Dir(paths[0])
-		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
-			outputs, err := packBeside(ctx, method, paths, fn)
-			return func() {
-				a.exploreThen(dir, "", "refresh", func() {
-					if err != nil {
-						a.status(err.Error(), true)
-					} else {
-						a.focusPaths(outputs)
-						a.status("已创建  "+outputs[len(outputs)-1], false)
-						a.packedOutputs(outputs)
-					}
-				})
-			}, nil
-		})
+	case "packNow", "packEach", "packSeven":
+		a.quickPack(op, a.shellPaths())
 	case "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
 		if a.b == nil || !a.v.listing() || a.v.Collection {
 			return

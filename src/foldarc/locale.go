@@ -71,6 +71,7 @@ func (a *app) displayTitle(title string) string {
 func (a *app) present() view {
 	v := a.v
 	v.Actions = a.browserCommands()
+	v.Published = len(a.publishedFiles()) > 0
 	v.RootPreference = a.translate(rootPreference)
 	v.CanStoreFiles = a.cfg.permitsShelf(stationID, "files.import")
 	v.CanRecordPaths = a.cfg.permitsShelf(clipID, "history.paths")

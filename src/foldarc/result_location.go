@@ -128,3 +128,20 @@ func (a *app) packedOutputs(paths []string) {
 		a.showOutputs(paths, false)
 	}
 }
+
+// A completed save belongs to the archive tab. The draft destination and
+// the last extraction target can both refer to entirely different files.
+func (a *app) publishedFiles() []string {
+	t := a.activeTab()
+	if t == nil || len(a.parents) != 0 || t.saves == 0 || t.unsaved() || !filepath.IsAbs(t.file) {
+		return nil
+	}
+	return t.outputFiles()
+}
+
+func (t *archiveTab) outputFiles() []string {
+	if len(t.volumes) > 0 {
+		return t.volumes
+	}
+	return []string{t.file}
+}

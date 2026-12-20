@@ -30,6 +30,7 @@ type row struct {
 // LocationCapabilities describes the operations a location provider implements.
 // It is separate from selection, edit locks and other transient command state.
 type view struct {
+	Published                                  bool
 	ShelfBar                                   string
 	Actions                                    locationCapabilities
 	RootPreference                             string
@@ -1083,7 +1084,7 @@ func (a *app) act(c command) {
 		return
 	}
 	switch c.Op {
-	case "paneNew", "paneMove", "paneResize", "paneClose", "paneSelect", "paneSplit", "paneDock", "paneActivate", "paneUp", "panePick", "paneOpen", "panePrev", "paneNext", "paneCycle":
+	case "paneNew", "paneMove", "paneResize", "paneClose", "paneKeep", "paneDetach", "paneSelect", "paneSplit", "paneDock", "paneActivate", "paneUp", "panePick", "paneOpen", "panePrev", "paneNext", "paneCycle":
 		a.paneAction(c)
 		return
 	}
@@ -1309,7 +1310,6 @@ func (a *app) act(c command) {
 			}
 			return func() {
 				a.savedTab(t, ready, "", false, c.lockAfterSave)
-				a.packedOutputs([]string{out})
 			}, nil
 		})
 	case "reveal":
