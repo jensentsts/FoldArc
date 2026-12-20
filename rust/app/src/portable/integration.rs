@@ -106,16 +106,21 @@ fn run_manager(program: &str, args: &[&str]) -> bool {
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(if cfg!(test) {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
         .spawn()
     else {
         return false;
     };
-    let attached = program == "xdg-open";
-    let limit = if attached {
-        Duration::from_millis(250)
-    } else {
-        Duration::from_secs(2)
+    // Finder may need to start on first use. LaunchServices returns once
+    // it has handled the request, so require a successful exit even then.
+    let limit = match program {
+        "/usr/bin/open" => Duration::from_secs(15),
+        "xdg-open" => Duration::from_millis(250),
+        _ => Duration::from_secs(2),
     };
     let start = Instant::now();
     loop {
@@ -125,7 +130,7 @@ fn run_manager(program: &str, args: &[&str]) -> bool {
                 std::thread::sleep(Duration::from_millis(10));
             }
             // xdg-open may remain attached until the viewer exits.
-            Ok(None) if attached => {
+            Ok(None) if program == "xdg-open" => {
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });

@@ -40,20 +40,11 @@ fn directory(path: &str) -> bool {
     let p = Path::new(path);
     #[cfg(windows)]
     {
+        use std::path::{Component, Prefix};
         let normalized = path.replace('\\', "/");
         if normalized.starts_with("//./") || normalized.starts_with("//?/") {
             return false;
         }
-    }
-    if !p.is_absolute()
-        || path.contains(['\0', '\r', '\n'])
-        || path.split(['/', '\\']).any(|s| matches!(s, "." | ".."))
-    {
-        return false;
-    }
-    #[cfg(windows)]
-    {
-        use std::path::{Component, Prefix};
         let Some(Component::Prefix(prefix)) = p.components().next() else {
             return false;
         };
@@ -61,7 +52,9 @@ fn directory(path: &str) -> bool {
             return false;
         }
     }
-    true
+    p.is_absolute()
+        && !path.contains(['\0', '\r', '\n'])
+        && !path.split(['/', '\\']).any(|s| matches!(s, "." | ".."))
 }
 
 impl Entry {
