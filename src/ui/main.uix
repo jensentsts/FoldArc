@@ -893,9 +893,10 @@ input{caret-color:#174999;}
 .tabActiveLine{position:absolute;bottom:0;left:5px;height:3px;border-radius:1.5px;background:#2864d1;}
 .night .tabActiveLine{background:#83bdff;}
 .tabSlot{height:34px;flex-shrink:0;min-width:0;}
-/* One outline for the pair. Hover and selection stay on the individual tab. */
-.tabPairFrame{position:absolute;left:1px;top:0;height:34px;background:#e9eff7;border:1px solid #94abc6;border-radius:7px;}
-.night .tabPairFrame{background:#292e34;border-color:#60748a;}
+/* A pair shares a single surface. The selected tab owns the accent line. */
+.tabPair,.folderTab{position:absolute;top:1px;left:2px;height:32px;border-radius:6px;}
+.tabPair{background:#e0e7f1;}
+.night .tabPair{background:#313131;}
 .joinMark{width:1px;height:16px;background:#7fb5ad;position:absolute;top:9px;left:0;}
 .night .joinMark{background:#528983;}
 .paneArea{flex:1;min-width:0;min-height:0;flex-direction:column;gap:0;}
@@ -907,14 +908,24 @@ input{caret-color:#174999;}
 .night .dockPreview{border:2px solid #80adff;background:rgba(87,147,255,0.18);}
 .tabsBar .tool,.peerPages .tool{height:26px;width:26px;flex-shrink:0;border-radius:5px;}
 .tabsBar .glyph,.peerPages .glyph{height:16px;width:16px;}
-.folderTab{position:absolute;top:1px;left:2px;height:32px;min-width:0;flex-direction:row;align-items:center;gap:2px;padding:0 4px 0 10px;border-radius:6px;}
+.folderTab{min-width:0;flex-direction:row;align-items:center;gap:2px;padding:0 4px 0 10px;}
 .folderTab .tabTarget{flex:1;min-width:0;height:32px;flex-direction:row;align-items:center;gap:7px;cursor:pointer;}
 .folderTab .tabClose{height:24px;width:24px;flex-shrink:0;}
 .folderTab .tabClose .glyph{width:13px;height:13px;}
-.folderTab:hover{background:#e8edf5;}
-.night .folderTab:hover{background:#303030;}
-.folderTab.current,.folderTab.current:hover{background:#dce9ff;}
-.night .folderTab.current,.night .folderTab.current:hover{background:#414141;}
+.folderTab:hover{background:#ccdbef;}
+.night .folderTab:hover{background:#434343;}
+.folderTab:hover label{color:#182d48;}
+.night .folderTab:hover label{color:#ffffff;}
+.folderTab.current{background:#dce9ff;}
+.night .folderTab.current{background:#414141;}
+.folderTab.current:hover{background:#bfd8ff;}
+.night .folderTab.current:hover{background:#525252;}
+.folderTab.current:hover label{color:#164da8;}
+.night .folderTab.current:hover label{color:#d6eaff;}
+.folderTab .tabClose:hover{background:#aec7e8;}
+.night .folderTab .tabClose:hover{background:#666666;}
+.folderTab .tabClose:hover .glyph{color:#173e73;}
+.night .folderTab .tabClose:hover .glyph{color:#ffffff;}
 .folderTab label{font-size:13px;white-space:nowrap;text-overflow:ellipsis;}
 .paneBoundary{width:1px;flex-shrink:0;background:#d9e2ee;}
 .paneDivider{height:1px;flex-shrink:0;background:#d9e2ee;}
@@ -938,7 +949,7 @@ input{caret-color:#174999;}
  <div id="tabViewport" class="tabViewport" v-show="panes.Open&&!peekExpanded&&!finder.Pane&&!settings" :width="Math.min(tabWidth*panes.Items.length+28,Math.max(0,windowWidth-36-(captionOpen?8:5)*46))">
  <div id="folderTabs" class="tabsBar" :width="tabWidth*panes.Items.length+28">
   <div class="tabSlot" v-for="(t,slot) in (panes.Items||[])" :key="t.ID" :width="tabWidth">
-   <div class="tabPairFrame" :id="'tabPair'+slot" hit-transparent="true" v-show="t.Part==1" :width="Math.max(0,tabWidth*2-2)"/>
+   <div class="tabPair" :id="'tabPair'+slot" hit-transparent="true" v-show="t.Part==1" :width="Math.max(0,tabWidth*2-4)"/>
    <div class="folderTab" :id="'tabBody'+slot" :width="Math.max(0,tabWidth-4)" :class="t.Active?'current':''">
     <div class="tabTarget" :id="'folderTab'+slot" @click="doIt('paneSelect',t.ID)">
      <div class="tabSymbol" :id="'tabIcon'+slot" v-show="tabWidth>=88"><img v-show="!!(v.TabIcons&&v.TabIcons[t.ID]&&v.TabIcons[t.ID]!='type-pending.png')" :src="v.TabIcons?(v.TabIcons[t.ID]||''):''" width="16" height="16" object-fit="contain"/>

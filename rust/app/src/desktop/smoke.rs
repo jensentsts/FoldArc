@@ -1076,9 +1076,13 @@ impl Window {
             let pair = self.child(c"folderTabs", "tabPair0");
             let first = self.child(c"folderTabs", "tabBody0");
             let second = self.child(c"folderTabs", "tabBody1");
-            if (pair.l - first.l + 1.).abs() > 0.5 || (pair.r - second.r - 1.).abs() > 0.5 {
+            if (pair.l - first.l).abs() > 0.5
+                || (pair.r - second.r).abs() > 0.5
+                || (pair.t - first.t).abs() > 0.5
+                || (pair.b - second.b).abs() > 0.5
+            {
                 return Err(
-                    format!("分栏外框没有包住两个标签 {pair:?} {first:?} {second:?}").into(),
+                    format!("分组底色与两个标签边缘未对齐 {pair:?} {first:?} {second:?}").into(),
                 );
             }
             for slot in 0..2 {
@@ -1087,6 +1091,12 @@ impl Window {
                 if (icon.l - body.l - 10.).abs() > 1. {
                     return Err(format!("分栏标签 {slot} 的图标位置有误 {body:?} {icon:?}").into());
                 }
+                // Exercise the native hover path without moving the system cursor.
+                let scale = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
+                let x = ((body.l + body.r) * 0.5 * scale).round() as isize;
+                let y = ((body.t + body.b) * 0.5 * scale).round() as isize;
+                unsafe { SendMessageW(self.ui.hwnd, WM_MOUSEMOVE, 0, x | (y << 16)) };
+                self.capture_feedback(out, &format!("tab-hover-{slot}"))?;
             }
             self.click(c"peerTop_all", false)?;
             if self.view["panes"]["Active"] != original || !self.is("allSelected") {
