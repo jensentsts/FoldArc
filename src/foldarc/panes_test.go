@@ -160,7 +160,18 @@ func TestManagerPaneIndependentGroupLifecycle(t *testing.T) {
 		if a.v.Failed {
 			t.Fatalf("%s: %s", op, a.v.Status)
 		}
-		return a.paneModel()
+		m := a.paneModel()
+		// A single outline spans each pair, even while another group is active.
+		for i := 0; i < len(m.Items); i++ {
+			if m.Items[i].Part == 0 {
+				continue
+			}
+			if m.Items[i].Part != 1 || i+1 == len(m.Items) || m.Items[i+1].Part != 2 {
+				t.Fatalf("%s: broken tab pair at %d: %+v", op, i, m.Items)
+			}
+			i++
+		}
+		return m
 	}
 	first := a.paneModel().Items[0].ID
 	a.cfg.NewTabRoot = false

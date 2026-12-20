@@ -554,7 +554,8 @@ body>header .tool.on{color:var(--accent);background:var(--selected)}
 .where .searchGroup button{display:inline-flex;width:30px;height:30px}
 main>.bar{padding-block:3px;height:auto;min-height:36px}
 .managerTabs,.folderTab,.peerHead,.peerPager{display:flex;align-items:center;gap:3px;min-width:0}
-.managerTabs{flex:1;--tabGap:3px;--tabTint:var(--heads)}
+.managerTabs{flex:1;--tabGap:3px;--tabTint:#e9eff7;--pairEdge:#94abc6;--pairMark:#7fb5ad}
+:root.dark .managerTabs{--tabTint:#292e34;--pairEdge:#60748a;--pairMark:#528983}
 .tabStrip{display:flex;gap:3px;min-width:0;overflow:auto;scrollbar-width:thin}
 .folderTab{border:1px solid var(--edge);border-radius:7px;flex:0 1 155px;min-width:78px}
 .folderTab.peerTab{border-color:var(--edge)}
@@ -578,8 +579,9 @@ main>.bar{padding-block:3px;height:auto;min-height:36px}
 
 button[data-tab-id]{touch-action:none;user-select:none}
 .folderTab.part1{border-radius:7px 0 0 7px;margin-right:calc(-1 * var(--tabGap));border-right:0}
-.folderTab.part2{border-radius:0 7px 7px 0}
-.folderTab.part1,.folderTab.part2{background:var(--tabTint)}
+.folderTab.part1,.folderTab.part2{border-color:var(--pairEdge);background:var(--tabTint)}
+.folderTab.part2{position:relative;border-radius:0 7px 7px 0;border-left:0}
+.folderTab.part2::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:16px;background:var(--pairMark);pointer-events:none}
 .folderTab.part1.on,.folderTab.part2.on{background:var(--selected)}
 .tabDrop,.tabHint{position:fixed;pointer-events:none;z-index:10000;border-radius:8px;box-sizing:border-box}
 .tabDrop{background:#3888fa22;border:2px solid #3888fa99}
