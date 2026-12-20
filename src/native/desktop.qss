@@ -64,3 +64,7 @@ QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QProgressBar { border: none; background: @line; }
 QProgressBar::chunk { background: @accent; }
+QFrame#pluginRow { background: @field; border: 1px solid @line; border-radius: 10px; }
+QDialog QCheckBox { spacing: 7px; color: @ink; }
+QDialog QScrollArea { background: transparent; }
+QToolBar QSpinBox { background: @field; color: @ink; border: 1px solid @line; border-radius: 5px; padding: 4px; }

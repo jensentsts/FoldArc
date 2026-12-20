@@ -7,6 +7,8 @@
 
 #include "appearance.h"
 #include "platform.h"
+#include "reader.h"
+#include "settings.h"
 #include "tab_transfer.h"
 using foldarc::bindIcon;
 using foldarc::fileGlyph;
@@ -414,6 +416,7 @@ class Desktop final : public QMainWindow {
     QLineEdit *path = new QLineEdit, *search = new QLineEdit;
     QStackedWidget *pages = new QStackedWidget;
     QTextBrowser *preview = new QTextBrowser;
+    foldarc::Reader *reader = new foldarc::Reader(preview);
     QDockWidget *inspector = new QDockWidget("预览", this);
     QToolBar *caption = addToolBar("标题"), *commands = addToolBar("操作"), *navigation = addToolBar("位置");
     QTimer poll, resizeDelay;
@@ -472,6 +475,8 @@ class Desktop final : public QMainWindow {
             return;
         }
         view = doc.object();
+        if (preferences)
+            preferences->sync(view);
         apply();
         awaiting = false;
         afterTransfer();
@@ -483,22 +488,23 @@ class Desktop final : public QMainWindow {
         if (!file.isEmpty())
             send("open", 0, file);
     }
-    void settings() {
-        QDialog dialog(this);
-        dialog.setWindowTitle("设置");
-        QVBoxLayout layout(&dialog);
-        QGroupBox group("压缩与解压 · 完成后的操作");
-        QVBoxLayout options(&group);
-        for (auto pair :
-             {qMakePair("revealPack", "压缩后打开压缩包所在目录"), qMakePair("reveal", "解压后打开输出目录"),
-              qMakePair("revealInApp", "使用叠卷查看上述目录")}) {
-            auto *box = new QCheckBox(pair.second);
-            box->setChecked(view["prefs"].toObject()[pair.first].toBool());
-            options.addWidget(box);
-            connect(box, &QCheckBox::toggled, this, [this, pair] { send("pref", 0, pair.first); });
+    QPointer<foldarc::Settings> preferences;
+    void pluginAction(QString id, QString operation) {
+        if (operation == "pref") {
+            send("pref", 0, id);
+            return;
         }
-        layout.addWidget(&group);
-        dialog.exec();
+        queue.enqueue(Frame{{"op", "pluginAction"}, {"value", id}, {"level", operation}});
+        pump();
+    }
+    void settings() {
+        foldarc::Settings panel(this, view["prefs"].toObject());
+        preferences = &panel;
+        panel.command = [this](QString id, QString action) { pluginAction(id, action); };
+        send("plugins");
+        panel.exec();
+        preferences = nullptr;
+        send("pluginsClosed");
     }
     void saveAs() {
         QDialog dialog(this);
@@ -1410,14 +1416,12 @@ class Desktop final : public QMainWindow {
             info = "本地文件  ·  " + view["summary"].toString();
         detailsMeta->setText(info.isEmpty() ? view["summary"].toString() : info);
         art->setPixmap(glyph(fileGlyph(kind), "secondary", 78).pixmap(78, 78));
-        showDetails(view["text"].toString(), overview ? view["pairs"].toArray() : QJsonArray{});
-        auto bytes = QByteArray::fromBase64(view["image"].toString().toLatin1());
-        if (!bytes.isEmpty()) {
-            QImage img = QImage::fromData(bytes);
-            if (!img.isNull())
-                preview->textCursor().insertImage(img.scaled(qMax(96, preview->width() - 28), 700,
-                                                             Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        }
+        const bool image = reader->updateContent(view, view["address"].toString() + "|" + titleText + "|" +
+                                                           QString::number(active));
+        art->setVisible(!image);
+        if (!image && (overview || view.contains("text") || view["resetPreview"].toBool() ||
+                       view["selected"].toInt() != 1))
+            showDetails(view["text"].toString(), overview ? view["pairs"].toArray() : QJsonArray{});
         if (busy || view["previewPending"].toBool())
             poll.start(busy ? 70 : 110);
         else if (view["dialog"].isObject()) {
@@ -1554,6 +1558,11 @@ class Desktop final : public QMainWindow {
         applyTheme(false);
         if (preview->toPlainText().trimmed().isEmpty())
             return 30;
+        if (qEnvironmentVariableIsSet("FOLDARC_MEASURE")) {
+            QEventLoop idle;
+            QTimer::singleShot(900, &idle, &QEventLoop::quit);
+            idle.exec();
+        }
         if (!snapshot("desktop"))
             return 6;
         qputenv("FOLDARC_TRANSFER_TEST", "1");
@@ -1674,6 +1683,47 @@ class Desktop final : public QMainWindow {
         applyTheme(false);
         if (!snapshot("home"))
             return 28;
+        foldarc::Settings panel(this, view["prefs"].toObject());
+        panel.command = [this](QString id, QString action) { pluginAction(id, action); };
+        preferences = &panel;
+        panel.show();
+        send("plugins");
+        if (!settled() || view["plugins"].toArray().size() < 3)
+            return 44;
+        auto officeID = view["plugins"].toArray().first().toObject()["id"].toString();
+        if (!panel.grab().save("plugins.png"))
+            return 45;
+        pluginAction(officeID, "off");
+        if (!settled() || view["plugins"].toArray().first().toObject()["enabled"].toBool())
+            return 46;
+        pluginAction(officeID, "on");
+        if (!settled() || !view["plugins"].toArray().first().toObject()["enabled"].toBool())
+            return 47;
+        panel.hide();
+        preferences = nullptr;
+        send("pluginsClosed");
+        if (!settled())
+            return 48;
+        if (QFile::exists("documents/report.docx")) {
+            send("open", 0, QFileInfo("documents").absoluteFilePath());
+            if (!settled())
+                return 49;
+            auto docs = mainList->findItems("report.docx", Qt::MatchExactly);
+            if (docs.size() != 1) {
+                qWarning() << view["address"] << view["rows"].toArray().size() << view["title"];
+                return 50;
+            }
+            mainList->pick(mainList->row(docs.first()), false);
+            if (!settled() || !reader->hasImage() || !snapshot("document")) {
+                qWarning() << "document" << preview->toPlainText().left(120) << view.keys();
+                return 51;
+            }
+            if (qEnvironmentVariableIsSet("FOLDARC_MEASURE")) {
+                QEventLoop hold;
+                QTimer::singleShot(350, &hold, &QEventLoop::quit);
+                hold.exec();
+            }
+        }
         return 0;
     }
 #endif
@@ -1762,7 +1812,8 @@ class Desktop final : public QMainWindow {
         }
         meta->insertSpacing(1, 10);
         meta->addSpacing(5);
-        meta->addWidget(preview, 1);
+        reader->jump = [this](int page) { send("jumpPreview", 0, QString::number(page)); };
+        meta->addWidget(reader, 1);
         inspector->setMinimumWidth(195);
         inspector->setWidget(box);
         for (auto *dock : {folders, inspector}) {
