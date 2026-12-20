@@ -86,7 +86,7 @@ else
     docs "$res"
     cp src/ui/assets/foldarc.icns "$res/"
     cp "$bin" "$mac/foldarc"
-    xcrun clang -arch "$apple" -mmacosx-version-min=14.0 -fobjc-arc -Os -framework AppKit -framework CoreServices "$root/tools/finder.m" -o "$mac/FoldArcLauncher"
+    xcrun clang -arch "$apple" -mmacosx-version-min=14.0 -fobjc-arc -Os -framework AppKit -framework CoreServices tools/finder.m -o "$mac/FoldArcLauncher"
     python3 - "$app/Contents/Info.plist" "$version" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "wb") as f:

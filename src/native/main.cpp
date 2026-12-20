@@ -126,7 +126,7 @@ class FolderTabs final : public QTabBar {
     void insertPage() {
         int i = addTab("");
         auto *button = new QToolButton;
-        button->setFixedSize(24, 24);
+        button->setFixedSize(metrics::close, metrics::close);
         button->setObjectName("tabClose");
         button->setToolTip("关闭标签页");
         connect(button, &QToolButton::clicked, this, [this, button] {
@@ -172,18 +172,18 @@ class FolderTabs final : public QTabBar {
                 p.drawRoundedRect(rect, 6, 6);
             }
             if (part == 2)
-                p.fillRect(rect.x() - 2, 10, 1, 16, QColor(foldarc::night ? "#528983" : "#7fb5ad"));
-            int x = rect.left() + 10;
+                p.fillRect(rect.x() - 2, 10, 1, 16, colors["joinMark"]);
+            int x = rect.left() + metrics::tabInset;
             if (rect.width() >= 84) {
-                tabIcon(i).paint(&p, x, 10, 16, 16);
-                x += 23;
+                tabIcon(i).paint(&p, x, (height() - metrics::icon) / 2, metrics::icon, metrics::icon);
+                x += metrics::icon + metrics::tabGap;
             }
             p.setPen(colors[current ? "chosen" : "secondary"]);
-            QRect label(x, 0, qMax(0, rect.right() - x - (count() > 1 ? 32 : 6)), 36);
+            QRect label(x, 0, qMax(0, rect.right() - x - (count() > 1 ? metrics::close + 8 : 6)), height());
             p.drawText(label, Qt::AlignLeft | Qt::AlignVCenter,
                        fontMetrics().elidedText(tabText(i), Qt::ElideRight, label.width()));
             if (current)
-                p.fillRect(rect.x() + 3, 32, rect.width() - 6, 3, colors["accent"]);
+                p.fillRect(rect.x() + 3, height() - 4, rect.width() - 6, 3, colors["accent"]);
         }
     }
     FolderTabs() {
@@ -1737,7 +1737,9 @@ class Desktop final : public QMainWindow {
         for (auto *bar : {caption, commands, navigation}) {
             bar->setMovable(false);
             bar->setFloatable(false);
-            bar->setFixedHeight(bar == caption ? metrics::caption : metrics::command);
+            bar->setFixedHeight(bar == caption
+                                    ? metrics::caption
+                                    : (bar == navigation ? metrics::navigation : metrics::command));
             bar->setIconSize(bar == commands ? QSize(18, 18) : QSize(16, 16));
             bar->layout()->setContentsMargins(0, 0, 0, 0);
         }

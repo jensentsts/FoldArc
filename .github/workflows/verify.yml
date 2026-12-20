@@ -22,11 +22,13 @@ jobs:
         # Keep native macOS tests required on the Intel pool.
         os: [windows-latest, ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check desktop design outputs
+        run: python tools/desktop.py --check
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -64,9 +66,9 @@ jobs:
           fi
       - name: Native window and selection smoke test
         if: runner.os != 'Windows'
-        timeout-minutes: 5
+        timeout-minutes: 20
         shell: bash
-        run: bash tools/test-native.sh target/debug/foldarc "$RUNNER_TEMP/native-test"
+        run: bash tools/verify-native.sh
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Windows'
         with:

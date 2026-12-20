@@ -32,9 +32,11 @@ export default {
    tabWidth(){
     // Only pinned controls participate in layout. Hover changes the clip,
     // never the tab or close-button geometry underneath it.
+    /* desktop:geometry */
     const icon=36, plus=28, gap=6, pinned=5*46;
     const available=this.windowWidth-icon-plus-gap-pinned;
     return Math.max(1,Math.min(196,available/Math.max(1,this.panes.Items.length)))
+    /* /desktop:geometry */
    },
    commands(){
     const v=this.v;
@@ -264,7 +266,6 @@ button.flat:hover{background:var(--btn-hover);}
 .seg{flex-direction:row;height:36px;align-items:center;justify-content:center;gap:5px;cursor:pointer;border-radius:8px;padding:0 11px;border:1px solid var(--border-subtle);}
 .seg:hover{background:var(--btn-hover);}
 .seg.active{border-color:#3874dc;}
-.actions{height:48px;flex-direction:row;align-items:center;gap:5px;padding:0 12px;}
 .actions .tool,.pager .tool{width:32px;height:32px;border-radius:6px;}
 .actions .seg,.actions .primary{flex-shrink:0;height:32px;border-radius:6px;padding:0 12px;}
 .actions .iconSlot,.actions .glyph,.pager .glyph{width:18px;height:18px;}
@@ -319,16 +320,13 @@ button.flat:hover{background:var(--btn-hover);}
 .marquee{position:absolute;left:0;top:0;width:1px;height:1px;border:1px solid #3776e4;background:#3776e428;}
 .browser{flex:1;min-height:0;flex-direction:row;gap:0;}
 .grid{min-width:0;border-top:0;}
-.actions{height:43px;gap:4px;padding:0 11px;}
 .location{flex:1;flex-direction:row;align-items:center;gap:2px;padding:0 3px 0 9px;}
-.pathField,.pathAction{flex-direction:row;align-items:center;gap:0;height:34px;min-width:0;}
 .pathField{flex:1;}
 .pathAction{width:28px;}
 .pageNumber{width:54px;height:24px;font-size:13px;padding:0 6px;border-radius:5px;}
 
 .crumbSpace{flex:1;min-width:0;height:32px;flex-direction:row;align-items:center;gap:0;}
 .addressBlank{flex:1;min-width:0;height:30px;cursor:text;}
-.pathbar{height:43px;flex-direction:row;align-items:center;}
 .pathbar .tool{width:28px;height:31px;border-radius:5px;}
 .pathbar .glyph,.columnHead .iconSlot,.columnHead .glyph{width:16px;height:16px;}
 .crumb{height:30px;padding:0 5px;align-items:center;flex-direction:row;gap:4px;cursor:pointer;border-radius:5px;}
@@ -342,7 +340,6 @@ button.flat:hover{background:var(--btn-hover);}
 .directory{gap:0;background:var(--bg-2);border-bottom:1px solid var(--border);}
 .columnHead{height:32px;align-items:center;flex-direction:row;gap:6px;padding:0 10px 0 15px;background:var(--bg-3);}
 .cols,.columnHead{height:34px;}
-.tableHead,.rootHead,.previewHead{height:38px;}
 .cols label,.columnHead label{font-size:13px;font-weight:600;}
 .grip{width:1px;align-items:center;gap:0;}
 .gripLine{width:1px;flex:1;}
@@ -487,7 +484,6 @@ button.flat:hover{background:var(--btn-hover);}
 .pathbar{border-top:0;border-bottom:1px solid #dfe4ec;padding:0 11px 4px 11px;gap:3px;}
 .night .pathbar{border-top:0;border-bottom:1px solid #343434;}
 .location,.navInput{height:30px;min-width:0;border-radius:7px;background:#ffffff;border:1px solid #cedae5;}
-.pathbar .location,.pathbar .navInput{height:34px;}
 .night .location,.night .navInput{background:#2b2b2b;border:1px solid #484848;}
 .location:hover,.night .location:hover,.navInput:hover,.night .navInput:hover{border:1px solid #5085e6;}
 .location .tool .glyph{color:#52667b;}
@@ -585,7 +581,6 @@ button.flat:hover{background:var(--btn-hover);}
 .bigTile .itemIcon,.bigTile .itemIcon div,.bigTile .itemIcon .glyph{width:64px;height:64px;}
 .tileText{font-size:13px;text-align:center;white-space:nowrap;color:var(--fg);}
 .branch.indent7{padding-left:86px;}.branch.indent8{padding-left:98px;}.branch.indent9{padding-left:110px;}.branch.indent10{padding-left:122px;}
-.actions{height:46px;gap:3px;padding:0 12px;}
 .actions .tool{width:32px;height:32px;border-radius:7px;}
 .actions .viewPicker{width:52px;gap:2px;}
 .actions .primary{padding:0 12px;gap:6px;}
@@ -657,7 +652,6 @@ button.flat:hover{background:var(--btn-hover);}
 .appArt{height:124px;align-items:center;justify-content:center;background:#f6f8fb;}
 .night .appArt{background:#222222;}
 .appArt .glyph{width:72px;height:72px;}
-.actions{height:46px;padding:0 11px;}
 .browseActions .inactiveSave{background:#dce4ef;cursor:default;}
 .browseActions .inactiveSave label,.browseActions .inactiveSave .glyph{color:#72839a;}
 .night .browseActions .inactiveSave{background:#343434;}
@@ -869,12 +863,9 @@ button.flat:hover{background:var(--btn-hover);}
 .lookupLine.chosen{background:#dfebff;}
 .lookupLine.chosen:hover{background:#d2e3ff;}
 /* The progress rail overlays the bottom edge, independently of the footer. */
-.statusArea{height:28px;min-height:28px;max-height:28px;flex-shrink:0;gap:0;background:#f5f7fb;}
 .night .statusArea{background:#202020;}
 .pager{height:25px;flex-direction:row;align-items:center;gap:9px;padding:1px 12px 0;flex-shrink:0;}
 .taskRail{position:absolute;left:0;bottom:0;width:100%;height:3px;flex-direction:row;gap:0;padding:0;flex-shrink:0;}
-.searchGroup{flex-direction:row;align-items:center;height:34px;gap:2px;flex-shrink:0;}
-.searchBox{height:34px;flex-direction:row;align-items:center;gap:0;min-width:0;padding:0 1px;border-radius:7px;background:#ffffff;border:1px solid #cedae5;}
 .night .searchBox{background:#2b2b2b;border:1px solid #484848;}
 .searchBox:hover,.night .searchBox:hover{border:1px solid #5085e6;}
 .wideInput:focus,.secretInput:focus,.pageNumber:focus,.navInput:focus{border:1px solid #2a6bd3;}
@@ -891,6 +882,15 @@ input{caret-color:#174999;}
 .searchBox .tool,.location .tool{width:28px;height:28px;flex-shrink:0;}
 .searchDivider{height:16px;width:1px;background:#dce4f0;}
 .night .searchDivider{background:#484848;}
+/* desktop:styles */
+.actions{height:46px;flex-direction:row;align-items:center;gap:3px;padding:0 11px;}
+.pathField,.pathAction{flex-direction:row;align-items:center;gap:0;height:34px;min-width:0;}
+.pathbar{height:43px;flex-direction:row;align-items:center;}
+.tableHead,.rootHead,.previewHead{height:38px;}
+.pathbar .location,.pathbar .navInput{height:34px;}
+.statusArea{height:28px;min-height:28px;max-height:28px;flex-shrink:0;gap:0;background:#f5f7fb;}
+.searchGroup{flex-direction:row;align-items:center;height:34px;gap:2px;flex-shrink:0;}
+.searchBox{height:34px;flex-direction:row;align-items:center;gap:0;min-width:0;padding:0 1px;border-radius:7px;background:#ffffff;border:1px solid #cedae5;}
 .tabViewport{position:absolute;left:36px;top:0;height:36px;overflow:hidden;}
 .tabsBar{position:absolute;left:0;top:1px;height:34px;flex-shrink:0;flex-direction:row;align-items:center;gap:0;}
 .tabSymbol{height:16px;width:16px;align-items:center;justify-content:center;}
@@ -931,6 +931,7 @@ input{caret-color:#174999;}
 .folderTab .tabClose:hover .glyph{color:#173e73;}
 .night .folderTab .tabClose:hover .glyph{color:#ffffff;}
 .folderTab label{font-size:13px;white-space:nowrap;text-overflow:ellipsis;}
+/* /desktop:styles */
 .paneBoundary{width:1px;flex-shrink:0;background:#d9e2ee;}
 .paneDivider{height:1px;flex-shrink:0;background:#d9e2ee;}
 .night .paneDivider,.night .paneBoundary{background:#373737;}

@@ -1,0 +1,136 @@
+{
+  "metrics": {
+    "caption": 36,
+    "systemButton": 46,
+    "command": 46,
+    "field": 34,
+    "row": 38,
+    "header": 38,
+    "gutter": 8,
+    "icon": 16,
+    "check": 17,
+    "menuWidth": 52,
+    "menuHeight": 38,
+    "tabWidth": 196,
+    "status": 28,
+    "tree": 218,
+    "details": 300,
+    "search": 300,
+    "type": 74,
+    "bytes": 98,
+    "modified": 152,
+    "navigation": 43,
+    "body": 13,
+    "close": 24,
+    "tabInset": 10,
+    "tabGap": 7,
+    "plus": 28,
+    "stripGap": 6
+  },
+  "palette": {
+    "chrome": [
+      "#f4f7fb",
+      "#202020"
+    ],
+    "surface": [
+      "#ffffff",
+      "#191919"
+    ],
+    "menu": [
+      "#ffffff",
+      "#2b2b2b"
+    ],
+    "line": [
+      "#cedae5",
+      "#484848"
+    ],
+    "field": [
+      "#ffffff",
+      "#2b2b2b"
+    ],
+    "hover": [
+      "#e4ebf7",
+      "#383838"
+    ],
+    "header": [
+      "#f4f7fb",
+      "#232323"
+    ],
+    "selected": [
+      "#dce9ff",
+      "#414141"
+    ],
+    "rowHover": [
+      "#f2f5f9",
+      "#2c2c2c"
+    ],
+    "rowSelected": [
+      "#dce7f7",
+      "#414141"
+    ],
+    "chosen": [
+      "#245ccd",
+      "#a7caff"
+    ],
+    "accent": [
+      "#2864d1",
+      "#83bdff"
+    ],
+    "ink": [
+      "#1d2b42",
+      "#f7f7f7"
+    ],
+    "secondary": [
+      "#435674",
+      "#c4d3e4"
+    ],
+    "muted": [
+      "#eaf0f6",
+      "#303030"
+    ],
+    "disabled": [
+      "#78889f",
+      "#8291a4"
+    ],
+    "scroll": [
+      "#b3b3b3",
+      "#767676"
+    ],
+    "pair": [
+      "#e0e7f1",
+      "#313131"
+    ],
+    "tabHover": [
+      "#ccdbef",
+      "#434343"
+    ],
+    "currentHover": [
+      "#bfd8ff",
+      "#525252"
+    ],
+    "hero": [
+      "#e3edff",
+      "#252525"
+    ],
+    "heroTitle": [
+      "#103c34",
+      "#ecfff7"
+    ],
+    "tile": [
+      "#d5f5ea",
+      "#154637"
+    ],
+    "box": [
+      "#007b62",
+      "#75dfbb"
+    ],
+    "folderTile": [
+      "#e9e9ff",
+      "#373758"
+    ],
+    "joinMark": [
+      "#7fb5ad",
+      "#528983"
+    ]
+  }
+}
