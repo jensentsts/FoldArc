@@ -283,7 +283,7 @@ func (d *Document) wordPages(ctx context.Context, parts officeParts) bool {
 		}
 		return text.String()
 	}
-	return d.usePages(ctx, count, func(c context.Context, i int) (image.Image, error) {
+	return d.usePages(ctx, count, func(c context.Context, i int, canvas func(int, int) *paper) (*paper, error) {
 		if c.Err() != nil {
 			return nil, c.Err()
 		}
@@ -291,13 +291,13 @@ func (d *Document) wordPages(ctx context.Context, parts officeParts) bool {
 			i -= len(pages)
 			for _, b := range books {
 				if i <= b.Pages {
-					return b.Page(c, i)
+					return b.read(c, i, canvas)
 				}
 				i -= b.Pages
 			}
 			return nil, noPage
 		}
-		p := sheetPaper(984, 1392)
+		p := canvas(984, 1392)
 		y := 30
 		for _, l := range pages[i-1] {
 			if cols := len(l.cells); cols > 0 {
@@ -316,6 +316,6 @@ func (d *Document) wordPages(ctx context.Context, parts officeParts) bool {
 			p.words(image.Rect(38, y, 946, y+l.height), strings.ReplaceAll(l.text, "\t", "    "), pt, textInk)
 			y += l.height
 		}
-		return p.finish(), nil
+		return p, nil
 	})
 }

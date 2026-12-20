@@ -25,6 +25,7 @@ type frame struct {
 	pos, w, h int
 	pixels    []byte
 	vector    []byte
+	drawing   []byte
 }
 
 var errFrameDone = errors.New("frame found")
@@ -43,7 +44,7 @@ func (c *frames) get(pos int) *frame {
 	}
 	return nil
 }
-func (f *frame) cost() int { return cap(f.pixels) + cap(f.vector) }
+func (f *frame) cost() int { return cap(f.pixels) + cap(f.vector) + cap(f.drawing) }
 
 func (c *frames) trim(budget int) {
 	n := 0

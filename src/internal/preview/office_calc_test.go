@@ -87,7 +87,24 @@ func TestOfficeWordRowsAfterPageBreak(t *testing.T) {
 	if doc == nil || doc.Pages != 2 || !strings.Contains(doc.ReadingText(), "项目\t金额\r\n合计\t2300\r\n结束") {
 		t.Fatal("word rows lost their columns or paragraph order")
 	}
-	p, err := doc.Page(context.Background(), 2)
+	ctx := context.Background()
+	commands, err := doc.PageDrawing(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text []string
+	for _, op := range commands.Ops {
+		if op[0] == "text" {
+			text = append(text, op[5].(string))
+		}
+	}
+	if strings.Join(text, " ") != "项目 金额 合计 2300 结束" {
+		t.Fatal("missing native text", text)
+	}
+	p, err := doc.Page(ctx, 2)
+	if err == nil && (p.Bounds().Dx() != commands.Width || p.Bounds().Dy() != commands.Height) {
+		t.Fatal("different page sizes")
+	}
 	if err != nil || p.At(492, 55) != gridInk {
 		t.Fatal("missing column boundary", err)
 	}

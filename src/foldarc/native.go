@@ -48,6 +48,7 @@ type widgetAction struct {
 }
 
 func (a *app) widgetSession(in io.Reader, out io.Writer) error {
+	a.drawPages = true
 	dec, enc := json.NewDecoder(in), json.NewEncoder(out)
 	var sentFrame *frame
 	var sentPage int
@@ -82,7 +83,9 @@ func (a *app) widgetSession(in io.Reader, out io.Writer) error {
 			sentFrame, sentPage = current, a.v.Preview.Page
 			if current != nil {
 				var b bytes.Buffer
-				if current.png(&b) == nil {
+				if len(current.drawing) > 0 {
+					state["drawing"] = json.RawMessage(current.drawing)
+				} else if current.png(&b) == nil {
 					state["image"] = b.Bytes()
 				}
 				if d := a.peek.data; d.readingText != nil {
@@ -226,7 +229,7 @@ func (a *app) widgetAction(q widgetAction) {
 			return
 		}
 		if st, err := os.Stat(q.Value); err == nil && st.IsDir() {
-			a.explore(q.Value, "", "dir")
+			a.explore(q.Value, "", "managerDrop")
 		} else {
 			a.open(q.Value, q.Password)
 		}

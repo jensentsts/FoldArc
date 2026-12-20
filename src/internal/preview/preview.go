@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+type pageLayout func(context.Context, int, func(int, int) *paper) (*paper, error)
+
 type Document struct {
 	ext   string
 	Note  string
@@ -19,7 +21,7 @@ type Document struct {
 	SheetNames []string
 	// ReadingText is evaluated only when the user opens the find pane.
 	ReadingText func() string
-	read        func(context.Context, int) (image.Image, error)
+	read        pageLayout
 }
 
 func Open(ctx context.Context, ext string, data []byte) *Document {
@@ -41,7 +43,7 @@ func Open(ctx context.Context, ext string, data []byte) *Document {
 	return nil
 }
 
-func (d *Document) usePages(ctx context.Context, count int, read func(context.Context, int) (image.Image, error)) bool {
+func (d *Document) usePages(ctx context.Context, count int, read pageLayout) bool {
 	if count <= 0 || ctx.Err() != nil {
 		return false
 	}
@@ -55,7 +57,11 @@ func (d *Document) Page(ctx context.Context, n int) (image.Image, error) {
 	if n < 1 || n > d.Pages || d.read == nil {
 		return nil, noPage
 	}
-	return d.read(ctx, n)
+	p, err := d.read(ctx, n, sheetPaper)
+	if err != nil {
+		return nil, err
+	}
+	return p.finish(), nil
 }
 func oneOf(v, set string) bool { return v != "" && strings.Contains(" "+set+" ", " "+v+" ") }
 func pageNumber(s string) int {

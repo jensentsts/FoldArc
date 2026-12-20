@@ -42,6 +42,7 @@ type preview struct {
 	Serial                            uint64
 }
 type previewData struct {
+	drawPages           bool
 	failedModule        *previewModule
 	catalog             *outlineCatalog
 	provider, localFile string
@@ -320,6 +321,7 @@ func (a *app) refreshPreview() {
 	p.Kind = "loading"
 	a.v.Preview = p
 	opts := a.cfg
+	drawPages := a.drawPages
 	ctx, cancel := context.WithCancel(opts.TempRoot.context(context.Background()))
 	a.peek.stop = cancel
 	wake := a.wake
@@ -337,7 +339,7 @@ func (a *app) refreshPreview() {
 		if ctx.Err() != nil {
 			return
 		}
-		data := &previewData{preview: p, ext: ext, options: opts}
+		data := &previewData{preview: p, ext: ext, options: opts, drawPages: drawPages}
 		err := data.loadContent(ctx, b, id, release)
 		if ctx.Err() != nil {
 			return
@@ -892,6 +894,18 @@ func (d *previewData) officePages(ctx context.Context, raw []byte) bool {
 		d.frame = previewImage(doc.Image)
 		d.Kind = "image"
 	} else if !d.usePages(ctx, doc.Pages, func(c context.Context, i int) (*frame, error) {
+		if d.drawPages {
+			if page, err := doc.PageDrawing(c, i); err == nil {
+				data, err := json.Marshal(page)
+				if err != nil {
+					return nil, err
+				}
+				return &frame{drawing: data, w: page.Width, h: page.Height}, nil
+			}
+			if c.Err() != nil {
+				return nil, c.Err()
+			}
+		}
 		img, err := doc.Page(c, i)
 		if err != nil {
 			return nil, err

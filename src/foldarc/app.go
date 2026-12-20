@@ -107,6 +107,7 @@ type app struct {
 	changeID        int
 	pluginDetail    int
 	pluginPanelOpen bool
+	drawPages       bool
 	device          clipboardDevice
 	plugins         pluginRuntime
 	workspace

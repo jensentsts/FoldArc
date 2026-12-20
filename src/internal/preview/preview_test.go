@@ -62,6 +62,10 @@ func TestOfficePages(t *testing.T) {
 			t.Fatal(err)
 		}
 		nonBlank(t, img)
+		commands, err := d.PageDrawing(ctx, i)
+		if err != nil || commands.Width != img.Bounds().Dx() || commands.Height != img.Bounds().Dy() || len(commands.Ops) == 0 {
+			t.Fatal("invalid slide commands", err)
+		}
 		r, _, b, _ := img.At(200, 200).RGBA()
 		if (b > r) != (i == 1) {
 			t.Fatal("slide order or color lost", r, b)
@@ -74,6 +78,9 @@ func TestOfficePages(t *testing.T) {
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
+	if _, err := d.PageDrawing(cancelCtx, 1); err == nil {
+		t.Fatal("cancelled drawing")
+	}
 	if _, err := d.Page(cancelCtx, 1); err == nil {
 		t.Fatal("ignored cancellation")
 	}

@@ -46,7 +46,9 @@ var pageFont = sync.OnceValue(func() *opentype.Font {
 
 type paper struct {
 	*image.RGBA
-	faces map[int]font.Face
+	Rect     image.Rectangle
+	commands *Drawing
+	faces    map[int]font.Face
 }
 
 var textInk = color.RGBA{31, 45, 64, 255}
@@ -55,7 +57,7 @@ var gridInk = color.RGBA{212, 222, 233, 255}
 func sheetPaper(w, h int) *paper {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(img, img.Rect, image.White, image.Point{}, draw.Src)
-	return &paper{img, map[int]font.Face{}}
+	return &paper{RGBA: img, Rect: img.Rect, faces: map[int]font.Face{}}
 }
 func (p *paper) finish() image.Image {
 	for _, f := range p.faces {
@@ -69,14 +71,14 @@ func (p *paper) box(r image.Rectangle, fill, edge color.RGBA) {
 		return
 	}
 	if fill.A > 0 {
-		draw.Draw(p, r, image.NewUniform(fill), image.Point{}, draw.Src)
+		p.fill(r, fill)
 	}
 	if edge.A == 0 {
 		return
 	}
 	a, b := r.Min, r.Max.Sub(image.Pt(1, 1))
 	for _, r := range []image.Rectangle{image.Rect(a.X, a.Y, b.X, a.Y+2), image.Rect(a.X, a.Y, a.X+2, b.Y), image.Rect(b.X-1, a.Y, b.X+1, b.Y), image.Rect(a.X, b.Y-1, b.X, b.Y+1)} {
-		draw.Draw(p, r, image.NewUniform(edge), image.Point{}, draw.Src)
+		p.fill(r, edge)
 	}
 }
 func (p *paper) words(r image.Rectangle, s string, pt int, c color.RGBA) {
@@ -85,6 +87,10 @@ func (p *paper) words(r image.Rectangle, s string, pt int, c color.RGBA) {
 		return
 	}
 	pt = min(84, max(12, pt))
+	if p.commands != nil {
+		p.commands.add(len(s), "text", bounds(r), rgbCode(c), pt, false, s)
+		return
+	}
 	f := p.faces[pt]
 	if f == nil && pageFont() == nil {
 		f = basicfont.Face7x13
@@ -242,7 +248,7 @@ func (d *Document) officePages(ctx context.Context, raw []byte) bool {
 	if prefix == "xl/" {
 		return d.spreadsheets(ctx, parts, pages, titles)
 	}
-	ok := d.usePages(ctx, len(pages), func(c context.Context, i int) (image.Image, error) {
+	ok := d.usePages(ctx, len(pages), func(c context.Context, i int, canvas func(int, int) *paper) (*paper, error) {
 		if c.Err() != nil {
 			return nil, c.Err()
 		}
@@ -252,9 +258,9 @@ func (d *Document) officePages(ctx context.Context, raw []byte) bool {
 			return nil, noPage
 		}
 		if prefix == "visio/" {
-			return visioPage(b)
+			return visioPage(b, canvas)
 		}
-		return parts.slide(c, part, b, w, h)
+		return parts.slide(c, part, b, w, h, canvas)
 	})
 	if ok {
 		d.Note = "简化预览 · 用默认应用查看原版"
@@ -271,9 +277,9 @@ func rgb(s string, fallback color.RGBA) color.RGBA {
 	}
 	return color.RGBA{byte(v >> 16), byte(v >> 8), byte(v), 255}
 }
-func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h float64) (image.Image, error) {
+func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h float64, canvas func(int, int) *paper) (*paper, error) {
 	scale := 1800 / max(w, h)
-	p := sheetPaper(max(64, int(w*scale)), max(64, int(h*scale)))
+	p := canvas(max(64, int(w*scale)), max(64, int(h*scale)))
 	refs := parts.links(part)
 	count := 0
 	pixels := 0
@@ -378,7 +384,7 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 		}
 		if cx <= 0 || cy <= 0 {
 			if geom == "line" {
-				drawSegment(p.RGBA, x, y, x+cx, y+cy, inkBlue)
+				p.line(x, y, x+cx, y+cy, inkBlue)
 				return count < 600
 			}
 			x, y, cx, cy = 64, fallback, p.Rect.Dx()-128, max(90, pt*2*(1+strings.Count(body.String(), "\n")))
@@ -387,7 +393,7 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 		r := image.Rect(x, y, x+cx, y+cy).Intersect(p.Rect)
 		if !r.Empty() {
 			if geom == "line" {
-				drawSegment(p.RGBA, x, y, x+cx, y+cy, inkBlue)
+				p.line(x, y, x+cx, y+cy, inkBlue)
 			} else {
 				p.box(r, fill, stroke)
 			}
@@ -396,7 +402,9 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 				cfg, _, err := image.DecodeConfig(bytes.NewReader(img))
 				if err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= 12000 && cfg.Height <= 12000 && cfg.Width*cfg.Height <= 12000000 {
 					pixels += cfg.Width * cfg.Height
-					if src, _, err := image.Decode(bytes.NewReader(img)); err == nil {
+					if p.commands != nil {
+						p.commands.add(len(img), "image", bounds(r), img)
+					} else if src, _, err := image.Decode(bytes.NewReader(img)); err == nil {
 						xdraw.ApproxBiLinear.Scale(p, r, src, src.Bounds(), draw.Over, nil)
 					}
 				}
@@ -425,7 +433,7 @@ func (parts officeParts) slide(ctx context.Context, part string, b []byte, w, h 
 	if count == 0 {
 		return nil, noPage
 	}
-	return p.finish(), nil
+	return p, nil
 }
 
 func shortenCellText(s string) string {
@@ -613,13 +621,13 @@ func (d *Document) gridPages(ctx context.Context, g *sheetGrid, labels []string)
 		}
 		return a.col - b.col
 	})
-	ok := d.usePages(ctx, len(pages), func(c context.Context, i int) (image.Image, error) {
+	ok := d.usePages(ctx, len(pages), func(c context.Context, i int, canvas func(int, int) *paper) (*paper, error) {
 		if c.Err() != nil {
 			return nil, c.Err()
 		}
 		k := pages[i-1]
 		const gutter, cw, ch = 72, 228, 43
-		p := sheetPaper(gutter+cols*cw, (rows+1)*ch)
+		p := canvas(gutter+cols*cw, (rows+1)*ch)
 		// The first header cell starts at the viewport origin. Paint only
 		// internal grid lines, with no paper margin or surrounding stroke.
 		p.box(p.Rect, gridInk, color.RGBA{})
@@ -646,7 +654,7 @@ func (d *Document) gridPages(ctx context.Context, g *sheetGrid, labels []string)
 				p.words(r.Inset(7), shortCell(value), 23, textInk)
 			}
 		}
-		return p.finish(), nil
+		return p, nil
 	})
 	if ok {
 		d.ReadingText = func() string {
@@ -698,7 +706,7 @@ func (d *Document) gridPages(ctx context.Context, g *sheetGrid, labels []string)
 	}
 	return ok
 }
-func visioPage(b []byte) (image.Image, error) {
+func visioPage(b []byte, canvas func(int, int) *paper) (*paper, error) {
 	type shape struct {
 		v     map[string]float64
 		label string
@@ -759,11 +767,11 @@ func visioPage(b []byte) (image.Image, error) {
 	scale := 1600 / max(u-x, v-y)
 	X := func(n float64) int { return 60 + int((n-x)*scale) }
 	Y := func(n float64) int { return 60 + int((v-n)*scale) }
-	p := sheetPaper(max(200, X(u)+60), max(200, Y(y)+60))
+	p := canvas(max(200, X(u)+60), max(200, Y(y)+60))
 	for _, s := range list {
 		a := s.v
 		if _, ok := a["BeginX"]; ok {
-			drawSegment(p.RGBA, X(a["BeginX"]), Y(a["BeginY"]), X(a["EndX"]), Y(a["EndY"]), inkBlue)
+			p.line(X(a["BeginX"]), Y(a["BeginY"]), X(a["EndX"]), Y(a["EndY"]), inkBlue)
 			continue
 		}
 		xx, yy := a["PinX"], a["PinY"]
@@ -772,7 +780,7 @@ func visioPage(b []byte) (image.Image, error) {
 		p.box(r, color.RGBA{239, 246, 255, 255}, inkBlue)
 		p.words(r.Inset(6), s.label, min(28, r.Dy()-12), textInk)
 	}
-	return p.finish(), nil
+	return p, nil
 }
 
 var previewRef = regexp.MustCompile(`^[$]?([A-Z]{1,3})[$]?([1-9][0-9]{0,6})$`)
@@ -1144,7 +1152,7 @@ func (p *paper) plotChart(r image.Rectangle, values []chartPoint, colors []color
 			if v.idx > 0 && next[j] == v.idx {
 				a := last[j]
 				for k := -1; k <= 1; k++ {
-					drawSegment(p.RGBA, a.X, a.Y+k, x, yy+k, colors[j])
+					p.line(a.X, a.Y+k, x, yy+k, colors[j])
 				}
 			}
 			last[j], next[j] = image.Pt(x, yy), v.idx+1

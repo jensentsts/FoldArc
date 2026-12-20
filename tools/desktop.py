@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = Path("src/ui/desktop.uix.in")
@@ -59,38 +60,69 @@ def outputs(root, design):
 
 
 def shared():
-    yield from [DESIGN, TEMPLATE, Path("tools/desktop.py"), Path("tools/test-native.sh"),
+    yield from [DESIGN, TEMPLATE, Path("src/ui/icons.json"), Path("tools/desktop.py"),
+                Path("docs/features.zh-CN.md"), Path("docs/development-checklist.zh-CN.md"), Path("tools/test-native.sh"),
                 Path("tools/verify-native.sh"), Path("tools/native_metrics.py"), Path("tools/setup-qt-macos.sh")]
     for file in sorted((ROOT / NATIVE).iterdir()):
         if file.is_file() and file.name != "design.h" and file.suffix in {".h",".cpp",".mm",".qss",".qrc",".txt"}:
             yield file.relative_to(ROOT)
 
 
+def checkout():
+    # -z keeps non-ASCII paths and spaces intact on Windows.
+    raw = subprocess.check_output(["git", "worktree", "list", "--porcelain", "-z"], cwd=ROOT)
+    checkouts = {}
+    for entry in raw.decode("utf-8").split("\0\0"):
+        fields = dict(line.split(" ", 1) for line in entry.split("\0") if " " in line)
+        if "branch" in fields:
+            checkouts[fields["branch"]] = Path(fields["worktree"]).resolve()
+    other = "rust" if (ROOT / "go.mod").exists() else "main"
+    return checkouts.get("refs/heads/" + other)
+
+
+def ensure_clean(peer, paths):
+    # Refuse to clobber local work, even for a partially staged counterpart.
+    if not paths:
+        return
+    dirty = subprocess.check_output(
+        ["git", "status", "--porcelain", "-z", "--", *paths], cwd=peer)
+    if dirty:
+        sys.exit("The other checkout has local edits in files that would be replaced. "
+                 "Reconcile the differences before synchronizing.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Fail on stale output without writing files")
-    parser.add_argument("--peer", type=Path, help="Second FoldArc worktree, source is this worktree")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--peer", type=Path, help="Second FoldArc worktree, source is this worktree")
+    target.add_argument("--sync", action="store_true", help="Locate the corresponding main/rust worktree")
     args = parser.parse_args()
+    if args.sync:
+        args.peer = checkout()
+        if args.peer is None:
+            parser.error("Cannot locate the other worktree. Specify --peer PATH.")
     design = generate()
     files = dict(outputs(ROOT, design))
     if args.peer:
         peer = args.peer.resolve()
-        if not (peer / "src/ui/main.uix").is_file() or peer == ROOT:
+        if (not (peer / "src/ui/main.uix").is_file() or peer == ROOT
+                or (peer / "go.mod").exists() == (ROOT / "go.mod").exists()):
             parser.error("Expected a different FoldArc checkout")
         files.update(outputs(peer, design))
         for path in shared():
             files[peer / path] = (ROOT / path).read_text(encoding="utf-8")
-    count = 0
-    for path, text in files.items():
-        if path.exists() and path.read_text(encoding="utf-8") == text:
-            continue
+    pending = {path: text for path, text in files.items()
+               if not path.exists() or path.read_text(encoding="utf-8") != text}
+    if args.peer and not args.check:
+        ensure_clean(peer, [str(path.relative_to(peer)) for path in pending if peer in path.parents])
+    for path, text in pending.items():
         print("stale" if args.check else "update", path)
-        count += 1
         if not args.check:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode())
-    if args.check and count:
-        sys.exit("Run python tools/desktop.py to update desktop outputs")
+    if args.check and pending:
+        sys.exit("Re-run the same desktop.py command without --check to update desktop outputs.")
 
 
 if __name__ == "__main__":

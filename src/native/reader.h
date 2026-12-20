@@ -27,7 +27,7 @@ inline QImage pageImage(const QJsonObject &frame) {
     if (drawing.isEmpty())
         return decodePreview(QByteArray::fromBase64(frame.value("image").toString().toLatin1()));
     int w = drawing.value("w").toInt(), h = drawing.value("h").toInt();
-    if (w < 1 || h < 1 || w > 1600 || h > 1600)
+    if (w < 1 || h < 1 || w > 2048 || h > 2048)
         return {};
     QImage result(w, h, QImage::Format_RGB32);
     result.fill(Qt::white);
@@ -128,6 +128,26 @@ class Reader final : public QWidget {
   public:
     std::function<void(int)> jump;
     bool hasImage() const { return !page->image.isNull(); }
+#ifdef FOLDARC_UI_TEST
+    bool verifyText(const QString &sample) const {
+        if (!page->image.save("document-page.png"))
+            return false;
+        QTextLayout probe(sample, layout::interfaceFont());
+        probe.beginLayout();
+        auto line = probe.createLine();
+        if (line.isValid())
+            line.setLineWidth(2048);
+        probe.endLayout();
+        const auto runs = probe.glyphRuns();
+        if (runs.isEmpty())
+            return false;
+        for (const auto &run : runs)
+            if (run.glyphIndexes().contains(0))
+                return false;
+        return true;
+    }
+    QStringList paintedText;
+#endif
     explicit Reader(QTextBrowser *browser) : text(browser) {
         auto *v = new QVBoxLayout(this);
         v->setContentsMargins(0, 0, 0, 0);
@@ -196,6 +216,14 @@ class Reader final : public QWidget {
         }
         if (frame.contains("image") || frame.contains("drawing") || frame.contains("rgba")) {
             page->image = pageImage(frame);
+#ifdef FOLDARC_UI_TEST
+            paintedText.clear();
+            for (const auto &value : frame.value("drawing").toObject().value("ops").toArray()) {
+                auto op = value.toArray();
+                if (op.size() == 6 && op[0] == "text")
+                    paintedText.append(op[5].toString());
+            }
+#endif
             index = qMax(1, frame.value("previewPage").toInt());
             count = frame.value("previewPages").toInt();
             number->setRange(1, qMax(1, count));
