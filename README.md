@@ -1,10 +1,22 @@
 # 叠卷 · FoldArc Rust 1.7.0
 
-**Windows x64**　[下载安装包](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64-setup.exe)　·　[下载便携版](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64.zip)　·　[Go 版及其他平台](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0)
+| 平台 | 安装版 | 便携版 |
+| --- | --- | --- |
+| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64.zip) |
+| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-arm64.zip) |
+| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-x64.tar.gz) |
+| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-arm64.tar.gz) |
+
+- **macOS 12 及以上**　PKG 安装到「应用程序」，ZIP 解压后打开「FoldArc Rust」。应用采用本地签名，未经 Apple 公证。
+- **Linux**　DEB 适用于使用 glibc 2.35 及以上的 Debian 系发行版。安装后从应用菜单启动或运行 `foldarc-rust`。TAR.GZ 解压后运行 `./FoldArc-Rust/foldarc`。桌面入口依赖 `xdg-open` 和默认浏览器。
+- **桌面界面**　macOS 和 Linux 使用本地浏览器窗口，命令行可直接使用同一程序的 `pack`、`list`、`test`、`extract` 等命令。两种系统均使用独立于 Go 版的安装路径。
+
+[全部附件与校验清单](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0-rust) · [Go 版](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0)
 
 从 [v1.6.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.2) 开始迁移。应用入口、界面控制、文件操作和命令行由 Rust 实现，沿用 Core UI 和原有 UIX 资源。构建和运行均无需 Go。
 
-安装版使用独立的 FoldArc Rust 文件夹和开始菜单项，可与 Go 版并装。在 Windows「已安装的应用」里选择 FoldArc Rust 卸载。便携版请完整解压到独立目录。两版的用户数据分开保存，卸载时保留。资源管理器集成按需启用，同一时间只能选一个 ZIP 预览处理程序。安装程序未签名。
+Windows 安装版使用独立的 FoldArc Rust 文件夹和开始菜单项，可与 Go 版并装。在 Windows「已安装的应用」里选择 FoldArc Rust 卸载。便携版请完整解压到独立目录。两版的用户数据分开保存，卸载时保留。资源管理器集成按需启用，同一时间只能选一个 ZIP 预览处理程序。安装程序未签名。
 
 ## 像打开文件夹一样处理压缩包
 
@@ -143,7 +155,7 @@
 
 ### 使用前请注意
 
-- Windows x64 安装版和便携版使用原生桌面界面。重要归档在修改前请保留原件。在 macOS 和 Linux 上运行 `foldarc --desktop` 可用默认浏览器打开本地界面，也可使用 `foldarc-cli`。
+- Windows x64 安装版和便携版使用原生桌面界面。重要归档在修改前请保留原件。在 macOS 和 Linux 上运行 `foldarc --desktop` 可用默认浏览器打开本地界面，源码构建时也可使用 `foldarc-cli`。
 - 配置与插件数据放在独立的 %LOCALAPPDATA%\FoldArc-Rust 目录，不自动导入正式版历史。剪切板历史在本机明文存储。不要在处理敏感信息时开启。
 - 数字分卷为连续二进制流，编号从 .001 开始。传统 ZIP 分卷采用独立的分盘结构。读写时需要额外的整包临时空间。只读查看时也可能用到临时文件。暂不覆盖已有分卷。
 - 内置文档预览最多读取 32 MiB，工作簿按非空区域分页，最多读取 10 万个单元格、4,096 个区域或 4 MiB 单元格文字。查找只覆盖已提取的内容。Word 支持手动分页和多个本地内嵌工作簿。Excel 优先显示已有结果，缺少缓存时可计算部分常用公式。PowerPoint 支持基础折线图和分组柱形图。预览不会执行宏。旧格式、复杂样式、图表和工程图可能只能显示部分内容。第三方预览插件仍只能读文件开头的 256 KiB。

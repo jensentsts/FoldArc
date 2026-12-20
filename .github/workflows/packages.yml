@@ -1,9 +1,9 @@
 name: Rust desktop packages
 on:
   push:
+    tags: ['v*-rust']
     branches: [rust]
     paths:
-      - .github/workflows/packages.yml
       - tools/package-unix.sh
       - tools/finder.m
   workflow_dispatch:
