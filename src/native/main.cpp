@@ -30,6 +30,10 @@ QIcon actionIcon(const QString &name) {
     } else if (name == "edit-rename") {
         p.drawPolygon(QPolygonF{{4, 20}, {5, 15}, {16, 4}, {20, 8}, {9, 19}});
         p.drawLine(13, 20, 21, 20);
+    } else if (name == "document-share") {
+        p.drawPolyline(QPolygonF{{11, 5}, {4, 5}, {4, 20}, {19, 20}, {19, 13}});
+        p.drawLine(10, 14, 20, 4);
+        p.drawPolyline(QPolygonF{{14, 4}, {20, 4}, {20, 10}});
     } else if (name == "edit-cut") {
         p.drawEllipse(QPointF(6, 17), 3, 3);
         p.drawEllipse(QPointF(18, 17), 3, 3);
@@ -407,13 +411,11 @@ class Desktop final : public QMainWindow {
             if (!files.isEmpty())
                 platform::putFiles(files, false);
         });
-#ifndef Q_OS_MACOS
         key(QKeySequence::Cut, [this] {
             auto files = strings(view["paths"]);
             if (!files.isEmpty())
                 platform::putFiles(files, true);
         });
-#endif
         key(QKeySequence::Paste, [this] { paste(view["folderPath"].toString()); });
         key(QKeySequence::Delete, [this] {
             auto files = strings(view["paths"]);
@@ -494,6 +496,10 @@ class Desktop final : public QMainWindow {
                            [this, p = published->files.first()] { send("window", 0, p); });
             if (view["archive"].toBool())
                 menu.addAction(test);
+            const auto label = platform::shareLabel(published->files);
+            if (!label.isEmpty())
+                menu.addAction(label, this,
+                               [this, files = published->files] { platform::share(files, this); });
             platform::addFileActions(menu, published->files, this);
             menu.exec(QCursor::pos());
         });
@@ -610,13 +616,15 @@ class Desktop final : public QMainWindow {
             layout->addWidget(button);
             return button;
         };
-#ifndef Q_OS_MACOS
         addAction("edit-cut", "剪切", [files] { platform::putFiles(files, true); });
-#endif
         addAction("edit-copy", "复制", [files] { platform::putFiles(files, false); });
         addAction("edit-rename", "重命名", [this, files] {
             rename(files.first());
         })->setEnabled(files.size() == 1);
+        const auto label = platform::shareLabel(files);
+        addAction("document-share", label.isEmpty() ? "共享" : label, [this, files] {
+            platform::share(files, this);
+        })->setEnabled(!label.isEmpty());
         addAction("user-trash", "移入回收站", [this, files] { trash(files); });
         layout->addStretch();
         actions->setDefaultWidget(bar);
@@ -957,6 +965,99 @@ class Desktop final : public QMainWindow {
     }
 
   public:
+#ifdef FOLDARC_UI_TEST
+    int verify() {
+        auto settled = [this] {
+            QElapsedTimer limit;
+            limit.start();
+            do {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+                if (!awaiting && queue.isEmpty() && !view["busy"].toBool() && !view.isEmpty()) {
+                    if (!view["error"].toString().isEmpty())
+                        qWarning() << view["error"].toString();
+                    return view["error"].toString().isEmpty();
+                }
+                QThread::msleep(10);
+            } while (limit.elapsed() < 4500);
+            qWarning() << "timeout" << view["status"] << view["busy"];
+            return false;
+        };
+        if (!settled() || !mainList->isVisible() || !mainList->topLevelItemCount())
+            return 3;
+        auto files = mainList->findItems("example.txt", Qt::MatchExactly);
+        if (files.size() != 1)
+            return 4;
+        auto toggle = [&] {
+            mainList->setCurrentItem(files.first());
+            QKeyEvent key(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+            QApplication::sendEvent(mainList, &key);
+            return settled();
+        };
+        if (!toggle() || files.first()->checkState(0) != Qt::Checked)
+            return 5;
+        if (!grab().save("desktop.png"))
+            return 6;
+        auto menuCheck = [this](bool single) {
+            QMenu menu;
+            auto row = mainList->row(mainList->currentItem());
+            fillMenu(menu, row);
+            menu.ensurePolished();
+            menu.resize(menu.sizeHint());
+            auto buttons = menu.findChildren<QToolButton *>();
+            if (buttons.size() != 5)
+                return false;
+            for (int i = 0; i < buttons.size(); ++i) {
+                auto *b = buttons[i];
+                if (b->size() != QSize(ActionWidth, ActionHeight) || b->icon().isNull() ||
+                    (i != 3 && b->isEnabled() != (single || i != 2)))
+                    return false;
+            }
+            return menu.grab().save(single ? "menu.png" : "multi-menu.png");
+        };
+        if (!menuCheck(true))
+            return 7;
+        if (!toggle() || files.first()->checkState(0) != Qt::Unchecked)
+            return 8;
+        send("all");
+        if (!settled() || view["selected"].toInt() < 2 || !menuCheck(false))
+            return 9;
+        send("none");
+        if (!settled())
+            return 10;
+        send("paneSplit");
+        if (!settled() || !peer->isVisible() || tabs->count() != 2)
+            return 11;
+        auto id = panes["PeerID"].toInt();
+        send("paneDock", id, "top");
+        if (!settled() || split->orientation() != Qt::Vertical)
+            return 12;
+        grab().save("split.png");
+        send("paneKeep", id);
+        if (!settled() || tabs->count() != 1 || active != id || peer->isVisible())
+            return 13;
+        auto sample = mainList->findItems("example.txt", Qt::MatchExactly);
+        if (sample.size() != 1)
+            return 14;
+        mainList->pick(mainList->row(sample.first()), false);
+        if (!settled() || view["selected"].toInt() != 1)
+            return 15;
+        send("packNow");
+        if (!settled() || !outputs->isVisible() || view["selected"].toInt() != 1 ||
+            !QFile::exists("sample/example.zip"))
+            return 16;
+        auto result = strings(view["paths"]);
+        if (result.size() != 1 || !result.first().endsWith("/example.zip"))
+            return 17;
+        grab().save("packed.png");
+        send("open", 0, result.first());
+        if (!settled() || !view["archive"].toBool())
+            return 18;
+        send("test");
+        if (!settled())
+            return 19;
+        return 0;
+    }
+#endif
     Desktop() {
         setAcceptDrops(true);
         commands->setStyleSheet("QToolButton { padding: 7px 9px; }");
@@ -1058,29 +1159,11 @@ int main(int argc, char **argv) {
     Desktop window;
     window.show();
 #ifdef FOLDARC_UI_TEST
-    QTimer::singleShot(1200, &window, [&] {
-        window.grab().save("desktop.png");
-        for (auto *list : window.findChildren<QTreeWidget *>()) {
-            if (list->isVisible() && list->topLevelItemCount() > 0) {
-                auto *first = list->topLevelItem(0);
-                list->setCurrentItem(first);
-                QKeyEvent space(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
-                QApplication::sendEvent(list, &space);
-                QTimer::singleShot(350, &window, [&, list] {
-                    if (list->topLevelItem(0)->checkState(0) != Qt::Checked) {
-                        app.exit(4);
-                        return;
-                    }
-                    QKeyEvent space(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
-                    QApplication::sendEvent(list, &space);
-                    QTimer::singleShot(350, &window, [&, list] {
-                        app.exit(list->topLevelItem(0)->checkState(0) == Qt::Unchecked ? 0 : 5);
-                    });
-                });
-                return;
-            }
-        }
-        app.exit(3);
+    QTimer::singleShot(400, &window, [&] {
+        const int code = window.verify();
+        if (code)
+            qWarning() << "desktop test step" << code;
+        app.exit(code);
     });
 #endif
     return app.exec();

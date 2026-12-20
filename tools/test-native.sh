@@ -12,7 +12,11 @@ cd "$out"
 export HOME="$PWD/profile" XDG_CONFIG_HOME="$PWD/profile" QT_QPA_PLATFORM=offscreen
 python3 - <<'PY'
 from pathlib import Path
-import subprocess
+import subprocess, zipfile
 subprocess.run(["./foldarc", str(Path("sample").resolve())], check=True, timeout=25)
-assert Path("desktop.png").stat().st_size > 0
+for image in ["desktop", "menu", "multi-menu", "split", "packed"]:
+    assert Path(image+".png").stat().st_size > 0
+with zipfile.ZipFile("sample/example.zip") as z:
+    assert z.namelist() == ["example.txt"]
+    assert z.read("example.txt") == Path("sample/example.txt").read_bytes()
 PY

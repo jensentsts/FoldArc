@@ -319,7 +319,7 @@ func (m *listMouse) locationAction(op string) {
 		if err = copyPathText(p); err == nil {
 			a.status("已复制路径", false)
 		}
-	case "properties", "moreShell", "targetProps", "targetShell":
+	case "properties", "moreShell", "shareFiles", "targetProps", "targetShell":
 		var files []string
 		if op == "targetProps" || op == "targetShell" {
 			if p != "" {

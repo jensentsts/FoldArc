@@ -100,6 +100,8 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
+	quickOutputs []string
+	quickVisit   uint64
 	panes        managerPanes
 	noticeID     int
 	changeID     int
@@ -1039,6 +1041,7 @@ func (a *app) pick(kind, hint string) []string {
 	return p
 }
 func (a *app) act(c command) {
+	a.quickOutputs = nil
 	if c.TabID != 0 {
 		a.routeTabCommand(c)
 		return

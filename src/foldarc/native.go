@@ -131,7 +131,7 @@ func (a *app) widgetAction(q widgetAction) {
 		if st, err := os.Stat(q.Value); err == nil && st.IsDir() {
 			a.explore(q.Value, "", "dir")
 		} else {
-			a.drop([]string{q.Value})
+			a.open(q.Value, q.Password)
 		}
 		return
 	case "paneFolder":

@@ -132,6 +132,9 @@ func (a *app) packedOutputs(paths []string) {
 // A completed save belongs to the archive tab. The draft destination and
 // the last extraction target can both refer to entirely different files.
 func (a *app) publishedFiles() []string {
+	if a.v.Local && a.quickVisit == a.v.Visit && len(a.quickOutputs) > 0 && len(a.quickOutputs) == len(a.selection) {
+		return a.quickOutputs
+	}
 	t := a.activeTab()
 	if t == nil || len(a.parents) != 0 || t.saves == 0 || t.unsaved() || !filepath.IsAbs(t.file) {
 		return nil

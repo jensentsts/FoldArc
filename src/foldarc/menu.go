@@ -68,6 +68,7 @@ var menuActions = map[string]menuAction{
 	"memberCopy":       {"memberCopy", "复制包内路径", "path", ""},
 	"quickLook":        {"peek", "快速查看", "expand", "Space"},
 	"properties":       {"properties", "属性", "info", "Alt+Enter"},
+	"shareFiles":       {"shareFiles", "共享…", "external", ""},
 	"moreShell":        {"moreShell", "系统菜单", "more", "Shift+F10"},
 	"openTarget":       {"openTarget", "打开", "folder", "Enter"},
 	"openSystemRoot":   {"openTarget", "打开", systemRoot().icon, "Enter"},
@@ -276,7 +277,7 @@ func menuTree(kind string, portable bool) []menuNode {
 			add("properties")
 		case "localPhotoMenu", "localFileMenu", "localPackageMenu", "localMenu", "diskFolderMenu", "localManyMenu", "mixedFilesMenu", "diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu":
 			many := kind == "localManyMenu" || kind == "mixedFilesMenu"
-			toolbar("cutFiles", "localCopy", "rename", "deleteLocal")
+			toolbar("cutFiles", "localCopy", "rename", "shareFiles", "deleteLocal")
 			switch kind {
 			case "diskFolderMenu":
 				add("openLocal", "folderTab", "pasteInto", "")

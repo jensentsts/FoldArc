@@ -159,6 +159,7 @@ func (a *app) quickPack(op string, paths []string) {
 				} else {
 					a.focusPaths(outputs)
 					a.status("已创建  "+outputs[len(outputs)-1], false)
+					a.quickOutputs, a.quickVisit = outputs, a.v.Visit
 					a.packedOutputs(outputs)
 				}
 			})

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -23,14 +24,14 @@ import (
 // Host them in a short-lived STA process, so modal loops or a fault cannot
 // block the archive worker, the UI thread or an in-progress save.
 type shellDialog struct {
-	Files                    []string
-	Menu, Reveal, Background bool
-	X, Y                     int32
+	Files                           []string
+	Menu, Share, Reveal, Background bool
+	X, Y                            int32
 }
 
 func (m *listMouse) startShellDialog(files []string, op string) {
 	a := m.a
-	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
+	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell" || op == "shareFiles", Share: op == "shareFiles", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
 	req.Background = op == "moreShell" && a.v.Local && !a.v.Collection && a.v.Shelf == 0 && len(a.actionSelection()) == 0
 	msg := "无法打开属性"
 	if req.Menu {
@@ -378,11 +379,28 @@ func (d shellDialog) popup(menu *com) error {
 		return fmt.Errorf("QueryContextMenu: %08X", uint32(hr))
 	}
 	user.NewProc("SetForegroundWindow").Call(h)
-	id, _, _ := user.NewProc("TrackPopupMenuEx").Call(popup, 0x102, uintptr(d.X), uintptr(d.Y), h, 0) // TPM_RETURNCMD | TPM_RIGHTBUTTON
+	var id uintptr
+	// Only use a canonical verb reported by this exact selection. If no
+	// native share handler exists, leave the choice to the Shell menu.
+	if d.Share {
+		for n := uintptr(0); n < uintptr(uint16(hr)); n++ {
+			var buf [128]byte
+			if menu.call(5, n, 0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))) == 0 {
+				verb := windows.ByteSliceToString(buf[:])
+				if strings.EqualFold(verb, "modernshare") || strings.EqualFold(verb, "Windows.ModernShare") {
+					id = n + 1
+					break
+				}
+			}
+		}
+	}
+	if id == 0 {
+		id, _, _ = user.NewProc("TrackPopupMenuEx").Call(popup, 0x102, uintptr(d.X), uintptr(d.Y), h, 0) // TPM_RETURNCMD | TPM_RIGHTBUTTON
+	}
 	if id == 0 || id > uintptr(uint16(hr)) {
 		return nil
 	}
-	// Only the ordinal returned by the user's selection is ever invoked.
+	// The ordinal belongs to this populated menu.
 	call := menuInvocation{mask: 0x20000000 | 0x4000 | 0x100, window: h, verb: id - 1, verbW: id - 1, show: 1, x: d.X, y: d.Y}
 	call.size = uint32(unsafe.Sizeof(call))
 	hr = menu.call(4, uintptr(unsafe.Pointer(&call)))

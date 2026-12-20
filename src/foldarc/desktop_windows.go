@@ -1112,10 +1112,13 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				if mouse.enabled() {
 					mouse.parentsMenu()
 				}
-			case "revealPacked", "copyPacked", "copyPackedPath":
+			case "revealPacked", "copyPacked", "copyPackedPath", "sharePacked":
 				if paths := a.publishedFiles(); len(paths) > 0 && !a.v.Busy && !inSettings {
 					var err error
 					switch c.Op {
+					case "sharePacked":
+						mouse.startShellDialog(paths, "shareFiles")
+						continue
 					case "revealPacked":
 						a.showOutputs(paths, false)
 						continue
@@ -1286,7 +1289,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 						a.status("已复制文本", false)
 					}
 				}
-			case "openMember", "memberProps", "memberCopy", "systemFolder", "showTarget", "properties", "moreShell", "targetProps", "targetShell", "copyTarget", "openTarget", "pinTarget", "exploreTarget":
+			case "openMember", "memberProps", "memberCopy", "systemFolder", "showTarget", "properties", "moreShell", "shareFiles", "targetProps", "targetShell", "copyTarget", "openTarget", "pinTarget", "exploreTarget":
 				if mouse.enabled() || mouse.gallery() {
 					mouse.locationAction(c.Op)
 				}
