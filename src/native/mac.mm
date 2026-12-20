@@ -23,23 +23,30 @@ void platform::addFileActions(QMenu &menu, const QStringList &files, QWidget *wi
         }
         apps->setEnabled(!apps->isEmpty());
     }
-    menu.addAction("共享…", window, [files, window] {
-        auto *picker = [[NSSharingServicePicker alloc] initWithItems:localURLs(files)];
-        NSView *view = (__bridge NSView *)(void *)window->winId();
-        NSPoint p = [view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
-        [picker showRelativeToRect:NSMakeRect(p.x, p.y, 1, 1) ofView:view preferredEdge:NSRectEdgeMaxY];
-    });
+}
+QString platform::shareLabel(const QStringList &) {
+    return "共享…";
+}
+void platform::share(const QStringList &files, QWidget *window) {
+    auto *picker = [[NSSharingServicePicker alloc] initWithItems:localURLs(files)];
+    NSView *view = (__bridge NSView *)(void *)window->winId();
+    NSPoint p = [view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
+    [picker showRelativeToRect:NSMakeRect(p.x, p.y, 1, 1) ofView:view preferredEdge:NSRectEdgeMaxY];
 }
 
-void platform::putFiles(const QStringList &files, bool) {
+void platform::putFiles(const QStringList &files, bool cut) {
     auto *mime = new QMimeData;
     QList<QUrl> urls;
     for (const auto &file : files)
         urls.append(QUrl::fromLocalFile(file));
     mime->setUrls(urls);
+    if (cut)
+        mime->setData("application/x-foldarc-cut", "1");
     QApplication::clipboard()->setMimeData(mime);
 }
 
 bool platform::clipboardCut() {
-    return QApplication::keyboardModifiers().testFlag(Qt::AltModifier);
+    auto *data = QApplication::clipboard()->mimeData();
+    return (data && data->data("application/x-foldarc-cut") == "1") ||
+           QApplication::keyboardModifiers().testFlag(Qt::AltModifier);
 }

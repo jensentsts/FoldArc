@@ -27,16 +27,21 @@ void openChooser(QWidget *owner, const QString &path) {
 void platform::addFileActions(QMenu &menu, const QStringList &files, QWidget *window) {
     if (files.size() == 1 && QFileInfo(files.first()).isFile())
         menu.addAction("打开方式…", window, [window, path = files.first()] { openChooser(window, path); });
-    const auto email = QStandardPaths::findExecutable("xdg-email");
-    if (!email.isEmpty() &&
-        std::all_of(files.cbegin(), files.cend(), [](const auto &file) { return QFileInfo(file).isFile(); }))
-        menu.addAction("作为邮件附件共享…", window, [email, files, window] {
-            QStringList args;
-            for (const auto &p : files)
-                args << "--attach" << p;
-            if (!QProcess::startDetached(email, args))
-                QMessageBox::warning(window, "共享", "无法打开邮件应用");
-        });
+}
+
+QString platform::shareLabel(const QStringList &files) {
+    if (QStandardPaths::findExecutable("xdg-email").isEmpty() ||
+        !std::all_of(files.cbegin(), files.cend(), [](const auto &p) { return QFileInfo(p).isFile(); }))
+        return {};
+    return "作为邮件附件共享…";
+}
+
+void platform::share(const QStringList &files, QWidget *window) {
+    QStringList args;
+    for (const auto &p : files)
+        args << "--attach" << p;
+    if (!QProcess::startDetached("xdg-email", args))
+        QMessageBox::warning(window, "共享", "无法打开邮件应用");
 }
 
 void platform::putFiles(const QStringList &files, bool cut) {

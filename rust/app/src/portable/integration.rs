@@ -239,10 +239,7 @@ mod tests {
             match p {
                 "gdbus" => assert!(a.ends_with(&[
                     "org.freedesktop.FileManager1.ShowItems",
-                    &format!(
-                        "['{}']",
-                        paths.iter().map(|p| uri(p)).collect::<Vec<_>>().join("','")
-                    ),
+                    &format!("['{}']", uri(path)),
                     ""
                 ])),
                 "gio" => assert_eq!(a, ["open", "/a b"]),

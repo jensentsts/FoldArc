@@ -309,6 +309,7 @@ impl Window {
             }
             "chooseApp" => return fileops::choose_app(owner as usize, &t.path),
             "revealItems" => return fileops::reveal(&t.selection),
+            "shareFiles" => return fileops::share(owner as usize, &t.selection),
             "shellItems" => return fileops::shell_menu(owner as usize, &t.selection, false),
             "shellTarget" | "shellBackground" => {
                 return fileops::shell_menu(owner as usize, &[t.path], action == "shellBackground");

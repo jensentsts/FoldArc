@@ -666,6 +666,12 @@ fn bind_menu(hwnd: HWND, paths: &[PathBuf], background: bool) -> Result<IContext
 }
 
 pub(super) fn shell_menu(owner: usize, paths: &[PathBuf], background: bool) -> Result<()> {
+    selection_menu(owner, paths, background, false)
+}
+pub(super) fn share(owner: usize, paths: &[PathBuf]) -> Result<()> {
+    selection_menu(owner, paths, false, true)
+}
+fn selection_menu(owner: usize, paths: &[PathBuf], background: bool, share: bool) -> Result<()> {
     use windows::{
         Win32::{Foundation::POINT, UI::WindowsAndMessaging::*},
         core::Interface,
@@ -680,6 +686,39 @@ pub(super) fn shell_menu(owner: usize, paths: &[PathBuf], background: bool) -> R
         if populated.is_err() {
             let _ = DestroyMenu(popup);
             populated.ok()?;
+        }
+        // Query only canonical verbs offered by the selected Shell items.
+        // On older systems the regular extension menu remains available.
+        if share {
+            for ordinal in 0..(populated.0 as u16) as usize {
+                let mut name = [0_u8; 128];
+                if menu
+                    .GetCommandString(
+                        ordinal,
+                        GCS_VERBA,
+                        None,
+                        windows::core::PSTR(name.as_mut_ptr()),
+                        name.len() as u32,
+                    )
+                    .is_ok()
+                {
+                    let verb = name.split(|&b| b == 0).next().unwrap_or_default();
+                    if verb.eq_ignore_ascii_case(b"modernshare")
+                        || verb.eq_ignore_ascii_case(b"Windows.ModernShare")
+                    {
+                        let result = menu.InvokeCommand(&CMINVOKECOMMANDINFO {
+                            cbSize: std::mem::size_of::<CMINVOKECOMMANDINFO>() as u32,
+                            hwnd,
+                            lpVerb: PCSTR(ordinal as _),
+                            nShow: 1,
+                            ..Default::default()
+                        });
+                        let _ = DestroyMenu(popup);
+                        result?;
+                        return Ok(());
+                    }
+                }
+            }
         }
         let data = menu.clone().into_raw() as usize;
         let hooked = SetWindowSubclass(hwnd, Some(menu_proc), data, data).as_bool();

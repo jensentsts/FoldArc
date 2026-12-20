@@ -2,6 +2,7 @@
  <menuitem id="1105" data-toolbar="true" title="剪切" @click="doIt('context',0,'cutFiles')"><div class="menuActionCell"><!--@cut--></div></menuitem>
  <menuitem id="1106" data-toolbar="true" title="复制" @click="doIt('context',0,'copyFiles')"><div class="menuActionCell"><!--@copy--></div></menuitem>
  <menuitem id="1107" :enabled="ctx.single" data-toolbar="true" title="重命名" @click="doIt('context',0,'renameItem')"><div class="menuActionCell"><!--@rename--></div></menuitem>
+ <menuitem id="1997" data-toolbar="true" title="共享…" @click="doIt('context',0,'shareFiles')"><div class="menuActionCell"><!--@external--></div></menuitem>
  <menuitem id="1108" data-toolbar="true" title="{{cfg.DeleteMode==2?'永久删除…':cfg.DeleteMode==1?'移入回收站':'删除'}}" @click="doIt('context',0,'deleteLocal')"><div class="menuActionCell"><!--@trash--></div></menuitem>
  <separator/>
  <menuitem id="1101" v-if="ctx.single&&ctx.folder" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开文件夹</label></menuitem>

@@ -765,12 +765,13 @@ impl Window {
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),
-            "revealPacked" | "copyPacked" | "copyPackedPath" => {
+            "revealPacked" | "copyPacked" | "copyPackedPath" | "sharePacked" => {
                 let paths = self.file_paths("packedFiles");
                 if paths.is_empty() {
                     return Ok(());
                 }
                 match cmd.op.as_str() {
+                    "sharePacked" => return fileops::share(owner as usize, &paths),
                     "revealPacked" => return self.show_outputs(&paths, false),
                     "copyPacked" => fileops::copy(owner as usize, &paths, false)?,
                     _ => shell::copy_text(
