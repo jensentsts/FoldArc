@@ -100,6 +100,23 @@ pub(super) fn launch(s: &Session, view: &Value, expected: &str, reveal: bool) ->
     Ok(())
 }
 
+pub(super) fn show_output(path: &str, unpack: bool, internal: bool) -> Result<()> {
+    let select = !unpack || !Path::new(path).is_dir();
+    if internal {
+        let mut cmd = Process::new(std::env::current_exe()?);
+        if select {
+            cmd.arg("--select");
+        }
+        let mut child = cmd.arg(path).spawn()?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    } else if !dispatch(path, select, cfg!(target_os = "macos"), run_manager) {
+        return Err("无法打开输出目录".into());
+    }
+    Ok(())
+}
+
 fn run_manager(program: &str, args: &[&str]) -> bool {
     use std::time::{Duration, Instant};
     let Ok(mut child) = Process::new(program)

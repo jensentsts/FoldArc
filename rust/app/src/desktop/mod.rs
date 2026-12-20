@@ -366,6 +366,9 @@ impl Window {
             self.leave_output(&view, op)?;
         }
         view["Actions"] = serde_json::to_value(places::Capabilities::for_view(&view))?;
+        if let Some(id) = view["shelfID"].as_str() {
+            view["ShelfBar"] = serde_json::to_value(self.shelf_bar(id))?;
+        }
         let pane_scroll = self.prepare_panes(&mut view, op)?;
         self.view = view;
         self.view["parentPicked"] = Value::Bool(op == "selectParent");
@@ -500,6 +503,16 @@ impl Window {
         {
             self.reset_peer_scroll();
         }
+        if self.live
+            && let Some(path) = self.view["outputPath"].as_str().map(PathBuf::from)
+        {
+            let unpack = matches!(op, "smart" | "extract");
+            if (unpack && self.cfg["Reveal"] == true)
+                || (op == "save" && self.cfg["RevealPack"] == true)
+            {
+                return self.show_outputs(std::slice::from_ref(&path), unpack && path.is_dir());
+            }
+        }
         if let Some(path) = external
             && let Err(err) = self.launch_file(&path, op)
         {
@@ -513,6 +526,21 @@ impl Window {
             return Err(err);
         }
         Ok(())
+    }
+
+    fn show_outputs(&self, paths: &[PathBuf], folder: bool) -> Result<()> {
+        if self.cfg["RevealInApp"] == true {
+            let mut app = std::process::Command::new(std::env::current_exe()?);
+            if !folder {
+                app.arg("--select");
+            }
+            app.args(paths).spawn()?;
+            Ok(())
+        } else if folder {
+            shell::open_external(self.ui.hwnd, &paths[0])
+        } else {
+            fileops::reveal(paths)
+        }
     }
 
     fn request_preview(&mut self) -> Result<()> {
@@ -825,7 +853,10 @@ impl Window {
                         self.read_preview();
                     }
                 }
-                Answer::Packed => {
+                Answer::Packed(paths) => {
+                    if self.live && self.cfg["RevealPack"] == true {
+                        self.show_outputs(&paths, false)?;
+                    }
                     // A shortcut starts its own process. Close only after all
                     // outputs are published. Errors keep the normal window open.
                     self.closed = true;
@@ -1257,6 +1288,9 @@ pub fn run() -> Result<()> {
 fn launch_request(mut args: Vec<OsString>) -> Option<Command> {
     if args.first().is_some_and(|a| a == "--shell") {
         return Some(shell_actions::request(&args[1..]));
+    }
+    if let Some(cmd) = shell_actions::explorer_request(&args) {
+        return Some(cmd);
     }
     let pack = args.first().is_some_and(|a| a == "--pack");
     if pack {

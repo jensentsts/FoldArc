@@ -284,6 +284,12 @@ impl Window {
         }
         text
     }
+    pub(super) fn caption_actions(&self) -> super::api::Rect {
+        let mut gear = unsafe { (self.ui.api.widget_get_rect)(self.nav[0]) };
+        let slots = if self.caption_open { 5. } else { 2. };
+        gear.l = gear.r - slots * (gear.r - gear.l);
+        gear
+    }
     pub(super) fn caption_point(&mut self, x: f32, y: f32) -> Result<()> {
         let mut open = false;
         if (0.0..36.).contains(&y)
@@ -292,9 +298,8 @@ impl Window {
             && self.tab_drag.is_none()
             && !self.pointer.dragging()
         {
-            let gear = unsafe { (self.ui.api.widget_get_rect)(self.nav[0]) };
-            let slots = if self.caption_open { 5. } else { 2. };
-            open = x >= gear.r - slots * (gear.r - gear.l) && x < gear.r;
+            let gear = self.caption_actions();
+            open = x >= gear.l && x < gear.r;
         }
         if open != self.caption_open {
             self.caption_open = open;

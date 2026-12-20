@@ -158,7 +158,10 @@ impl Session {
     }
 
     pub fn selected_paths(&self) -> Result<Vec<PathBuf>> {
-        let b = self.active().ok_or("请选择文件或目录")?;
+        Self::book_paths(self.active().ok_or("请选择文件或目录")?)
+    }
+
+    pub(super) fn book_paths(b: &Book) -> Result<Vec<PathBuf>> {
         if b.index.format != Format::Folder || b.selected.is_empty() {
             return Err("请选择本地文件或目录".into());
         }

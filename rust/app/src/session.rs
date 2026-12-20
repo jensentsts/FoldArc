@@ -399,6 +399,8 @@ pub struct Session {
     last_tab: usize,
     pub status: String,
     pub open_external: Option<PathBuf>,
+    // Published only on successful completion. The host decides how to reveal it.
+    pub output_path: Option<PathBuf>,
     album_requested: bool,
 }
 
@@ -636,6 +638,7 @@ impl Session {
             }
         }
         next.open_external = None;
+        next.output_path = None;
         next.album_requested = false;
         next.status.clear();
         if command.tab_id != 0 && !command.op.starts_with("pane") {
@@ -780,7 +783,11 @@ impl Session {
                     return Err("所在目录已移动或不可用".into());
                 }
                 self.open(parent, "", cancel)?;
-                self.book()?.focus_child(path)?;
+                if cmd.paths.iter().any(|p| p.parent() != Some(parent)) {
+                    return Err("请选择同一目录中的项目".into());
+                }
+                self.book()?
+                    .focus_children(cmd.paths.iter().map(PathBuf::as_path))?;
             }
             "address" => {
                 let address = cmd
@@ -1186,14 +1193,7 @@ impl Session {
                 b.refresh_draft()?;
             }
             "compress" => {
-                let b = self.book()?;
-                if b.index.format != Format::Folder {
-                    return Err("请选择本地文件".into());
-                }
-                if b.selected.is_empty() {
-                    return Err("请先选择要压缩的文件或目录".into());
-                }
-                let files = self.selected_paths()?;
+                let files = self.compression_inputs()?;
                 self.create(&files, cancel)?;
             }
             "save" => {
@@ -1237,6 +1237,7 @@ impl Session {
                 *b = saved;
                 self.place = Place::Archive(b.id, String::new());
                 self.status = format!("已保存 {}", actual.display());
+                self.output_path = Some(actual);
             }
             "password" => {
                 let b = self.book()?;
@@ -1271,6 +1272,7 @@ impl Session {
                     }
                 }
                 let mut reveal = None;
+                let mut output = None;
                 let b = self.book()?;
                 if b.dirty {
                     return Err("请先保存当前更改".into());
@@ -1310,10 +1312,12 @@ impl Session {
                             parent.to_owned()
                         });
                     }
+                    output = Some(dest.clone());
                     format!("已解压至 {}", dest.display())
                 };
                 b.password = password;
                 self.open_external = reveal;
+                self.output_path = output;
                 self.status = result;
             }
             _ => return Err(format!("未知操作 {}", cmd.op).into()),

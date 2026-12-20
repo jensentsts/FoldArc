@@ -15,6 +15,7 @@ enum Action {
     Transfer(PathBuf, Option<bool>),
     Shelf(String),
     Tree,
+    Tab,
     Default,
     Ignore,
 }
@@ -104,6 +105,14 @@ impl Window {
         Some((root, area))
     }
 
+    pub(super) fn tab_drop_area(&self, x: f32, y: f32) -> Option<Rect> {
+        if !self.tab_strip_visible() {
+            return None;
+        }
+        let mut area = self.bounds(c"tabViewport");
+        area.r = self.caption_actions().l;
+        area.inside(x, y).then_some(area)
+    }
     fn destination(
         &self,
         pos: (f32, f32),
@@ -117,6 +126,20 @@ impl Window {
         let plain = |action| zone(action, Rect::default());
         if self.challenge.is_some() || self.settings || self.is("home") {
             return plain(Action::Default);
+        }
+        if let Some(area) = self.tab_drop_area(x, y) {
+            return zone(
+                if paths.len() <= 1
+                    && self.view["panes"]["Items"]
+                        .as_array()
+                        .is_some_and(|v| v.len() < 8)
+                {
+                    Action::Tab
+                } else {
+                    Action::Ignore
+                },
+                area,
+            );
         }
         let tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
         let node = tree.then(|| self.hit_box("tree", x, y, false)).flatten();
@@ -201,6 +224,16 @@ impl Window {
             p.origin.as_deref(),
         );
         match dst.action {
+            Action::Tab => {
+                if let [dir] = p.paths.as_slice() {
+                    self.command(Command {
+                        value: dir.to_string_lossy().into_owned(),
+                        ..Command::new("paneFolder")
+                    })
+                } else {
+                    Ok(())
+                }
+            }
             Action::Transfer(path, op) => {
                 self.transfer_to(p.paths, path, op, self.peer_drop(pos).is_some())
             }
@@ -228,7 +261,7 @@ impl Window {
         let lang = self.locale();
         let mut blocked = false;
         let (x, y) = pos;
-        let text = if y < 36. {
+        let text = if y < 36. && !matches!(action, Action::Tab) {
             let (op, target) = self.switch_target();
             rect = target;
             if !target.inside(x, y) {
@@ -284,6 +317,9 @@ impl Window {
                     ["加入剪切板历史", "Add to clipboard history", "履歴に追加"][lang]
                 }
                 .into(),
+                Action::Tab => {
+                    ["在新标签页中打开", "Open in new tab", "新しいタブで開く"][lang].into()
+                }
                 Action::Tree => if paths.len() > 1 {
                     ["新建压缩包", "Create archive", "書庫を作成"][lang]
                 } else {

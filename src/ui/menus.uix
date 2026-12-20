@@ -1,5 +1,11 @@
 <menu id="ctx_items" defer-items="true">
+ <menuitem id="1105" data-toolbar="true" title="剪切" @click="doIt('context',0,'cutFiles')"><div class="menuActionCell"><!--@cut--></div></menuitem>
+ <menuitem id="1106" data-toolbar="true" title="复制" @click="doIt('context',0,'copyFiles')"><div class="menuActionCell"><!--@copy--></div></menuitem>
+ <menuitem id="1107" v-if="ctx.single" data-toolbar="true" title="重命名" @click="doIt('context',0,'renameItem')"><div class="menuActionCell"><!--@rename--></div></menuitem>
+ <menuitem id="1108" data-toolbar="true" title="{{cfg.DeleteMode==2?'永久删除…':cfg.DeleteMode==1?'移入回收站':'删除'}}" @click="doIt('context',0,'deleteLocal')"><div class="menuActionCell"><!--@trash--></div></menuitem>
+ <separator/>
  <menuitem id="1101" v-if="ctx.single&&ctx.folder" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@folder--><label>打开文件夹</label></menuitem>
+ <menuitem id="1981" v-if="ctx.tabs&&ctx.real&&ctx.single&&ctx.folder" :enabled="panes.Items.length<8" @click="doIt('context',0,'paneFolder')"><!--@plus--><label>在新标签页中打开</label></menuitem>
  <menuitem id="1601" v-if="ctx.single&&ctx.archive" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@zip--><label>打开压缩包</label></menuitem>
  <menuitem id="1602" v-if="ctx.single&&!ctx.folder&&!ctx.archive" shortcut="Enter" @click="doIt('context',0,'enter')"><!--@file--><label>打开文件</label></menuitem>
  <menuitem id="1251" v-if="ctx.single&&!ctx.folder&&ctx.archive&&ctx.real" @click="doIt('context',0,'archiveSmart')"><!--@smart--><label>智能解压</label></menuitem>
@@ -7,17 +13,9 @@
  <menuitem id="1103" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
  <menuitem id="1104" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
  <separator v-if="ctx.single"/>
- <menuitem id="1105" shortcut="Ctrl+X" @click="doIt('context',0,'cutFiles')"><!--@cut--><label>剪切</label></menuitem>
- <menuitem id="1106" shortcut="Ctrl+C" @click="doIt('context',0,'copyFiles')"><!--@copy--><label>复制</label></menuitem>
- <menuitem id="1107" v-if="ctx.single" shortcut="F2" @click="doIt('context',0,'renameItem')"><!--@rename--><label>重命名</label></menuitem>
- <menuitem id="1108" shortcut="Del" @click="doIt('context',0,'deleteLocal')"><!--@trash--><label>{{cfg.DeleteMode==2?'永久删除…':cfg.DeleteMode==1?'移入回收站':'删除'}}</label></menuitem>
- <separator/>
  <menu><!--@list--><label>整理</label>
  <menuitem id="1109" @click="doIt('context',0,'copySelectedPaths')"><!--@copy--><label>复制路径</label></menuitem>
  <menuitem id="1110" @click="doIt('context',0,'copyNames')"><!--@text--><label>复制文件名</label></menuitem>
- <separator/>
- <menuitem id="1111" @click="doIt('context',0,'copyTo')"><!--@copy--><label>复制到文件夹…</label></menuitem>
- <menuitem id="1112" @click="doIt('context',0,'moveTo')"><!--@cut--><label>移动到文件夹…</label></menuitem>
  <menuitem id="1113" v-if="cfg.Station" @click="doIt('context',0,'intoShelf')"><!--@station--><label>放入中转站</label></menuitem>
  </menu>
  <menuitem id="1114" @click="doIt('context',0,'compress')"><!--@box--><label>压缩所选…</label></menuitem>
@@ -80,6 +78,7 @@
 <menu id="ctx_target" defer-items="true">
  <menuitem id="1138" v-if="!ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
  <menuitem id="1607" v-if="ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@drive--><label>打开驱动器</label></menuitem>
+ <menuitem id="1982" v-if="ctx.tabs&&ctx.real" :enabled="panes.Items.length<8" @click="doIt('context',0,'paneFolder')"><!--@plus--><label>在新标签页中打开</label></menuitem>
  <menuitem id="1139" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
  <menuitem id="1140" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <separator/>
@@ -233,4 +232,11 @@
  <menuitem id="6106" v-if="editMenu.writable" :enabled="editMenu.selected" shortcut="Del" @click="doIt('textEdit',46)"><!--@trash--><label>删除</label></menuitem>
  <separator/>
  <menuitem id="6107" :enabled="editMenu.hasText" shortcut="Ctrl+A" @click="doIt('textEdit',65)"><!--@selectText--><label>全选</label></menuitem>
+</menu>
+<menu id="ctx_tab" defer-items="true">
+ <menuitem id="1983" :enabled="panes.Items.length<8" shortcut="Ctrl+T" @click="doIt('context',0,'paneNew')"><!--@plus--><label>新建标签页</label></menuitem>
+ <menuitem id="1984" :enabled="panes.Items.length<8" @click="doIt('context',0,'paneFolder')"><!--@copy--><label>复制标签页</label></menuitem>
+ <menuitem id="1985" v-if="ctx.real" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
+ <separator/>
+ <menuitem id="1986" :enabled="panes.Items.length>1" @click="doIt('context',0,'paneClose')"><!--@close--><label>关闭标签页</label></menuitem>
 </menu>

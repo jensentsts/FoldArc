@@ -28,6 +28,8 @@ pub fn defaults() -> Value {
         "Documents":true,"Engineering":true,"KiCad":true,"TempRoot":"",
         "DocumentsRemoved":false,"EngineeringRemoved":false,"KiCadRemoved":false,
         "StationRemoved":false,"HistoryRemoved":false,"TreeWidth":0,"SideWidth":0,"History":false,"ClipRaw":false,"Station":true,"AutoFit":true,"SystemPreview":true});
+    cfg["RevealPack"] = json!(false);
+    cfg["RevealInApp"] = json!(false);
     cfg["MutedPreviews"] = json!([]);
     cfg["InternalViewer"] = json!(false);
     cfg["Loop"] = json!(true);

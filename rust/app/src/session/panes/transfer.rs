@@ -169,6 +169,20 @@ impl Entry {
 }
 
 impl Snapshot {
+    pub(super) fn location(path: &str, root: bool) -> Result<Self> {
+        let current = Entry {
+            kind: if root { "root" } else { "folder" }.into(),
+            path: path.into(),
+            ..Default::default()
+        };
+        current.validate()?;
+        Ok(Self {
+            version: 2,
+            current,
+            back: Vec::new(),
+            forward: Vec::new(),
+        })
+    }
     pub(super) fn decode(text: &str) -> Result<Self> {
         if text.encode_utf16().count() >= 1_048_576 {
             return Err("标签数据过大".into());

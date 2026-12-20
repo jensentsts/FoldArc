@@ -1,5 +1,7 @@
 FoldArc Rust | Third-party software
 
+macOS and Linux use Qt 6 Widgets (https://www.qt.io/).
+
 Core UI 1.9.0 | https://github.com/ghboke/core-ui/tree/v1.9.0
 -----------------------------------------------------------------
 MIT License

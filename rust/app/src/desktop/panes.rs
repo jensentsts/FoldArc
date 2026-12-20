@@ -61,6 +61,10 @@ impl Window {
         if cmd.op == "paneNew" && self.cfg["NewTabSystem"] == false {
             cmd.value = "current".into();
         }
+        if cmd.op == "panePick" && cmd.value == "toggle" {
+            cmd.multi = true;
+            cmd.value.clear();
+        }
         if matches!(cmd.op.as_str(), "panePick" | "paneOpen") {
             if panes["PeerView"]["locationGrid"] == true {
                 let Some(i) = cmd.id.checked_sub(1) else {

@@ -11,6 +11,35 @@ use std::sync::Arc;
 const LIMITS: [u32; 4] = [64, 256, 512, 2048];
 const DAYS: [u32; 4] = [1, 7, 30, 90];
 impl Window {
+    pub(super) fn shelf_bar(&self, id: &str) -> plugins::FilterBar {
+        use std::{collections::HashMap, sync::LazyLock};
+        #[derive(serde::Deserialize)]
+        struct Contribution {
+            #[serde(rename = "filterBar")]
+            bar: plugins::FilterBar,
+        }
+        static BUNDLED: LazyLock<HashMap<String, Contribution>> = LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../../../src/plugins/shelves.json"))
+                .expect("bundled shelf controls")
+        });
+        if let Some(item) = BUNDLED.get(id) {
+            return item.bar;
+        }
+        self.registry
+            .entries
+            .iter()
+            .find_map(|p| {
+                if p.active()
+                    && p.plugin.id() == id
+                    && let Extension::Shelf(m) = &p.plugin
+                {
+                    Some(m.filter_bar)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(plugins::FilterBar::None)
+    }
     pub(super) fn providers(&self) -> Vec<Shelf> {
         let mut out = Vec::new();
         if self.profile.as_os_str().is_empty() {

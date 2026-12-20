@@ -62,118 +62,136 @@ impl Window {
         let mut single = true;
         let mut folder = false;
         let mut archive = false;
-        let kind =
-            if self.bounds(c"location").inside(x, y) && !self.path_edit && !self.is("options") {
-                "path"
-            } else if let Some(row) = self
-                .hit("tree", x, y, false)
-                .or_else(|| self.hit("drives", x, y, false))
-            {
-                target = Target::from(row);
-                if row["Picked"] == true && self.view["driveCount"].as_u64().unwrap_or(0) > 1 {
-                    target.path = self.location_paths().into();
-                    "locations"
-                } else {
-                    match target.op.as_str() {
-                        "namespace" => "namespace",
-                        "shelf" => "shelfRoot",
-                        "switch" => "root",
-                        "systemLocation" => "systemLocation",
-                        "bin" => "bin",
-                        "enter" => {
-                            if let Some(path) = row["branchPath"].as_str() {
-                                target.path = path.into()
-                            }
-                            "branch"
-                        }
-                        _ => "target",
-                    }
-                }
-            } else if self.tree && self.bounds(c"treeScroll").inside(x, y) || self.is("desk") {
-                "treeBlank"
-            } else if self.is("locationGrid") {
-                "systemLocation"
-            } else if self.is("canUp")
-                && self
-                    .bounds(if self.mode < 2 {
-                        c"parent"
-                    } else {
-                        c"parentTile"
-                    })
-                    .inside(x, y)
-            {
-                "parent"
-            } else if let Some(r) = if use_selection {
-                self.view["rows"]
-                    .as_array()
-                    .and_then(|rows| rows.iter().find(|r| r["selected"] == true))
-            } else {
-                self.hit("rows", x, y, true)
-            } {
-                target = Target::from(r);
-                if self.is("local") {
-                    target.path = self.item_path(r);
-                }
-                single = r["selected"] != true || self.view["selected"] == 1;
-                if self.is("local") {
-                    target.selection = if single {
-                        vec![target.path.clone()]
-                    } else {
-                        self.selected_paths()
-                    };
-                }
-                folder = r["icon"] == "folder";
-                archive = r["iconName"] == "archive"
-                    && (!foldarc_core::catalog::Format::document(&target.path)
-                        || target
-                            .path
-                            .extension()
-                            .and_then(|ext| ext.to_str())
-                            .is_some_and(|ext| {
-                                matches!(
-                                    ext.to_ascii_lowercase().as_str(),
-                                    "jar"
-                                        | "war"
-                                        | "ear"
-                                        | "apk"
-                                        | "apks"
-                                        | "xapk"
-                                        | "aab"
-                                        | "ipa"
-                                        | "nupkg"
-                                        | "whl"
-                                )
-                            }));
-                if r["selected"] != true {
-                    self.command(Command {
-                        id: target.id,
-                        ..Command::new("select")
-                    })?;
-                }
-                if self.is("ShelfTop") {
-                    "collection"
-                } else if self.is("local") {
-                    "items"
-                } else {
-                    "member"
-                }
-            } else if self.bounds(c"grid").inside(x, y) {
-                if self.view["selected"] != 0 {
-                    self.command(Command::new("none"))?;
-                }
-                if self.is("ShelfTop") {
-                    "collectionEmpty"
-                } else if self.is("local") {
-                    target.path = self.get("target").into();
-                    "background"
-                } else {
-                    "archiveEmpty"
-                }
-            } else {
+        let kind = if self.tab_strip_visible() && self.bounds(c"tabViewport").inside(x, y) {
+            let Some((_, tab)) = self.view["panes"]["Items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .find(|(slot, _)| {
+                    self.child(c"folderTabs", &format!("folderTab{slot}"))
+                        .inside(x, y)
+                })
+            else {
                 return Ok(());
             };
+            target.id = tab["ID"].as_u64().unwrap_or_default() as usize;
+            target.path = tab["Path"].as_str().unwrap_or_default().into();
+            if tab["LocationGrid"] == true {
+                target.op = "paneRoot".into()
+            }
+            "tab"
+        } else if self.bounds(c"location").inside(x, y) && !self.path_edit && !self.is("options") {
+            "path"
+        } else if let Some(row) = self
+            .hit("tree", x, y, false)
+            .or_else(|| self.hit("drives", x, y, false))
+        {
+            target = Target::from(row);
+            if row["Picked"] == true && self.view["driveCount"].as_u64().unwrap_or(0) > 1 {
+                target.path = self.location_paths().into();
+                "locations"
+            } else {
+                match target.op.as_str() {
+                    "namespace" => "namespace",
+                    "shelf" => "shelfRoot",
+                    "switch" => "root",
+                    "systemLocation" => "systemLocation",
+                    "bin" => "bin",
+                    "enter" => {
+                        if let Some(path) = row["branchPath"].as_str() {
+                            target.path = path.into()
+                        }
+                        "branch"
+                    }
+                    _ => "target",
+                }
+            }
+        } else if self.tree && self.bounds(c"treeScroll").inside(x, y) || self.is("desk") {
+            "treeBlank"
+        } else if self.is("locationGrid") {
+            "systemLocation"
+        } else if self.is("canUp")
+            && self
+                .bounds(if self.mode < 2 {
+                    c"parent"
+                } else {
+                    c"parentTile"
+                })
+                .inside(x, y)
+        {
+            "parent"
+        } else if let Some(r) = if use_selection {
+            self.view["rows"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|r| r["selected"] == true))
+        } else {
+            self.hit("rows", x, y, true)
+        } {
+            target = Target::from(r);
+            if self.is("local") {
+                target.path = self.item_path(r);
+            }
+            single = r["selected"] != true || self.view["selected"] == 1;
+            if self.is("local") {
+                target.selection = if single {
+                    vec![target.path.clone()]
+                } else {
+                    self.selected_paths()
+                };
+            }
+            folder = r["icon"] == "folder";
+            archive = r["iconName"] == "archive"
+                && (!foldarc_core::catalog::Format::document(&target.path)
+                    || target
+                        .path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "jar"
+                                    | "war"
+                                    | "ear"
+                                    | "apk"
+                                    | "apks"
+                                    | "xapk"
+                                    | "aab"
+                                    | "ipa"
+                                    | "nupkg"
+                                    | "whl"
+                            )
+                        }));
+            if r["selected"] != true {
+                self.command(Command {
+                    id: target.id,
+                    ..Command::new("select")
+                })?;
+            }
+            if self.is("ShelfTop") {
+                "collection"
+            } else if self.is("local") {
+                "items"
+            } else {
+                "member"
+            }
+        } else if self.bounds(c"grid").inside(x, y) {
+            if self.view["selected"] != 0 {
+                self.command(Command::new("none"))?;
+            }
+            if self.is("ShelfTop") {
+                "collectionEmpty"
+            } else if self.is("local") {
+                target.path = self.get("target").into();
+                "background"
+            } else {
+                "archiveEmpty"
+            }
+        } else {
+            return Ok(());
+        };
         let drive = target.path.is_absolute() && target.path.parent().is_none();
-        self.ui.set(c"ctx",&json!({"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        self.ui.set(c"ctx",&json!({"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
         self.context_target = Some(target);
         let key = CString::new(format!("ctx_{kind}"))?;
         unsafe {
@@ -306,16 +324,14 @@ impl Window {
                 let (paths, cut) = fileops::paste(owner as usize)?;
                 return self.transfer_files(paths, t.path, Some(cut));
             }
-            "copyTo" | "moveTo" => {
-                if let Some(dest) = shell::folder(owner, "选择目标文件夹")? {
-                    return self.transfer_files(
-                        self.selected_paths(),
-                        dest,
-                        Some(action == "moveTo"),
-                    );
+            "paneFolder" => {
+                if t.op == "paneRoot" {
+                    command = Command::new("paneRoot");
+                } else {
+                    command.value = t.path.to_string_lossy().into_owned();
                 }
-                return Ok(());
             }
+            "paneClose" => command.id = t.id,
             "sendRoot" | "pinTarget" => {
                 command = Command {
                     paths: vec![t.path],

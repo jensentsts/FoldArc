@@ -3,12 +3,15 @@ mod places;
 use foldarc::session::{Command, Session};
 use foldarc_core::catalog::{Cancel, Result};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read};
+#[cfg(test)]
+use std::io::Read;
+use std::io::{BufRead, BufReader, Write};
 
 #[cfg_attr(test, allow(dead_code))]
 pub fn desktop_requested() -> bool {
     std::env::args_os().nth(1).is_none_or(|a| {
         a == "--desktop"
+            || a == "--select"
             || (std::path::Path::new(&a).exists()
                 && !matches!(
                     a.to_str(),
@@ -31,76 +34,94 @@ pub fn desktop_requested() -> bool {
 
 #[cfg_attr(test, allow(dead_code))]
 pub fn run() -> Result<()> {
-    use std::{io::Write, net::TcpListener, path::PathBuf, time::Duration};
-    let mut random = [0u8; 32];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
-    use base64::Engine;
-    let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random);
-    let listener = TcpListener::bind(("127.0.0.1", 0))?;
-    let host = listener.local_addr()?.to_string();
-    let url = format!("http://{host}/#{token}");
-    let mut paths: Vec<_> = std::env::args_os()
-        .skip(1)
-        .skip_while(|a| a == "--desktop")
-        .map(PathBuf::from)
-        .collect();
-    if paths.is_empty() {
-        paths.push(std::env::current_dir()?);
-    }
-    let mut roots = places::roots();
-    let mut session = Session::default();
-    let mut picks = PanePicks::default();
-    if let Err(e) = session.apply(Command::open(paths), &Cancel::default()) {
-        session.status = e.to_string();
-    }
-    let opener = if cfg!(target_os = "macos") {
-        "/usr/bin/open"
-    } else {
-        "xdg-open"
+    use std::{
+        path::PathBuf,
+        process::{Command as Process, Stdio},
     };
-    std::thread::spawn(move || {
-        if !std::process::Command::new(opener)
-            .arg(&url)
-            .status()
-            .is_ok_and(|s| s.success())
-        {
-            eprintln!("请在本机浏览器打开 {url}");
+    let exe = std::env::current_exe()?;
+    let host = if exe.file_name().is_some_and(|name| name == "foldarc-rust") {
+        "foldarc-rust-desktop"
+    } else {
+        "foldarc-desktop"
+    };
+    let mut ui = Process::new(exe.with_file_name(host))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut output = ui.stdin.take().ok_or("desktop input")?;
+    let mut session = Session::default();
+    let mut roots = places::roots();
+    let mut picks = PanePicks::default();
+    let profile = foldarc::preferences::profile()?;
+    let mut prefs = foldarc::preferences::read(&profile);
+    let select = std::env::args_os().nth(1).is_some_and(|a| a == "--select");
+    let paths = std::env::args_os()
+        .skip(1)
+        .skip_while(|a| a == "--desktop" || a == "--select")
+        .map(|p| std::path::absolute(PathBuf::from(p)))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let mut initial = String::new();
+    if !paths.is_empty() {
+        let command = if select {
+            Command {
+                paths,
+                ..Command::new("locateResult")
+            }
+        } else {
+            Command::open(paths)
+        };
+        if let Err(err) = session.apply(command, &Cancel::default()) {
+            initial = err.to_string();
         }
-    });
-    listener.set_nonblocking(true)?;
-    let mut idle = std::time::Instant::now();
-    while idle.elapsed() < Duration::from_secs(3600) {
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                stream.set_nonblocking(false)?;
-                stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-                stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-                if let Ok((kind, data, quit)) = request(
-                    &mut stream,
-                    &host,
-                    &token,
-                    &mut session,
-                    &mut roots,
-                    &mut picks,
-                ) {
-                    let _ = write!(
-                        stream,
-                        "HTTP/1.1 200 OK\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'\r\nConnection: close\r\n\r\n{data}",
-                        data.len()
-                    );
-                    if quit {
-                        break;
-                    }
-                    if kind == "application/json" {
-                        idle = std::time::Instant::now();
-                    }
+    }
+    for line in BufReader::new(ui.stdout.take().ok_or("desktop output")?).lines() {
+        let mut body: Value = serde_json::from_str(&line?)?;
+        let op = body["op"].as_str().unwrap_or("").to_owned();
+        let mut error = std::mem::take(&mut initial);
+        if op == "pref" {
+            if let Some(key) = match body["value"].as_str() {
+                Some("reveal") => Some("Reveal"),
+                Some("revealPack") => Some("RevealPack"),
+                Some("revealInApp") => Some("RevealInApp"),
+                _ => None,
+            } {
+                let mut next = prefs.clone();
+                next[key] = json!(prefs[key] != true);
+                match foldarc::preferences::write(&profile, &next) {
+                    Ok(()) => prefs = next,
+                    Err(e) => error = e.to_string(),
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(35))
-            }
-            Err(e) => return Err(e.into()),
+            body = json!({"op":"state"});
         }
+        let mut view = match dispatch(body, &mut session, &mut roots, &mut picks) {
+            Ok(view) => view,
+            Err(e) => {
+                error = e.to_string();
+                dispatch(json!({"op":"state"}), &mut session, &mut roots, &mut picks)?
+            }
+        };
+        if let Some(path) = view["outputPath"].as_str()
+            && view["error"] == ""
+        {
+            let unpack = matches!(op.as_str(), "smart" | "extract");
+            if (unpack && prefs["Reveal"] == true || op == "save" && prefs["RevealPack"] == true)
+                && let Err(e) = integration::show_output(path, unpack, prefs["RevealInApp"] == true)
+            {
+                error = e.to_string()
+            }
+        }
+        if !error.is_empty() {
+            view["error"] = json!(error);
+        }
+        view["prefs"] = json!({"reveal":prefs["Reveal"],"revealPack":prefs["RevealPack"],"revealInApp":prefs["RevealInApp"]});
+        serde_json::to_writer(&mut output, &view)?;
+        output.write_all(b"\n")?;
+        output.flush()?;
+    }
+    drop(output);
+    if !ui.wait()?.success() {
+        return Err("桌面窗口异常退出".into());
     }
     Ok(())
 }
@@ -146,6 +167,7 @@ impl LocationPicks {
     }
 }
 
+#[cfg(test)]
 fn request(
     input: impl Read,
     host: &str,
@@ -193,12 +215,27 @@ fn request(
     let mut data = vec![0; len];
     r.read_exact(&mut data)?;
     let body: Value = serde_json::from_slice(&data)?;
+    let quit = body["op"] == "quit";
+    Ok((
+        "application/json",
+        dispatch(body, s, roots, picks)?.to_string(),
+        quit,
+    ))
+}
+
+fn dispatch(
+    body: Value,
+    s: &mut Session,
+    roots: &mut places::Roots,
+    picks: &mut PanePicks,
+) -> Result<Value> {
     let op = body["op"].as_str().ok_or("op")?;
     let mut c = Command::new(op);
     c.id = body["id"].as_u64().unwrap_or_default() as usize;
     c.value = body["value"].as_str().unwrap_or_default().to_owned();
     c.password = body["password"].as_str().unwrap_or_default().to_owned();
     c.multi = body["multi"] == true;
+    c.range = body["range"] == true;
     let cancel = Cancel::default();
     let mut error = String::new();
     if matches!(op, "address" | "open")
@@ -215,12 +252,12 @@ fn request(
         match op {
             "state" | "quit" | "revealItems" | "openDefault" => {}
             "select" | "all" | "none" | "invert" if s.system_location().is_some() => {}
-            "address" | "systemLocation" | "open" | "new" | "up" | "back" | "forward"
-            | "switch" | "close" | "refresh" | "search" | "sort" | "select" | "enter" | "all"
-            | "none" | "invert" | "page" | "test" | "extract" | "smart" | "compress" | "save"
-            | "lock" | "add" | "manager" | "paneNew" | "paneClose" | "paneSelect" | "paneSplit"
-            | "paneResize" | "paneMove" | "paneDock" | "paneActivate" | "paneUp" | "panePick"
-            | "paneOpen" | "panePrev" | "paneNext" => {
+            "home" | "paneFolder" | "paneRoot" | "address" | "systemLocation" | "open" | "new"
+            | "up" | "back" | "forward" | "switch" | "close" | "refresh" | "search" | "sort"
+            | "select" | "enter" | "all" | "none" | "invert" | "page" | "test" | "extract"
+            | "smart" | "compress" | "save" | "lock" | "add" | "manager" | "paneNew"
+            | "paneClose" | "paneSelect" | "paneSplit" | "paneResize" | "paneMove" | "paneDock"
+            | "paneActivate" | "paneUp" | "panePick" | "paneOpen" | "panePrev" | "paneNext" => {
                 if matches!(op, "paneOpen" | "panePick") {
                     // Resolve the visible entry on the server, including Unix mount roots.
                     let model = s.pane_model(roots);
@@ -280,6 +317,19 @@ fn request(
         }
     }
     view["localFolder"] = json!(s.local_dir().is_some());
+    if let Some(dir) = s.local_dir()
+        && let Some(rows) = view["rows"].as_array_mut()
+    {
+        for row in rows {
+            if let Some(name) = row["name"].as_str()
+                && std::path::Path::new(name)
+                    .file_name()
+                    .is_some_and(|n| n == name)
+            {
+                row["path"] = json!(dir.join(name));
+            }
+        }
+    }
     view["revealLabel"] = json!(if cfg!(target_os = "macos") {
         "在访达中显示"
     } else {
@@ -309,7 +359,16 @@ fn request(
         }
     }
     view["error"] = json!(error);
-    Ok(("application/json", view.to_string(), op == "quit"))
+    if let Some(folder) = s.local_dir()
+        && let Some(rows) = view["rows"].as_array_mut()
+    {
+        for row in rows {
+            if let Some(name) = row["name"].as_str() {
+                row["path"] = json!(folder.join(name));
+            }
+        }
+    }
+    Ok(view)
 }
 
 #[cfg(test)]

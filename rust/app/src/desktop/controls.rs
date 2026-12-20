@@ -560,6 +560,12 @@ impl Window {
             && !self.finder.pane
             && cmd.tab_id == 0
             && !places::Capabilities::for_view(&self.view).allows(&cmd.op)
+            && !(cmd.op == "compress"
+                && self.split_visible()
+                && self.view["panes"]["PeerView"]["selected"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    > 0)
         {
             return Ok(());
         }

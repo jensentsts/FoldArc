@@ -47,7 +47,7 @@ pub(super) fn request(args: &[OsString]) -> Command {
     }
 }
 
-pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Result<PathBuf> {
+pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Result<Vec<PathBuf>> {
     let parent = paths
         .first()
         .and_then(|p| p.parent())
@@ -63,11 +63,11 @@ pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Res
             file.symlink_metadata()
                 .map_err(|e| format!("{}\n{e}", file.display()))?;
         }
-        let mut last = None;
+        let mut outputs = Vec::new();
         for file in paths {
-            last = Some(pack_beside(std::slice::from_ref(file), "zip", cancel)?);
+            outputs.extend(pack_beside(std::slice::from_ref(file), "zip", cancel)?);
         }
-        return last.ok_or_else(|| "请选择文件".into());
+        return Ok(outputs);
     }
     if !matches!(verb, "zip" | "7z") {
         return Err("不支持此格式".into());
@@ -98,14 +98,71 @@ pub(super) fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Res
         }
         // Draft::save publishes with persist_noclobber even if another writer wins the race.
         draft.save(&target, Save::default(), cancel)?;
-        return Ok(target);
+        return Ok(vec![target]);
     }
     Err("没有可用的输出文件名".into())
+}
+
+// Consume switches only at the beginning of argv. Commas in names survive.
+pub(super) fn explorer_request(args: &[OsString]) -> Option<Command> {
+    let mut select = false;
+    let mut seen = false;
+    let mut values = args.iter();
+    let mut first = values.next()?.to_str()?;
+    loop {
+        let (opt, rest) = first.split_once(',').unwrap_or((first, ""));
+        match opt.to_ascii_lowercase().as_str() {
+            "/select" | "--select" => select = true,
+            "/e" | "/n" | "/separate" | "/root" => {}
+            _ if !seen => return None,
+            _ => break,
+        }
+        seen = true;
+        first = if rest.is_empty() {
+            values.next().and_then(|s| s.to_str()).unwrap_or("")
+        } else {
+            rest
+        };
+    }
+    let mut paths = Vec::new();
+    for path in std::iter::once(OsString::from(first))
+        .chain(values.cloned())
+        .filter(|s| !s.is_empty())
+    {
+        let Ok(absolute) = std::path::absolute(path) else {
+            return Some(Command::new("invalidShell"));
+        };
+        paths.push(absolute);
+    }
+    if select {
+        return Some(Command {
+            paths,
+            ..Command::new("locateResult")
+        });
+    }
+    if paths.is_empty() {
+        return Some(Command::new("manager"));
+    }
+    Some(Command::open(paths))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explorer_arguments_keep_commas_and_spaces() {
+        for prefix in ["/select,", "/E,/SELECT,", "/n,/select,", "--select"] {
+            let args = if prefix == "--select" {
+                vec![prefix.into(), "a,b c".into()]
+            } else {
+                vec![format!("{prefix}a,b c").into()]
+            };
+            let cmd = explorer_request(&args).unwrap();
+            assert_eq!(cmd.op, "locateResult");
+            assert_eq!(cmd.paths, [std::path::absolute("a,b c").unwrap()]);
+        }
+        assert!(explorer_request(&["file.zip".into()]).is_none());
+    }
     #[test]
     fn shell_selection_preserves_order_and_argument_boundaries() -> Result<()> {
         let a = OsString::from("目录 & 文档/一 号.zip");
@@ -159,11 +216,13 @@ mod tests {
         }
         let c = Cancel::default();
         let paths = [a.clone(), b];
-        let out = pack_beside(&paths, "separate", &c)?;
+        let outputs = pack_beside(&paths, "separate", &c)?;
+        assert_eq!(outputs.len(), 2);
+        let out = outputs[1].clone();
         assert_eq!(out, tmp.path().join("b.zip"));
         assert_eq!(std::fs::read(original)?, b"source");
         assert!(tmp.path().join("a (2).zip").is_file());
-        let seven = pack_beside(&paths, "7z", &c)?;
+        let seven = pack_beside(&paths, "7z", &c)?.remove(0);
         assert!(seven.is_file());
         let mut state = foldarc::session::Session::default();
         for (verb, file) in [("test", seven), ("quick", out.clone()), ("smart", out)] {

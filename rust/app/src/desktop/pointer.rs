@@ -585,7 +585,10 @@ impl Window {
             return Ok(true);
         }
         match msg.message {
-            WM_RBUTTONUP if y >= 78.0 => {
+            WM_RBUTTONUP
+                if y >= 78.0
+                    || self.tab_strip_visible() && self.bounds(c"tabViewport").inside(x, y) =>
+            {
                 self.context(x, y)?;
                 return Ok(true);
             }
@@ -783,6 +786,9 @@ impl Window {
             || self.expanded
         {
             return Ok(());
+        }
+        if self.tab_drop_area(x, y).is_some() {
+            return self.route_drop(p, (x, y), None);
         }
         if y < 36.0 || switched.as_ref().is_some_and(|d| d.holds(x, y)) {
             let Some(d) = switched else {

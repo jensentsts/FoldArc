@@ -1,4 +1,6 @@
 {
+  "TOGGLE_ROW": ["", "@click=\"doIt('panePick',r.ID,'toggle',panes.PeerID)\""],
+  "TOGGLE_LOCATION": ["", "@click=\"doIt('panePick',drive.ID+1,'toggle',panes.PeerID)\""],
   "PICK": ["doIt('select',r.id)", "doIt('panePick',r.ID,'',panes.PeerID)"],
   "OPEN": ["doIt('enter',r.id)", "doIt('paneOpen',r.ID,'',panes.PeerID)"],
   "UP": ["doIt('up')", "doIt('paneUp',0,'',panes.PeerID)"],

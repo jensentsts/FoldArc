@@ -60,19 +60,43 @@ fn archive_route(path: &Path, cancel: &Cancel) -> Result<Option<(PathBuf, String
 
 impl Book {
     pub(super) fn focus_child(&mut self, path: &Path) -> Result<()> {
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .ok_or("无法读取文件名")?;
-        let id = self
-            .index
-            .children(self.dir)
-            .iter()
-            .copied()
-            .find(|&id| same_name(self.index.name(id), name))
-            .ok_or("找不到所选文件，请刷新目录")?;
+        self.focus_children([path])
+    }
+
+    pub(super) fn focus_children<'a>(
+        &mut self,
+        paths: impl IntoIterator<Item = &'a Path>,
+    ) -> Result<()> {
+        let key = |name: &str| {
+            if cfg!(windows) {
+                name.to_ascii_lowercase()
+            } else {
+                name.to_owned()
+            }
+        };
+        let mut names = std::collections::HashSet::new();
+        for path in paths {
+            names.insert(key(path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("无法读取文件名")?));
+        }
+        let mut selected = BTreeSet::new();
+        for &id in self.index.children(self.dir) {
+            if names.remove(&key(self.index.name(id))) {
+                selected.insert(id);
+            }
+            if names.is_empty() {
+                break;
+            }
+        }
+        if !names.is_empty() || selected.is_empty() {
+            return Err("找不到所选文件，请刷新目录".into());
+        }
         self.query.clear();
-        self.pick(id, false, false)?;
+        self.update(true)?;
+        self.anchor = self.order.iter().find(|id| selected.contains(*id)).copied();
+        self.selected = Arc::new(selected);
         self.update(false)
     }
 }

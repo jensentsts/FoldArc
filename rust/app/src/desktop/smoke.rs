@@ -39,6 +39,31 @@ fn verify(out: &Path) -> Result<()> {
     )?;
     // Exercise only isolated fixtures on busy machines. Never start a drive
     // query or invoke a third-party provider in this mode.
+    if std::env::var_os("FOLDARC_SMOKE_MENU_ONLY").is_some() {
+        app.command(Command::open(vec![place.clone()]))?;
+        app.wait_ready()?;
+        for (name, count) in [("folder-menu", 1), ("multi-menu", 3)] {
+            if count > 1 {
+                app.command(Command::new("all"))?;
+                app.wait_ready()?;
+            }
+            app.ui.paint();
+            unsafe {
+                (app.ui.api.debug_set_menu_autoclose)(0);
+            }
+            let (x, y) = app.sample_folder_point()?;
+            app.context(x, y)?;
+            app.wait_ready()?;
+            app.popup_shot(out, name)?;
+            unsafe {
+                (app.ui.api.menu_close)(app.ui.win);
+            }
+            if app.view["selected"] != count {
+                return Err("菜单改变了选区".into());
+            }
+        }
+        return Ok(());
+    }
     if std::env::var_os("FOLDARC_SMOKE_DROP_ONLY").is_some() {
         app.command(Command::open(vec![place.clone()]))?;
         app.wait_ready()?;
@@ -995,7 +1020,8 @@ impl Window {
             app.ui.paint();
             let status = app.ui.find(c"statusArea");
             if status == 0
-                || (unsafe { (app.ui.api.debug_widget_is_visible)(status) } != 0) == app.settings
+                || (unsafe { (app.ui.api.debug_widget_is_visible)(status) } != 0)
+                    == (app.settings || app.view["home"] == true)
             {
                 return Err(format!("{step} 状态栏可见性异常").into());
             }
@@ -1004,6 +1030,9 @@ impl Window {
                 if (rail.b - app.height as f32).abs() > 1. {
                     return Err(format!("{step} 设置页底部仍占位 {rail:?}").into());
                 }
+                return Ok(());
+            }
+            if app.view["home"] == true {
                 return Ok(());
             }
             let bar = app.bounds(c"statusArea");

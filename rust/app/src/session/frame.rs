@@ -901,6 +901,7 @@ impl Session {
             v["status"] = json!("目录树仅显示部分文件夹，可在文件列表中查看其余文件夹");
         }
         v["tree"] = Value::Array(tree);
+        v["outputPath"] = json!(self.output_path);
         Frame {
             local_children: self
                 .active()

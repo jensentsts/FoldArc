@@ -3,7 +3,7 @@
 function(foldarc_theme)
     find_package(Git REQUIRED)
     set(fa "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
-    set(patch "${fa}/interaction.patch" "${fa}/resize.patch" "${fa}/text_context.patch" "${fa}/widget_lifetime.patch" "${fa}/search_highlights.patch" "${fa}/caret.patch" "${fa}/motion.patch")
+    set(patch "${fa}/interaction.patch" "${fa}/resize.patch" "${fa}/text_context.patch" "${fa}/widget_lifetime.patch" "${fa}/search_highlights.patch" "${fa}/caret.patch" "${fa}/motion.patch" "${fa}/menu_toolbar.patch")
     set(temp "${CMAKE_BINARY_DIR}/foldarc-input")
     set(out "${CMAKE_BINARY_DIR}/foldarc-ui")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")

@@ -1,0 +1,10 @@
+<div class="seg" :class="v.shelfDays==0?'active':''" @click="doIt('shelfFilter',0,'days')"><label class="sub">所有日期</label></div>
+   <div class="seg" :class="v.shelfDays==1?'active':''" @click="doIt('shelfFilter',1,'days')"><label class="sub">今天</label></div>
+   <div class="seg" :class="v.shelfDays==7?'active':''" @click="doIt('shelfFilter',7,'days')"><label class="sub">近 7 天</label></div>
+   <div class="rule"/>
+   <div class="seg" :class="v.shelfKind==''?'active':''" @click="doIt('shelfFilter',0,'')"><label class="sub">全部</label></div>
+   <div class="seg" :class="v.shelfKind=='text'?'active':''" @click="doIt('shelfFilter',0,'text')"><label class="sub">文本</label></div>
+   <div class="seg" :class="v.shelfKind=='image'?'active':''" @click="doIt('shelfFilter',0,'image')"><label class="sub">图片</label></div>
+   <div class="seg" :class="v.shelfKind=='file'?'active':''" @click="doIt('shelfFilter',0,'file')"><label class="sub">文件</label></div>
+   <div class="seg" :class="v.shelfKind=='object'?'active':''" @click="doIt('shelfFilter',0,'object')"><label class="sub">对象</label></div>
+<div class="seg" v-show="historyChanged" @click="doIt('refresh')"><label class="sub">查看新记录</label></div>

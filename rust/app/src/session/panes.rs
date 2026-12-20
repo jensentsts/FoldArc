@@ -210,9 +210,13 @@ impl Session {
     }
 
     pub(super) fn change_pane(&mut self, cmd: Command, cancel: &Cancel) -> Result<()> {
-        if cmd.op == "paneImport" {
+        if matches!(cmd.op.as_str(), "paneImport" | "paneFolder" | "paneRoot") {
             cancel.check()?;
-            let snapshot = transfer::Snapshot::decode(&cmd.value)?;
+            let snapshot = if cmd.op == "paneImport" {
+                transfer::Snapshot::decode(&cmd.value)?
+            } else {
+                transfer::Snapshot::location(&cmd.value, cmd.op == "paneRoot")?
+            };
             if self.place == Place::Home && self.manager.is_some() {
                 self.show_manager(cancel)?;
             }
@@ -360,6 +364,43 @@ impl Session {
         Ok(())
     }
 
+    // Unlike local edits, compression consumes both visible selections, in
+    // visual order. Never collect selections from unrelated parked tabs.
+    pub(super) fn compression_inputs(&self) -> Result<Vec<PathBuf>> {
+        if !matches!(self.place, Place::Folder(_) | Place::System(_)) {
+            return self.selected_paths();
+        }
+        let peer = self
+            .panes
+            .partner()
+            .and_then(|id| self.panes.parked.get(&id))
+            .and_then(|b| b.local.as_ref());
+        let mut pair = [self.active(), peer];
+        if self
+            .panes
+            .pair(self.panes.active)
+            .is_some_and(|p| p.second == self.panes.active)
+        {
+            pair.reverse()
+        }
+        let mut files = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for b in pair
+            .into_iter()
+            .flatten()
+            .filter(|b| !b.selected.is_empty())
+        {
+            for path in Self::book_paths(b)? {
+                if seen.insert(path.clone()) {
+                    files.push(path)
+                }
+            }
+        }
+        if files.is_empty() {
+            return Err("请先选择要压缩的文件或目录".into());
+        }
+        Ok(files)
+    }
     pub fn pane_model(&self, roots: &[(String, PathBuf)]) -> Value {
         let d = &self.panes;
         let open = matches!(self.place, Place::Folder(_) | Place::System(_));
@@ -461,6 +502,30 @@ mod tests {
             },
             &Cancel::default(),
         )
+    }
+
+    #[test]
+    fn explicit_folder_tab_preserves_source_and_rejects_files() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let folder = root.path().join("新 文件夹");
+        fs::create_dir(&folder)?;
+        let file = folder.join("file");
+        fs::write(&file, "ok")?;
+        let mut s = Session::default();
+        let cancel = Cancel::default();
+        let open = |path: &Path| Command {
+            value: path.to_string_lossy().into_owned(),
+            ..Command::new("paneFolder")
+        };
+        s.apply(open(root.path()), &cancel)?;
+        s.apply(open(&folder), &cancel)?;
+        assert_eq!(s.local_dir(), Some(folder.as_path()));
+        let before = s.pane_model(&[]);
+        assert!(s.apply(open(&file), &cancel).is_err());
+        assert_eq!(before, s.pane_model(&[]));
+        run(&mut s, "paneSelect", 1)?;
+        assert_eq!(s.local_dir(), Some(root.path()));
+        Ok(())
     }
 
     #[test]
@@ -586,6 +651,51 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn split_compression_and_peer_toggle() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        fs::write(&a, "a")?;
+        fs::write(&b, "b")?;
+        let mut s = Session::default();
+        let c = Cancel::default();
+        s.apply(
+            Command {
+                paths: vec![a.clone(), b.clone()],
+                ..Command::new("locateResult")
+            },
+            &c,
+        )?;
+        assert_eq!(s.selected_paths()?.len(), 2);
+        run(&mut s, "paneSplit", 0)?;
+        let row = s.pane_model(&[])["PeerRows"][0]["ID"].as_u64().unwrap() as usize;
+        let click = || Command {
+            id: row,
+            multi: true,
+            ..Command::new("panePick")
+        };
+        s.apply(click(), &c)?;
+        assert_eq!(s.compression_inputs()?.len(), 2);
+        s.apply(click(), &c)?;
+        assert_eq!(s.active().unwrap().selected.len(), 1);
+        assert_eq!(s.compression_inputs()?.len(), 2);
+        run(&mut s, "compress", 0)?;
+        assert_eq!(s.active().unwrap().order.len(), 2);
+        let output = dir.path().join("split.zip");
+        s.apply(
+            Command {
+                paths: vec![output.clone()],
+                ..Command::new("save")
+            },
+            &c,
+        )?;
+        let mut archive = zip::ZipArchive::new(fs::File::open(output)?)?;
+        assert_eq!(archive.len(), 2);
+        for name in ["a", "b"] {
+            assert_eq!(std::io::read_to_string(archive.by_name(name)?)?, name);
+        }
+        Ok(())
+    }
     #[test]
     fn peer_open_keeps_side_and_workspace_survives() -> Result<()> {
         let tmp = tempfile::tempdir()?;

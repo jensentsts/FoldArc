@@ -254,7 +254,7 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
 
 pub enum Answer {
     Imported(foldarc::shelf::GoImportReport),
-    Packed,
+    Packed(Vec<std::path::PathBuf>),
     Explorer(bool),
     Update(Box<Frame>),
     Outbound(Vec<std::path::PathBuf>),
@@ -347,8 +347,10 @@ impl Workers {
                             return Ok(Answer::Imported(shelf.import_go_v1(source, &cancel)?));
                         }
                         if cmd.op == "shellPack" {
-                            super::shell_actions::pack_beside(&cmd.paths, &cmd.value, &cancel)?;
-                            return Ok(Answer::Packed);
+                            return super::shell_actions::pack_beside(
+                                &cmd.paths, &cmd.value, &cancel,
+                            )
+                            .map(Answer::Packed);
                         }
                         if cmd.op == "invalidShell" {
                             return Err("右键菜单操作或所选文件无效".into());

@@ -11,22 +11,22 @@ case "$arch" in
     x64) cpu=x86_64; deb=amd64; apple=x86_64 ;;
     *) exit 2 ;;
 esac
-runner=()
+if [[ $(uname -m) != "$cpu" && $(uname -m) != "$apple" ]]; then
+    echo "Build on a native $arch runner with Qt 6 Widgets" >&2
+    exit 2
+fi
+cmake -S src/native -B "$root/widgets" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$root/widgets" --parallel 2
+host=$root/widgets/foldarc-desktop
 case "$(uname)" in
     Darwin)
         os=macOS
         target=$cpu-apple-darwin
-        export MACOSX_DEPLOYMENT_TARGET=12.0
+        export MACOSX_DEPLOYMENT_TARGET=14.0
         ;;
     Linux)
         os=linux
         target=$cpu-unknown-linux-gnu
-        if [[ $arch == arm64 ]]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-            runner=(qemu-aarch64 -L /usr/aarch64-linux-gnu)
-        fi
         ;;
     *) exit 2 ;;
 esac
@@ -34,6 +34,7 @@ rustup target add "$target"
 cargo build --release --locked -p foldarc --bin foldarc --target "$target"
 bin=$PWD/target/$target/release/foldarc
 file "$bin"
+bash tools/test-native.sh "$bin" "$root/native-test"
 mkdir -p "$root/dist" "$root/stage"
 dest=$root/dist/FoldArc-Rust-$version-$os-$arch
 docs() { cp README.md LICENSE THIRD_PARTY.txt "$1/"; }
@@ -42,6 +43,7 @@ if [[ $os == linux ]]; then
     portable=$root/stage/FoldArc-Rust
     mkdir -p "$pkg/DEBIAN" "$pkg/usr/share/applications" "$pkg/usr/share/doc/foldarc-rust" "$portable"
     install -Dm755 "$bin" "$pkg/usr/bin/foldarc-rust"
+    install -Dm755 "$host" "$pkg/usr/bin/foldarc-rust-desktop"
     install -Dm644 src/ui/assets/foldarc.png "$pkg/usr/share/pixmaps/foldarc-rust.png"
     docs "$pkg/usr/share/doc/foldarc-rust"
     cp LICENSE "$pkg/usr/share/doc/foldarc-rust/copyright"
@@ -50,8 +52,9 @@ Package: foldarc-rust
 Version: $version
 Architecture: $deb
 Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
-Depends: libc6 (>= 2.35), libgcc-s1, xdg-utils
-Description: FoldArc Rust archive manager and local browser interface
+Depends: libc6 (>= 2.39), libgcc-s1, xdg-utils, libqt6widgets6t64 | libqt6widgets6, qt6-qpa-plugins
+Recommends: fonts-noto-cjk, qt6-wayland
+Description: FoldArc Rust archive manager and native Qt desktop
 EOF
     cat > "$pkg/usr/share/applications/foldarc-rust.desktop" <<EOF
 [Desktop Entry]
@@ -68,11 +71,13 @@ EOF
     test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$deb"
     dpkg-deb -x "$dest.deb" "$root/check"
     cp "$bin" "$portable/foldarc"
+    install -m755 "$host" "$portable/foldarc-desktop"
     docs "$portable"
     tar czf "$dest.tar.gz" -C "$root/stage" FoldArc-Rust
     tar xzf "$dest.tar.gz" -C "$root/check"
     exe=$root/check/FoldArc-Rust/foldarc
     cmp "$exe" "$root/check/usr/bin/foldarc-rust"
+    cmp "$root/check/FoldArc-Rust/foldarc-desktop" "$root/check/usr/bin/foldarc-rust-desktop"
 else
     app="$root/stage/FoldArc Rust.app"
     mac="$app/Contents/MacOS"
@@ -81,7 +86,7 @@ else
     docs "$res"
     cp src/ui/assets/foldarc.icns "$res/"
     cp "$bin" "$mac/foldarc"
-    xcrun clang -arch "$apple" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices "$root/tools/finder.m" -o "$mac/FoldArcLauncher"
+    xcrun clang -arch "$apple" -mmacosx-version-min=14.0 -fobjc-arc -Os -framework AppKit -framework CoreServices "$root/tools/finder.m" -o "$mac/FoldArcLauncher"
     python3 - "$app/Contents/Info.plist" "$version" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "wb") as f:
@@ -89,16 +94,18 @@ with open(sys.argv[1], "wb") as f:
         CFBundleExecutable="FoldArcLauncher", CFBundleName="FoldArc Rust",
         CFBundleIconFile="foldarc.icns", CFBundlePackageType="APPL",
         CFBundleVersion=sys.argv[2], CFBundleShortVersionString=sys.argv[2],
-        LSMinimumSystemVersion="12.0", NSHighResolutionCapable=True,
+        LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True,
         CFBundleDocumentTypes=[dict(CFBundleTypeName="Archive", CFBundleTypeRole="Viewer",
             LSHandlerRank="Alternate", CFBundleTypeExtensions="zip cbz 7z rar tar gz tgz xz zst bz2".split())]), f)
 PY
+    install -m755 "$host" "$mac/foldarc-desktop"
+    macdeployqt "$app" -executable="$mac/foldarc-desktop" -always-overwrite
     plutil -lint "$app/Contents/Info.plist"
     for tool in "$mac/foldarc" "$mac/FoldArcLauncher"; do
         test "$(lipo -archs "$tool")" = "$apple"
     done
     codesign --force --sign - "$mac/foldarc"
-    codesign --force --sign - "$app"
+    codesign --force --deep --sign - "$app"
     codesign --verify --strict "$app"
     ditto -c -k --norsrc --keepParent "$app" "$dest.zip"
     ditto -x -k "$dest.zip" "$root/unpacked"
@@ -111,6 +118,6 @@ PY
 fi
 cd "$root"
 echo FoldArc > sample.txt
-${runner[@]+"${runner[@]}"} "$exe" pack sample.zip sample.txt
-${runner[@]+"${runner[@]}"} "$exe" test sample.zip
+"$exe" pack sample.zip sample.txt
+"$exe" test sample.zip
 unzip -p sample.zip | cmp sample.txt -

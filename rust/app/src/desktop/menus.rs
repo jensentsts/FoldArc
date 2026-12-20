@@ -60,6 +60,8 @@ impl Window {
                     "newTabSystem" => "NewTabSystem",
                     "packed" => "HidePacked",
                     "reveal" => "Reveal",
+                    "revealPack" => "RevealPack",
+                    "revealInApp" => "RevealInApp",
                     "deleteKeys" => "DisableDeleteKeys",
                     "quickDelete" => "QuickDelete",
                     _ => return Ok(()),

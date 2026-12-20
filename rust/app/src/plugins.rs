@@ -12,10 +12,21 @@ use std::{
 };
 use wasmi::{Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 use wasmparser::{Parser, Payload};
+#[derive(Default, Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterBar {
+    #[default]
+    Status,
+    Toolbar,
+    None,
+}
+
 pub const CAP: usize = 256 * 1024;
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Manual {
+    #[serde(default, rename = "filterBar")]
+    pub filter_bar: FilterBar,
     api: u32,
     id: String,
     name: String,
@@ -323,6 +334,24 @@ pub fn validate(kind: &str, data: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shelf_filter_placement() -> Result<()> {
+        let mut m: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../../../docs/examples/review-shelf.json"))?;
+        let parse = |m: &serde_json::Value| serde_json::from_value::<Manual>(m.clone());
+        assert_eq!(parse(&m)?.filter_bar, FilterBar::Status);
+        for (key, target) in [
+            ("toolbar", FilterBar::Toolbar),
+            ("status", FilterBar::Status),
+            ("none", FilterBar::None),
+        ] {
+            m["filterBar"] = key.into();
+            assert_eq!(parse(&m)?.filter_bar, target);
+        }
+        m["filterBar"] = "script".into();
+        assert!(parse(&m).is_err());
+        Ok(())
+    }
     #[test]
     fn original_packages_are_compatible() -> Result<()> {
         let root = tempfile::tempdir()?;

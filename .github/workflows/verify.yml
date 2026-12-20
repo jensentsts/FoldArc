@@ -2,7 +2,7 @@ name: Rust checks
 
 on:
   push:
-    branches: [rust]
+    branches: [rust, 'qa/desktop-171-rust']
   pull_request:
     branches: [rust]
 
@@ -50,6 +50,30 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 2
         run: cargo test --locked -p foldarc --bin foldarc portable::integration::tests::finder_reveal -- --ignored --exact
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo build --locked --workspace
       - run: cargo run --locked --bin foldarc-cli -- list rust --json
+      - name: Prepare native Qt widgets
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install qtbase
+            echo "$(brew --prefix qtbase)/bin" >> "$GITHUB_PATH"
+            echo "CMAKE_PREFIX_PATH=$(brew --prefix qtbase)" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y qt6-base-dev
+          fi
+      - name: Native window and selection smoke test
+        if: runner.os != 'Windows'
+        timeout-minutes: 5
+        shell: bash
+        run: bash tools/test-native.sh target/debug/foldarc "$RUNNER_TEMP/native-test"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Windows'
+        with:
+          name: desktop-${{ runner.os }}
+          path: ${{ runner.temp }}/native-test/*.png
+          if-no-files-found: warn
+          retention-days: 3
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
