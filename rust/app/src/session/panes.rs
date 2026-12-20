@@ -301,6 +301,21 @@ impl Session {
                 }
             }
             "paneSelect" => self.activate_browser(target)?,
+            "paneDetach" | "paneKeep" => {
+                if cmd.id == 0 || !ids.contains(&target) {
+                    return Err("标签已关闭".into());
+                }
+                if cmd.op == "paneDetach" {
+                    self.panes.detach(target);
+                } else {
+                    if target != active {
+                        self.activate_browser(target)?;
+                    }
+                    self.panes.groups.clear();
+                    self.panes.parked.clear();
+                    self.panes.order = vec![target];
+                }
+            }
             "paneCycle" | "paneReverse" => {
                 let step = if cmd.op == "paneCycle" {
                     1

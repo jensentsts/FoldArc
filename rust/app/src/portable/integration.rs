@@ -15,21 +15,32 @@ fn uri(path: &str) -> String {
     out
 }
 
-fn dispatch(
-    path: &str,
+fn dispatch(path: &str, reveal: bool, mac: bool, run: impl FnMut(&str, &[&str]) -> bool) -> bool {
+    dispatch_files(&[path], reveal, mac, run)
+}
+fn dispatch_files(
+    paths: &[&str],
     reveal: bool,
     mac: bool,
     mut run: impl FnMut(&str, &[&str]) -> bool,
 ) -> bool {
+    let Some(&path) = paths.first() else {
+        return false;
+    };
     if mac {
         return if reveal {
-            run("/usr/bin/open", &["-R", path])
+            let mut args = vec!["-R"];
+            args.extend_from_slice(paths);
+            run("/usr/bin/open", &args)
         } else {
             run("/usr/bin/open", &[path])
         };
     }
     let target = if reveal {
-        let items = format!("['{}']", uri(path));
+        let items = format!(
+            "['{}']",
+            paths.iter().map(|p| uri(p)).collect::<Vec<_>>().join("','")
+        );
         if run(
             "gdbus",
             &[
@@ -100,18 +111,30 @@ pub(super) fn launch(s: &Session, view: &Value, expected: &str, reveal: bool) ->
     Ok(())
 }
 
-pub(super) fn show_output(path: &str, unpack: bool, internal: bool) -> Result<()> {
+pub(super) fn open_window(paths: &[&str], select: bool) -> Result<()> {
+    let mut cmd = Process::new(std::env::current_exe()?);
+    if select {
+        cmd.arg("--select");
+    }
+    let mut child = cmd
+        .args(paths)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+pub(super) fn show_outputs(paths: &[&str], unpack: bool, internal: bool) -> Result<()> {
+    let Some(path) = paths.first() else {
+        return Ok(());
+    };
     let select = !unpack || !Path::new(path).is_dir();
     if internal {
-        let mut cmd = Process::new(std::env::current_exe()?);
-        if select {
-            cmd.arg("--select");
-        }
-        let mut child = cmd.arg(path).spawn()?;
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
-    } else if !dispatch(path, select, cfg!(target_os = "macos"), run_manager) {
+        return open_window(paths, select);
+    }
+    if !dispatch_files(paths, select, cfg!(target_os = "macos"), run_manager) {
         return Err("无法打开输出目录".into());
     }
     Ok(())
@@ -216,7 +239,10 @@ mod tests {
             match p {
                 "gdbus" => assert!(a.ends_with(&[
                     "org.freedesktop.FileManager1.ShowItems",
-                    &format!("['{}']", uri(path)),
+                    &format!(
+                        "['{}']",
+                        paths.iter().map(|p| uri(p)).collect::<Vec<_>>().join("','")
+                    ),
                     ""
                 ])),
                 "gio" => assert_eq!(a, ["open", "/a b"]),

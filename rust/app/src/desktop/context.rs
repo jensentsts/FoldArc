@@ -59,6 +59,8 @@ impl Window {
         }
         self.pointer.clear();
         let mut target = Target::default();
+        let mut paired = false;
+        let mut dock = false;
         let mut single = true;
         let mut folder = false;
         let mut archive = false;
@@ -75,6 +77,12 @@ impl Window {
             else {
                 return Ok(());
             };
+            paired = tab["Part"].as_i64().unwrap_or_default() > 0;
+            dock = paired
+                || tab["Active"] != true
+                || self.view["panes"]["Items"]
+                    .as_array()
+                    .is_some_and(|tabs| tabs.len() < 8);
             target.id = tab["ID"].as_u64().unwrap_or_default() as usize;
             target.path = tab["Path"].as_str().unwrap_or_default().into();
             if tab["LocationGrid"] == true {
@@ -191,7 +199,7 @@ impl Window {
             return Ok(());
         };
         let drive = target.path.is_absolute() && target.path.parent().is_none();
-        self.ui.set(c"ctx",&json!({"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        self.ui.set(c"ctx",&json!({"paired":paired,"dock":dock,"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
         self.context_target = Some(target);
         let key = CString::new(format!("ctx_{kind}"))?;
         unsafe {
@@ -226,10 +234,14 @@ impl Window {
                 }
                 _ => command = Command::open(vec![t.path]),
             },
-            "archiveSmart" => {
+            "archiveSmart" | "archiveTest" | "archiveExtract" => {
                 command = Command {
                     smart_source: Some(t.path),
-                    ..Command::new("smart")
+                    ..Command::new(match action {
+                        "archiveTest" => "test",
+                        "archiveExtract" => "extract",
+                        _ => "smart",
+                    })
                 };
             }
             "enter" => command.id = t.id,
@@ -331,7 +343,19 @@ impl Window {
                     command.value = t.path.to_string_lossy().into_owned();
                 }
             }
-            "paneClose" => command.id = t.id,
+            "paneClose" | "paneKeep" | "paneDetach" => command.id = t.id,
+            "tabRight" | "tabBottom" => {
+                command = Command {
+                    id: t.id,
+                    value: if action == "tabRight" {
+                        "right"
+                    } else {
+                        "bottom"
+                    }
+                    .into(),
+                    ..Command::new("paneDock")
+                };
+            }
             "sendRoot" | "pinTarget" => {
                 command = Command {
                     paths: vec![t.path],

@@ -5,6 +5,110 @@
 #include <cstdio>
 #include <unistd.h>
 
+#include "platform.h"
+#include <filesystem>
+#include <system_error>
+
+namespace {
+constexpr int ActionWidth = 52, ActionHeight = 38;
+QIcon actionIcon(const QString &name) {
+    auto icon = QIcon::fromTheme(name);
+    if (!icon.isNull())
+        return icon;
+    // Native themes may omit individual commands, notably in offscreen sessions.
+    QPixmap pixels(48, 48);
+    pixels.fill(Qt::transparent);
+    QPainter p(&pixels);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(2, 2);
+    p.setPen(QPen(QApplication::palette().color(QPalette::ButtonText), 1.6, Qt::SolidLine, Qt::RoundCap,
+                  Qt::RoundJoin));
+    if (name == "edit-copy") {
+        p.drawRoundedRect(QRectF(8, 8, 12, 13), 2, 2);
+        p.drawLine(4, 15, 4, 4);
+        p.drawLine(4, 4, 15, 4);
+    } else if (name == "edit-rename") {
+        p.drawPolygon(QPolygonF{{4, 20}, {5, 15}, {16, 4}, {20, 8}, {9, 19}});
+        p.drawLine(13, 20, 21, 20);
+    } else if (name == "edit-cut") {
+        p.drawEllipse(QPointF(6, 17), 3, 3);
+        p.drawEllipse(QPointF(18, 17), 3, 3);
+        p.drawLine(8, 15, 19, 4);
+        p.drawLine(16, 15, 5, 4);
+    } else {
+        p.drawLine(4, 6, 20, 6);
+        p.drawLine(10, 3, 14, 3);
+        p.drawLine(10, 10, 10, 17);
+        p.drawLine(14, 10, 14, 17);
+        p.drawPolyline(QPolygonF{{6, 7}, {7, 21}, {17, 21}, {18, 7}});
+    }
+    p.end();
+    return QIcon(pixels);
+}
+QStringList strings(const QJsonValue &value) {
+    QStringList result;
+    for (auto item : value.toArray())
+        if (item.isString())
+            result << item.toString();
+    return result;
+}
+class OutputButton final : public QToolButton {
+    QPoint start;
+
+  public:
+    QStringList files;
+    void mousePressEvent(QMouseEvent *e) override {
+        start = e->pos();
+        QToolButton::mousePressEvent(e);
+    }
+    void mouseMoveEvent(QMouseEvent *e) override {
+        if (!isDown() || files.isEmpty() ||
+            (e->pos() - start).manhattanLength() < QApplication::startDragDistance())
+            return QToolButton::mouseMoveEvent(e);
+        setDown(false);
+        QList<QUrl> urls;
+        for (const auto &file : files)
+            urls << QUrl::fromLocalFile(file);
+        QDrag drag(this);
+        auto *mime = new QMimeData;
+        mime->setUrls(urls);
+        drag.setMimeData(mime);
+        drag.setPixmap(icon().pixmap(32, 32));
+        drag.exec(Qt::CopyAction);
+    }
+};
+// Copy in a worker. A move never falls back to deleting the original after
+// an unsuccessful cross-device rename. Do not follow directory symlinks.
+QString transfer(const QStringList &files, const QString &to, bool move) {
+    namespace fs = std::filesystem;
+    for (const auto &src : files) {
+        QFileInfo file(src);
+        QDir dir(to);
+        const auto dest = dir.filePath(file.fileName());
+        if (file.fileName().isEmpty() || !file.exists() || QFileInfo::exists(dest) ||
+            QFileInfo(dest).isSymLink())
+            return "文件不存在或目标已存在：" + src;
+        const auto origin = file.canonicalFilePath();
+        const auto folder = dir.canonicalPath();
+        if (folder.isEmpty() || origin.isEmpty() ||
+            (file.isDir() && (origin == folder || folder.startsWith(origin + "/"))))
+            return "目标目录不可用或位于源目录内";
+        auto source = fs::path(QFile::encodeName(src).constData());
+        auto target = fs::path(QFile::encodeName(dest).constData());
+        std::error_code ec;
+        if (move) {
+            if (!QDir().rename(src, dest))
+                return "无法移动：" + src;
+        } else {
+            fs::copy(source, target, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
+            if (ec)
+                return src + "\n" + QString::fromStdString(ec.message());
+        }
+    }
+    return {};
+}
+} // namespace
+
 using Frame = QJsonObject;
 
 static QString droppedFolder(const QMimeData *data) {
@@ -192,6 +296,10 @@ class Desktop final : public QMainWindow {
             queue.enqueue(data);
         pump();
     }
+    void sendPaths(QString op, const QStringList &paths) {
+        queue.enqueue(Frame{{"op", op}, {"paths", QJsonArray::fromStringList(paths)}});
+        pump();
+    }
     void receive() {
         char bytes[32768];
         auto n = ::read(STDIN_FILENO, bytes, sizeof(bytes));
@@ -214,6 +322,7 @@ class Desktop final : public QMainWindow {
         apply();
         awaiting = false;
         pump();
+        finishMenu();
     }
     void open() {
         auto file = QFileDialog::getOpenFileName(this, "打开压缩包");
@@ -250,9 +359,9 @@ class Desktop final : public QMainWindow {
         action(commands, "打开", [this] { open(); }, QKeySequence::Open);
         action(commands, "新建压缩包", [this] { send("new"); }, QKeySequence::New);
         add = action(commands, "添加", [this] {
-            auto p = QFileDialog::getOpenFileName(this, "添加文件");
-            if (!p.isEmpty())
-                send("add", 0, p);
+            auto files = QFileDialog::getOpenFileNames(this, "添加文件");
+            if (!files.isEmpty())
+                sendPaths("add", files);
         });
         compress = action(commands, "压缩所选", [this] { send("compress"); });
         save = action(
@@ -287,6 +396,35 @@ class Desktop final : public QMainWindow {
         navigation->addWidget(search);
         connect(search, &QLineEdit::textEdited, this, [this](const QString &s) { send("search", 0, s); });
         connect(search, &QLineEdit::returnPressed, this, [this] { send("search", 0, search->text()); });
+        auto key = [this](QKeySequence seq, auto callback) {
+            auto *shortcut = new QShortcut(seq, mainList);
+            shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+            connect(shortcut, &QShortcut::activated, this, callback);
+        };
+        key(QKeySequence::SelectAll, [this] { send("all"); });
+        key(QKeySequence::Copy, [this] {
+            auto files = strings(view["paths"]);
+            if (!files.isEmpty())
+                platform::putFiles(files, false);
+        });
+#ifndef Q_OS_MACOS
+        key(QKeySequence::Cut, [this] {
+            auto files = strings(view["paths"]);
+            if (!files.isEmpty())
+                platform::putFiles(files, true);
+        });
+#endif
+        key(QKeySequence::Paste, [this] { paste(view["folderPath"].toString()); });
+        key(QKeySequence::Delete, [this] {
+            auto files = strings(view["paths"]);
+            if (!files.isEmpty())
+                trash(files);
+        });
+        key(QKeySequence(Qt::Key_F2), [this] {
+            auto files = strings(view["paths"]);
+            if (files.size() == 1)
+                rename(files.first());
+        });
         auto *find = new QShortcut(QKeySequence::Find, this);
         connect(find, &QShortcut::activated, this, [this] {
             search->setFocus();
@@ -297,133 +435,377 @@ class Desktop final : public QMainWindow {
         navigation->addWidget(page);
         next = action(navigation, "›", [this] { send("page", view["page"].toInt() + 1); });
     }
-    void tabMenu(QPoint point) {
-        int i = tabs->tabAt(point);
-        if (i < 0)
-            return;
-        auto tab = tabs->tabData(i).toJsonObject();
-        auto path = tab["Path"].toString();
-        QMenu menu;
-        menu.addAction("新建标签页", this, [this] { send("paneNew"); });
+    QDockWidget *folders = new QDockWidget("目录", this);
+    QTreeView *tree = new QTreeView;
+    QFileSystemModel *directories = new QFileSystemModel(this);
+    QToolBar *outputs = new QToolBar(this);
+    OutputButton *published = new OutputButton;
+    bool pendingMenu = false;
+    int menuTab = 0;
+    QString menuName;
+    QPoint menuPos;
+    QPointer<QThread> transferJob;
+    bool browsing = false;
+    void createPanels() {
+        folders->setWidget(tree);
+        folders->setMinimumWidth(150);
+        addDockWidget(Qt::LeftDockWidgetArea, folders);
+        directories->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Drives);
+        directories->setOption(QFileSystemModel::DontUseCustomDirectoryIcons, true);
+        tree->setModel(directories);
+        for (int i = 1; i < directories->columnCount(); ++i)
+            tree->hideColumn(i);
+        tree->setHeaderHidden(true);
+        tree->setUniformRowHeights(true);
+        tree->setStyleSheet("QTreeView::item { padding: 5px 0; }");
+        tree->setDragEnabled(true);
+        tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(tree, &QTreeView::clicked, this,
+                [this](const QModelIndex &i) { send("address", 0, directories->filePath(i)); });
+        connect(tree, &QWidget::customContextMenuRequested, this, [this](QPoint p) {
+            auto i = tree->indexAt(p);
+            if (!i.isValid())
+                return;
+            auto dir = directories->filePath(i);
+            QMenu menu;
+            menu.addAction("打开", this, [this, dir] { send("address", 0, dir); });
+            menu.addAction("在新标签页中打开", this, [this, dir] { send("paneFolder", 0, dir); })
+                ->setEnabled(newTab->isEnabled());
+            menu.addAction("在新窗口中打开", this, [this, dir] { send("window", 0, dir); });
+            copyText(menu, "复制路径", dir);
+            pasteAction(menu, dir, "粘贴到此文件夹");
+            menu.exec(tree->viewport()->mapToGlobal(p));
+        });
+        commands->addAction(folders->toggleViewAction());
+        commands->addAction(inspector->toggleViewAction());
+        published->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        published->setIcon(style()->standardIcon(QStyle::SP_FileIcon));
+        published->setAutoRaise(true);
+        published->setMaximumWidth(205);
+        connect(published, &QToolButton::clicked, this, [this] { send("revealPacked"); });
+        outputs->addWidget(published);
+        outputs->addAction("定位", this, [this] { send("revealPacked"); });
+        outputs->addAction("复制文件", this, [this] { platform::putFiles(published->files, false); });
+        outputs->addAction("复制路径", this,
+                           [this] { QApplication::clipboard()->setText(published->files.join("\n")); });
+        outputs->addAction("更多", this, [this] {
+            QMenu menu;
+            menu.addAction("在新窗口中打开", this,
+                           [this, p = published->files.first()] { send("window", 0, p); });
+            if (view["archive"].toBool())
+                menu.addAction(test);
+            platform::addFileActions(menu, published->files, this);
+            menu.exec(QCursor::pos());
+        });
+        outputs->hide();
+        statusBar()->addPermanentWidget(outputs);
+    }
+    void syncPanels(bool home, bool busy) {
+        if (browsing == home) {
+            browsing = !home;
+            inspector->setVisible(!home && !inspector->property("hiddenByUser").toBool());
+            folders->setVisible(!home && !folders->property("hiddenByUser").toBool());
+        }
+        if (!home && folders->isVisible() && view["localFolder"].toBool()) {
+            const auto dir = view["folderPath"].toString();
+            if (!dir.isEmpty() && tree->property("path").toString() != dir) {
+                tree->setProperty("path", dir);
+                if (directories->rootPath().isEmpty())
+                    directories->setRootPath(QDir::rootPath());
+                auto index = directories->index(dir);
+                tree->setCurrentIndex(index);
+                tree->scrollTo(index, QAbstractItemView::EnsureVisible);
+            }
+        }
+        published->files = strings(view["packedFiles"]);
+        outputs->setVisible(!busy && !published->files.isEmpty());
+        if (!published->files.isEmpty()) {
+            auto label = published->files.size() == 1 ? QFileInfo(published->files.first()).fileName()
+                                                      : QString("%1 个文件").arg(published->files.size());
+            published->setText(published->fontMetrics().elidedText(label, Qt::ElideMiddle, 161));
+            published->setToolTip(published->files.join("\n"));
+        }
+    }
+    void fillTabs(QMenu &menu, Frame tab) {
+        const auto dir = tab["Path"].toString();
+        const int id = tab["ID"].toInt();
+        const bool paired = tab["Part"].toInt() != 0;
+        menu.addAction("新建标签页", this, [this] { send("paneNew"); })->setEnabled(newTab->isEnabled());
         menu.addAction("复制标签页", this,
-                       [this, path] { send(path.isEmpty() ? "paneRoot" : "paneFolder", 0, path); });
-        if (!path.isEmpty())
-            menu.addAction("复制路径", this, [path] { QApplication::clipboard()->setText(path); });
+                       [this, dir] { send(dir.isEmpty() ? "paneRoot" : "paneFolder", 0, dir); })
+            ->setEnabled(newTab->isEnabled());
+        if (!dir.isEmpty()) {
+            menu.addAction("在新窗口中打开", this, [this, dir] { send("window", 0, dir); });
+            copyText(menu, "复制路径", dir);
+        }
         menu.addSeparator();
-        menu.addAction("关闭标签页", this, [this, tab] { send("paneClose", tab["ID"].toInt()); })
-            ->setEnabled(tabs->count() > 1);
+        for (auto item : {qMakePair("左右分栏", "right"), qMakePair("上下分栏", "bottom")})
+            menu.addAction(item.first, this, [this, id, item] { send("paneDock", id, item.second); })
+                ->setEnabled(paired || id != active || newTab->isEnabled());
+        menu.addAction("解除分栏", this, [this, id] { send("paneDetach", id); })->setEnabled(paired);
+        menu.addSeparator();
+        for (auto item : {qMakePair("关闭标签页", "paneClose"), qMakePair("关闭其他标签页", "paneKeep")})
+            menu.addAction(item.first, this, [this, id, item] { send(item.second, id); })
+                ->setEnabled(tabs->count() > 1);
+    }
+    void tabMenu(QPoint point) {
+        QMenu menu;
+        int i = tabs->tabAt(point);
+        if (i >= 0)
+            fillTabs(menu, tabs->tabData(i).toJsonObject());
+        else
+            menu.addAction(newTab);
         menu.exec(tabs->mapToGlobal(point));
     }
-    // The native clipboard, rename dialog and recoverable trash are host services.
-    // Only filesystem rows can use them. Never treat an archive member as a local path.
-    void fileActions(QMenu &menu, const QStringList &paths) {
-        if (paths.isEmpty())
+    void copyText(QMenu &menu, QString label, QString text) {
+        menu.addAction(label, this, [text] { QApplication::clipboard()->setText(text); });
+    }
+    void rename(const QString &path) {
+        const QFileInfo info(path);
+        bool ok = false;
+        const auto name =
+            QInputDialog::getText(this, "重命名", "名称", QLineEdit::Normal, info.fileName(), &ok);
+        if (!ok || name == info.fileName())
             return;
+        if (name.isEmpty() || name == "." || name == ".." || name.contains('/') ||
+            !info.dir().rename(info.fileName(), name)) {
+            QMessageBox::warning(this, "重命名", "名称无效、目标已存在或无法修改");
+            return;
+        }
+        send("refresh");
+    }
+    void trash(const QStringList &files) {
+        if (QMessageBox::question(this, "移入回收站", QString("将 %1 项移入回收站？").arg(files.size()),
+                                  QMessageBox::Yes | QMessageBox::Cancel,
+                                  QMessageBox::Cancel) != QMessageBox::Yes)
+            return;
+        for (const auto &path : files) {
+            QFile file(path);
+            if (!file.moveToTrash()) {
+                QMessageBox::warning(this, "移入回收站", file.errorString());
+                break;
+            }
+        }
+        send("refresh");
+    }
+    void fileActions(QMenu &menu, const QStringList &files) {
         auto *actions = new QWidgetAction(&menu);
         auto *bar = new QWidget;
         auto *layout = new QHBoxLayout(bar);
         layout->setContentsMargins(4, 2, 4, 2);
-        layout->setSpacing(2);
+        layout->setSpacing(0);
+        layout->addStretch();
         auto addAction = [&](QString icon, QString label, auto fn) {
             auto *button = new QToolButton(bar);
             button->setAutoRaise(true);
-            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-            button->setMinimumSize(42, 34);
+            button->setFixedSize(ActionWidth, ActionHeight);
             button->setAccessibleName(label);
             button->setToolTip(label);
-            button->setIcon(QIcon::fromTheme(icon));
-            if (button->icon().isNull())
-                button->setText(label);
+            button->setIcon(actionIcon(icon));
+            button->setIconSize(QSize(18, 18));
             connect(button, &QToolButton::clicked, this, [&menu, fn] {
                 menu.close();
                 fn();
             });
             layout->addWidget(button);
-        };
-        auto clipboard = [paths](bool cut) {
-            auto *mime = new QMimeData;
-            QList<QUrl> urls;
-            QByteArray files = cut ? "cut" : "copy";
-            for (const auto &path : paths) {
-                auto url = QUrl::fromLocalFile(path);
-                urls.append(url);
-                files += '\n' + url.toEncoded();
-            }
-            mime->setUrls(urls);
-            mime->setData("x-special/gnome-copied-files", files);
-            mime->setData("application/x-kde-cutselection", cut ? "1" : "0");
-            QApplication::clipboard()->setMimeData(mime);
+            return button;
         };
 #ifndef Q_OS_MACOS
-        addAction("edit-cut", "剪切", [clipboard] { clipboard(true); });
+        addAction("edit-cut", "剪切", [files] { platform::putFiles(files, true); });
 #endif
-        addAction("edit-copy", "复制", [clipboard] { clipboard(false); });
-        if (paths.size() == 1)
-            addAction("edit-rename", "重命名", [this, p = paths.first()] {
-                const QFileInfo info(p);
-                bool ok = false;
-                const auto name =
-                    QInputDialog::getText(this, "重命名", "名称", QLineEdit::Normal, info.fileName(), &ok);
-                if (!ok || name == info.fileName())
+        addAction("edit-copy", "复制", [files] { platform::putFiles(files, false); });
+        addAction("edit-rename", "重命名", [this, files] {
+            rename(files.first());
+        })->setEnabled(files.size() == 1);
+        addAction("user-trash", "移入回收站", [this, files] { trash(files); });
+        layout->addStretch();
+        actions->setDefaultWidget(bar);
+        menu.addAction(actions);
+        menu.addSeparator();
+    }
+    void paste(const QString &folder) {
+        const auto *clip = QApplication::clipboard()->mimeData();
+        if (!clip || folder.isEmpty() || transferJob)
+            return;
+        QStringList files;
+        for (const auto &url : clip->urls())
+            if (url.isLocalFile())
+                files << url.toLocalFile();
+        if (files.isEmpty())
+            return;
+        bool move = platform::clipboardCut();
+        if (move && QMessageBox::question(
+                        this, "移动", QString("将 %1 项移动到 %2？").arg(files.size()).arg(folder),
+                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+            return;
+        statusBar()->showMessage(move ? "正在移动…" : "正在复制…");
+        auto *worker = QThread::create([this, files, folder, move] {
+            auto error = transfer(files, folder, move);
+            QMetaObject::invokeMethod(
+                this,
+                [this, error] {
+                    if (!error.isEmpty())
+                        QMessageBox::warning(this, "文件操作", error);
+                    send("refresh");
+                },
+                Qt::QueuedConnection);
+        });
+        transferJob = worker;
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start(QThread::LowPriority);
+    }
+    void pasteAction(QMenu &menu, const QString &dir, QString caption) {
+        auto *clip = QApplication::clipboard()->mimeData();
+        menu.addAction(caption, this, [this, dir] { paste(dir); })
+            ->setEnabled(!transferJob && clip && clip->hasUrls());
+    }
+    void fillBackground(QMenu &menu) {
+        if (view["localFolder"].toBool()) {
+            auto folder = view["folderPath"].toString();
+            menu.addAction("新建文件夹…", this, [this, folder] {
+                const auto name = QInputDialog::getText(this, "新建文件夹", "名称");
+                if (name.isEmpty())
                     return;
-                if (name.isEmpty() || name == "." || name == ".." || name.contains('/') ||
-                    !info.dir().rename(info.fileName(), name)) {
-                    QMessageBox::warning(this, "重命名", "名称无效、目标已存在或无法修改");
+                if (name == "." || name == ".." || name.contains('/') || !QDir(folder).mkdir(name)) {
+                    QMessageBox::warning(this, "新建文件夹", "名称无效、目标已存在或无法创建");
                     return;
                 }
                 send("refresh");
             });
-        addAction("user-trash", "移入回收站", [this, paths] {
-            if (QMessageBox::question(this, "移入回收站", QString("将 %1 项移入回收站？").arg(paths.size()),
-                                      QMessageBox::Yes | QMessageBox::Cancel,
-                                      QMessageBox::Cancel) != QMessageBox::Yes)
-                return;
-            for (const auto &path : paths) {
-                QFile file(path);
-                if (!file.moveToTrash()) {
-                    QMessageBox::warning(this, "移入回收站", file.errorString());
-                    break;
-                }
+            pasteAction(menu, folder, "粘贴");
+            copyText(menu, "复制当前路径", folder);
+            menu.addAction("刷新", this, [this] { send("refresh"); });
+            menu.addSeparator();
+        }
+        if (view["archive"].toBool() || view["draft"].toBool()) {
+            menu.addAction(add);
+            menu.addAction(save);
+            if (!view["draft"].toBool()) {
+                menu.addAction(extract);
+                menu.addAction(test);
             }
-            send("refresh");
-        });
-        actions->setDefaultWidget(bar);
-        auto *first = menu.actions().value(0, nullptr);
-        menu.insertAction(first, actions);
-        menu.insertSeparator(first);
+            menu.addSeparator();
+        }
+        auto *sort = menu.addMenu("排序");
+        for (auto by : {qMakePair("名称", "name"), qMakePair("类型", "type"), qMakePair("大小", "size"),
+                        qMakePair("修改时间", "modified")})
+            sort->addAction(by.first, this, [this, by] { send("sort", 0, by.second); });
+        for (auto op : {qMakePair("全选", "all"), qMakePair("反选", "invert"), qMakePair("取消选择", "none")})
+            menu.addAction(op.first, this, [this, op] { send(op.second); });
+        menu.addSeparator();
+        menu.addAction(folders->toggleViewAction());
+        menu.addAction(inspector->toggleViewAction());
     }
-    void listMenu(QPoint point) {
-        auto r = mainList->row(mainList->itemAt(point));
-        if (r.isEmpty())
+    void fillMenu(QMenu &menu, Frame row) {
+        if (row.isEmpty()) {
+            fillBackground(menu);
             return;
-        QMenu menu;
-        auto p = Listing::path(r);
-        if (view["localFolder"].toBool() && QDir::isAbsolutePath(p)) {
-            QStringList paths;
-            for (const auto &row : view["rows"].toArray()) {
-                auto obj = row.toObject();
-                if (obj["selected"].toBool())
-                    paths << Listing::path(obj);
+        }
+        auto p = Listing::path(row);
+        bool local = view["localFolder"].toBool() && QDir::isAbsolutePath(p);
+        auto files = local ? strings(view["paths"]) : QStringList{};
+        if (local && !files.contains(p))
+            files = {p};
+        bool single = local ? files.size() == 1 : view["selected"].toInt() <= 1;
+        if (local)
+            fileActions(menu, files);
+        if (single)
+            menu.addAction("打开", this, [this, row] { enter(row); });
+        if (single && Listing::folder(row) && QDir::isAbsolutePath(p)) {
+            menu.addAction("在新标签页中打开", this, [this, p] { send("paneFolder", 0, p); })
+                ->setEnabled(newTab->isEnabled());
+            menu.addAction("在新窗口中打开", this, [this, p] { send("window", 0, p); });
+            if (local)
+                pasteAction(menu, p, "粘贴到此文件夹");
+        }
+        if (local) {
+            if (single && row["archive"].toBool()) {
+                for (auto op :
+                     {qMakePair("智能解压", "archiveSmart"), qMakePair("解压到同名文件夹", "archiveExtract"),
+                      qMakePair("校验压缩包", "archiveTest")})
+                    menu.addAction(op.first, this, [this, op] { send(op.second); });
             }
-            if (!paths.contains(p)) {
-                paths = {p};
-                send("select", Listing::id(r));
-            }
-            if (paths.size() == 1) {
+            auto *pack = menu.addMenu("压缩");
+            pack->addAction(compress);
+            pack->addAction("快速压缩为 ZIP", this, [this] { send("packNow"); });
+            pack->addAction("快速压缩为 7Z", this, [this] { send("packSeven"); });
+            if (!single)
+                pack->addAction("分别压缩为 ZIP", this, [this] { send("packEach"); });
+            if (single)
                 menu.addAction(view["revealLabel"].toString("在文件管理器中显示"), this,
-                               [this, r, p] { send("revealItems", Listing::id(r), p); });
+                               [this, row, p] { send("revealItems", Listing::id(row), p); });
+            platform::addFileActions(menu, files, this);
+        } else if (view["archive"].toBool() && !view["draft"].toBool()) {
+            menu.addAction(extract);
+            menu.addAction("智能解压", this, [this] { send("smart"); });
+            menu.addAction(test);
+        }
+        menu.addSeparator();
+        QStringList names;
+        for (const auto &file : files)
+            names << QFileInfo(file).fileName();
+        if (names.isEmpty()) {
+            for (const auto &v : view["rows"].toArray())
+                if (v.toObject()["selected"].toBool())
+                    names << Listing::name(v.toObject());
+            if (names.isEmpty())
+                names << Listing::name(row);
+        }
+        copyText(menu, "复制文件名", names.join("\n"));
+        if (local || !p.isEmpty())
+            copyText(menu, "复制路径", local ? files.join("\n") : p);
+        menu.addAction("属性", this, [this, row, files] {
+            QMessageBox info(this);
+            info.setWindowTitle("属性");
+            info.setTextFormat(Qt::PlainText);
+            info.setText(files.size() > 1 ? QString("已选择 %1 项").arg(files.size()) : Listing::name(row));
+            info.setInformativeText(files.size() > 1
+                                        ? files.join("\n")
+                                        : QStringList{Listing::path(row), row["type"].toString(),
+                                                      row["size"].toString(), row["date"].toString()}
+                                              .join("\n")
+                                              .trimmed());
+            info.exec();
+        });
+    }
+    void listMenu(Listing *source, QPoint point) {
+        auto row = source->row(source->itemAt(point));
+        auto pos = source->viewport()->mapToGlobal(point);
+        if (source == peer || (!row.isEmpty() && !row["selected"].toBool())) {
+            pendingMenu = true;
+            menuPos = pos;
+            menuTab = source == peer ? panes["PeerID"].toInt() : active;
+            menuName = Listing::name(row);
+            if (source == peer && (row.isEmpty() || row["Selected"].toBool() || row["selected"].toBool()))
+                send("paneActivate");
+            else
+                source->pick(row, false);
+            return;
+        }
+        popupMenu(row, pos);
+    }
+    void popupMenu(Frame row, QPoint pos) {
+        QMenu menu;
+        fillMenu(menu, row);
+        menu.exec(pos);
+    }
+    void finishMenu() {
+        if (!pendingMenu || awaiting || !queue.isEmpty() || view["busy"].toBool())
+            return;
+        pendingMenu = false;
+        if (active != menuTab || !view["error"].toString().isEmpty())
+            return;
+        if (menuName.isEmpty()) {
+            popupMenu({}, menuPos);
+            return;
+        }
+        for (auto v : view["rows"].toArray()) {
+            auto row = v.toObject();
+            if (Listing::name(row) == menuName && row["selected"].toBool()) {
+                popupMenu(row, menuPos);
+                return;
             }
-            if (paths.size() == 1 || paths.size() == view["selected"].toInt())
-                fileActions(menu, paths);
         }
-        menu.addAction("打开", this, [this, r] { enter(r); });
-        if (!p.isEmpty()) {
-            if (Listing::folder(r))
-                menu.addAction("在新标签页中打开", this, [this, p] { send("paneFolder", 0, p); });
-            menu.addAction("复制路径", this, [p] { QApplication::clipboard()->setText(p); });
-        }
-        menu.addAction("复制文件名", this, [r] { QApplication::clipboard()->setText(Listing::name(r)); });
-        menu.exec(mainList->viewport()->mapToGlobal(point));
     }
     void enter(Frame row) {
         if (view["locationGrid"].toBool())
@@ -455,7 +837,8 @@ class Desktop final : public QMainWindow {
         divide->setVisible(visible);
         newTab->setVisible(visible);
         newTab->setEnabled(items.size() < 8);
-        divide->setText(panes["Split"].toBool() ? "解除分栏" : "分栏");
+        divide->setToolTip(panes["Split"].toBool() ? "解除分栏" : "分栏");
+        divide->setChecked(panes["Split"].toBool());
     }
     void apply() {
         panes = view["panes"].toObject();
@@ -465,7 +848,7 @@ class Desktop final : public QMainWindow {
         setWindowTitle(view["title"].toString() + "  ·  FoldArc");
         statusBar()->setVisible(!home);
         navigation->setVisible(!home);
-        inspector->setVisible(!home);
+        syncPanels(home, busy);
         statusBar()->showMessage(view["summary"].toString() + "   " + view["status"].toString());
         progress->setVisible(busy);
         if (!search->hasFocus())
@@ -540,7 +923,7 @@ class Desktop final : public QMainWindow {
         }
     }
     void closeEvent(QCloseEvent *e) override {
-        if (view["busy"].toBool() || awaiting) {
+        if (view["busy"].toBool() || awaiting || transferJob) {
             e->ignore();
             return;
         }
@@ -557,10 +940,18 @@ class Desktop final : public QMainWindow {
     }
     void dropEvent(QDropEvent *e) override {
         auto urls = e->mimeData()->urls();
-        if (urls.size() != 1 || !urls.first().isLocalFile())
+        QStringList files;
+        for (const auto &url : urls)
+            if (url.isLocalFile())
+                files << url.toLocalFile();
+        if (files.isEmpty())
             return;
-        auto p = urls.first().toLocalFile();
-        send(view["draft"].toBool() ? "add" : "open", 0, p);
+        if (add->isEnabled())
+            sendPaths("add", files);
+        else if (files.size() == 1)
+            send("open", 0, files.first());
+        else
+            sendPaths("new", files);
         e->setDropAction(Qt::CopyAction);
         e->accept();
     }
@@ -576,6 +967,13 @@ class Desktop final : public QMainWindow {
         navigation->setMovable(false);
         insertToolBarBreak(navigation);
         createActions();
+        divide->setCheckable(true);
+        createPanels();
+        for (auto *panel : {folders, inspector}) {
+            panel->hide();
+            connect(panel->toggleViewAction(), &QAction::triggered, this,
+                    [panel](bool shown) { panel->setProperty("hiddenByUser", !shown); });
+        }
         auto *body = new QWidget;
         auto *layout = new QVBoxLayout(body);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -604,7 +1002,7 @@ class Desktop final : public QMainWindow {
         split->addWidget(peer);
         split->setChildrenCollapsible(false);
         inspector->setWidget(preview);
-        inspector->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        inspector->setFeatures(QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::RightDockWidgetArea, inspector);
         progress->setRange(0, 0);
         progress->setMaximumHeight(5);
@@ -632,8 +1030,11 @@ class Desktop final : public QMainWindow {
             send("paneMove", tabs->tabData(to).toJsonObject()["ID"].toInt(),
                  QString::number(to + (from < to)));
         });
-        connect(mainList, &QWidget::customContextMenuRequested, this, &Desktop::listMenu);
+        connect(peer, &QTreeWidget::itemActivated, this,
+                [this](auto *item, int) { send("paneOpen", Listing::id(peer->row(item))); });
         for (auto *list : {mainList, peer}) {
+            connect(list, &QWidget::customContextMenuRequested, this,
+                    [this, list](QPoint p) { listMenu(list, p); });
             list->pick = [this, list](Frame row, bool toggle) {
                 send(list == peer ? "panePick" : "select", Listing::id(row), {}, {}, toggle);
             };

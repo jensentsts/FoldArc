@@ -78,6 +78,16 @@ pub fn run() -> Result<()> {
         let mut body: Value = serde_json::from_str(&line?)?;
         let op = body["op"].as_str().unwrap_or("").to_owned();
         let mut error = std::mem::take(&mut initial);
+        if op == "window" {
+            if let Some(path) = body["value"]
+                .as_str()
+                .filter(|p| std::path::Path::new(p).is_absolute())
+                && let Err(e) = integration::open_window(&[path], false)
+            {
+                error = e.to_string();
+            }
+            body = json!({"op":"state"});
+        }
         if op == "pref" {
             if let Some(key) = match body["value"].as_str() {
                 Some("reveal") => Some("Reveal"),
@@ -101,14 +111,30 @@ pub fn run() -> Result<()> {
                 dispatch(json!({"op":"state"}), &mut session, &mut roots, &mut picks)?
             }
         };
-        if let Some(path) = view["outputPath"].as_str()
-            && view["error"] == ""
-        {
-            let unpack = matches!(op.as_str(), "smart" | "extract");
-            if (unpack && prefs["Reveal"] == true || op == "save" && prefs["RevealPack"] == true)
-                && let Err(e) = integration::show_output(path, unpack, prefs["RevealInApp"] == true)
+        if error.is_empty() && view["error"] == "" {
+            let unpack = matches!(
+                op.as_str(),
+                "smart" | "extract" | "archiveSmart" | "archiveExtract"
+            );
+            let auto = matches!(op.as_str(), "save" | "packNow" | "packSeven" | "packEach")
+                && prefs["RevealPack"] == true;
+            let paths: Vec<&str> = if unpack && prefs["Reveal"] == true {
+                view["outputPath"].as_str().into_iter().collect()
+            } else if auto || op == "revealPacked" {
+                view["packedFiles"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if !paths.is_empty()
+                && let Err(e) =
+                    integration::show_outputs(&paths, unpack, prefs["RevealInApp"] == true)
             {
-                error = e.to_string()
+                error = e.to_string();
             }
         }
         if !error.is_empty() {
@@ -250,13 +276,28 @@ fn dispatch(
     }
     if error.is_empty() {
         match op {
-            "state" | "quit" | "revealItems" | "openDefault" => {}
+            "state" | "quit" | "revealPacked" | "revealItems" | "openDefault" => {}
             "select" | "all" | "none" | "invert" if s.system_location().is_some() => {}
-            "home" | "paneFolder" | "paneRoot" | "address" | "systemLocation" | "open" | "new"
-            | "up" | "back" | "forward" | "switch" | "close" | "refresh" | "search" | "sort"
-            | "select" | "enter" | "all" | "none" | "invert" | "page" | "test" | "extract"
-            | "smart" | "compress" | "save" | "lock" | "add" | "manager" | "paneNew"
-            | "paneClose" | "paneSelect" | "paneSplit" | "paneResize" | "paneMove" | "paneDock"
+            "archiveSmart" | "archiveTest" | "archiveExtract" => {
+                let paths = s.selected_paths()?;
+                if paths.len() != 1 {
+                    return Err("请选择一个压缩包".into());
+                }
+                c.smart_source = paths.into_iter().next();
+                c.op = match op {
+                    "archiveSmart" => "smart",
+                    "archiveTest" => "test",
+                    _ => "extract",
+                }
+                .into();
+                s.apply(c, &cancel)?;
+            }
+            "packNow" | "packSeven" | "packEach" | "home" | "paneFolder" | "paneRoot"
+            | "address" | "systemLocation" | "open" | "new" | "up" | "back" | "forward"
+            | "switch" | "close" | "refresh" | "search" | "sort" | "select" | "enter" | "all"
+            | "none" | "invert" | "page" | "test" | "extract" | "smart" | "compress" | "save"
+            | "lock" | "add" | "manager" | "paneNew" | "paneClose" | "paneKeep" | "paneDetach"
+            | "paneSelect" | "paneSplit" | "paneResize" | "paneMove" | "paneDock"
             | "paneActivate" | "paneUp" | "panePick" | "paneOpen" | "panePrev" | "paneNext" => {
                 if matches!(op, "paneOpen" | "panePick") {
                     // Resolve the visible entry on the server, including Unix mount roots.
@@ -267,7 +308,17 @@ fn dispatch(
                         .ok_or("peer row")?;
                     c.value = row["Path"].as_str().unwrap_or_default().to_owned();
                 }
-                if matches!(op, "save" | "extract" | "smart" | "add") {
+                if matches!(op, "new" | "add") && body["paths"].is_array() {
+                    for item in body["paths"].as_array().into_iter().flatten() {
+                        let path = std::path::Path::new(item.as_str().ok_or("路径无效")?);
+                        if !path.is_absolute() {
+                            return Err("请选择本地文件".into());
+                        }
+                        c.paths.push(path.to_owned());
+                    }
+                } else if matches!(op, "save" | "extract" | "add")
+                    || op == "smart" && !c.value.is_empty()
+                {
                     c.value = places::resolve(&c.value).ok_or("路径无效")?;
                     if c.value.is_empty() {
                         return Err("path".into());
@@ -316,7 +367,11 @@ fn dispatch(
             view["summary"] = json!(format!("当前 {n} 项"));
         }
     }
+    view["folderPath"] = json!(s.local_dir());
     view["localFolder"] = json!(s.local_dir().is_some());
+    if s.local_dir().is_some() {
+        view["paths"] = json!(s.selected_paths().unwrap_or_default());
+    }
     if let Some(dir) = s.local_dir()
         && let Some(rows) = view["rows"].as_array_mut()
     {
@@ -326,7 +381,14 @@ fn dispatch(
                     .file_name()
                     .is_some_and(|n| n == name)
             {
-                row["path"] = json!(dir.join(name));
+                let file = dir.join(name);
+                row["archive"] = json!(
+                    foldarc_core::formats::output(&file).is_some()
+                        || file
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("rar"))
+                );
+                row["path"] = json!(file);
             }
         }
     }
@@ -359,15 +421,6 @@ fn dispatch(
         }
     }
     view["error"] = json!(error);
-    if let Some(folder) = s.local_dir()
-        && let Some(rows) = view["rows"].as_array_mut()
-    {
-        for row in rows {
-            if let Some(name) = row["name"].as_str() {
-                row["path"] = json!(folder.join(name));
-            }
-        }
-    }
     Ok(view)
 }
 

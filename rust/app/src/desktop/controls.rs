@@ -3,7 +3,10 @@ use std::path::Path;
 
 impl Window {
     pub(super) fn selected_paths(&self) -> Vec<PathBuf> {
-        self.view["paths"]
+        self.file_paths("paths")
+    }
+    pub(super) fn file_paths(&self, key: &str) -> Vec<PathBuf> {
+        self.view[key]
             .as_array()
             .into_iter()
             .flatten()
@@ -762,6 +765,26 @@ impl Window {
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
             "renameItem" => return self.edit("rename"),
+            "revealPacked" | "copyPacked" | "copyPackedPath" => {
+                let paths = self.file_paths("packedFiles");
+                if paths.is_empty() {
+                    return Ok(());
+                }
+                match cmd.op.as_str() {
+                    "revealPacked" => return self.show_outputs(&paths, false),
+                    "copyPacked" => fileops::copy(owner as usize, &paths, false)?,
+                    _ => shell::copy_text(
+                        owner,
+                        &paths
+                            .iter()
+                            .map(|p| p.to_string_lossy())
+                            .collect::<Vec<_>>()
+                            .join("\r\n"),
+                    )?,
+                }
+                self.ui.set(c"notice", &"已复制")?;
+                return Ok(());
+            }
             "copySelectedPaths" => {
                 return shell::copy_text(
                     owner,

@@ -508,8 +508,13 @@ impl Window {
         {
             let unpack = matches!(op, "smart" | "extract");
             if (unpack && self.cfg["Reveal"] == true)
-                || (op == "save" && self.cfg["RevealPack"] == true)
+                || (matches!(op, "save" | "packNow" | "packSeven" | "packEach")
+                    && self.cfg["RevealPack"] == true)
             {
+                let files = self.file_paths("packedFiles");
+                if !unpack && !files.is_empty() {
+                    return self.show_outputs(&files, false);
+                }
                 return self.show_outputs(std::slice::from_ref(&path), unpack && path.is_dir());
             }
         }

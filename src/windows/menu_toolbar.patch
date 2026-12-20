@@ -18,10 +18,10 @@
 +    return count;
 +}
 +
-+static constexpr float kActionHeight = 38.0f;
++static constexpr float kActionHeight = 38.0f, kActionWidth = 52.0f;
 +static D2D1_RECT_F ActionRect(float x, float y, float width, int i, int count) {
-+    const float slot = width / count;
-+    return {x + i * slot, y, x + (i + 1) * slot, y + kActionHeight};
++    x += (width - count * kActionWidth) * 0.5f;
++    return {x + i * kActionWidth, y, x + (i + 1) * kActionWidth, y + kActionHeight};
 +}
 +
  float ContextMenu::MenuWidth() const {
@@ -32,7 +32,7 @@
      if (minPropagatedWidth_ > w) w = minPropagatedWidth_;
      if (minWidth_ > w) w = minWidth_;
 -    return std::max(w, kMinWidth);
-+    return std::max({w, kMinWidth, ToolbarSize(items_) * kActionHeight + 2 * kPadding});
++    return std::max({w, kMinWidth, ToolbarSize(items_) * kActionWidth + 2 * kPadding});
  }
 
  float ContextMenu::MenuHeight() const {

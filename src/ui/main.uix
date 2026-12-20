@@ -1660,6 +1660,10 @@ input{caret-color:#174999;}
    <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!busy&&!notice"><!--SHELF_FILTERS--></div>
    <label class="note">{{busy?busyLabel:notice||v.status=='就绪'||v.status=='已保存'?'':v.status}}</label>
    <label id="taskPercent" class="small" v-show="busy&&taskPercent>=0">{{taskPercent}}%</label>
+   <div class="tool" id="revealPacked" title="定位压缩包" v-show="v.packedFiles&&v.packedFiles.length&&!busy&&!peekExpanded&&!finder.Pane" @click="doIt('revealPacked')"><!--@folder--></div>
+   <div class="tool" id="copyPacked" title="复制压缩包文件" v-show="v.packedFiles&&v.packedFiles.length&&!busy&&!peekExpanded&&!finder.Pane" @click="doIt('copyPacked')"><!--@copy--></div>
+   <div class="tool" id="copyPackedPath" title="复制压缩包路径" v-show="v.packedFiles&&v.packedFiles.length&&!busy&&!peekExpanded&&!finder.Pane" @click="doIt('copyPackedPath')"><!--@text--></div>
+   <div class="tool" id="verifyPacked" title="校验压缩包" v-show="v.packedFiles&&v.packedFiles.length&&!busy&&!peekExpanded&&!finder.Pane" @click="doIt('test')"><!--@verify--></div>
    <div id="cancel" class="tool" v-show="busy" @click="doIt('cancel')"><!--@close--></div>
    <label class="small" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!busy&&!notice&&windowWidth>=900">{{v.shelfUsage}}</label>
    <label v-show="!(v.ShelfTop&&v.ShelfBar=='status')&&!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy&&!notice" class="detail">{{v.description}}</label>

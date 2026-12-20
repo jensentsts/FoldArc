@@ -16,6 +16,8 @@ pub use edits::{EditProbe, EditReview};
 mod frame;
 mod group;
 mod local;
+mod quick;
+pub use quick::pack_beside;
 mod navigation;
 mod nested;
 mod panes;
@@ -97,6 +99,7 @@ impl Command {
 
 #[derive(Clone)]
 struct Book {
+    published: bool,
     nested: Option<nested::Nested>,
     external_edits: Vec<edits::Copy>,
     snapshots: Vec<Arc<tempfile::TempDir>>,
@@ -136,6 +139,7 @@ impl Book {
     fn new(id: usize, index: Catalog, password: String) -> Result<Self> {
         let order = index.order(ROOT, Sort::Name, false, "")?;
         Ok(Self {
+            published: false,
             nested: None,
             external_edits: Vec::new(),
             snapshots: Vec::new(),
@@ -401,6 +405,7 @@ pub struct Session {
     pub open_external: Option<PathBuf>,
     // Published only on successful completion. The host decides how to reveal it.
     pub output_path: Option<PathBuf>,
+    quick_outputs: Vec<PathBuf>,
     album_requested: bool,
 }
 
@@ -639,6 +644,7 @@ impl Session {
         }
         next.open_external = None;
         next.output_path = None;
+        next.quick_outputs.clear();
         next.album_requested = false;
         next.status.clear();
         if command.tab_id != 0 && !command.op.starts_with("pane") {
@@ -776,6 +782,24 @@ impl Session {
             "resume" => self.resume_list(cancel)?,
             "back" | "forward" => self.travel(cmd.op == "forward", cancel)?,
             "new" => self.create(&cmd.paths, cancel)?,
+            "packNow" | "packSeven" | "packEach" => {
+                let (verb, paths) = match cmd.op.as_str() {
+                    "packEach" => ("separate", self.selected_paths()?),
+                    "packSeven" => ("7z", self.compression_inputs()?),
+                    _ => ("zip", self.compression_inputs()?),
+                };
+                let files = pack_beside(&paths, verb, cancel)?;
+                self.execute(
+                    Command {
+                        paths: files.clone(),
+                        ..Command::new("locateResult")
+                    },
+                    cancel,
+                )?;
+                self.output_path = files.first().cloned();
+                self.status = format!("已创建 {} 个压缩包", files.len());
+                self.quick_outputs = files;
+            }
             "locateResult" => {
                 let path = cmd.paths.first().ok_or("未选中搜索结果")?;
                 let parent = path.parent().ok_or("无法定位所在目录")?;
@@ -1231,6 +1255,7 @@ impl Session {
                 };
                 let actual = result.location.clone();
                 let mut saved = Book::new(b.id, result, cmd.password)?;
+                saved.published = true;
                 if b.index.location.is_absolute() {
                     saved.alias = b.alias.take();
                 }
@@ -1259,8 +1284,7 @@ impl Session {
                     }
                     self.open(source, &cmd.password, cancel)?;
                 } else if let Some(source) = &cmd.smart_source {
-                    if cmd.op != "smart"
-                        || self.local_dir().is_none()
+                    if self.local_dir().is_none()
                         || self.selected_paths()?.as_slice() != std::slice::from_ref(source)
                         || !source.symlink_metadata()?.is_file()
                     {

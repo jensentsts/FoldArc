@@ -132,6 +132,16 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// Paths published on disk, in volume order. Never expose the private joined file.
+    pub fn source_files(&self) -> Vec<PathBuf> {
+        match &self.volumes {
+            Some(v) if !v.sources.is_empty() => {
+                v.sources.iter().map(|(path, _)| path.clone()).collect()
+            }
+            _ => vec![self.location.clone()],
+        }
+    }
+
     /// All parts identify the same archive, including the central directory volume.
     pub fn owns_source(&self, path: &Path) -> bool {
         self.location == path

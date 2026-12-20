@@ -637,6 +637,10 @@ impl Session {
                 json!(c.location)
             };
             v["saved"] = json!(archive && c.location.is_absolute());
+            if b.published && !b.dirty && b.nested.is_none() && archive && c.location.is_absolute()
+            {
+                v["packedFiles"] = json!(c.source_files());
+            }
             v["canUpdate"] = json!(
                 b.nested.is_none()
                     && b.encrypted_member.is_none()
@@ -902,6 +906,9 @@ impl Session {
         }
         v["tree"] = Value::Array(tree);
         v["outputPath"] = json!(self.output_path);
+        if !self.quick_outputs.is_empty() {
+            v["packedFiles"] = json!(self.quick_outputs);
+        }
         Frame {
             local_children: self
                 .active()
