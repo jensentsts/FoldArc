@@ -160,8 +160,10 @@ func (a *app) loadUserPlugins() {
 		a.plugins.notice = fmt.Sprintf("已跳过 %d 个损坏或不兼容的插件", skipped)
 	}
 }
+func (a *app) pluginSettingsVisible() bool { return a.v.Settings == 6 || a.pluginPanelOpen }
+
 func (a *app) installPluginFile(files []string) {
-	if a.v.Settings != 6 || a.v.Busy || a.v.Dialog != nil {
+	if !a.pluginSettingsVisible() || a.v.Busy || a.v.Dialog != nil {
 		return
 	}
 	if len(files) == 1 && strings.EqualFold(filepath.Ext(files[0]), ".faplug") {
@@ -188,7 +190,7 @@ func (a *app) pluginMessage(message string, failed bool) {
 	a.revision++
 }
 func (a *app) installPlugin(b []byte) {
-	if a.v.Settings != 6 || a.v.Busy || a.v.Dialog != nil {
+	if !a.pluginSettingsVisible() || a.v.Busy || a.v.Dialog != nil {
 		return
 	}
 	var cat userCatalog

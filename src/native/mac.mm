@@ -72,7 +72,15 @@ bool platform::verifyDecoration(QWidget &widget) {
     NSView *frame = window.contentView.superview;
     NSBitmapImageRep *image = [frame bitmapImageRepForCachingDisplayInRect:frame.bounds];
     [frame cacheDisplayInRect:frame.bounds toBitmapImageRep:image];
-    return [[image representationUsingType:NSBitmapImageFileTypePNG
-                                properties:@{}] writeToFile:@"window-frame.png" atomically:YES];
+    // Qt's layer-backed content is absent from AppKit's frame cache.
+    NSData *png = [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    QImage capture = QImage::fromData(static_cast<const uchar *>(png.bytes), int(png.length));
+    if (capture.isNull())
+        return false;
+    capture.setDevicePixelRatio(capture.width() / NSWidth(frame.bounds));
+    QPainter paint(&capture);
+    paint.drawPixmap(0, qRound(NSHeight(frame.bounds)) - widget.height(), widget.grab());
+    paint.end();
+    return capture.save("window-frame.png");
 }
 #endif

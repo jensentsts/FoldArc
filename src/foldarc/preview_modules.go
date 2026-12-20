@@ -244,7 +244,7 @@ func writePreviewRecord(file string, v *previewModule, create bool) error {
 }
 
 func (a *app) installPreviewModule(file string, b []byte) {
-	if a.v.Settings != 6 || a.v.Busy || a.v.Dialog != nil {
+	if !a.pluginSettingsVisible() || a.v.Busy || a.v.Dialog != nil {
 		return
 	}
 	cfg := a.cfg

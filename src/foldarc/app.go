@@ -100,14 +100,15 @@ type command struct {
 	Index, End                       int
 }
 type app struct {
-	quickOutputs []string
-	quickVisit   uint64
-	panes        managerPanes
-	noticeID     int
-	changeID     int
-	pluginDetail int
-	device       clipboardDevice
-	plugins      pluginRuntime
+	quickOutputs    []string
+	quickVisit      uint64
+	panes           managerPanes
+	noticeID        int
+	changeID        int
+	pluginDetail    int
+	pluginPanelOpen bool
+	device          clipboardDevice
+	plugins         pluginRuntime
 	workspace
 	history                  navigationHistory
 	rowSpare                 []row

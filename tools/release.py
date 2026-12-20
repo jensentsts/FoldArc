@@ -148,7 +148,7 @@ Architecture: {arch}
 Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
 Homepage: https://github.com/jensentsts/FoldArc
 Installed-Size: {sum((len(data)+1023)//1024 for _,data,_ in files)}
-Depends: libc6 (>= 2.39), libqt6widgets6t64 | libqt6widgets6, libqt6svg6, qt6-qpa-plugins
+Depends: libc6 (>= 2.39), libqt6widgets6t64 | libqt6widgets6, libqt6svg6, libqt6network6t64 | libqt6network6, qt6-qpa-plugins
 Recommends: fonts-noto-cjk, qt6-wayland, xdg-utils, zenity | kdialog, wl-clipboard | xclip
 Description: Local archive manager and image viewer
  Browse, edit, create and extract archives. Includes a native Qt desktop.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -48,6 +49,8 @@ type widgetAction struct {
 
 func (a *app) widgetSession(in io.Reader, out io.Writer) error {
 	dec, enc := json.NewDecoder(in), json.NewEncoder(out)
+	var sentFrame *frame
+	var sentPage int
 	for {
 		var req widgetAction
 		if err := dec.Decode(&req); err != nil {
@@ -68,6 +71,31 @@ func (a *app) widgetSession(in io.Reader, out io.Writer) error {
 			a.widgetAction(req)
 		}
 		state := a.widgetFrame()
+		if a.pluginPanelOpen && !a.v.Busy {
+			state["plugins"] = a.desktopPlugins()
+		}
+		var current *frame
+		if d := a.peek.data; d != nil {
+			current = d.frame
+		}
+		if current != sentFrame || sentPage != a.v.Preview.Page {
+			sentFrame, sentPage = current, a.v.Preview.Page
+			if current != nil {
+				var b bytes.Buffer
+				if current.png(&b) == nil {
+					state["image"] = b.Bytes()
+				}
+				if d := a.peek.data; d.readingText != nil {
+					s := d.readContent()
+					if len(s) > 1<<20 {
+						s = s[:1<<20]
+					}
+					state["reading"] = s
+				}
+			} else {
+				state["resetPreview"] = true
+			}
+		}
 		if req.Op == "tabExport" {
 			state["wire"] = wire
 		}
@@ -108,6 +136,34 @@ func (a *app) widgetAction(q widgetAction) {
 		c.Op = "refreshDir"
 	case "back", "forward":
 		c.Op += "Dir"
+	case "plugins", "pluginsClosed":
+		a.pluginPanelOpen = q.Op == "plugins"
+		return
+	case "pluginAction":
+		if !a.pluginPanelOpen || a.v.Busy || a.v.Dialog != nil {
+			return
+		}
+		if q.Level == "add" {
+			a.installPluginFile([]string{q.Value})
+			return
+		}
+		id, err := strconv.Atoi(q.Value)
+		if err != nil {
+			return
+		}
+		if id < 0 {
+			a.pluginSettings(-id, q.Level, q.ID)
+			return
+		}
+		switch q.Level {
+		case "on", "off", "remove", "install", "previewOn", "previewOff":
+			if err = a.changePreviewProvider(id, q.Level); err != nil {
+				a.status(err.Error(), true)
+			} else {
+				a.refreshPreview()
+			}
+		}
+		return
 	case "tabImport":
 		state, ok := decodeTab(q.Value)
 		if !ok || len(q.Value) > 4*maxTabUnits {
@@ -332,13 +388,24 @@ func (a *app) widgetFrame() map[string]any {
 		state["error"] = v.Status
 	}
 	if d := a.peek.data; d != nil && d.frame != nil {
-		state["reading"] = d.readingText
 		state["prevSheet"] = d.adjacentSheet(false)
 		state["nextSheet"] = d.adjacentSheet(true)
-		var b bytes.Buffer
-		if d.frame.png(&b) == nil {
-			state["image"] = b.Bytes()
-		}
 	}
 	return state
+}
+
+func (a *app) desktopPlugins() []map[string]any {
+	var rows []map[string]any
+	for _, v := range a.previewRows(&shelfPanel{}) {
+		rows = append(rows, map[string]any{"id": strconv.Itoa(v.ID), "name": v.Name, "detail": v.Detail, "enabled": v.Enabled, "removed": v.Removed, "toggle": v.PreviewToggle && v.Enabled, "muted": v.Muted, "external": v.ID >= externalPreviewBase})
+	}
+	for id := 1; id < a.cfg.providerCount(); id++ {
+		m := a.cfg.provider(id)
+		if m.ID == "" || (id == clipID && !historyAvailable) {
+			continue
+		}
+		v := a.cfg.plugin(id)
+		rows = append(rows, map[string]any{"id": strconv.Itoa(-id), "name": m.Name, "detail": m.ID, "enabled": a.cfg.enabled(id), "removed": v.State == removed, "external": id >= len(shelves)})
+	}
+	return rows
 }
