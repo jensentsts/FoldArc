@@ -251,6 +251,28 @@ fn explicit_and_explorer_style_addresses_reach_the_same_nested_directory() -> Re
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn literal_names_win_over_explorer_archive_separators() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let base = tmp.path().join(r"本地\项目");
+    fs::create_dir(&base)?;
+    let outer = base.join("外层.zip");
+    make_archive(&outer)?;
+    let literal = base.join(r"外层.zip\项目\a");
+    fs::create_dir(&literal)?;
+    let mut s = Session::default();
+    path(&mut s, &literal)?;
+    assert_eq!(s.local_dir(), Some(literal.as_path()));
+    path(&mut s, &base)?;
+    go(&mut s, "address", r"外层.zip!\项目/b")?;
+    assert_eq!(
+        s.frame(&[]).view["address"],
+        format!("{}!/项目/b", outer.display())
+    );
+    Ok(())
+}
+
 #[test]
 fn discard_only_reopens_existing_archives_and_is_transactional() -> Result<()> {
     let temp = tempfile::tempdir()?;

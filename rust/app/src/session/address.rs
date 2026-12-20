@@ -29,6 +29,35 @@ fn clean(path: &Path) -> PathBuf {
     out
 }
 
+// Try literal filesystem names first. A backslash can be part of a Unix
+// filename, but also separates members in paths pasted from Explorer. Only
+// translate separators after finding an actual archive on disk.
+fn archive_route(path: &Path, cancel: &Cancel) -> Result<Option<(PathBuf, String)>> {
+    for ancestor in path.ancestors() {
+        let Some(leaf) = ancestor.file_name().and_then(|s| s.to_str()) else {
+            break;
+        };
+        let separators = leaf.rmatch_indices('\\').map(|(i, _)| i);
+        for end in std::iter::once(leaf.len()).chain(separators) {
+            cancel.check()?;
+            let (name, member) = leaf.split_at(end);
+            let outer = ancestor.with_file_name(name.strip_suffix('!').unwrap_or(name));
+            if !is_archive(&outer) || !outer.is_file() {
+                continue;
+            }
+            let mut inside = member.trim_start_matches('\\').to_owned();
+            if ancestor != path {
+                if !inside.is_empty() {
+                    inside.push('/');
+                }
+                inside.push_str(&path.strip_prefix(ancestor)?.to_string_lossy());
+            }
+            return Ok(Some((outer, inside.replace('\\', "/"))));
+        }
+    }
+    Ok(None)
+}
+
 impl Book {
     pub(super) fn focus_child(&mut self, path: &Path) -> Result<()> {
         let name = path
@@ -158,21 +187,7 @@ impl Session {
                 if let Some(place) = virtual_target {
                     return self.jump(place, cancel);
                 }
-                // "outer.zip/inner.zip/path" and "outer.zip!/inner.zip!/path"
-                // address the same route. Find only real archive ancestors.
-                for ancestor in path.ancestors() {
-                    cancel.check()?;
-                    let Some(leaf) = ancestor.file_name().and_then(|s| s.to_str()) else {
-                        break;
-                    };
-                    let outer = ancestor.with_file_name(leaf.strip_suffix('!').unwrap_or(leaf));
-                    if !is_archive(&outer) || !outer.is_file() {
-                        continue;
-                    }
-                    let part = path
-                        .strip_prefix(ancestor)?
-                        .to_string_lossy()
-                        .replace('\\', "/");
+                if let Some((outer, part)) = archive_route(&path, cancel)? {
                     self.open(&outer, password, cancel)?;
                     return self.inside("", &part, password, cancel);
                 }
