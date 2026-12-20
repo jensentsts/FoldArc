@@ -21,11 +21,13 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 encoding_rs = "0.8"
 wasmi = {version="2.0", default-features=false, features=["std","validate","stable"] }
 
-[target.'cfg(windows)'.dependencies]
 calamine = { version = "=0.40.0", default-features = false }
 cfb = "=0.17.0"
 roxmltree = "0.20"
+
 resvg = { version="0.45", default-features=false }
+
+[target.'cfg(windows)'.dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "webp", "bmp", "gif", "tiff","ico","qoi"] }
 windows-core = "0.62"
 windows = {version="0.62",features=["Data_Pdf","Storage_Streams","Foundation","Win32_System_WinRT","Win32_Foundation","Win32_System_Com","Win32_System_Com_StructuredStorage","Win32_Media_MediaFoundation","Win32_System_Variant","Win32_System_Ole","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_System_SystemServices","Win32_System_Memory"]}

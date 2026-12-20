@@ -1,14 +1,20 @@
 //! Approximate OOXML page layout. Runs only in the bounded preview guest.
 //! No Office automation, external links, macro execution or disk extraction.
+#[cfg(unix)]
+mod drawing;
+#[cfg(unix)]
+use drawing::Canvas;
 pub mod word;
 pub mod workbook;
-use super::Result;
+use foldarc_core::catalog::Result;
 use roxmltree::{Document, Node};
+#[cfg(windows)]
+use std::ptr::null_mut;
 use std::{
     collections::{BTreeMap, HashMap},
     io::{Cursor, Read},
-    ptr::null_mut,
 };
+#[cfg(windows)]
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 
 pub fn kind(ext: &str) -> Option<u8> {
@@ -111,11 +117,14 @@ pub struct Page {
     pub w: u32,
     pub h: u32,
     pub count: u32,
+    #[cfg(windows)]
     pub pixels: Vec<u8>,
+    #[cfg(unix)]
+    pub ops: Vec<serde_json::Value>,
     pub sheet: String,
 }
 pub fn render(kind: u8, bytes: &[u8], page: u32) -> Result<Page> {
-    if page == 0 || bytes.len() > super::super::worker::pdf::LIMIT {
+    if page == 0 || bytes.len() > 32 << 20 {
         return Err("无效页面".into());
     }
     let mut parts = Parts {
@@ -204,6 +213,7 @@ pub fn render(kind: u8, bytes: &[u8], page: u32) -> Result<Page> {
     canvas.finish(pages.len())
 }
 
+#[cfg(windows)]
 struct Canvas {
     dc: HDC,
     bmp: HBITMAP,
@@ -213,6 +223,7 @@ struct Canvas {
     h: i32,
     painted: bool,
 }
+#[cfg(windows)]
 impl Drop for Canvas {
     fn drop(&mut self) {
         // SAFETY: the DC and bitmap are exclusively owned by this guest page.
@@ -223,6 +234,7 @@ impl Drop for Canvas {
         }
     }
 }
+#[cfg(windows)]
 fn bitmap_info(w: i32, h: i32) -> BITMAPINFO {
     BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -237,6 +249,7 @@ fn bitmap_info(w: i32, h: i32) -> BITMAPINFO {
         ..Default::default()
     }
 }
+#[cfg(windows)]
 impl Canvas {
     fn new(w: i32, h: i32) -> Result<Self> {
         let (w, h) = (w.clamp(1, 1600), h.clamp(1, 1600));
@@ -618,8 +631,11 @@ impl Canvas {
                 xx += width / 2;
                 let (a, b, next) = last[j];
                 if v.index > 0 && next == v.index {
+                    #[cfg(unix)]
+                    self.stroke([a, b, xx, yy], CHART_COLORS[j]);
                     // SAFETY: the canvas exclusively owns this DC. Restore its previous
                     // pen before deleting the temporary series pen.
+                    #[cfg(windows)]
                     unsafe {
                         let pen = CreatePen(PS_SOLID, 3, CHART_COLORS[j]);
                         if !pen.is_null() {
@@ -699,10 +715,20 @@ fn slide(
             c.fill(rect, color);
             c.painted = true;
             let light = ((rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114) > 127500;
+            #[cfg(unix)]
+            {
+                c.color = if light { 0x402d1c } else { 0xffffff };
+            }
+            #[cfg(windows)]
             unsafe {
                 SetTextColor(c.dc, if light { 0x402d1c } else { 0xffffff });
             }
         } else {
+            #[cfg(unix)]
+            {
+                c.color = 0x402d1c;
+            }
+            #[cfg(windows)]
             unsafe {
                 SetTextColor(c.dc, 0x402d1c);
             }
@@ -858,6 +884,7 @@ fn slide(
     }
     Ok(c)
 }
+#[cfg(windows)]
 impl Canvas {
     fn line(&mut self, x: i32, y: i32, r: i32, b: i32) {
         unsafe {
@@ -1079,7 +1106,7 @@ fn visio(doc: &Document<'_>) -> Result<Canvas> {
     Ok(c)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use std::io::Write;

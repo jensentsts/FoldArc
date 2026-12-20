@@ -2,6 +2,7 @@
 //! package. Only the preview child invokes a renderer. No filename or host
 //! callbacks are passed. Renderer IDs are not a permission granted by a manifest.
 use super::Result;
+#[cfg(windows)]
 pub mod converter;
 pub mod office;
 use foldarc::plugins;
@@ -98,6 +99,7 @@ impl Provider {
         cfg[self.option] == true && cfg[self.removed] != true
     }
 }
+#[cfg(windows)]
 pub(super) fn copy_preview_options(source: &Value, destination: &mut Value) -> bool {
     let mut changed = false;
     for key in ITEMS

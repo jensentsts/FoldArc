@@ -1,5 +1,10 @@
 mod integration;
 mod places;
+#[cfg(unix)]
+mod preview;
+#[cfg(unix)]
+#[path = "desktop/providers/mod.rs"]
+mod providers;
 use foldarc::session::{Command, Session};
 use foldarc_core::catalog::{Cancel, Result};
 use serde_json::{Value, json};
@@ -54,6 +59,8 @@ pub fn run() -> Result<()> {
     let mut picks = PanePicks::default();
     let profile = foldarc::preferences::profile()?;
     let mut prefs = foldarc::preferences::read(&profile);
+    #[cfg(unix)]
+    let mut preview = preview::DesktopPreview::new(profile.clone());
     let select = std::env::args_os().nth(1).is_some_and(|a| a == "--select");
     let paths = std::env::args_os()
         .skip(1)
@@ -122,6 +129,20 @@ pub fn run() -> Result<()> {
             }
             body = json!({"op":"state"});
         }
+        #[cfg(unix)]
+        let page = body["value"]
+            .as_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(1);
+        #[cfg(unix)]
+        if op == "plugins" || op == "pluginsClosed" || op == "pluginAction" || op == "jumpPreview" {
+            if op == "pluginAction"
+                && let Err(e) = preview.configure(&body, &mut prefs)
+            {
+                error = e.to_string();
+            }
+            body = json!({"op":"state"});
+        }
         let mut view = match dispatch(body, &mut session, &mut roots, &mut picks) {
             Ok(view) => view,
             Err(e) => {
@@ -158,6 +179,13 @@ pub fn run() -> Result<()> {
         if !error.is_empty() {
             view["error"] = json!(error);
         }
+        #[cfg(unix)]
+        {
+            if op == "plugins" || op == "pluginAction" {
+                view["plugins"] = preview.list(&prefs);
+            }
+            preview.update(&op, page, picks.preview.take(), &prefs, &mut view);
+        }
         view["prefs"] = json!({"reveal":prefs["Reveal"],"revealPack":prefs["RevealPack"],"revealInApp":prefs["RevealInApp"]});
         serde_json::to_writer(&mut output, &view)?;
         output.write_all(b"\n")?;
@@ -170,7 +198,12 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-type PanePicks = std::collections::HashMap<u64, LocationPicks>;
+#[derive(Default)]
+struct PanePicks {
+    locations: std::collections::HashMap<u64, LocationPicks>,
+    #[cfg(unix)]
+    preview: Option<foldarc::session::Preview>,
+}
 
 #[derive(Default)]
 struct LocationPicks {
@@ -262,7 +295,21 @@ fn request(
     let quit = body["op"] == "quit";
     Ok((
         "application/json",
-        dispatch(body, s, roots, picks)?.to_string(),
+        {
+            let response = dispatch(body, s, roots, picks)?;
+            #[cfg(unix)]
+            let response = {
+                let mut v = response;
+                if let Some(p) = picks.preview.as_ref()
+                    && let Ok(bytes) = p.bytes(&Cancel::default())
+                    && !bytes.contains(&0)
+                {
+                    v["text"] = json!(String::from_utf8_lossy(&bytes));
+                }
+                v
+            };
+            response.to_string()
+        },
         quit,
     ))
 }
@@ -380,13 +427,13 @@ fn dispatch(
     let active = view["panes"]["Active"].as_u64().unwrap_or_default();
     // Keep a separate set for each live tab. Refreshes may reorder mount points.
     if let Some(tabs) = view["panes"]["Items"].as_array() {
-        picks.retain(|id, _| {
+        picks.locations.retain(|id, _| {
             tabs.iter()
                 .any(|tab| tab["ID"] == *id && tab["LocationGrid"] == true)
         });
     }
     if view["locationGrid"] == true {
-        let picks = picks.entry(active).or_default();
+        let picks = picks.locations.entry(active).or_default();
         let mut plan = foldarc_core::Search::new(view["query"].as_str().unwrap_or(""));
         if let Some(rows) = view["rows"].as_array_mut() {
             rows.retain_mut(|row| {
@@ -452,6 +499,11 @@ fn dispatch(
     } else if frame.external.is_some() {
         error = "请用系统文件管理器打开此文件".into();
     }
+    #[cfg(unix)]
+    {
+        picks.preview = frame.preview;
+    }
+    #[cfg(all(windows, test))]
     if (op == "select" || op.starts_with("pane") || op == "manager")
         && let Some(p) = frame.preview
         && let Ok(bytes) = p.bytes(&cancel)

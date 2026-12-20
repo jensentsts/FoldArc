@@ -224,6 +224,7 @@ impl Book {
         self.blocks.append(&mut other.blocks);
         true
     }
+    #[cfg(any(windows, test))]
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let book: Self = serde_json::from_slice(bytes)?;
         if (book.blocks.is_empty() && book.body.is_empty())

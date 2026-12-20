@@ -7,6 +7,7 @@
 
 #include "appearance.h"
 #include "platform.h"
+#include "tab_transfer.h"
 using foldarc::bindIcon;
 using foldarc::fileGlyph;
 using foldarc::glyph;
@@ -93,6 +94,29 @@ static QString droppedFolder(const QMimeData *data) {
 class FolderTabs final : public QTabBar {
   public:
     std::function<void(QString)> openFolder;
+    std::function<void(int)> startMove;
+    std::function<void(QByteArray, int)> acceptTab;
+    int pressed = -1;
+    QPoint origin;
+    void mousePressEvent(QMouseEvent *e) override {
+        origin = e->pos();
+        pressed = e->button() == Qt::LeftButton ? tabAt(origin) : -1;
+        QTabBar::mousePressEvent(e);
+    }
+    void mouseMoveEvent(QMouseEvent *e) override {
+        if (pressed >= 0 && (e->buttons() & Qt::LeftButton) &&
+            (origin - e->pos()).manhattanLength() >= QApplication::startDragDistance()) {
+            int i = std::exchange(pressed, -1);
+            if (i < count())
+                startMove(i);
+            return;
+        }
+        QTabBar::mouseMoveEvent(e);
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override {
+        pressed = -1;
+        QTabBar::mouseReleaseEvent(e);
+    }
     QSize tabSizeHint(int) const override {
         return {qBound(62, width() / qMax(1, count()), metrics::tabWidth), metrics::caption};
     }
@@ -167,17 +191,28 @@ class FolderTabs final : public QTabBar {
         setFixedHeight(metrics::caption);
         setExpanding(false);
         setElideMode(Qt::ElideMiddle);
-        setMovable(true);
+        setMovable(false);
         setDocumentMode(true);
         setContextMenuPolicy(Qt::CustomContextMenu);
     }
     void dragEnterEvent(QDragEnterEvent *e) override {
+        if (e->mimeData()->hasFormat(foldarc::TabTransfer::format)) {
+            e->acceptProposedAction();
+            return;
+        }
         if (e->mimeData()->urls().size() == 1 && e->mimeData()->urls().first().isLocalFile()) {
             e->setDropAction(Qt::CopyAction);
             e->accept();
         }
     }
     void dropEvent(QDropEvent *e) override {
+        if (e->mimeData()->hasFormat(foldarc::TabTransfer::format)) {
+            int i = tabAt(e->position().toPoint());
+            int slot = i < 0 ? count() : i + (e->position().x() > tabRect(i).center().x());
+            acceptTab(e->mimeData()->data(foldarc::TabTransfer::format), slot);
+            e->acceptProposedAction();
+            return;
+        }
         const auto folder = droppedFolder(e->mimeData());
         if (!folder.isEmpty()) {
             openFolder(folder);
@@ -393,7 +428,9 @@ class Desktop final : public QMainWindow {
     void pump() {
         if (awaiting || queue.isEmpty())
             return;
-        auto line = QJsonDocument(queue.dequeue()).toJson(QJsonDocument::Compact) + '\n';
+        auto request = queue.dequeue();
+        lastOp = request["op"].toString();
+        auto line = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
         awaiting = true;
         if (fwrite(line.constData(), 1, line.size(), stdout) != size_t(line.size()) || fflush(stdout) != 0)
             qApp->exit(1);
@@ -437,6 +474,7 @@ class Desktop final : public QMainWindow {
         view = doc.object();
         apply();
         awaiting = false;
+        afterTransfer();
         pump();
         finishMenu();
     }
@@ -782,6 +820,120 @@ class Desktop final : public QMainWindow {
             published->setToolTip(published->files.join("\n"));
         }
     }
+    foldarc::TabTransfer tabTransfer;
+    QString lastOp;
+    QByteArray invitation = qgetenv("FOLDARC_TAB_JOIN");
+    int outgoing = 0, importSlot = -1, beforeCount = 0, restoreScroll = 0;
+    bool importing = false, joined = false, sent = false;
+    QHash<int, int> scrolls;
+    QString expected;
+    void afterTransfer() {
+        if (lastOp == "tabExport")
+            tabTransfer.publish(view["wire"].toString());
+        if (lastOp == "tabImport")
+            importing = true;
+        if (!importing || view["busy"].toBool())
+            return;
+        importing = false;
+        const auto current = tabs->tabData(tabs->currentIndex()).toJsonObject();
+        bool ok = view["error"].toString().isEmpty() && tabs->isVisible() && tabs->count() > beforeCount &&
+                  current["Path"].toString() == expected;
+        if (ok) {
+            mainList->verticalScrollBar()->setValue(restoreScroll);
+            if (importSlot >= 0 && importSlot < tabs->count() - 1)
+                send("paneMove", active, QString::number(importSlot));
+        }
+        joined = ok;
+        tabTransfer.finish(ok);
+    }
+    void configureTransfer() {
+        qunsetenv("FOLDARC_TAB_JOIN");
+        tabTransfer.failed = [this] {
+            importing = false;
+            statusBar()->showMessage("标签页未能迁移，原窗口已保留", 4000);
+        };
+        tabTransfer.committed = [this] {
+            sent = true;
+#ifdef FOLDARC_UI_TEST
+            if (qEnvironmentVariableIsSet("FOLDARC_TRANSFER_TEST"))
+                return;
+#endif
+            if (tabs->count() > 1)
+                send("paneClose", outgoing);
+            else if (view["hasDirty"].toBool())
+                send("home");
+            else
+                QTimer::singleShot(0, this, &QWidget::close);
+        };
+        tabTransfer.restore = [this](const QString &wire) {
+            const auto at = QJsonDocument::fromJson(wire.toUtf8()).object()["current"].toObject();
+            beforeCount = tabs->isVisible() ? tabs->count() : 0;
+            if (beforeCount >= 8 || view["busy"].toBool() || at.isEmpty()) {
+                tabTransfer.finish(false);
+                return;
+            }
+            expected = at["path"].toString();
+            restoreScroll = int(at["scroll"].toDouble());
+            send("tabImport", 0, wire);
+        };
+        tabs->startMove = [this](int i) { moveTab(tabs->tabData(i).toJsonObject()["ID"].toInt(), i); };
+        tabs->acceptTab = [this](QByteArray token, int slot) {
+            if (token == tabTransfer.ticket) {
+                send("paneMove", outgoing, QString::number(slot));
+                tabTransfer.cancel();
+            } else {
+                importSlot = slot;
+                tabTransfer.accept(token);
+            }
+        };
+        if (!invitation.isEmpty())
+            QTimer::singleShot(0, this, [this] { tabTransfer.accept(invitation); });
+    }
+    void moveTab(int id, int index = -1) {
+        if (!id || view["busy"].toBool() || !tabTransfer.begin())
+            return;
+        outgoing = id;
+        sent = false;
+        int scroll = id == active ? mainList->verticalScrollBar()->value() : scrolls.value(id);
+        if (panes["PeerID"].toInt() == id)
+            scroll = peer->verticalScrollBar()->value();
+        queue.enqueue(Frame{{"op", "tabExport"}, {"id", id}, {"scroll", scroll}});
+        pump();
+        if (index >= 0) {
+            auto *data = new QMimeData;
+            data->setData(foldarc::TabTransfer::format, tabTransfer.ticket);
+            QDrag drag(tabs);
+            drag.setMimeData(data);
+            auto rect = tabs->tabRect(index);
+            auto captionImage = tabs->grab(rect);
+            auto contents = mainList->grab().scaled(224, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            QPixmap card(qMax(224, rect.width()),
+                         rect.height() + qRound(contents.height() / contents.devicePixelRatio()));
+            card.fill(Qt::transparent);
+            {
+                QPainter painter(&card);
+                painter.setOpacity(.90);
+                painter.drawPixmap(0, 0, captionImage);
+                painter.drawPixmap(0, rect.height(), contents);
+            }
+            drag.setPixmap(card);
+            drag.setHotSpot({22, rect.height() / 2});
+            auto result = drag.exec(Qt::MoveAction);
+            if (tabTransfer.ticket.isEmpty())
+                return;
+            if (result == Qt::MoveAction) {
+                tabTransfer.expire();
+                return;
+            }
+            if (frameGeometry().contains(QCursor::pos()) ||
+                QApplication::mouseButtons().testFlag(Qt::LeftButton)) {
+                tabTransfer.cancel();
+                return;
+            }
+        }
+        send("tabWindow", 0, QString::fromLatin1(tabTransfer.ticket));
+        tabTransfer.expire();
+    }
     void fillTabs(QMenu &menu, Frame tab) {
         const auto dir = tab["Path"].toString();
         const int id = tab["ID"].toInt();
@@ -791,6 +943,7 @@ class Desktop final : public QMainWindow {
         menu.addAction(glyph("copy"), "复制标签页", this,
                        [this, dir] { send(dir.isEmpty() ? "paneRoot" : "paneFolder", 0, dir); })
             ->setEnabled(newTab->isEnabled());
+        menu.addAction(glyph("app"), "移动到新窗口", this, [this, id] { moveTab(id); });
         if (!dir.isEmpty()) {
             menu.addAction(glyph("app"), "在新窗口中打开", this, [this, dir] { send("window", 0, dir); });
             copyText(menu, "复制路径", dir);
@@ -1164,6 +1317,9 @@ class Desktop final : public QMainWindow {
     }
     void apply() {
         panes = view["panes"].toObject();
+        const int lastActive = active;
+        if (active)
+            scrolls[active] = mainList->verticalScrollBar()->value();
         populateTabs();
         bool home = view["home"].toBool(), busy = view["busy"].toBool(), dual = panes["Split"].toBool();
         pages->setCurrentIndex(home ? 0 : 1);
@@ -1200,6 +1356,8 @@ class Desktop final : public QMainWindow {
                                                                                   ? Qt::DescendingOrder
                                                                                   : Qt::AscendingOrder);
         mainList->populate(view["rows"].toArray(), key, canUp);
+        if (lastActive != active)
+            mainList->verticalScrollBar()->setValue(scrolls.value(active));
         peer->setVisible(dual);
         if (dual) {
             split->setOrientation(panes["Stacked"].toBool() ? Qt::Vertical : Qt::Horizontal);
@@ -1299,12 +1457,32 @@ class Desktop final : public QMainWindow {
             e->ignore();
     }
     void dragEnterEvent(QDragEnterEvent *e) override {
+        if (e->mimeData()->hasFormat(foldarc::TabTransfer::format)) {
+            e->acceptProposedAction();
+            return;
+        }
         if (e->mimeData()->hasUrls()) {
             e->setDropAction(Qt::CopyAction);
             e->accept();
         }
     }
     void dropEvent(QDropEvent *e) override {
+        if (e->mimeData()->hasFormat(foldarc::TabTransfer::format)) {
+            auto token = e->mimeData()->data(foldarc::TabTransfer::format);
+            if (token == tabTransfer.ticket) {
+                const QPoint pos = split->mapFrom(this, e->position().toPoint());
+                if (split->rect().contains(pos)) {
+                    double x = double(pos.x()) / split->width(), y = double(pos.y()) / split->height();
+                    send("paneDock", outgoing,
+                         qMin(x, 1 - x) < qMin(y, 1 - y) ? (x < .5 ? "left" : "right")
+                                                         : (y < .5 ? "top" : "bottom"));
+                }
+                tabTransfer.cancel();
+            } else
+                tabs->acceptTab(token, -1);
+            e->acceptProposedAction();
+            return;
+        }
         auto urls = e->mimeData()->urls();
         QStringList files;
         for (const auto &url : urls)
@@ -1341,6 +1519,21 @@ class Desktop final : public QMainWindow {
             qWarning() << "timeout" << view["status"] << view["busy"];
             return false;
         };
+        if (!invitation.isEmpty()) {
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < 8000 && !joined) {
+                QCoreApplication::processEvents();
+                QThread::msleep(10);
+            }
+            if (!joined || !settled())
+                return 41;
+            const auto found = mainList->findItems("example.txt", Qt::MatchExactly);
+            return found.size() == 1 && found.first()->checkState(0) == Qt::Checked &&
+                           grab().save("transferred.png")
+                       ? 0
+                       : 42;
+        }
         if (!settled() || !mainList->isVisible() || !mainList->topLevelItemCount())
             return 3;
         auto files = mainList->findItems("example.txt", Qt::MatchExactly);
@@ -1363,6 +1556,17 @@ class Desktop final : public QMainWindow {
             return 30;
         if (!snapshot("desktop"))
             return 6;
+        qputenv("FOLDARC_TRANSFER_TEST", "1");
+        moveTab(active);
+        QElapsedTimer waitForTab;
+        waitForTab.start();
+        while (waitForTab.elapsed() < 11000 && (!sent || !QFile::exists("transferred.png"))) {
+            QCoreApplication::processEvents();
+            QThread::msleep(10);
+        }
+        qunsetenv("FOLDARC_TRANSFER_TEST");
+        if (!sent || !QFile::exists("transferred.png"))
+            return 43;
         auto menuCheck = [this](bool single) {
             QMenu menu;
             auto row = mainList->row(mainList->currentItem());
@@ -1476,6 +1680,7 @@ class Desktop final : public QMainWindow {
     Desktop() {
         setAcceptDrops(true);
         metrics::configureWindow(*this);
+        configureTransfer();
         caption->setObjectName("caption");
         navigation->setObjectName("navigation");
         outputs->setObjectName("results");
@@ -1597,10 +1802,6 @@ class Desktop final : public QMainWindow {
         });
         connect(tabs, &QTabBar::tabCloseRequested, this,
                 [this](int i) { send("paneClose", tabs->tabData(i).toJsonObject()["ID"].toInt()); });
-        connect(tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
-            send("paneMove", tabs->tabData(to).toJsonObject()["ID"].toInt(),
-                 QString::number(to + (from < to)));
-        });
         connect(peer, &QTreeWidget::itemActivated, this, [this](auto *item, int) {
             const auto row = peer->row(item);
             if (Listing::parentRow(row))
