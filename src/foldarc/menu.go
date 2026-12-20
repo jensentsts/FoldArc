@@ -207,9 +207,7 @@ func menuTree(kind string, portable bool) []menuNode {
 	}
 	localFiles := func(many bool) {
 		sub("整理", "list", "pathsShortcut", "copyNames", "sendStation")
-		if kind == "diskArchiveMenu" {
-			sub("压缩与解压", "box", "archiveQuick", "archiveTest", "", "packSelection", "packNow", "packSeven", "joinDraft")
-		} else if many {
+		if many {
 			sub("压缩", "box", "packSelection", "packNow", "packSeven", "packEach", "joinDraft")
 		} else {
 			sub("压缩", "box", "packSelection", "packNow", "packSeven", "joinDraft")
@@ -282,7 +280,7 @@ func menuTree(kind string, portable bool) []menuNode {
 			case "diskFolderMenu":
 				add("openLocal", "folderTab", "pasteInto", "")
 			case "diskArchiveMenu":
-				add("openArchive", "archiveSmart", "")
+				add("openArchive", "archiveSmart", "archiveQuick", "archiveTest", "")
 			case "localPhotoMenu", "localFileMenu", "localPackageMenu":
 				add("openLocalFile")
 				if kind == "localPackageMenu" {

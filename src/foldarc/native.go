@@ -257,15 +257,19 @@ func (a *app) widgetFrame() map[string]any {
 		tabs = append(tabs, tab{x, p})
 	}
 	var text strings.Builder
-	text.WriteString(v.Preview.Plain)
-	for _, line := range v.Preview.Lines {
-		text.WriteString(strings.TrimSpace(line.Text+"  "+line.Right+"  "+line.Third) + "\n")
+	if v.Preview.Plain != "" {
+		text.WriteString(v.Preview.Plain)
+	} else {
+		for _, line := range v.Preview.Lines {
+			text.WriteString(strings.TrimSpace(line.Text+"  "+line.Right+"  "+line.Third) + "\n")
+		}
 	}
 	state := map[string]any{
 		"paths": a.widgetFiles(), "packedFiles": a.publishedFiles(), "locked": v.ReadOnly, "fixedLock": v.FixedLock, "home": v.Screen == "home", "title": v.Title, "address": v.Address, "query": v.Query, "summary": v.Summary, "status": v.Status,
 		"busy": v.Busy || v.Opening, "progress": v.Progress, "hasDirty": v.HasUnsaved, "dialog": v.Dialog, "rows": rows, "selected": v.Selected, "page": a.page, "pages": v.Pages,
 		"localFolder": a.managerVisible() && !v.Collection, "archive": v.HasArchive, "draft": v.Draft, "locationGrid": v.Collection,
-		"previewTitle": v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {
+		"previewPending": v.Preview.Kind == "loading" && a.peek.stop != nil && a.peek.data == nil,
+		"previewTitle":   v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {
 			paneView
 			Items []tab
 		}{panes, tabs},
