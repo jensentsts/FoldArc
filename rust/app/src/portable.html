@@ -52,8 +52,9 @@ aside{flex:0 0 clamp(230px,25%,360px);border-left:1px solid #edf1f6}
 
 button[data-tab-id]{touch-action:none;user-select:none}
 .folderTab.part1{border-radius:7px 0 0 7px;margin-right:calc(-1 * var(--tabGap));border-right:0}
-.folderTab.part2{border-radius:0 7px 7px 0}
-.folderTab.part1,.folderTab.part2{background:var(--tabTint)}
+.folderTab.part1,.folderTab.part2{border-color:var(--pairEdge);background:var(--tabTint)}
+.folderTab.part2{position:relative;border-radius:0 7px 7px 0;border-left:0}
+.folderTab.part2::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:16px;background:var(--pairMark);pointer-events:none}
 .folderTab.part1.current,.folderTab.part2.current{background:var(--selected,#d7eafa)}
 .tabDrop,.tabHint{position:fixed;pointer-events:none;z-index:10000;border-radius:8px;box-sizing:border-box}
 .tabDrop{background:#3888fa22;border:2px solid #3888fa99}
@@ -61,7 +62,7 @@ button[data-tab-id]{touch-action:none;user-select:none}
 .paneArea{display:flex;flex:1 1 0;min-width:0;min-height:0}
 .paneArea.stacked{flex-direction:column}
 
-#folders{flex:1;min-width:0;flex-wrap:nowrap;margin:0;--tabGap:5px;--tabTint:#edf1f7}
+#folders{flex:1;min-width:0;flex-wrap:nowrap;margin:0;--tabGap:5px;--tabTint:#e9eff7;--pairEdge:#94abc6;--pairMark:#7fb5ad}
 .addressBox{display:flex;align-items:center;flex:1;min-width:130px;border:1px solid #d7e0eb;border-radius:7px;background:white}
 .addressBox #path{border:0;min-width:0}
 #copyPath{display:flex;border:0;border-left:1px solid #d7e0eb;border-radius:0 6px 6px 0}
@@ -78,7 +79,7 @@ button[data-tab-id]{touch-action:none;user-select:none}
 #context button{display:block;width:100%;border:0;text-align:left}
 @media(prefers-color-scheme:dark){
  body{background:#14181e;color:#e1e8ef;--panel:#242b33;--selected:#274e74}
- #folders{--tabTint:#2b333d}
+ #folders{--tabTint:#292e34;--pairEdge:#60748a;--pairMark:#528983}
  button,input,main,th,.addressBox,.searchBox,.folderTab,footer,aside,#peer{background:var(--panel)}
  button,input,th,td,footer,aside,#peer,.addressBox,.searchBox,.folderTab,.peerLine{border-color:#41505e}
  tr:hover,.active,button:hover,.folderTab.current,.folderTab button:hover,.peerLine button:hover,#togglePreview[aria-pressed=true]{background:var(--selected)}

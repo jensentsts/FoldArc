@@ -1073,6 +1073,14 @@ impl Window {
                 return Err("点击磁盘没有恢复对应的标签和预览".into());
             }
             self.shot(out, "system-picked")?;
+            let pair = self.child(c"folderTabs", "tabPair0");
+            let first = self.child(c"folderTabs", "tabBody0");
+            let second = self.child(c"folderTabs", "tabBody1");
+            if (pair.l - first.l + 1.).abs() > 0.5 || (pair.r - second.r - 1.).abs() > 0.5 {
+                return Err(
+                    format!("分栏外框没有包住两个标签 {pair:?} {first:?} {second:?}").into(),
+                );
+            }
             for slot in 0..2 {
                 let body = self.child(c"folderTabs", &format!("tabBody{slot}"));
                 let icon = self.child(c"folderTabs", &format!("tabIcon{slot}"));
