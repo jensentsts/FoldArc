@@ -26,15 +26,20 @@ import (
 	"sync"
 )
 
+// Keep a read-only handle for the lifetime of the cached face. ReaderAt
+// avoids loading an entire collection to render a few glyphs.
 var pageFont = sync.OnceValue(func() *opentype.Font {
-	for _, file := range []string{"C:/Windows/Fonts/msyh.ttc", "/System/Library/Fonts/PingFang.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"} {
-		if b, err := os.ReadFile(file); err == nil {
-			if fc, err := opentype.ParseCollection(b); err == nil {
-				if f, err := fc.Font(0); err == nil {
-					return f
-				}
+	for _, file := range documentFonts() {
+		stream, err := os.Open(file)
+		if err != nil {
+			continue
+		}
+		if fc, err := opentype.ParseCollectionReaderAt(stream); err == nil {
+			if f, err := fc.Font(0); err == nil {
+				return f
 			}
 		}
+		stream.Close()
 	}
 	return nil
 })

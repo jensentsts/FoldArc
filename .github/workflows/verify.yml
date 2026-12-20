@@ -61,6 +61,8 @@ jobs:
         if: always() && runner.os != 'Windows'
         with:
           name: desktop-${{ runner.os }}
-          path: ${{ runner.temp }}/native-test/*.png
+          path: |
+            ${{ runner.temp }}/native-test/*.png
+            ${{ runner.temp }}/native-test/metrics.json
           if-no-files-found: warn
           retention-days: 3
