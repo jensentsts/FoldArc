@@ -1016,6 +1016,32 @@ class Desktop final : public QMainWindow {
         else
             send("enter", Listing::id(row));
     }
+    // Keep metrics structured across backends. Let the document lay out both
+    // columns when the preview pane is resized, without padding values with spaces.
+    void showDetails(const QString &text, const QJsonArray &pairs) {
+        preview->setPlainText(text.trimmed());
+        if (pairs.isEmpty())
+            return;
+        QTextCursor cursor(preview->document());
+        QTextTableFormat table;
+        table.setBorder(0);
+        table.setCellPadding(5);
+        table.setCellSpacing(0);
+        table.setWidth(QTextLength(QTextLength::PercentageLength, 100));
+        auto *grid = cursor.insertTable(pairs.size(), 2, table);
+        for (int i = 0; i < pairs.size(); ++i) {
+            const auto pair = pairs.at(i).toObject();
+            auto label = grid->cellAt(i, 0).firstCursorPosition();
+            QTextCharFormat muted;
+            muted.setForeground(foldarc::palette["secondary"]);
+            label.insertText(pair["label"].toString(), muted);
+            auto value = grid->cellAt(i, 1).firstCursorPosition();
+            QTextBlockFormat right;
+            right.setAlignment(Qt::AlignRight);
+            value.setBlockFormat(right);
+            value.insertText(pair["value"].toString());
+        }
+    }
     void populateTabs() {
         QSignalBlocker guard(tabs);
         auto items = panes["Items"].toArray();
@@ -1055,7 +1081,9 @@ class Desktop final : public QMainWindow {
         updateFileActions();
         navigation->setVisible(!home);
         syncPanels(home, busy);
-        statusBar()->showMessage(view["summary"].toString() + "   " + view["status"].toString());
+        const auto status = view["status"].toString();
+        statusBar()->showMessage(view["summary"].toString() + "   " +
+                                 (status.isEmpty() && !busy ? QStringLiteral("就绪") : status));
         progress->setVisible(busy);
         if (!search->hasFocus())
             search->setText(view["query"].toString());
@@ -1109,9 +1137,12 @@ class Desktop final : public QMainWindow {
         detailsTitle->setText(detailsTitle->fontMetrics().elidedText(titleText, Qt::ElideMiddle,
                                                                      qMax(140, inspector->width() - 32)));
         detailsTitle->setToolTip(titleText);
+        const bool overview = view["selected"].toInt() == 0;
+        if (overview && view["localFolder"].toBool())
+            info = "本地文件  ·  " + view["summary"].toString();
         detailsMeta->setText(info.isEmpty() ? view["summary"].toString() : info);
         art->setPixmap(glyph(fileGlyph(kind), "secondary", 78).pixmap(78, 78));
-        preview->setPlainText(view["text"].toString().trimmed());
+        showDetails(view["text"].toString(), overview ? view["pairs"].toArray() : QJsonArray{});
         auto bytes = QByteArray::fromBase64(view["image"].toString().toLatin1());
         if (!bytes.isEmpty()) {
             QImage img = QImage::fromData(bytes);
@@ -1273,7 +1304,10 @@ class Desktop final : public QMainWindow {
         send("paneDock", id, "top");
         if (!settled() || split->orientation() != Qt::Vertical)
             return 12;
-        grab().save("split.png");
+        const auto summary = preview->toPlainText();
+        if (!summary.contains("文件夹") || !summary.contains("大小") || !summary.contains("文件\n") ||
+            !snapshot("split"))
+            return 31;
         send("paneKeep", id);
         if (!settled() || tabs->count() != 1 || active != id || peer->isVisible())
             return 13;

@@ -257,10 +257,15 @@ func (a *app) widgetFrame() map[string]any {
 		tabs = append(tabs, tab{x, p})
 	}
 	var text strings.Builder
+	var pairs []map[string]string
 	if v.Preview.Plain != "" {
 		text.WriteString(v.Preview.Plain)
 	} else {
 		for _, line := range v.Preview.Lines {
+			if v.Selected == 0 && line.Kind == "pair" {
+				pairs = append(pairs, map[string]string{"label": line.Text, "value": line.Right})
+				continue
+			}
 			text.WriteString(strings.TrimSpace(line.Text+"  "+line.Right+"  "+line.Third) + "\n")
 		}
 	}
@@ -269,6 +274,7 @@ func (a *app) widgetFrame() map[string]any {
 		"busy": v.Busy || v.Opening, "progress": v.Progress, "hasDirty": v.HasUnsaved, "dialog": v.Dialog, "rows": rows, "selected": v.Selected, "page": a.page, "pages": v.Pages,
 		"localFolder": a.managerVisible() && !v.Collection, "archive": v.HasArchive, "draft": v.Draft, "locationGrid": v.Collection,
 		"previewPending": v.Preview.Kind == "loading" && a.peek.stop != nil && a.peek.data == nil,
+		"pairs":          pairs,
 		"previewTitle":   v.Preview.Title, "previewInfo": v.Preview.Info, "text": text.String(), "panes": struct {
 			paneView
 			Items []tab
