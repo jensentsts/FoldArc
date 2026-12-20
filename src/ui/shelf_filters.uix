@@ -1,0 +1,8 @@
+<div class="seg" :class="v.ShelfDays==0?'active':''" @click="doIt('shelfDays',0,'filter')"><label class="sub">所有日期</label></div>
+<div class="seg" :class="v.ShelfDays==1?'active':''" @click="doIt('shelfDays',1,'filter')"><label class="sub">今天</label></div>
+<div class="seg" :class="v.ShelfDays==7?'active':''" @click="doIt('shelfDays',7,'filter')"><label class="sub">近 7 天</label></div>
+<div class="rule"/><div class="seg" :class="v.ShelfKind==0?'active':''" @click="doIt('shelfKind',0,'filter')"><label class="sub">全部</label></div>
+<div class="seg" :class="v.ShelfKind==1?'active':''" @click="doIt('shelfKind',1,'filter')"><label class="sub">文本</label></div>
+<div class="seg" :class="v.ShelfKind==2?'active':''" @click="doIt('shelfKind',2,'filter')"><label class="sub">图片</label></div>
+<div class="seg" :class="v.ShelfKind==3?'active':''" @click="doIt('shelfKind',3,'filter')"><label class="sub">文件</label></div>
+<div class="seg" :class="v.ShelfKind==4?'active':''" @click="doIt('shelfKind',4,'filter')"><label class="sub">对象</label></div>

@@ -1244,7 +1244,7 @@ document.addEventListener('focusout',e=>{
 });
 function directory(v){
  if(cfg.HideTree)return '';
- return '<aside class="tree"><div class="subhead">'+tx('目录')+(v.TabID?'<button role="switch" aria-checked="'+v.ReadOnly+'" data-do="toggleLock" class="lockSwitch" '+(v.FixedLock?'disabled':'')+'>'+tx('只读')+'<i></i></button>':'')+btn('openFolderRoot','adddir',tx('打开文件夹…'))+btn('new','plus',tx('新建压缩包'))+btn('collapse','fold',tx('折叠全部'))+'</div><div class="treeRows">'+(v.Tree||[]).map(n=>
+ return '<aside class="tree"><div class="subhead">'+tx('目录')+(v.TabID?'<button role="switch" aria-checked="'+v.ReadOnly+'" data-do="toggleLock" class="lockSwitch" '+(v.FixedLock?'disabled':'')+'>'+tx('只读')+'<i></i></button>':'')+btn('collapse','fold',tx('折叠全部'))+'</div><div class="treeRows">'+(v.Tree||[]).map(n=>
  '<div class="'+(n.Active?'here':'')+'" data-root="'+n.TabID+'" draggable="'+(n.TabID>0)+'" style="padding-left:'+Math.min(10,n.Depth)*12+'px">'+
  (n.Branch?btn('expand',n.Open?'down':'right',n.Open?tx('折叠'):tx('展开'),n.ID):'<i style="width:19px"></i>')+
  '<button data-do="'+(n.TabID&&!n.Focused?'switchRoot':'dir')+'" data-id="'+(n.TabID&&!n.Focused?n.TabID:n.ID)+'" title="'+esc(n.TabID?n.Hint||'':n.Name)+'">'+svg(n.Icon||(n.TabID||!v.Local&&n.ID<0?'zip':'folder'))+'<span>'+esc(n.Name)+'</span>'+(n.Dirty?'<i class="rootDirty"></i>':'')+'</button></div>').join('')+
@@ -2003,7 +2003,7 @@ async function renderView(data){
  let shelf='';
  if(v.ShelfTop&&!peekExpanded){
   const choices=(key,options)=>'<div class="seg">'+options.map(([i,label])=>'<button data-do="shelf'+key+'" data-id="'+i+'" class="'+(v['Shelf'+key]===i?'active':'')+'">'+label+'</button>').join('')+'</div>';
-  shelf='<div class="bar">'+choices('Days',[[0,tx('所有日期')],[1,tx('今天')],[7,tx('近 7 天')]])+divider+choices('Kind',[[0,tx('全部')],[1,tx('文本')],[2,tx('图片')],[3,tx('文件')],[4,tx('对象')]])+space+'<small>'+esc(v.ShelfUsage)+'</small>'+btn('shelfSettings','gear',tx('插件设置'))+'</div>'
+  shelf='<div class="bar">'+choices('Days',[[0,tx('所有日期')],[1,tx('今天')],[7,tx('近 7 天')]])+divider+choices('Kind',[[0,tx('全部')],[1,tx('文本')],[2,tx('图片')],[3,tx('文件')],[4,tx('对象')]])+space+'<small>'+esc(v.ShelfUsage)+'</small>'+'</div>'
  }
  const peer=peerPane(panes);
  txt+='</div>'+trail(v)+shelf+'<div class="browse">'+directory(v)+(cfg.HideTree?'':splitter('treeWidth'))+'<div class="paneArea'+(panes.Stacked?' stacked':'')+'">'+(panes.PeerLeft?peer:'')+'<div class="box files '+(cfg.Compact?'compact':'')+'"><table>'+group+'<thead><tr>'+titles+'</tr></thead><tbody>';

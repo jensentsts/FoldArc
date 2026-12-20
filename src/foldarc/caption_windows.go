@@ -157,15 +157,30 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 
 // Use the rightmost fixed button as the anchor. Expanding to the left never
 // moves the two activation targets. The extra buttons keep the group open.
+func (m *listMouse) captionActions() bounds {
+	gear := m.rect(m.find("settings"))
+	slots := 2
+	if m.captionOpen {
+		slots = 5
+	}
+	gear.l = gear.r - float32(slots)*(gear.r-gear.l)
+	return gear
+}
+
+func (m *listMouse) tabDropArea(x, y float32) (bounds, bool) {
+	if !m.tabsReady() {
+		return bounds{}, false
+	}
+	r := m.rect(m.find("tabViewport"))
+	r.r = m.captionActions().l
+	return r, within(r, x, y)
+}
+
 func (m *listMouse) captionPoint(x, y float32) {
 	open := false
 	if y >= 0 && y < 36 && m.tabsReady() && m.a.v.Dialog == nil && m.tabDrag == nil && m.splitter == nil {
-		gear := m.rect(m.find("settings"))
-		slots := 2
-		if m.captionOpen {
-			slots = 5
-		}
-		open = x >= gear.r-float32(slots)*(gear.r-gear.l) && x < gear.r
+		gear := m.captionActions()
+		open = x >= gear.l && x < gear.r
 	}
 	if open != m.captionOpen && m.captionChanged != nil {
 		m.captionOpen = open

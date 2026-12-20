@@ -73,7 +73,7 @@ func (m *listMouse) trackCaption(x, y float32) bool {
 	if !within(m.rect(m.find("caption")), x, y) {
 		return false
 	}
-	// The caption has no other drop destinations. Suppress the generic
+	// Suppress the generic
 	// background drop while passing a neighbour or during a title change.
 	if m.hoverDir.path != "" {
 		m.watchFolder("")

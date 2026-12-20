@@ -86,6 +86,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 			helper = nil
 		}
 	}
+	var tab bool
 	update := func(pt uintptr, effect *uint32) [2]int32 {
 		screen := [2]int32{int32(pt), int32(pt >> 32)}
 		client := screen
@@ -99,7 +100,23 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 			*effect = 0
 		}
 		shelf, peer = 0, false
+		tab = false
 		if files && m.trackCaption(x, y) {
+			if area, hit := m.tabDropArea(x, y); hit {
+				tab, over, dest = true, false, ""
+				if len(m.a.panes.tabs) >= maxManagerTabs {
+					*effect = 0
+					area = bounds{}
+				}
+				if highlight != area {
+					m.hideDrop()
+					if *effect != 0 {
+						m.paintTreeDrop(area)
+					}
+					highlight = area
+				}
+				return screen
+			}
 			if highlight != (bounds{}) && m.captionDrag.op == "" {
 				m.hideDrop()
 			}
@@ -215,7 +232,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 		if dir == "" && !over && m.enabled() && m.a.v.Local && m.a.b != nil && m.a.b.shelf == nil {
 			dir = m.a.b.file
 		}
-		if sameDropLocation(paths, dir) {
+		if tab && len(paths) != 1 || !tab && sameDropLocation(paths, dir) {
 			return 0
 		}
 		if helper != nil {
@@ -223,6 +240,7 @@ func (m *listMouse) installDropTarget(accept func([]string, bool, bool)) func() 
 			helper.call(2)
 			helper = nil
 		}
+		m.dropTab = tab
 		m.dropTree = over || dest != ""
 		m.dropPeer = peer
 		m.dropShelf = shelf

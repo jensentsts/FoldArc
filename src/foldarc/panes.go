@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -436,18 +437,32 @@ func (a *app) changePane(c command, after func()) {
 			return
 		}
 		open = &peer.entries[c.Index-1]
-		if describeLocation(peer.at.file).collection() {
-			peer.at.places = locationSelection{paths: map[string]bool{open.name: true}, focus: open.name, anchor: open.name}
-		} else {
-			peer.at.selected = map[string]bool{open.name: true}
-			peer.at.anchor = open.name
-			if peer.at.scroll == 0 {
-				peer.at.top = max(0, c.Index-6)
-			}
-		}
 		if c.Op == "panePick" {
-			// A click activates the owning tab, even if both paths are equal.
+			// Activate and restore first. Apply the gesture against the live
+			// listing so selection, toggles and ranges share one implementation.
+			item := *open
 			open = nil
+			if c.Text == "toggle" {
+				c.Mode = "toggle"
+			}
+			after = func() {
+				if a.v.Collection {
+					for i, d := range a.v.Locations {
+						if d.Name == item.name {
+							a.act(command{Op: "pickLocation", Index: i, Mode: c.Mode})
+							return
+						}
+					}
+				} else {
+					for _, id := range a.order {
+						if item.matches(&a.b.items[id]) {
+							a.act(command{Op: "select", Index: id, Mode: c.Mode})
+							return
+						}
+					}
+				}
+				a.status("项目已更改或移除，请重新选择", true)
+			}
 		}
 		target = peer
 	default:
@@ -530,4 +545,53 @@ func (a *app) openPaneEntry(item paneEntry) {
 
 func (item paneEntry) matches(e *entry) bool {
 	return e.name == item.name && e.dir == item.dir && (e.dir || e.size == item.bytes && e.mod.Equal(item.modified))
+}
+
+// Explicit destinations bypass the preference used by the empty + button.
+// The normal pane loader commits a tab only after reading the directory.
+func (a *app) openFolderTab(path string) {
+	if describeLocation(path).transferable() {
+		a.changePane(command{Op: "paneImport", Text: path}, nil)
+	}
+}
+
+// Compression reads only the visible pair. Destructive commands deliberately
+// continue to use the active pane. Keep visual order independent of focus.
+func (a *app) selectedPeer() *managerTab {
+	if !a.managerVisible() {
+		return nil
+	}
+	peer := a.panes.peerTab()
+	if peer == nil || len(peer.at.selected) == 0 || !describeLocation(peer.at.file).filesystem() {
+		return nil
+	}
+	return peer
+}
+
+func (a *app) compressionInputs(active []string) []string {
+	peer := a.selectedPeer()
+	if peer == nil {
+		return active
+	}
+	other := make([]string, 0, len(peer.at.selected))
+	for _, e := range peer.entries {
+		if peer.at.selected[e.name] {
+			other = append(other, filepath.Join(peer.at.file, e.name))
+		}
+	}
+	if a.panes.peerFirst() {
+		active, other = other, active
+	}
+	var inputs []string
+	seen := make(map[string]bool)
+	for _, group := range [][]string{active, other} {
+		for _, p := range group {
+			k := fileKey(p)
+			if !seen[k] {
+				inputs = append(inputs, p)
+				seen[k] = true
+			}
+		}
+	}
+	return inputs
 }

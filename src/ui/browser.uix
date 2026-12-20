@@ -33,7 +33,7 @@
      </div>
      <div class="itemSlot" __DETAIL_ID__ v-for="(r,slot) in (tileMode?[]:__ROWS__)" :key="slot" :height="cellLayout.Height" v-show="r.ID>=0&&cellLayout.Mode<2">
       <div class="entry" :class="r.Mark=='✓'?'chosen':''" @click="__PICK__" @dblclick="__OPEN__" :height="cellLayout.Height-cellLayout.Gap">
-      <div class="tick"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark" :id="'__PREFIX__hoverTick'+r.ID" :opacity="__HOVER__==r.ID?1:0"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
+      <div class="tick" __TOGGLE_ROW__><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark" :id="'__PREFIX__hoverTick'+r.ID" :opacity="__HOVER__==r.ID?1:0"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="none" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
        <div class="itemIcon" v-show="(!!r.Thumb&&r.Thumb!='type-pending.png')"><img :src="peekExpanded?'':(r.Thumb||'')" width="17" height="17" object-fit="contain"/></div>
        <div class="itemIcon" v-show="!r.Thumb||r.Thumb=='type-pending.png'">
         <div class="itemTint dir" v-show="r.Icon=='dir'"><!--@folder--></div>
@@ -69,7 +69,7 @@
         <div class="itemTint slide" v-show="r.Icon=='slide'"><!--@slide--></div>
         <div class="itemTint file" v-show="r.Icon=='file'"><!--@file--></div>
        </div>
-      <div class="tileTick"><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark" :id="'__PREFIX__hoverTick'+r.ID" :opacity="__HOVER__==r.ID?1:0"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#ffffff" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
+      <div class="tileTick" __TOGGLE_ROW__><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="!r.Mark" :id="'__PREFIX__hoverTick'+r.ID" :opacity="__HOVER__==r.ID?1:0"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#ffffff" stroke="#849d97" stroke-width="1.4"/></svg><svg class="tickMark" width="18" height="18" viewBox="0 0 18 18" v-show="r.Mark=='✓'"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
        <label class="tileText" :highlights="r.Hits" :width="gridLayout.Tile-gridLayout.Gap-12">{{__VIEW__Draft||__VIEW__Shelf==1?r.Display:r.Name}}</label></div>
       </div>
      </div>
@@ -85,7 +85,7 @@
      <div class="tiles" :height="Math.ceil((__LOCATIONS__||[]).length/gridLayout.Drive.Columns)*gridLayout.Drive.Height">
       <div class="driveSlot" __DRIVE_ID__ v-for="drive in (__LOCATIONS__||[])" :key="drive.Name" :width="gridLayout.Drive.Tile" :height="gridLayout.Drive.Height" @click="__PICK_LOCATION__" @dblclick="__OPEN_LOCATION__">
        <div class="driveRow" :width="gridLayout.Drive.Tile-4" :height="gridLayout.Drive.Height-4" :class="drive.Picked?'drivePicked':''">
-       <div class="driveCheck"><svg v-show="drive.Picked" class="tickMark" width="18" height="18" viewBox="0 0 18 18"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
+       <div class="driveCheck" __TOGGLE_LOCATION__><svg v-show="drive.Picked" class="tickMark" width="18" height="18" viewBox="0 0 18 18"><rect x="1" y="1" width="16" height="16" rx="3.5" fill="#2864d1" stroke="#2864d1" stroke-width="1.4"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4.6 9l3 3 5.8-6.2"/></svg></div>
        <div class="driveImage" :width="gridLayout.Drive.Icon" :height="gridLayout.Drive.Icon">
         <img v-show="!!drive.Thumb&&drive.Thumb!='type-pending.png'" :src="peekExpanded?'':(drive.Thumb||'')" :width="gridLayout.Drive.Icon" :height="gridLayout.Drive.Icon" object-fit="contain"/>
         <div v-show="(!drive.Thumb||drive.Thumb=='type-pending.png')&&!drive.Virtual"><!--@volumeArt--></div>

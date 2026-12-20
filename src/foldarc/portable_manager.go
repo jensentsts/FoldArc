@@ -19,18 +19,29 @@ import (
 // ShowItems takes a GVariant array, not a shell command line. Escape the
 // apostrophe explicitly even if the URL encoder leaves it unescaped.
 func revealPortable(platform, file string, run func(string, ...string) error) error {
-	if !path.IsAbs(file) || strings.HasPrefix(file, "//") || !utf8.ValidString(file) || strings.ContainsRune(file, 0) {
+	return revealGroup(platform, []string{file}, run)
+}
+
+func revealGroup(platform string, files []string, run func(string, ...string) error) error {
+	if len(files) == 0 {
 		return os.ErrInvalid
 	}
-	if platform == "darwin" {
-		return run("/usr/bin/open", "-R", file)
+	parent := path.Dir(files[0])
+	uris := make([]string, 0, len(files))
+	for _, file := range files {
+		if !path.IsAbs(file) || path.Dir(file) != parent || strings.HasPrefix(file, "//") || !utf8.ValidString(file) || strings.ContainsRune(file, 0) {
+			return os.ErrInvalid
+		}
+		uri := (&url.URL{Scheme: "file", Path: file}).String()
+		uris = append(uris, "'"+strings.ReplaceAll(uri, "'", "%27")+"'")
 	}
-	uri := (&url.URL{Scheme: "file", Path: file}).String()
-	arg := "['" + strings.ReplaceAll(uri, "'", "%27") + "']"
+	if platform == "darwin" {
+		return run("/usr/bin/open", append([]string{"-R"}, files...)...)
+	}
+	arg := "[" + strings.Join(uris, ", ") + "]"
 	if run("gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1", "--object-path", "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems", arg, "''") == nil {
 		return nil
 	}
-	parent := path.Dir(file)
 	if run("gio", "open", parent) == nil {
 		return nil
 	}
@@ -87,7 +98,7 @@ func openManagerPath(ctx context.Context, file string) error {
 	return runManagerContext(ctx, "xdg-open", file)
 }
 
-// Only resolve the server-side selection. Never take a launch path from JS.
+// Resolve the action against the live selection, never a path supplied by a widget.
 func (a *app) portableItem(op string, id int, visit, revision uint64) {
 	b := a.b
 	if a.v.Busy || a.v.Dialog != nil || a.v.Settings != 0 || a.v.Screen != "list" || b == nil || !b.local || a.v.Collection || a.v.Shelf != 0 {
@@ -140,4 +151,8 @@ func (a *app) portableItem(op string, id int, visit, revision uint64) {
 			}
 		}, nil
 	})
+}
+
+func revealOutputs(paths []string) error {
+	return revealGroup(runtime.GOOS, paths, runPortableManager)
 }

@@ -391,3 +391,5 @@ func (d shellDialog) popup(menu *com) error {
 	}
 	return nil
 }
+
+func revealOutputs(paths []string) error { return (shellDialog{Files: paths, Reveal: true}).run() }

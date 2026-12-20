@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "1.7.0"
+const version = "1.7.1"
 const pageSize = 48
 
 type row struct {
@@ -30,6 +30,7 @@ type row struct {
 // LocationCapabilities describes the operations a location provider implements.
 // It is separate from selection, edit locks and other transient command state.
 type view struct {
+	ShelfBar                                   string
 	Actions                                    locationCapabilities
 	RootPreference                             string
 	TabIcons                                   map[int]string
@@ -88,6 +89,7 @@ type command struct {
 	TabID                            int    // Originating tab for pane-local events. Zero means the current command target.
 	searchInPane                     bool   // The desktop scanner owns the results for a recursive folder query.
 	dragVisit                        uint64 // File drag commands refer to a row of this listing only.
+	destination                      string // Native picker result, never deserialized from commands.
 	lockAfterSave                    bool   // Only carried by the user's explicit save-and-lock request.
 	Spanned                          bool
 	Volume                           string
@@ -1040,7 +1042,7 @@ func (a *app) act(c command) {
 		a.routeTabCommand(c)
 		return
 	}
-	if !a.browserCommands().allows(c.Op) {
+	if !a.browserCommands().allows(c.Op) && !(c.Op == "packSelection" && a.selectedPeer() != nil) {
 		return
 	}
 	a.revision++
@@ -1307,19 +1309,15 @@ func (a *app) act(c command) {
 			}
 			return func() {
 				a.savedTab(t, ready, "", false, c.lockAfterSave)
+				a.packedOutputs([]string{out})
 			}, nil
 		})
 	case "reveal":
 		if a.v.Result == "" {
 			return
 		}
-		p := a.v.Result
-		if f, e := os.Stat(p); e == nil && !f.IsDir() {
-			p = filepath.Dir(p)
-		}
-		if e := launch(p); e != nil {
-			a.status(e.Error(), true)
-		}
+		info, err := os.Stat(a.v.Result)
+		a.showOutputs([]string{a.v.Result}, err == nil && info.IsDir())
 	case "inspect":
 		if a.v.Result != "" && a.v.Draft {
 			a.open(a.v.Result, a.savedPassword)
@@ -1506,7 +1504,9 @@ func (a *app) act(c command) {
 			if c.Op != "test" {
 				title = "正在解压…"
 				dest := filepath.Dir(b.outputFile())
-				if c.Op == "extract" {
+				if c.Op == "extract" && filepath.IsAbs(c.destination) {
+					dest = c.destination
+				} else if c.Op == "extract" {
 					p := a.pick("dest", "")
 					if len(p) == 0 {
 						return
@@ -1544,13 +1544,8 @@ func (a *app) act(c command) {
 					} else {
 						a.status("已解压到  "+out, false)
 						if a.cfg.Reveal {
-							folder := out
-							if info, x := os.Stat(out); x == nil && !info.IsDir() {
-								folder = filepath.Dir(out)
-							}
-							if err := launch(folder); err != nil {
-								a.status("已解压，打开目录失败 · "+err.Error(), true)
-							}
+							info, x := os.Stat(out)
+							a.showOutputs([]string{out}, x == nil && info.IsDir())
 						}
 					}
 				}, nil

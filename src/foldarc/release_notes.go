@@ -17,6 +17,16 @@ type releaseRecord struct {
 
 var releaseHistory = []releaseRecord{
 	{
+		Version: "1.7.1",
+		Title:   releaseText{"桌面操作与压缩结果", "Desktop actions and archive results", "デスクトップ操作と圧縮結果"},
+		Summary: releaseText{"右键菜单集中常用操作，分栏选区可一起压缩。支持在叠卷中定位输出。", "Quick actions in menus, packing across panes and revealing output in FoldArc.", "右クリック操作、両ペインの一括圧縮、出力の表示を改善しました。"},
+		Sections: []releaseSection{
+			{Topic: releaseText{"文件管理器", "File manager", "ファイル管理"}, Body: releaseText{"把文件夹拖到标签栏或从右键菜单在新标签页中打开。分栏压缩会合并两边的选择。", "Drop a folder onto the tab strip or open it from its context menu. Pack both panes’ selections together.", "フォルダーをタブバーにドロップするか、右クリックで新しいタブに開けます。両ペインの選択をまとめて圧縮できます。"}},
+			{Topic: releaseText{"完成后的操作", "After completion", "完了後の操作"}, Body: releaseText{"可分别设置压缩、解压后是否自动打开输出目录，并选择使用叠卷或系统文件管理器。", "Choose whether to show output after packing or extraction, in FoldArc or the system file manager.", "圧縮と展開の完了後に出力先を開くかどうかと、使用するファイル管理アプリを選択できます。"}},
+			{Topic: releaseText{"原生桌面", "Desktop", "デスクトップ"}, Body: releaseText{"macOS 和 Linux 通过 Qt Widgets 打开桌面窗口。", "macOS and Linux use native Qt Widgets windows.", "macOS と Linux に Qt Widgets のデスクトップ画面を追加しました。"}},
+		},
+	},
+	{
 		Version: "1.7.0",
 		Title:   releaseText{"多标签与并排浏览", "Tabs and side-by-side browsing", "タブと左右分割"},
 		Summary: releaseText{"标签可分栏、跨窗口拖动。改进办公文档预览和系统文件管理器集成。", "Split tabs or drag them between windows. Improved Office previews and file manager integration.", "タブの分割と別ウィンドウへの移動、文書プレビューとファイル管理機能の改善。"},

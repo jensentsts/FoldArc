@@ -34,12 +34,13 @@ func TestPreferenceRoundTrip(t *testing.T) {
 		{Op: "pref", Text: "loop"},
 		{Op: "pref", Text: "prefetch"},
 		{Op: "pref", Text: "reveal"},
+		{Op: "pref", Text: "revealPack"}, {Op: "pref", Text: "revealInApp"},
 		{Op: "pref", Text: "format", Index: 4},
 		{Op: "pref", Text: "level", Index: 3},
 	} {
 		a.act(c)
 	}
-	want := preferences{Theme: 2, Compact: true, HidePacked: true, Format: 4, Level: 3, Reveal: true}
+	want := preferences{Theme: 2, Compact: true, HidePacked: true, Format: 4, Level: 3, Reveal: true, RevealPack: true, RevealInApp: true}
 	if got := load().cfg; got != want {
 		t.Fatalf("saved %+v, want %+v", got, want)
 	}
@@ -47,7 +48,7 @@ func TestPreferenceRoundTrip(t *testing.T) {
 	must(t, err)
 	var fields map[string]any
 	must(t, json.Unmarshal(data, &fields))
-	if len(fields) != 9 || fields["NewTabRoot"] != false || strings.Contains(string(data), a.savedPassword) || strings.Contains(string(data), a.files[0]) {
+	if len(fields) != 11 || fields["NewTabRoot"] != false || strings.Contains(string(data), a.savedPassword) || strings.Contains(string(data), a.files[0]) {
 		t.Fatal("unexpected session data in settings")
 	}
 
@@ -216,7 +217,7 @@ func TestSettingsReturnRestoresSplitLocation(t *testing.T) {
 func TestToolbarNavigationAndFloatingProgress(t *testing.T) {
 	// Verify the composed page, including the shared text-action controls.
 	layout := ui.Desktop
-	if strings.Count(layout, `id="statusArea"`) != 1 || !strings.Contains(layout, `<div id="statusArea" class="statusArea" v-show="!v.Settings">`) {
+	if strings.Count(layout, `id="statusArea"`) != 1 || !strings.Contains(layout, `<div id="statusArea" class="statusArea" v-show="!v.Settings && v.Screen!='home'">`) {
 		t.Fatal("settings must reclaim the entire footer")
 	}
 	_, bottom, _ := strings.Cut(layout, `id="statusArea"`)

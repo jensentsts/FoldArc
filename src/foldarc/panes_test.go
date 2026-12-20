@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -324,5 +325,90 @@ func TestManagerPaneHeaderTargetsOriginatingTab(t *testing.T) {
 	awaitOpen(t, a)
 	if a.panes.active.id != peer || a.v.SortKey != "size" {
 		t.Fatal("peer sort not applied")
+	}
+}
+
+func TestExplorerSelectionAndFolderTab(t *testing.T) {
+	for _, args := range [][]string{{"/select,a,b c", "d"}, {"/e,/select,", "a,b c", "d"}, {"--select", "a,b c", "d"}} {
+		paths, sel, err := explorerArgs(args)
+		if err != nil || !sel || fmt.Sprint(paths) != "[a,b c d]" {
+			t.Fatal(paths, sel, err)
+		}
+	}
+	dir := t.TempDir()
+	var pick []string
+	for i := 0; i < 110; i++ {
+		p := filepath.Join(dir, fmt.Sprintf("目录%03d", i))
+		must(t, os.Mkdir(p, 0700))
+		if i >= 108 {
+			pick = append(pick, p)
+		}
+	}
+	a := newApp()
+	defer a.shutdown()
+	a.locatePaths(pick)
+	awaitOpen(t, a)
+	if a.v.Selected != 2 || a.v.ScrollRow < 90 {
+		t.Fatal(a.v.Selected, a.v.ScrollRow)
+	}
+	first := a.paneModel().Items[0].ID
+	a.openFolderTab(pick[0])
+	awaitOpen(t, a)
+	if a.b.file != pick[0] || len(a.paneModel().Items) != 2 {
+		t.Fatal(a.v.Status)
+	}
+	a.act(command{Op: "paneSelect", Index: first})
+	awaitOpen(t, a)
+	if a.v.Selected != 2 {
+		t.Fatal(a.v.Selected)
+	}
+}
+
+func TestSplitCompressionAndPeerToggle(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"one", "two"} {
+		must(t, os.WriteFile(filepath.Join(dir, n), nil, 0600))
+	}
+	a := newApp()
+	defer a.shutdown()
+	a.explore(dir, "", "start")
+	awaitOpen(t, a)
+	a.act(command{Op: "paneSplit"})
+	a.act(command{Op: "select", Index: a.order[0]})
+	pick := func(slot int) {
+		m := a.paneModel()
+		a.act(command{Op: "panePick", Index: m.PeerRows[slot].ID, Text: "toggle", TabID: m.PeerID})
+		awaitOpen(t, a)
+	}
+	pick(1)
+	if a.v.Selected != 1 || len(a.compressionInputs([]string{filepath.Join(dir, "two")})) != 2 {
+		t.Fatal(a.v.Selected, a.paneModel())
+	}
+	pick(0)
+	if a.v.Selected != 0 || len(a.compressionInputs(nil)) != 1 {
+		t.Fatal("peer checkbox did not deselect in one click")
+	}
+	pick(0)
+	if a.v.Selected != 2 {
+		t.Fatal(a.selection)
+	}
+	a.act(command{Op: "packSelection"})
+	awaitOpen(t, a)
+	if len(a.files) != 2 {
+		t.Fatal(a.files, a.v.Status)
+	}
+	a.sources.draft.options.Destination = filepath.Join(t.TempDir(), "split.zip")
+	a.act(command{Op: "save", Mode: "normal", Format: "zip"})
+	awaitOpen(t, a)
+	z, err := zip.OpenReader(a.v.Result)
+	must(t, err)
+	defer z.Close()
+	if len(z.File) != 2 {
+		t.Fatalf("got %d entries", len(z.File))
+	}
+	for _, name := range []string{"one", "two"} {
+		file, err := z.Open(name)
+		must(t, err)
+		must(t, file.Close())
 	}
 }

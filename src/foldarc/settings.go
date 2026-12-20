@@ -38,7 +38,7 @@ type preferences struct {
 	Theme, Format, Level                                                    int
 	TiledTight                                                              bool `json:",omitempty"`
 	NewTabRoot                                                              bool
-	Compact, HidePacked, Loop, Prefetch, Reveal                             bool
+	Compact, HidePacked, Loop, Prefetch, Reveal, RevealPack, RevealInApp    bool
 }
 
 func defaults() preferences { return preferences{Loop: true, Prefetch: true, NewTabRoot: true} }
@@ -183,6 +183,10 @@ func (a *app) configure(key string, index int) {
 		p.Loop = !p.Loop
 	case "prefetch":
 		p.Prefetch = !p.Prefetch
+	case "revealPack":
+		p.RevealPack = !p.RevealPack
+	case "revealInApp":
+		p.RevealInApp = !p.RevealInApp
 	case "reveal":
 		p.Reveal = !p.Reveal
 	case "systemPreview":

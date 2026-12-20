@@ -9,6 +9,7 @@ import (
 	"path"
 	"runtime"
 	"slices"
+	"strconv"
 	"syscall"
 	"time"
 	"unsafe"
@@ -47,12 +48,13 @@ type listMouse struct {
 	menuMember                     int
 	menuLeft, menuTop              int
 	menuVisit                      uint64
+	menuPane                       int
 	menuPath                       string
 	menuX, menuY                   int32
 	accentChanged, scanningDevices bool
 	look                           quickLook
 	devicesChanged                 time.Time
-	dropTree, dropPeer             bool
+	dropTree, dropPeer, dropTab    bool
 	dropShelf                      int
 	treeHint                       string
 	treeFocused                    bool
@@ -512,6 +514,16 @@ func (m *listMouse) context(x, y float32) bool {
 		return x >= r.l && y >= r.t && x < r.r && y < r.b && m.popup("galleryMenu", x, y)
 	}
 	if !m.enabled() || m.splitter != nil || m.gesture != nil {
+		return false
+	}
+	if m.tabsReady() && within(m.rect(m.find("tabViewport")), x, y) {
+		strip := m.find("folderTabs")
+		for i, tab := range m.a.panes.tabs {
+			if within(m.childRect(strip, "folderTab"+strconv.Itoa(i)), x, y) {
+				m.menuPane, m.menuPath = tab.id, m.a.tabLocation(tab)
+				return m.popup("tabMenu", x, y)
+			}
+		}
 		return false
 	}
 	if !m.a.cfg.HideTree && !m.expanded && within(m.rect(m.find("treeScroll")), x, y) {
@@ -1132,6 +1144,8 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 			var pt [2]int32
 			ok, _, _ := shell.NewProc("DragQueryPoint").Call(wp, uintptr(unsafe.Pointer(&pt[0])))
 			k := scaleFor(hwnd)
+			_, m.dropTab = m.tabDropArea(float32(pt[0])*k, float32(pt[1])*k)
+			m.dropTab = m.dropTab && ok != 0
 			m.dropTree = ok != 0 && m.enabled() && m.inTree(float32(pt[0])*k, float32(pt[1])*k)
 			m.dropShelf = 0
 			if m.dropTree {

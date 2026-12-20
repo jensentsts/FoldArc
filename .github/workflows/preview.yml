@@ -99,7 +99,7 @@ jobs:
           python-version: "3.12"
       - run: go mod download
       - run: go test -tags portable -count=1 ./...
-      - name: Build Core UI and package all platforms
+      - name: Build Core UI and package Windows
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -132,7 +132,7 @@ jobs:
           if ($LASTEXITCODE) { throw "Installer compilation failed" }
           New-Item -ItemType Directory -Path dist
           Copy-Item -LiteralPath RELEASE.md -Destination dist -ErrorAction Stop
-          foreach ($platform in 'windows-x64.zip','windows-x64-setup.exe','linux-x64.tar.gz','linux-arm64.tar.gz','linux-x64.deb','linux-arm64.deb','macOS-arm64.zip','macOS-x64.zip') {
+          foreach ($platform in 'windows-x64.zip','windows-x64-setup.exe') {
             $package = Get-Item -LiteralPath "../releases/FoldArc-$version-$platform" -ErrorAction Stop
             if (!$package.Length) { throw "Empty package $platform" }
             Copy-Item -LiteralPath $package.FullName -Destination dist
@@ -285,24 +285,46 @@ jobs:
             if ($p.ExitCode -or (Get-AppxPackage -Name $name)) { throw 'Menu cleanup failed' }
           }
 
-  mac:
+  native:
     needs: build
-    runs-on: ${{ inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: x64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+          - {os: macos-15-intel, arch: x64}
+          - {os: macos-15, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-go@v5
         with:
-          name: packages
-          path: dist
-      - name: Make and inspect macOS installers
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install Qt Widgets
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install qt
+            echo "$(brew --prefix qt)/bin" >> "$GITHUB_PATH"
+            echo "CMAKE_PREFIX_PATH=$(brew --prefix qt)" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y qt6-base-dev
+          fi
+      - name: Package native desktop
         run: |
           set -euo pipefail
-          for arch in arm64 x64; do
+          python3 tools/release.py
+          bash tools/test-native.sh "../build-foldarc/$(go env GOOS)-$(go env GOARCH)/foldarc" "$RUNNER_TEMP/native-test"
+          mkdir dist
+          arch="${{ matrix.arch }}"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cp "../releases/FoldArc-$VERSION-macOS-$arch.zip" dist/
             file="FoldArc-$VERSION-macOS-$arch"
             mkdir -p "$arch/root"
             ditto -x -k "dist/$file.zip" "$arch/unpacked"
@@ -312,10 +334,11 @@ jobs:
             chmod +x "$app/Contents/MacOS/foldarc"
             cpu="$arch"
             if [[ "$arch" == x64 ]]; then cpu=x86_64; fi
-            xcrun clang -arch "$cpu" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices src/macos/finder.m -o "$app/Contents/MacOS/FoldArcLauncher"
+            xcrun clang -arch "$cpu" -mmacosx-version-min=14.0 -fobjc-arc -Os -framework AppKit -framework CoreServices src/macos/finder.m -o "$app/Contents/MacOS/FoldArcLauncher"
             plutil -replace CFBundleExecutable -string FoldArcLauncher "$app/Contents/Info.plist"
             codesign --force --sign - "$app/Contents/MacOS/foldarc"
-            codesign --force --sign - "$app"
+            macdeployqt "$app" -executable="$app/Contents/MacOS/foldarc-desktop" -always-overwrite
+            codesign --force --deep --sign - "$app"
             codesign --verify --strict "$app"
             mkdir -p dist/finder
             ditto -c -k --norsrc --keepParent "$app" "dist/finder/$file.zip"
@@ -324,18 +347,23 @@ jobs:
             pkgutil --expand-full "dist/$file.pkg" "$arch/check"
             test -x "$arch/check/Payload/FoldArc.app/Contents/MacOS/foldarc"
             test -s "$arch/check/Payload/FoldArc.app/Contents/Resources/THIRD_PARTY.txt"
-          done
+            mv "dist/finder/$file.zip" "dist/$file.zip"
+          else
+            cp "../releases/FoldArc-$VERSION-linux-$arch".{deb,tar.gz} dist/
+            dpkg-deb -x "dist/FoldArc-$VERSION-linux-$arch.deb" check
+            tar xzf "dist/FoldArc-$VERSION-linux-$arch.tar.gz"
+            cmp FoldArc/foldarc-desktop check/usr/bin/foldarc-desktop
+            test -x FoldArc/foldarc-desktop
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: installers
-          path: |
-            dist/*.pkg
-            dist/finder/*.zip
+          name: native-${{ runner.os }}-${{ matrix.arch }}
+          path: dist/*
           if-no-files-found: error
           retention-days: 5
 
   publish:
-    needs: [portable, build, mac, disc, menu]
+    needs: [portable, build, native, disc, menu]
     if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release v{0}', needs.build.outputs.version)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -359,7 +387,6 @@ jobs:
             test -x "$arch/usr/bin/foldarc"
             test -s "$arch/usr/share/doc/foldarc/copyright"
             test -s "dist/FoldArc-$VERSION-macOS-$arch.pkg"
-            cp "dist/finder/FoldArc-$VERSION-macOS-$arch.zip" dist/
             unzip -tq "dist/FoldArc-$VERSION-macOS-$arch.zip"
           done
           ./x64/usr/bin/foldarc pack sample.zip x64/usr/share/applications

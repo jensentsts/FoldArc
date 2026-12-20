@@ -71,8 +71,8 @@ func showMainWindow(ui uiCall, win, hwnd uintptr, win11 bool) {
 var hints = map[string]string{
 	"findPreview": "查找与复制文字", "matchPrev": "上一处", "matchNext": "下一处", "closeFind": "关闭查找",
 	"previousSheet": "上一工作表", "followingSheet": "下一工作表",
-	"copyPreview": "复制选区，无选区时复制预览全文", "shelfRestore": "还原到系统剪切板", "shelfAdd": "放入文件或文件夹", "shelfOptions": "插件设置", "shelfDelete": "移除所选记录  Del", "sendStation": "放入文件中转站", "pluginScan": "刷新用量", "p1settings": "剪切板设置", "p2settings": "中转站设置", "addPlugin": "选择 JSON 插件清单", "p1Folder": "打开剪切板目录", "p2Folder": "打开中转站目录", "showEdits": "打开编辑副本", "tempScan": "刷新用量", "clearAlbums": "清理外部相册", "clearTransfers": "清理拖出副本",
-	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名", "jumpLocation": "转到路径  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "openFolderRoot": "打开文件夹…", "newRoot": "独立压缩包  Ctrl+N", "readOnly": "只读 · 锁定内容和临时副本",
+	"copyPreview": "复制选区，无选区时复制预览全文", "shelfRestore": "还原到系统剪切板", "shelfAdd": "放入文件或文件夹", "shelfDelete": "移除所选记录  Del", "sendStation": "放入文件中转站", "pluginScan": "刷新用量", "p1settings": "剪切板设置", "p2settings": "中转站设置", "addPlugin": "选择 JSON 插件清单", "p1Folder": "打开剪切板目录", "p2Folder": "打开中转站目录", "showEdits": "打开编辑副本", "tempScan": "刷新用量", "clearAlbums": "清理外部相册", "clearTransfers": "清理拖出副本",
+	"removeSources": "从清单移除所选来源，保留原文件  Del", "chooseOutput": "选择保存位置和文件名", "destination": "保存位置和文件名", "jumpLocation": "转到路径  Ctrl+L", "cipherLevel": "文件名可见 · ≤ 120 MiB", "save": "保存压缩包  Ctrl+S", "readOnly": "只读 · 锁定内容和临时副本",
 	"volume": "分卷大小", "zipStyle": "ZIP 分卷命名", "createFormat": "压缩格式", "createLevel": "压缩级别", "streamLevel": "压缩级别",
 	"add": "添加文件或文件夹", "joinDraft": "加入清单",
 	"pasteSource": "粘贴文件、图片或文字  Ctrl+V",

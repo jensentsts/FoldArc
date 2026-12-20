@@ -6,6 +6,25 @@ import (
 	"testing"
 )
 
+func TestFilterPlacement(t *testing.T) {
+	m := Official("station")
+	for _, value := range []FilterBar{"", "status", "toolbar", "none", "script"} {
+		m.FilterBar = value
+		data, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := Parse(data)
+		if value == "script" {
+			if err == nil {
+				t.Fatal("unsupported placement")
+			}
+		} else if err != nil || parsed.FilterBar.Placement() != value.Placement() {
+			t.Fatal(value, err)
+		}
+	}
+}
+
 func TestOfficialContracts(t *testing.T) {
 	for _, id := range []string{"station", "clipboard"} {
 		m := Official(id)

@@ -26,8 +26,11 @@ var menuActions = map[string]menuAction{
 	"rootHistory":   {"rootHistory", "加入剪切板历史", "paste", ""},
 	"sendStation":   {"sendStation", "放入中转站", "station", ""},
 	"joinDraft":     {"joinDraft", "加入清单", "plus", ""},
-	"toFolder":      {"toFolder", "复制到文件夹…", "copy", ""},
-	"moveFolder":    {"moveFolder", "移动到文件夹…", "cut", ""},
+	"folderTab":     {"folderTab", "在新标签页中打开", "plus", ""},
+	"tabNew":        {"tabNew", "新建标签页", "plus", "Ctrl+T"},
+	"tabDuplicate":  {"tabDuplicate", "复制标签页", "copy", ""},
+	"tabCopyPath":   {"tabCopyPath", "复制路径", "path", ""},
+	"tabClose":      {"tabClose", "关闭标签页", "close", ""},
 	"pasteInto":     {"pasteInto", "粘贴到此文件夹", "paste", ""},
 	"copyBranch":    {"copyBranch", "复制文件夹", "copy", ""},
 	"windowTarget":  {"windowTarget", "在新窗口中打开", "app", ""},
@@ -131,11 +134,12 @@ var menuTypes = []string{"filesMenu", "foldersMenu", "photosMenu", "batchMenu", 
 // Virtual locations and Windows Shell nodes have their own commands. Keep
 // Windows verbs out of the browser frontend.
 var desktopMenuTypes = append(append([]string(nil), menuTypes...), "driveMenu", "locationMenu", "locationGroupMenu", "rootLocationMenu", "rootBackgroundMenu", "savedRootMenu", "mixedFilesMenu", "diskFolderMenu", "memberMenu",
-	"diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu", "binMenu", "treeFolderMenu", "treeSourceMenu", "workspaceEmptyMenu", "clipEmptyMenu", "stationEmptyMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "shelfChildManyMenu", "shelfManyMenu", "localGalleryMenu")
+	"diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu", "binMenu", "treeFolderMenu", "treeSourceMenu", "workspaceEmptyMenu", "clipEmptyMenu", "stationEmptyMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "shelfChildManyMenu", "shelfManyMenu", "localGalleryMenu", "tabMenu")
 
 type menuNode struct {
 	menuAction
 	ID       int
+	Toolbar  bool
 	Children []menuNode
 }
 
@@ -187,13 +191,16 @@ func menuTree(kind string, portable bool) []menuNode {
 	}
 	// Keep frequent commands in stable positions. Put destination choices,
 	// less common open verbs and system extensions one level down.
-	localFiles := func(many bool) {
-		add("cutFiles", "localCopy")
-		if !many {
-			add("rename")
+	toolbar := func(keys ...string) {
+		for _, key := range keys {
+			command := entry(key)
+			command.Toolbar = true
+			items = append(items, command)
 		}
-		add("deleteLocal", "")
-		sub("整理", "list", "pathsShortcut", "copyNames", "", "toFolder", "moveFolder", "sendStation")
+		add("")
+	}
+	localFiles := func(many bool) {
+		sub("整理", "list", "pathsShortcut", "copyNames", "sendStation")
 		if kind == "diskArchiveMenu" {
 			sub("压缩与解压", "box", "archiveQuick", "archiveTest", "", "packSelection", "packNow", "joinDraft")
 		} else if many {
@@ -220,6 +227,9 @@ func menuTree(kind string, portable bool) []menuNode {
 	}
 	if !portable {
 		switch kind {
+		case "tabMenu":
+			add("tabNew", "tabDuplicate", "tabCopyPath", "", "tabClose")
+			return items
 		case "binMenu":
 			add("binOpen", "undoBin", "", "binEmpty", "", "deletePrefs", "binProperties")
 		case "workspaceEmptyMenu":
@@ -227,7 +237,7 @@ func menuTree(kind string, portable bool) []menuNode {
 		case "treeSourceMenu":
 			add("exploreTarget", "copyTarget", "targetProps")
 		case "treeFolderMenu":
-			add("openTarget", "windowTarget", "pinTarget", "", "copyBranch", "copyTarget", "pasteInto", "", "targetProps")
+			add("openTarget", "folderTab", "windowTarget", "pinTarget", "", "copyBranch", "copyTarget", "pasteInto", "", "targetProps")
 			sub("更多", "more", "exploreTarget", "targetShell")
 		case "localEmptyMenu":
 			add("newMenu", "folderPaste", "undoBin", "", "viewMenu")
@@ -261,9 +271,14 @@ func menuTree(kind string, portable bool) []menuNode {
 			add("properties")
 		case "localPhotoMenu", "localFileMenu", "localPackageMenu", "localMenu", "diskFolderMenu", "localManyMenu", "mixedFilesMenu", "diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu":
 			many := kind == "localManyMenu" || kind == "mixedFilesMenu"
+			if many {
+				toolbar("cutFiles", "localCopy", "deleteLocal")
+			} else {
+				toolbar("cutFiles", "localCopy", "rename", "deleteLocal")
+			}
 			switch kind {
 			case "diskFolderMenu":
-				add("openLocal", "pasteInto", "")
+				add("openLocal", "folderTab", "pasteInto", "")
 			case "diskArchiveMenu":
 				add("openArchive", "archiveSmart", "")
 			case "localPhotoMenu", "localFileMenu", "localPackageMenu":
@@ -309,7 +324,7 @@ func menuTree(kind string, portable bool) []menuNode {
 		add("copyTarget")
 		return items
 	case "driveMenu":
-		add("openTarget", "windowTarget", "pinTarget", "", "copyTarget", "pasteInto", "", "targetProps")
+		add("openTarget", "folderTab", "windowTarget", "pinTarget", "", "copyTarget", "pasteInto", "", "targetProps")
 		sub("更多", "more", "exploreTarget", "targetShell")
 		return items
 	case "rootLocationMenu":
@@ -522,6 +537,10 @@ func nativeMenus() string {
 		}
 		if n.Op == "chooseEditor" || n.Op == "chooseViewer" || n.Op == "chooseLocal" {
 			conditional = ` v-if="hasOpener"`
+		}
+		if n.Toolbar {
+			fmt.Fprintf(&out, `<menuitem id="%d"%s data-toolbar="true" title="%s" :enabled="menuEnabled.%s" @click="doIt('%s')"><div class="menuActionCell">%s</div></menuitem>`+"\n", n.ID, conditional, n.Label, n.Op, n.Op, icon)
+			return
 		}
 		shortcut := `shortcut="` + n.Key + `"`
 		if n.Op == "deleteForever" || n.Op == "deleteLocal" {

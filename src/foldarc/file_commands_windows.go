@@ -51,7 +51,7 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return false
 	case "toggleLock":
 		return v.TabID != 0 && !v.FixedLock && v.ReadOnly
-	case "deleteLocal", "deleteForever", "toFolder", "moveFolder", "packNow", "packEach":
+	case "deleteLocal", "deleteForever", "packNow", "packEach":
 		return v.Local && v.Shelf == 0 && v.Selected > 0 && !v.ReadOnly && !m.expanded
 	case "undoBin":
 		return len(m.undoBin) > 0 && v.Local && v.Shelf == 0 && !m.expanded
@@ -78,6 +78,12 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return v.Selected == 1
 	case "rename":
 		return v.Selected == 1 && !v.ReadOnly
+	case "folderTab", "tabNew", "tabDuplicate":
+		return m.tabsReady() && len(a.panes.tabs) < maxManagerTabs
+	case "tabClose":
+		return len(a.panes.tabs) > 1
+	case "tabCopyPath":
+		return m.menuPath != ""
 	case "windowTarget", "copyBranch":
 		return filepath.IsAbs(m.menuPath)
 	}
@@ -164,14 +170,14 @@ func (m *listMouse) fileCommand(op string) {
 				}
 			}, nil
 		})
-	case "toFolder", "moveFolder":
-		paths := a.shellPaths()
-		if len(paths) != len(a.selection) || len(paths) == 0 {
-			return
-		}
-		if pick := a.pick("folder", ""); len(pick) > 0 {
-			a.transferToFolder(paths, op == "moveFolder", 0, pick[0])
-		}
+	case "folderTab", "tabDuplicate":
+		a.openFolderTab(m.menuPath)
+	case "tabNew":
+		a.act(command{Op: "paneNew"})
+	case "tabClose":
+		a.act(command{Op: "paneClose", Index: m.menuPane})
+	case "tabCopyPath":
+		err = copyPathText(m.menuPath)
 	case "archiveSmart", "archiveQuick", "archiveTest":
 		if paths := a.shellPaths(); len(paths) == 1 && len(a.selection) == 1 && nestedArchive(paths[0]) {
 			action := map[string]string{"archiveSmart": "smart", "archiveQuick": "extract", "archiveTest": "test"}[op]
@@ -185,16 +191,20 @@ func (m *listMouse) fileCommand(op string) {
 		method := "zip"
 		if op == "packEach" {
 			method = "separate"
+		} else {
+			paths = a.compressionInputs(paths)
 		}
-		dir := a.b.file
+		dir := filepath.Dir(paths[0])
 		a.run("正在压缩…", func(ctx context.Context, fn progress) (func(), error) {
-			out, err := packBeside(ctx, method, paths, fn)
+			outputs, err := packBeside(ctx, method, paths, fn)
 			return func() {
-				a.exploreThen(dir, filepath.Base(out), "refresh", func() {
+				a.exploreThen(dir, "", "refresh", func() {
 					if err != nil {
 						a.status(err.Error(), true)
 					} else {
-						a.status("已创建  "+out, false)
+						a.focusPaths(outputs)
+						a.status("已创建  "+outputs[len(outputs)-1], false)
+						a.packedOutputs(outputs)
 					}
 				})
 			}, nil

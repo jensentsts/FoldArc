@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-24.04, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -42,3 +42,27 @@ jobs:
       - run: go build -trimpath -buildvcs=false ./src/foldarc
       - if: runner.os == 'Windows'
         run: go test -count=1 -tags portable ./...
+      - name: Prepare native Qt widgets
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install qtbase
+            echo "$(brew --prefix qtbase)/bin" >> "$GITHUB_PATH"
+            echo "CMAKE_PREFIX_PATH=$(brew --prefix qtbase)" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y qt6-base-dev
+          fi
+      - name: Native window and selection smoke test
+        if: runner.os != 'Windows'
+        timeout-minutes: 5
+        shell: bash
+        run: bash tools/test-native.sh ./foldarc "$RUNNER_TEMP/native-test"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Windows'
+        with:
+          name: desktop-${{ runner.os }}
+          path: ${{ runner.temp }}/native-test/*.png
+          if-no-files-found: warn
+          retention-days: 3

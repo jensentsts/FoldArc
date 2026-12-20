@@ -5,7 +5,7 @@ export default {
    settingsQuery:'',settingTopics:[
     [0,'外观 主题 颜色 跟随系统 深色 浅色 语言 文件列表 密铺 间隔 紧凑 行距 隐藏压缩后列 新标签页 此电脑 appearance theme language tab light dark 言語 テーマ タブ'],
     [7,'文件删除 删除方式 快捷删除 快捷键 永久 回收站 撤销 delete remove recycle bin 削除 ごみ箱'],
-    [1,'压缩与解压 默认程序 格式 级别 资源管理器 右键菜单 关联 打开目录 ZIP 7Z RAR ISO TAR Win11 archive compress extract explorer context menu 圧縮 解凍 展開 既定'],
+    [1,'压缩与解压 默认程序 格式 级别 资源管理器 右键菜单 关联 打开目录 完成后的操作 压缩后打开压缩包所在目录 解压后打开输出目录 使用叠卷查看上述目录 自动打开 FA reveal output ZIP 7Z RAR ISO TAR Win11 archive compress extract explorer context menu 圧縮 解凍 展開 既定'],
     [2,'看图 图片 浏览 查看器 缩放 预加载 循环 动画 GIF viewer photo image zoom 画像 写真'],
     [3,'密码与缓存 压缩包密码 临时解压根目录 临时文件 清理 副本 拖出 复制 外部预览 嵌套 password cache temp パスワード キャッシュ'],
     [4,'文件预览 滚轮 操作示例 缩放 滚动 preview wheel scroll zoom プレビュー ホイール'],
@@ -38,7 +38,7 @@ export default {
      delete: v.Actions.Files&&(v.Selected>0&&!v.ReadOnly),
      sendStation: v.Actions.Files&&(v.Selected>0||v.SendArchive),
      joinDraft: v.Actions.Files,
-     packSelection: v.Actions.Files&&(v.Selected>0)
+     packSelection: (v.Actions.Files&&v.Selected>0)||(this.panes.Split&&this.panes.PeerView.Selected>0)
     }
    },
    matchedSections(){
@@ -239,6 +239,9 @@ button.flat:hover{background:var(--btn-hover);}
 .shelfBar{height:40px;flex-direction:row;align-items:center;gap:4px;padding:1px 10px 5px 10px;}
 .shelfBar .seg{height:30px;border-color:transparent;}
 .shelfBar .small{font-size:12px;}
+.pager .shelfBar{height:24px;padding:0;gap:2px;}
+.pager .shelfBar .seg{height:22px;padding:0 6px;border-radius:4px;}
+.pager .shelfBar .seg label{font-size:12px;}
 .choices{flex-direction:row;gap:14px;}
 .tile{flex:1;height:162px;background:var(--card-bg);border:2px solid var(--border-subtle);border-radius:14px;cursor:pointer;}
 .tileLight,.tileFace{position:absolute;left:0;top:0;width:100%;height:100%;}
@@ -458,6 +461,7 @@ button.flat:hover{background:var(--btn-hover);}
 .confirmActions button{height:35px;white-space:nowrap;}
 .confirmActions .flat{background:var(--bg-2);}
 .menuitem-row{max-width:290px;}
+.menuActionCell{flex:1;align-items:center;justify-content:center;height:24px;}
 .langRow{flex-direction:row;align-items:center;gap:10px;height:38px;}
 .shell{background:#f5f7fb;}
 .shell.night{background:#202020;}
@@ -1055,6 +1059,14 @@ input{caret-color:#174999;}
     <div class="line" v-show="cfg.Format!=3 && cfg.Format!=22 && cfg.Format!=23"/>
     <div class="option" v-show="cfg.Format!=3 && cfg.Format!=22 && cfg.Format!=23"><!--@tune--><label class="sub flex">压缩级别</label><div class="segment"><div class="seg" id="level0" :class="cfg.Level==0?'active':''" @click="doIt('pref',0,'level')"><label class="sub">均衡</label></div><div class="seg" id="level1" :class="cfg.Level==1?'active':''" @click="doIt('pref',1,'level')"><label class="sub">快速</label></div><div class="seg" id="level2" :class="cfg.Level==2?'active':''" @click="doIt('pref',2,'level')"><label class="sub">高压缩</label></div><div class="seg" id="level3" v-show="cfg.Format==0||cfg.Format==4" :class="cfg.Level==3?'active':''" @click="doIt('pref',3,'level')"><label class="sub">仅存储</label></div></div></div>
    </div>
+   <label class="caption">完成后的操作</label>
+   <div class="panel">
+    <div class="option"><!--@box--><label class="sub flex">压缩后打开压缩包所在目录</label><toggle id="autoRevealPack" :checked="cfg.RevealPack" @change="doIt('pref',0,'revealPack')"/></div>
+    <div class="line"/>
+    <div class="option"><!--@folder--><label class="sub flex">解压后打开输出目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div>
+    <div class="line"/>
+    <div class="option"><!--@explorer--><label class="sub flex">使用叠卷查看上述目录</label><toggle id="useFoldArc" :checked="cfg.RevealInApp" @change="doIt('pref',0,'revealInApp')"/></div>
+   </div>
    <label class="caption">资源管理器</label>
    <div class="panel">
     <div class="option"><!--@app--><label class="sub flex">用叠卷打开压缩包</label><div id="defaults" class="seg" @click="doIt('defaults')"><label class="sub">设为默认程序</label><!--@external--></div></div>
@@ -1070,8 +1082,6 @@ input{caret-color:#174999;}
     </div>
    </div>
    <div class="panel"><div class="option"><!--@zip--><label class="sub flex">资源管理器 ZIP 预览</label><label class="small">{{zipMenu}}</label><div id="zipOn" class="seg" @click="doIt('zipOn')"><label class="sub">启用 / 修复</label></div><div id="zipOff" class="seg" @click="doIt('zipOff')"><label class="sub">移除</label></div></div></div>
-   <label class="caption">解压</label>
-   <div class="panel"><div class="option"><!--@folder--><label class="sub flex">完成后打开目录</label><toggle id="autoReveal" :checked="cfg.Reveal" @change="doIt('pref',0,'reveal')"/></div></div>
   </div></ScrollView>
   <div class="pane settingsInset" v-show="tab==2">
    <label class="h2">看图</label>
@@ -1406,8 +1416,8 @@ input{caret-color:#174999;}
    <div class="tool" id="previewSwitch" :class="cfg.HidePreview?'':'active'" :enabled="!finder.Pane" @click="doIt('pref',0,'preview')"><!--@side--></div>
    </div>
   </div>
-  <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded">
-<div id="shelfDays0" class="seg" :class="v.ShelfDays==0?'active':''" @click="doIt('shelfDays',0,'filter')"><label class="sub">所有日期</label></div><div id="shelfDays1" class="seg" :class="v.ShelfDays==1?'active':''" @click="doIt('shelfDays',1,'filter')"><label class="sub">今天</label></div><div id="shelfDays7" class="seg" :class="v.ShelfDays==7?'active':''" @click="doIt('shelfDays',7,'filter')"><label class="sub">近 7 天</label></div><div class="rule"/><div id="shelfKind0" class="seg" :class="v.ShelfKind==0?'active':''" @click="doIt('shelfKind',0,'filter')"><label class="sub">全部</label></div><div id="shelfKind1" class="seg" :class="v.ShelfKind==1?'active':''" @click="doIt('shelfKind',1,'filter')"><label class="sub">文本</label></div><div id="shelfKind2" class="seg" :class="v.ShelfKind==2?'active':''" @click="doIt('shelfKind',2,'filter')"><label class="sub">图片</label></div><div id="shelfKind3" class="seg" :class="v.ShelfKind==3?'active':''" @click="doIt('shelfKind',3,'filter')"><label class="sub">文件</label></div><div id="shelfKind4" class="seg" :class="v.ShelfKind==4?'active':''" @click="doIt('shelfKind',4,'filter')"><label class="sub">对象</label></div><div class="flex"/><label class="small" v-show="windowWidth>=885">{{v.ShelfUsage}}</label><div id="shelfOptions" class="tool" @click="doIt('shelfSettings')"><!--@gear--></div>
+  <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='toolbar'">
+   <!--SHELF_FILTERS--><div class="flex"/><label class="small" v-show="windowWidth>=885">{{v.ShelfUsage}}</label>
   </div>
   <div class="browser" id="browser">
    <div class="directory" id="directory" :width="treeWidth" v-show="!cfg.HideTree && !peekExpanded">
@@ -1415,8 +1425,6 @@ input{caret-color:#174999;}
      <div id="readOnly" class="readSwitch" v-show="v.TabID" :enabled="!v.FixedLock" @click="doIt('toggleLock')">
       <label class="sub" v-show="treeWidth>=(cfg.Language?208:173)">只读</label><div class="track" :class="v.ReadOnly?'on':''"><div class="knob"/></div>
      </div>
-     <div id="openFolderRoot" class="tool" v-show="treeWidth>=(cfg.Language?236:195)||!v.TabID" @click="doIt('openFolderRoot')"><!--@adddir--></div>
-     <div id="newRoot" class="tool" @click="doIt('new')"><!--@plus--></div>
      <div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList" :class="cfg.Compact?'compactTree':''">
@@ -1646,10 +1654,9 @@ input{caret-color:#174999;}
    <div id="next" class="tool" :class="v.Next?'':'off'" @click="doIt('step',1)"><!--@right--></div><div class="flex"/>
   </div>
  </div>
- <div id="statusArea" class="statusArea" v-show="!v.Settings">
+ <div id="statusArea" class="statusArea" v-show="!v.Settings && v.Screen!='home'">
   <div class="pager">
    <label class="green" v-show="v.Screen=='gallery'&&!v.Settings&&!v.Busy">看图</label>
-   <label class="green" v-show="v.Screen=='home'&&!v.Settings&&!v.Busy">首页</label>
    <label class="green" v-show="peekExpanded&&!v.Settings&&!v.Busy">预览</label>
    <label class="small" v-show="peekExpanded&&!v.Settings&&!v.Busy" style="white-space:nowrap;text-overflow:ellipsis;" :width="windowWidth*0.45">{{v.Preview.Title}}</label>
    <label class="green" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&finder.Pane&&!v.Busy">搜索</label>
@@ -1657,13 +1664,15 @@ input{caret-color:#174999;}
    <label class="green" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy">{{v.Kind}}</label><div class="rule" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!!v.Kind"/>
    <label class="small" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy">{{v.Summary}}</label>
    <div id="clearSel" class="tool" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&v.Selected" @click="doIt('none')"><!--@close--></div>
+   <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!v.Busy&&!v.Failed"><!--SHELF_FILTERS--></div>
    <label class="note" :class="v.Failed?'error':''">{{v.Status=='就绪'||v.Status=='已保存'?'':v.Status}}</label>
    <label class="small" v-show="v.Busy">{{v.Progress}}%</label>
    <div id="cancel" class="tool" v-show="v.Busy" @click="doIt('cancel')"><!--@close--></div>
    <div id="reveal" class="tool" v-show="v.Result!=''&&!v.Settings&&!v.Busy" @click="doIt('reveal')"><!--@folder--></div>
    <div class="tool" v-show="v.Result!=''&&v.Draft&&!v.Settings&&!v.Busy" @click="doIt('inspect')"><!--@zip--></div>
-   <label v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed" class="detail">{{v.Description}}</label>
-   <div class="rule" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed&&!!v.Description&&!!v.Estimate"/><label class="green" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed&&!!v.Estimate">{{v.Estimate}}</label>
+   <label class="small" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!v.Busy&&!v.Failed&&windowWidth>=900">{{v.ShelfUsage}}</label>
+   <label v-show="!(v.ShelfTop&&v.ShelfBar=='status')&&v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed" class="detail">{{v.Description}}</label>
+   <div class="rule" v-show="!(v.ShelfTop&&v.ShelfBar=='status')&&v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed&&!!v.Description&&!!v.Estimate"/><label class="green" v-show="!(v.ShelfTop&&v.ShelfBar=='status')&&v.Screen=='list'&&!v.Settings&&!peekExpanded&&!finder.Pane&&!v.Busy&&!v.Failed&&!!v.Estimate">{{v.Estimate}}</label>
      <div class="tool" id="lookupPrev" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&finder.Pane&&!v.Busy&&finder.Pages>1" :enabled="finder.Page>1" @click="doIt('lookupPage',0)"><!--@left--></div>
      <label class="small" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&finder.Pane&&!v.Busy&&finder.Pages>1">{{finder.Page}} / {{finder.Pages}}</label>
      <div class="tool" id="lookupNext" v-show="v.Screen=='list'&&!v.Settings&&!peekExpanded&&finder.Pane&&!v.Busy&&finder.Pages>1" :enabled="finder.Page<finder.Pages" @click="doIt('lookupPage',1)"><!--@right--></div>

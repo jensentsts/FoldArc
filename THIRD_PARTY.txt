@@ -1,7 +1,7 @@
 FoldArc | Third-party software
 FoldArc is an independent project. Thanks to the Core UI contributors for
 the Windows desktop framework, and to the authors of the components below.
-Windows builds include Core UI. The other platforms use a local browser.
+Windows builds include Core UI. macOS and Linux use Qt 6 Widgets (https://www.qt.io/).
 The original licenses of third-party code remain in effect.
 
 Inno Setup | https://jrsoftware.org/

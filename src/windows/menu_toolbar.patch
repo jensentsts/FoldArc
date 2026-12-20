@@ -1,0 +1,110 @@
+--- a/src/ui/context_menu.cpp
++++ b/src/ui/context_menu.cpp
+@@ -1350,6 +1350,26 @@
+     return maxShortcut > 0 ? maxShortcut + 16.0f : 0.0f;
+ }
+
++// A contiguous prefix of actions shares the first row. Only visible commands
++// enter items_, so conditional actions never leave holes in the hit grid.
++static int ToolbarSize(const std::vector<MenuItem>& items) {
++    int count = 0;
++    for (const auto& item : items) {
++        bool action = false;
++        for (const auto& attr : item.attrs)
++            if (attr.first == "data-toolbar" && attr.second == "true") action = true;
++        if (!action || item.isSeparator || item.submenu) break;
++        ++count;
++    }
++    return count;
++}
++
++static constexpr float kActionHeight = 38.0f;
++static D2D1_RECT_F ActionRect(float x, float y, float width, int i, int count) {
++    const float slot = width / count;
++    return {x + i * slot, y, x + (i + 1) * slot, y + kActionHeight};
++}
++
+ float ContextMenu::MenuWidth() const {
+     /* BREAKING (build 75): 老的 text/shortcut 文字宽度估算改成: 用 customContent
+      * widget tree 的 SizeHint() 取 max. customContent 还没 DoLayout 过, SizeHint
+@@ -1390,12 +1410,14 @@
+      * 算整树最大 MenuWidth 后回写到每个 ContextMenu. */
+     if (minPropagatedWidth_ > w) w = minPropagatedWidth_;
+     if (minWidth_ > w) w = minWidth_;
+-    return std::max(w, kMinWidth);
++    return std::max({w, kMinWidth, ToolbarSize(items_) * kActionHeight + 2 * kPadding});
+ }
+
+ float ContextMenu::MenuHeight() const {
+-    float h = kPadding * 2;
+-    for (auto& item : items_) {
++    const int count = ToolbarSize(items_);
++    float h = kPadding * 2 + (count ? kActionHeight : 0);
++    for (int i = count; i < (int)items_.size(); ++i) {
++        const auto& item = items_[i];
+         h += item.isSeparator ? kSepHeight : kItemHeight;
+     }
+     return h;
+@@ -1414,8 +1436,18 @@
+     itemRects_.assign(items_.size(), D2D1_RECT_F{});
+
+     const float shortcutCol = ShortcutColumnWidth();
++    const int count = ToolbarSize(items_);
+     float iy = y_ + kPadding;
+-    for (int i = 0; i < (int)items_.size(); i++) {
++    for (int i = 0; i < count; ++i) {
++        const auto cell = ActionRect(x_ + kPadding, iy, layoutWidth_ - 2 * kPadding, i, count);
++        itemRects_[i] = cell;
++        if (auto& content = items_[i].customContent) {
++            content->rect = cell;
++            content->DoLayout();
++        }
++    }
++    if (count) iy += kActionHeight;
++    for (int i = count; i < (int)items_.size(); i++) {
+         auto& item = items_[i];
+         float rowH = item.isSeparator ? kSepHeight : kItemHeight;
+         D2D1_RECT_F row = {x_, iy, x_ + layoutWidth_, iy + rowH};
+@@ -1452,7 +1484,10 @@
+         return itemRects_[index];
+     }
+     float y = y_ + kPadding;
+-    for (int i = 0; i < index && i < (int)items_.size(); i++) {
++    const int count = ToolbarSize(items_);
++    if (index < count) return ActionRect(x_ + kPadding, y, MenuWidth() - 2 * kPadding, index, count);
++    if (count) y += kActionHeight;
++    for (int i = count; i < index && i < (int)items_.size(); i++) {
+         y += items_[i].isSeparator ? kSepHeight : kItemHeight;
+     }
+     float h = items_[index].isSeparator ? kSepHeight : kItemHeight;
+@@ -1461,18 +1496,9 @@
+
+ int ContextMenu::HitTest(float x, float y) const {
+     if (!Contains(x, y)) return -1;
+-    if (layoutValid_ && itemRects_.size() == items_.size()) {
+-        for (int i = 0; i < (int)itemRects_.size(); i++) {
+-            const auto& r = itemRects_[i];
+-            if (y >= r.top && y < r.bottom) return i;
+-        }
+-        return -1;
+-    }
+-    float iy = y_ + kPadding;
+-    for (int i = 0; i < (int)items_.size(); i++) {
+-        float h = items_[i].isSeparator ? kSepHeight : kItemHeight;
+-        if (y >= iy && y < iy + h) return i;
+-        iy += h;
++    for (int i = 0; i < (int)items_.size(); ++i) {
++        const auto r = ItemRect(i);
++        if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return i;
+     }
+     return -1;
+ }
+@@ -1560,6 +1586,8 @@
+         if (i == hoveredIndex_ && item.enabled) {
+             D2D1_RECT_F hlRect = {x_ + kPadding, row.top,
+                                    x_ + w - kPadding, row.bottom};
++            if (i < ToolbarSize(items_))
++                hlRect = {row.left + 2, row.top + 1, row.right - 2, row.bottom - 1};
+             D2D1_COLOR_F hlColor = (theme::CurrentMode() == theme::Mode::Dark)
+                 ? D2D1_COLOR_F{1.0f, 1.0f, 1.0f, 0.10f}
+                 : D2D1_COLOR_F{0.0f, 0.0f, 0.0f, 0.06f};

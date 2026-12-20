@@ -260,7 +260,6 @@ Ctrl+Z 撤销上一次回收|Ctrl+Z to undo deletion|Ctrl+Z で削除を元に�
 回收站|Recycle Bin|ごみ箱
 回收站属性|Recycle Bin properties|ごみ箱のプロパティ
 在新窗口中打开|Open in new window|新しいウィンドウで開く
-复制到文件夹…|Copy to folder…|フォルダーへコピー…
 复制文件夹|Copy folder|フォルダーをコピー
 将跳过回收站，无法撤销。|Skip the Recycle Bin. This cannot be undone.|ごみ箱を経由しません。元に戻せません。
 已创建  |Created  |作成しました
@@ -296,7 +295,6 @@ Ctrl+Z 撤销上一次回收|Ctrl+Z to undo deletion|Ctrl+Z で削除を元に�
 添加文件或文件夹…|Add files or folders…|ファイルかフォルダーを追加…
 清空回收站…|Empty Recycle Bin…|ごみ箱を空にする…
 移入回收站？|Move to Recycle Bin?|ごみ箱に移動しますか？
-移动到文件夹…|Move to folder…|フォルダーへ移動…
 移除记录…|Remove entry…|履歴から削除…
 粘贴到此文件夹|Paste into folder|ここに貼り付け
 系统菜单|System menu|システムメニュー
@@ -698,7 +696,10 @@ HTML 网页|HTML page|HTML ページ
 高压缩|Maximum|高圧縮
 仅存储|Store|無圧縮
 解压|Extract|展開
-完成后打开目录|Open folder after extraction|展開後にフォルダーを開く
+完成后的操作|After completion|完了後の動作
+压缩后打开压缩包所在目录|Show the archive in its folder after compression|圧縮後に保存先を開く
+解压后打开输出目录|Open the output folder after extraction|展開後に出力先を開く
+使用叠卷查看上述目录|Open these folders in FoldArc|これらのフォルダーを FoldArc で開く
 双击使用内置看图|Open images in FoldArc on double-click|ダブルクリックで内蔵ビューアを使用
 内置看图|Built-in viewer|内蔵ビューア
 连续看图|Image viewer|画像ビューア
@@ -948,6 +949,10 @@ HTML 网页|HTML page|HTML ページ
 包内位置|Path in archive|書庫内の場所
 无法显示系统菜单|Could not show the system menu|システムメニューを表示できません
 无法打开属性|Could not show properties|プロパティを表示できません
+在新标签页中打开|Open in new tab|新しいタブで開く
+新建标签页|New tab|新しいタブ
+复制标签页|Duplicate tab|タブを複製
+关闭标签页|Close tab|タブを閉じる
 复制路径|Copy path|パスをコピー
 已复制路径|Path copied|パスをコピーしました
 复制包内路径|Copy archive paths|パスをコピー

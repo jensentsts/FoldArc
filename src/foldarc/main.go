@@ -138,6 +138,15 @@ func main() {
 		action = args[1]
 		args = args[2:]
 	}
+	var selectItems bool
+	if action == "" && (runtime.GOOS == "windows" || len(args) > 0 && args[0] == "--select") {
+		var err error
+		args, selectItems, err = explorerArgs(args)
+		if err != nil {
+			showError(err)
+			return
+		}
+	}
 	for i, p := range args {
 		if s, err := filepath.Abs(p); err == nil {
 			args[i] = s
@@ -146,6 +155,8 @@ func main() {
 	a.history.launching = len(args) > 0
 	if action != "" {
 		a.shellAction(action, args)
+	} else if selectItems {
+		a.locatePaths(args)
 	} else if len(args) == 1 {
 		if fi, e := os.Stat(args[0]); e == nil && fi.IsDir() {
 			a.explore(args[0], "", "start")

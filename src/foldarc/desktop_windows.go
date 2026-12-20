@@ -882,7 +882,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		}
 		if len(drops) > 0 && inSettings && a.v.Settings == 6 {
 			a.installPluginFile(drops)
-			mouse.dropTree, mouse.dropShelf, mouse.dropPeer = false, 0, false
+			mouse.dropTree, mouse.dropShelf, mouse.dropPeer, mouse.dropTab = false, 0, false, false
 			drops = nil
 		}
 		if len(drops) > 0 {
@@ -890,7 +890,11 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			if mouse.dropShelf == 0 && !a.v.Draft && !a.v.Busy && !a.v.Local {
 				set("q", "")
 			}
-			if mouse.dropShelf != 0 {
+			if mouse.dropTab {
+				if len(drops) == 1 {
+					a.openFolderTab(drops[0])
+				}
+			} else if mouse.dropShelf != 0 {
 				a.receiveShelf(mouse.dropShelf, drops)
 			} else if mouse.dropPeer {
 				a.dropIntoPeer(drops, mouse.dropFolder, dropCtrl, dropShift)
@@ -901,7 +905,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			} else {
 				a.dropWithKeys(drops, dropCtrl, dropShift)
 			}
-			mouse.dropTree, mouse.dropShelf, mouse.dropPeer = false, 0, false
+			mouse.dropTree, mouse.dropShelf, mouse.dropPeer, mouse.dropTab = false, 0, false, false
 			drops = nil
 		}
 		queue := commands
@@ -979,7 +983,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 					"drag", "enter", "select", "all", "none", "invert", "batch", "marquee",
 					"properties", "newFolder", "addStation", "pack", "deleteLocal", "deleteForever",
 					"packSelection", "sendStation", "joinDraft", "packNow", "packEach",
-					"pasteInto", "toFolder", "moveFolder", "viewMenu", "newMenu", "undoBin":
+					"pasteInto", "folderTab", "tabDuplicate", "tabClose", "tabNew", "tabCopyPath", "viewMenu", "newMenu", "undoBin":
 					continue
 				}
 			}
@@ -1100,7 +1104,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 					mouse.treeFocused = false
 				}
 				mouse.toggleViewPicker(area, command{Op: op, Text: "header", Index: mouse.menuLeft, End: mouse.menuTop}, dark)
-			case "deleteLocal", "deleteForever", "undoBin", "binOpen", "binProperties", "binEmpty", "deletePrefs", "toFolder", "moveFolder", "pasteInto", "copyBranch", "windowTarget", "linkLocation", "packNow", "packEach", "archiveSmart", "archiveQuick", "archiveTest", "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
+			case "deleteLocal", "deleteForever", "undoBin", "binOpen", "binProperties", "binEmpty", "deletePrefs", "folderTab", "tabDuplicate", "tabClose", "tabNew", "tabCopyPath", "pasteInto", "copyBranch", "windowTarget", "linkLocation", "packNow", "packEach", "archiveSmart", "archiveQuick", "archiveTest", "sortName", "sortType", "sortSize", "sortDate", "sortAsc", "sortDesc":
 				if mouse.enabled() || inSettings && (c.Op == "binOpen" || c.Op == "binProperties") {
 					mouse.fileCommand(c.Op)
 				}

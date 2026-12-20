@@ -1,5 +1,6 @@
 {
   "api": 1, "id": "station", "name": "文件中转站", "version": "1.0",
   "source": "manual", "icon": "station", "quotaMiB": 512, "days": 7,
+  "filterBar": "status",
   "capabilities": ["files.import", "paste.user", "store.temporary"]
 }

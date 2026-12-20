@@ -325,6 +325,7 @@ func (a *app) treeRows() {
 	v.FolderID = 0
 	v.Shelf = 0
 	v.ShelfTop = false
+	v.ShelfBar = ""
 	if v.Vacant {
 		v.CanUp, v.ArchiveRoot = false, false
 		v.Address = ""

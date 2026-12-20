@@ -149,7 +149,7 @@ func (c locationCapabilities) allows(op string) bool {
 	switch op {
 	case "newMenu", "contextNew", "newFolder", "newFile", "newEmptyZip", "paste":
 		return c.Create
-	case "pinFolder", "toFolder", "moveFolder", "packNow", "packEach", "trashLocal", "cutFiles", "copyFiles", "rename", "deleteLocal", "deleteForever", "joinDraft", "sendStation", "packSelection":
+	case "pinFolder", "packNow", "packEach", "trashLocal", "cutFiles", "copyFiles", "rename", "deleteLocal", "deleteForever", "joinDraft", "sendStation", "packSelection":
 		return c.Files
 	case "viewMenu", "contextView":
 		return c.Layout

@@ -104,3 +104,17 @@ func TestPortableFileManagerBus(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRevealGroup(t *testing.T) {
+	paths := []string{"/tmp/first file", "/tmp/second"}
+	var calls [][]string
+	run := func(name string, args ...string) error {
+		calls = append(calls, append([]string{name}, args...))
+		return nil
+	}
+	must(t, revealGroup("darwin", paths, run))
+	must(t, revealGroup("linux", paths, run))
+	if len(calls) != 2 || !reflect.DeepEqual(calls[0], []string{"/usr/bin/open", "-R", paths[0], paths[1]}) || calls[1][len(calls[1])-2] != "['file:///tmp/first%20file', 'file:///tmp/second']" {
+		t.Fatal(calls)
+	}
+}

@@ -50,7 +50,7 @@ func TestTargetMenus(t *testing.T) {
 		check(kind, []string{"properties", "copyFiles", "deleteLocal", "moreShell"}, []string{"shelfDelete", "delete", "binEmpty"})
 	}
 	check("diskLinkMenu", []string{"linkLocation"}, []string{"archiveSmart", "pasteInto"})
-	check("diskFolderMenu", []string{"pasteInto", "windowTarget"}, []string{"linkLocation"})
+	check("diskFolderMenu", []string{"pasteInto", "folderTab", "windowTarget"}, []string{"linkLocation"})
 	check("diskArchiveMenu", []string{"archiveSmart", "archiveTest", "archiveQuick"}, nil)
 	check("localPackageMenu", []string{"openAsArchive"}, []string{"archiveSmart"})
 	a.selectEntries(command{Op: "batch", IDs: []int{2, 0}})
@@ -58,7 +58,7 @@ func TestTargetMenus(t *testing.T) {
 	if kind != "mixedFilesMenu" || len(a.deleteTargets()) != 2 {
 		t.Fatal(kind, a.selection)
 	}
-	check(kind, []string{"deleteLocal", "packEach", "toFolder", "moveFolder"}, []string{"rename", "enter", "pasteInto"})
+	check(kind, []string{"deleteLocal", "packEach"}, []string{"toFolder", "moveFolder", "folderTab", "rename", "enter", "pasteInto"})
 	kind = m.desktopMenu(a.menuFor(-1))
 	if kind != "localEmptyMenu" || len(a.selection) != 0 || len(a.deleteTargets()) != 0 {
 		t.Fatal(kind, a.selection)
@@ -67,6 +67,7 @@ func TestTargetMenus(t *testing.T) {
 	for _, name := range []string{"rootBackgroundMenu", "driveMenu", "parentMenu", "binMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "sourcesMenu", "sourceEmptyMenu", "memberMenu", "filesMenu", "batchMenu", "emptyMenu"} {
 		check(name, nil, []string{"deleteLocal", "deleteForever", "moveFolder"})
 	}
+	check("tabMenu", []string{"tabNew", "tabDuplicate", "tabCopyPath", "tabClose"}, nil)
 	check("binMenu", []string{"binProperties", "binOpen", "undoBin", "deletePrefs"}, nil)
 	check("filesMenu", []string{"delete", "toggleLock", "properties"}, nil)
 }

@@ -128,6 +128,9 @@ func (a *app) fileManager(op string) {
 				inputs = append(inputs, filepath.Join(b.file, b.items[id].name))
 			}
 		}
+		if op == "packSelection" {
+			inputs = a.compressionInputs(inputs)
+		}
 		a.useInputs(op, inputs)
 	}
 }
@@ -339,7 +342,9 @@ func (a *app) localRows() {
 		if p := b.shelf; p != nil {
 			v.ShelfTop = true
 			v.CanUp = a.query != ""
-			v.Title = a.cfg.provider(v.Shelf).Name
+			provider := a.cfg.provider(v.Shelf)
+			v.Title = provider.Name
+			v.ShelfBar = provider.FilterBar.Placement()
 			v.Kind = v.Title
 			v.ShelfUsage = p.usage
 			v.ShelfDays = p.days

@@ -1,19 +1,30 @@
 """Build local release archives from the project root. No signing or publishing."""
 import json, os, plistlib, subprocess, sys, tarfile, zipfile
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VER='1.7.0'
+VER='1.7.1'
 OUT=ROOT.parent/'releases'
 BUILD=ROOT.parent/'build-foldarc'
-TARGETS=['windows-amd64','linux-amd64','linux-arm64','darwin-amd64','darwin-arm64']
+def native_target():
+    if sys.platform == "win32":
+        return "windows-amd64"
+    if sys.platform not in ("linux", "darwin"):
+        raise RuntimeError("Unsupported release platform")
+    machine = os.uname().machine
+    arch = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "amd64"}[machine]
+    return sys.platform + "-" + arch
+
+
 BASE='FoldArc-'+VER
 def build(platform):
     system,arch=platform.split('-')
     dest=BUILD/platform
-    dest.mkdir(exist_ok=True)
+    dest.mkdir(parents=True,exist_ok=True)
+    if system != 'windows':
+        subprocess.run(['cmake','-S','src/native','-B',dest,'-DCMAKE_BUILD_TYPE=Release'],check=True)
+        subprocess.run(['cmake','--build',dest,'--parallel','2'],check=True)
     filename='FoldArc.exe' if system=='windows' else 'foldarc'
     params='-s -w'+(' -H=windowsgui' if system=='windows' else '')
     env=dict(os.environ,GOOS=system,GOARCH=arch,CGO_ENABLED='0',GOMAXPROCS='5')
@@ -30,7 +41,7 @@ def license_text():
         "FoldArc | Third-party software\n"
         "FoldArc is an independent project. Thanks to the Core UI contributors for\n"
         "the Windows desktop framework, and to the authors of the components below.\n"
-        "Windows builds include Core UI. The other platforms use a local browser.\n"
+        "Windows builds include Core UI. macOS and Linux use Qt 6 Widgets (https://www.qt.io/).\n"
         "The original licenses of third-party code remain in effect.\n"
     ]
 
@@ -121,6 +132,7 @@ MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;applica
 """
     files = [
         ('usr/bin/foldarc', binary.read_bytes(), 0o755),
+        ('usr/bin/foldarc-desktop', binary.with_name('foldarc-desktop').read_bytes(), 0o755),
         ('usr/share/applications/foldarc.desktop', desktop.encode(), 0o644),
         ('usr/share/pixmaps/foldarc.png', (ROOT/'src/ui/assets/foldarc.png').read_bytes(), 0o644),
         ('usr/share/icons/hicolor/scalable/apps/foldarc.svg', (ROOT/'src/ui/assets/mark.svg').read_bytes(), 0o644),
@@ -136,9 +148,10 @@ Architecture: {arch}
 Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
 Homepage: https://github.com/jensentsts/FoldArc
 Installed-Size: {sum((len(data)+1023)//1024 for _,data,_ in files)}
-Recommends: xdg-utils, zenity | kdialog, wl-clipboard | xclip
+Depends: libc6 (>= 2.39), libqt6widgets6t64 | libqt6widgets6, qt6-qpa-plugins
+Recommends: fonts-noto-cjk, qt6-wayland, xdg-utils, zenity | kdialog, wl-clipboard | xclip
 Description: Local archive manager and image viewer
- Browse, edit, create and extract archives. Includes a local browser UI.
+ Browse, edit, create and extract archives. Includes a native Qt desktop.
 """
     def payload(entries):
         buf=io.BytesIO()
@@ -166,9 +179,9 @@ def package(platform,notices):
     if platform.startswith('linux'):
         debian(OUT/(tag+'.deb'),platform.split('-')[1],d/'foldarc',notices)
         with tarfile.open(OUT/(tag+'.tar.gz'),'w:gz',compresslevel=9) as tar:
-            for f in [d/'foldarc',ROOT/'README.md',ROOT/'CHANGELOG.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'src/ui/assets/foldarc.png',ROOT/'src/ui/assets/mark.svg']:
+            for f in [d/'foldarc',d/'foldarc-desktop',ROOT/'README.md',ROOT/'CHANGELOG.md',ROOT/'LICENSE',d/'THIRD_PARTY.txt',ROOT/'src/ui/assets/foldarc.png',ROOT/'src/ui/assets/mark.svg']:
                 info=tar.gettarinfo(str(f),arcname='FoldArc/'+f.name)
-                info.mode=0o755 if f.name=='foldarc' else 0o644
+                info.mode=0o755 if f.name in ('foldarc','foldarc-desktop') else 0o644
                 info.uid=info.gid=0
                 info.uname=info.gname=''
                 with f.open('rb') as s: tar.addfile(info,s)
@@ -186,11 +199,12 @@ def package(platform,notices):
             plist=dict(CFBundleDisplayName='叠卷',CFBundleExecutable='foldarc',CFBundleName='FoldArc',
                        CFBundleIdentifier='local.foldarc.desktop',CFBundleShortVersionString=VER,
                        CFBundleVersion=VER,CFBundlePackageType='APPL',CFBundleIconFile='foldarc.icns',
-                       LSUIElement=True,NSHighResolutionCapable=True,
+                       LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,
                        CFBundleDocumentTypes=[dict(CFBundleTypeName="Archive",CFBundleTypeRole="Viewer",
                             LSHandlerRank="Alternate",CFBundleTypeExtensions="zip zipx 7z rar tar gz tgz gzip bz2 bzip2 tbz tbz2 xz txz lzma tlz zst zstd tzst lz4 tlz4 br tbr zlib sz cpio cbz cbr cb7 cbt".split())])
             zipfile_with_mode(z,app+'Info.plist',plistlib.dumps(plist))
             zipfile_with_mode(z,app+'MacOS/foldarc',(d/'foldarc').read_bytes(),0o755)
+            zipfile_with_mode(z,app+'MacOS/foldarc-desktop',(d/'foldarc-desktop').read_bytes(),0o755)
             zipfile_with_mode(z,app+'Resources/foldarc.icns',(ROOT/'src/ui/assets/foldarc.icns').read_bytes())
             prefix=''
         z.write(ROOT/'LICENSE',prefix+'LICENSE')
@@ -206,7 +220,7 @@ def source():
         "src/platform/*.json", "src/platform/*.md", "src/platform/android/*.java", "src/platform/apple/*.swift", "src/platform/harmony/*.ets", "docs/examples/*.json", "docs/examples/*.faplug", "docs/examples/hex-preview/*.wat", "docs/examples/hex-preview/*.json", "docs/*.svg", "go.mod", "go.sum", "src/foldarc/*.syso", "src/ui/*.uix", "src/ui/*.json", "src/ui/*.html", "build.ps1",
         "src/phonetic/han.bin", "src/phonetic/NOTICE.txt", "src/phonetic/generate.py", "src/phonetic/queries.json",
         "src/windows/*.cmake", "src/windows/*.cpp", "src/windows/*.h", "src/windows/*.patch", "src/macos/*.m", "CONTRIBUTING.md", "SECURITY.md",
-        "src/windows/shell/*", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/**/*.go", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
+        "src/native/*", "src/macos/*", "src/windows/shell/*", "tools/*.sh", "tools/*.iss", "tools/*.isl", "tools/INNO-LICENSE.txt", "tools/*.py", "tools/**/*.go", "tools/*.yml", "src/ui/assets/*.png", "src/ui/assets/*.ico", "src/ui/assets/*.icns",
         "src/ui/assets/*.json", "src/ui/assets/*.svg", "docs/*.md", "docs/*.png", ".github/workflows/*.yml",
     )
     files = {f for pattern in patterns for f in ROOT.glob(pattern) if f.is_file() and not f.is_symlink()}
@@ -221,11 +235,10 @@ if __name__ == "__main__":
         write_notices()
         sys.exit(0)
     if "--package-only" not in sys.argv:
-        with ThreadPoolExecutor(2) as pool:
-            list(pool.map(build, TARGETS))
+        build(native_target())
     if "--build-only" not in sys.argv:
         OUT.mkdir(exist_ok=True)
-        notices = write_notices()
-        for target in TARGETS:
-            package(target, notices)
+        # Only the Windows build has the private Core UI and QuickJS sources.
+        notices = write_notices() if sys.platform == 'win32' else (ROOT/'THIRD_PARTY.txt').read_bytes()
+        package(native_target(), notices)
         source()

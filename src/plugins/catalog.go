@@ -17,16 +17,27 @@ import (
 //go:embed clipboard.json station.json
 var bundle embed.FS
 
+// FilterBar chooses a host-owned surface. Manifests cannot supply script or commands.
+type FilterBar string
+
+func (f FilterBar) Placement() string {
+	if f == "" {
+		return "status"
+	}
+	return string(f)
+}
+
 type Manifest struct {
-	API          int      `json:"api"`
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	Source       string   `json:"source"`
-	Icon         string   `json:"icon"`
-	QuotaMiB     int      `json:"quotaMiB"`
-	Days         int      `json:"days"`
-	Capabilities []string `json:"capabilities"`
+	FilterBar    FilterBar `json:"filterBar,omitempty"`
+	API          int       `json:"api"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Version      string    `json:"version"`
+	Source       string    `json:"source"`
+	Icon         string    `json:"icon"`
+	QuotaMiB     int       `json:"quotaMiB"`
+	Days         int       `json:"days"`
+	Capabilities []string  `json:"capabilities"`
 }
 
 var validID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -38,9 +49,14 @@ func Parse(data []byte) (Manifest, error) {
 	if len(data) > 8192 {
 		return m, errors.New("manifest exceeds 8192 bytes")
 	}
-	fields := map[string]any{"api": &m.API, "id": &m.ID, "name": &m.Name, "version": &m.Version, "source": &m.Source, "icon": &m.Icon, "quotaMiB": &m.QuotaMiB, "days": &m.Days, "capabilities": &m.Capabilities}
-	if err := decodeFields(data, fields); err != nil {
+	fields := map[string]any{"filterBar": &m.FilterBar, "api": &m.API, "id": &m.ID, "name": &m.Name, "version": &m.Version, "source": &m.Source, "icon": &m.Icon, "quotaMiB": &m.QuotaMiB, "days": &m.Days, "capabilities": &m.Capabilities}
+	if err := decodeFields(data, fields, "filterBar"); err != nil {
 		return Manifest{}, err
+	}
+	switch m.FilterBar.Placement() {
+	case "toolbar", "status", "none":
+	default:
+		return Manifest{}, errors.New("invalid filterBar")
 	}
 	if m.API != 1 || !validID.MatchString(m.ID) {
 		return Manifest{}, errors.New("expected api 1 and lowercase plugin id")
