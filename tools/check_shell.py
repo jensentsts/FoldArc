@@ -86,12 +86,18 @@ with tempfile.TemporaryDirectory() as temp:
         return (y + bottom) / 2
     assert abs(center("secret") - center("save")) < 3
     assert abs(center("secretEye") - center("secret")) < 3
-    for key in ("volume", "treeSwitch", "previewSwitch", "viewMode", "add", "removeSources", "pasteSource"):
+    for key in ("volume", "viewMode", "add", "removeSources", "pasteSource"):
         assert abs(center(key) - center("save")) < 3, key
-    for key in ("destination", "chooseOutput", "up", "backDir"):
+    # Sidebar switches frame the navigation row. The search action sits
+    # inside its field, while the preview switch sits outside the field.
+    navigation = ("treeSwitch", "backDir", "forwardDir", "up", "jumpLocation",
+                  "destination", "chooseOutput", "query", "togglePattern", "find", "previewSwitch")
+    for key in navigation:
         assert abs(center(key) - center("query")) < 3, key
     assert not {"location", "browseSources", "adddir", "copyAddress", "delete"} & widgets.keys()
-    for left, right in (("volume", "passwordRow"), ("destination", "chooseOutput"), ("chooseOutput", "query")):
+    assert widgets["save"]["rect"][3] <= widgets["query"]["rect"][1]
+    assert widgets["volume"]["rect"][2] <= widgets["passwordRow"]["rect"][0]
+    for left, right in zip(navigation, navigation[1:]):
         assert widgets[left]["rect"][2] <= widgets[right]["rect"][0], (left, right)
     encrypted = root / "shell-create-encrypted.json"
     custom = dict(visible_widgets(json.loads(encrypted.read_text(encoding="utf-8"))))
@@ -99,10 +105,13 @@ with tempfile.TemporaryDirectory() as temp:
         assert widgets[key]["rect"] == custom[key]["rect"], key
     assert widgets["createLevel"]["rect"] == custom["cipherLevel"]["rect"]
     assert "zipStyle" not in custom
-    for key in ("destination", "chooseOutput", "treeSwitch", "previewSwitch", "volume", "viewMode"):
+    for key in (*navigation, "searchBox", "searchGroup", "volume", "viewMode"):
         assert widgets[key]["rect"] == custom[key]["rect"], key
-    assert widgets["treeSwitch"]["rect"][0] == widgets["backDir"]["rect"][0]
-    assert abs(widgets["previewSwitch"]["rect"][2] - widgets["find"]["rect"][2]) <= 2
+    assert widgets["treeSwitch"]["rect"][0] == widgets["add"]["rect"][0]
+    assert widgets["previewSwitch"]["rect"][2] == widgets["save"]["rect"][2]
+    assert abs(widgets["find"]["rect"][2] - widgets["searchBox"]["rect"][2]) <= 2
+    assert widgets["searchBox"]["rect"][2] <= widgets["previewSwitch"]["rect"][0]
+    assert widgets["previewSwitch"]["rect"][2] == widgets["searchGroup"]["rect"][2]
     if "inspector" in custom:
         assert abs(custom["query"]["rect"][0] - custom["inspector"]["rect"][0]) <= 1
     print("Explorer ZIP, 7z, separate ZIPs, collisions, progress and staging passed")
