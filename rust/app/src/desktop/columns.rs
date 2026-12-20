@@ -16,6 +16,11 @@ const DIVIDER: f32 = HEADER_LEFT + 26.; // first heading includes the icon
 pub(super) struct Columns {
     drag: Option<Drag>,
 }
+impl Columns {
+    pub(super) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+}
 #[derive(Clone, Copy)]
 struct Drag {
     from: usize,
@@ -160,13 +165,16 @@ impl Table {
 }
 impl Window {
     pub(super) fn table(&self) -> Table {
+        self.table_for(self.column_area())
+    }
+    pub(super) fn table_for(&self, area: i32) -> Table {
         Table::new(
             &self.cfg,
             self.is("local"),
             self.is("saved"),
             self.mode,
             self.get("sort"),
-            self.column_area() - 86,
+            area - 86,
             self.columns.drag,
         )
     }

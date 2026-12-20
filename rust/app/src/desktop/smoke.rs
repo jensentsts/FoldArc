@@ -1053,8 +1053,23 @@ impl Window {
         })?;
         self.wait_ready()?;
         self.shot(out, "system-bottom")?;
+        let y = self.bounds(c"splitTop").t;
+        let top = self.bounds(c"paneArea").t;
+        self.drag_grip("splitY", (y - top).round() as i32 + 55)?;
+        self.ui.paint();
+        let split_y = self.bounds(c"splitTop").t;
+        if (split_y - y - 55.).abs() > 2. {
+            return Err(format!("上下分栏尺寸未生效 {y}/{split_y}").into());
+        }
+        self.shot(out, "resized-y")?;
+        let ratio = self.pointer.split_ratio.take().ok_or("缺少分栏比例")?;
+        self.commit_split(ratio)?;
+        self.wait_ready()?;
         self.click(c"peerRowTop0", false)?;
         self.shot(out, "folder-top")?;
+        if (self.bounds(c"splitBottom").t - split_y).abs() > 2. {
+            return Err("焦点切换改变了上下分栏比例".into());
+        }
         if self.is("locationGrid")
             || self.view["panes"]["Active"] != original
             || self.view["panes"]["PeerView"]["locationGrid"] != true
@@ -1118,6 +1133,35 @@ impl Window {
         self.shot(out, "split")?;
         if !self.split_visible() || self.view["panes"]["PeerLeft"] != false {
             return Err("未能打开右窗格".into());
+        }
+        let x = self.bounds(c"splitRight").l;
+        let left = self.bounds(c"paneArea").l;
+        self.drag_grip("splitX", (x - left).round() as i32 - 48)?;
+        self.ui.paint();
+        if (self.bounds(c"splitRight").l - x + 48.).abs() > 2. {
+            return Err("左右分栏尺寸未生效".into());
+        }
+        self.shot(out, "resized-x")?;
+        let ratio = self.pointer.split_ratio.take().ok_or("缺少分栏比例")?;
+        self.commit_split(ratio)?;
+        self.wait_ready()?;
+        let divider = self.bounds(c"splitRight");
+        let scale = self.pointer_scale();
+        let x_px = ((divider.l - 3.) * scale).round() as isize;
+        let y_px = ((divider.t + 60.) * scale).round() as isize;
+        let dbl = MSG {
+            hwnd: self.ui.hwnd,
+            message: WM_LBUTTONDBLCLK,
+            lParam: (x_px & 0xffff) | ((y_px & 0xffff) << 16),
+            ..Default::default()
+        };
+        if !self.interaction(&dbl)? {
+            return Err("双击未命中分隔线".into());
+        }
+        self.wait_ready()?;
+        self.ui.paint();
+        if (self.bounds(c"splitRight").l - x).abs() > 2. {
+            return Err("分栏复位失败".into());
         }
         self.verify_tab_drag(out)?;
         self.verify_peer_drop(place)?;

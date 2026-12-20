@@ -1,6 +1,6 @@
-# 叠卷 · FoldArc Rust 1.6.3
+# 叠卷 · FoldArc Rust 1.7.0
 
-**Windows x64**　[下载安装包](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3-rust/FoldArc-Rust-1.6.3-windows-x64-setup.exe)　·　[下载便携版](https://github.com/jensentsts/FoldArc/releases/download/v1.6.3-rust/FoldArc-Rust-1.6.3-windows-x64.zip)　·　[Go 版及其他平台](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.3)
+**Windows x64**　[下载安装包](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64-setup.exe)　·　[下载便携版](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64.zip)　·　[Go 版及其他平台](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0)
 
 从 [v1.6.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.2) 开始迁移。应用入口、界面控制、文件操作和命令行由 Rust 实现，沿用 Core UI 和原有 UIX 资源。构建和运行均无需 Go。
 
@@ -18,7 +18,7 @@
 | 看内容 | 浏览包内目录和嵌套包，预览文本、图片、Office 文档和工作表、部分 DXF、Gerber 和 KiCad 图元。 |
 | 扩展 | [开发指南](docs/plugins.zh-CN.md) 提供手动收集和 WebAssembly 预览两种接口，还有可以直接安装的示例。 |
 
-### Windows 文件搜索（开发版）
+### Windows 文件搜索
 
 在文件列表按 `Ctrl+F`。普通文件夹默认连同子目录一起搜索，输入后稍停即可看到结果，也可切到「当前文件夹」。在「此电脑」输入时先筛选驱动器，按 `Enter` 或点击放大镜才会搜索本机固定磁盘。搜索框中按 `Esc` 清空并返回原列表。
 
@@ -149,10 +149,11 @@
 - 内置文档预览最多读取 32 MiB，工作簿按非空区域分页，最多读取 10 万个单元格、4,096 个区域或 4 MiB 单元格文字。查找只覆盖已提取的内容。Word 只读取正文和第一个本地嵌入工作簿（最多 8 MiB）。宏和公式不会执行。旧格式、复杂样式、图表和工程图可能只能显示部分内容。第三方预览插件仍只能读文件开头的 256 KiB。
 - 可在插件设置中授权本机已有的 LibreOffice 或 KiCad 转换支持的文件。外部程序会读取临时副本，以当前用户权限运行。
 
-## 1.7.0 开发版的桌面交互
+## 1.7.0 的桌面交互
 
 - 在 Windows 上把目录标签拖出窗口，看到目录缩略图时松开，新窗口会落在鼠标所在的屏幕上。移入另一个叠卷窗口时，缩略图收起，松开即可合并。接收方确认打开后才移除原标签。按 Esc 取消拖动。
 - 拖到文件区边缘可上下或左右分栏。分组只用浅底和细线连接，选中标签有底部强调线。点任意窗格会同步切换标签、路径和预览。
+- 拖动两栏之间的分隔线，调整左右宽度或上下高度。每组标签在本次分栏期间保留各自的比例，双击分隔线恢复均分。
 - 在 macOS 或 Linux 的本地浏览器界面中选中单个本地项目，可从工具栏或右键菜单定位。macOS 使用访达，Linux 优先请求文件管理器选中目标，不支持时打开所在目录。浏览器的安全边界限制了跨窗口标签接管。
 - Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，其他页面保留状态栏。
 

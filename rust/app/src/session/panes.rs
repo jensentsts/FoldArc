@@ -95,6 +95,7 @@ impl Deck {
             first,
             second,
             stacked: matches!(side, "top" | "bottom"),
+            ratio: 500,
         });
         // The tab strip and keyboard cycling use the same stable order.
         let start = self
@@ -112,6 +113,8 @@ struct Pair {
     first: usize,
     second: usize,
     stacked: bool,
+    // Share of the left/top tab in thousandths. Focus never changes the axis.
+    ratio: i32,
 }
 
 fn title(p: &Place, full: bool) -> String {
@@ -272,6 +275,20 @@ impl Session {
                 };
                 self.panes.bind(target, other, &cmd.value);
             }
+            "paneResize" => {
+                if cmd.id != 0
+                    && peer == Some(target)
+                    && let Ok(ratio) = cmd.value.parse::<i32>()
+                    && (1..1000).contains(&ratio)
+                    && let Some(pair) = self
+                        .panes
+                        .groups
+                        .iter_mut()
+                        .find(|p| p.first == active || p.second == active)
+                {
+                    pair.ratio = ratio;
+                }
+            }
             "paneMove" => {
                 if cmd.id != 0
                     && let Ok(gap) = cmd.value.parse()
@@ -411,6 +428,7 @@ impl Session {
         };
         json!({"Open":open,"PeerID":d.partner().map_or(0,|id|id+1),"PeerSide":side,"Items":items,"Active":d.active+1,"Split":peer.is_some(),"PeerLeft":d.pair(d.active).is_some_and(|p| p.second==d.active),
                "Stacked":d.pair(d.active).is_some_and(|p|p.stacked),
+               "Ratio":d.pair(d.active).map_or(500,|p|p.ratio),
                "PeerPath":peer.and_then(|b|match &b.place {Place::Folder(p)=>p.to_str(),_=>None}),
                "PeerTitle":peer.map_or_else(String::new,|b|title(&b.place,true)),
                "PeerView":contents,"PeerRows":rows,"PeerPage":page+1,"PeerPages":pages})
@@ -624,6 +642,19 @@ mod tests {
         assert_eq!(m["PeerSide"], "Right");
         assert_eq!(m["Items"][0]["Part"], 0);
         assert_eq!(m["Items"][2]["Peer"], true);
+        assert_eq!(m["Ratio"], 500);
+        let resize = |v: &str| Command {
+            id: 3,
+            value: v.to_owned(),
+            ..Command::new("paneResize")
+        };
+        s.apply(resize("357"), &c)?;
+        run(&mut s, "paneActivate", 0)?;
+        s.apply(resize("800"), &c)?;
+        assert_eq!(s.pane_model(&[])["Ratio"], 357);
+        run(&mut s, "paneActivate", 0)?;
+        s.apply(resize("1000"), &c)?;
+        assert_eq!(s.pane_model(&[])["Ratio"], 357);
         run(&mut s, "paneSelect", 1)?;
         assert_eq!(s.pane_model(&[])["Split"], false);
         run(&mut s, "paneSplit", 0)?;

@@ -403,6 +403,7 @@ impl Window {
                 | "paneSplit"
                 | "paneDock"
                 | "paneMove"
+                | "paneResize"
                 | "panePick"
                 | "panePrev"
                 | "paneNext"
@@ -933,7 +934,11 @@ impl Window {
         ) {
             self.mount_glide_click(msg)?;
         }
-        if self.column_event(msg)? || self.root_event(msg)? || self.marquee_key(msg)? {
+        if self.divider_event(msg)?
+            || self.column_event(msg)?
+            || self.root_event(msg)?
+            || self.marquee_key(msg)?
+        {
             return Ok(true);
         }
         self.route_navigation(msg)
@@ -1046,13 +1051,11 @@ impl Window {
             self.height = height;
             self.ui.set(c"windowHeight", &height)?;
         }
-        if width != self.width {
+        if resized {
             self.width = width;
             self.layout()?;
             self.ui.paint();
             self.size_trail()?;
-        }
-        if resized {
             self.fit_after_layout();
         }
         Ok(())

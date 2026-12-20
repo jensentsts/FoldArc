@@ -1,4 +1,4 @@
-  <div class="grid" id="peerSIDE" v-show="panes.Open&&panes.Split&&SHOW_SIDE&&!finder.Pane&&!peekExpanded" @click="doIt('paneActivate',0,'',panes.PeerID)">
+  <div class="grid parked" id="peerSIDE" :SPLIT_AXIS="peerSpan" v-show="panes.Open&&panes.Split&&SHOW_SIDE&&!finder.Pane&&!peekExpanded" @click="doIt('paneActivate',0,'',panes.PeerID)">
    <!--BROWSER-->
    <div class="peerPages" v-show="SHOW_SIDE&&panes.PeerPages>1">
     <div class="tool" :enabled="panes.PeerPage>1" @click="doIt('panePrev',0,'',panes.PeerID)"><!--@left--></div>

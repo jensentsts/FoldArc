@@ -19,9 +19,9 @@
           "フォルダー"
         ],
         "body": [
-          "按 Ctrl+T 打开新标签，Ctrl+Tab 切换，Ctrl+W 关闭。点地址栏旁的分栏按钮，新建同目录标签并排查看，再点解除分栏并保留两个标签。拖动标签可选上下左右，按 F6 切换窗格。在 Windows 上，拖出标签可以独立开窗，也可以拖入已有窗口。",
-          "Ctrl+T opens a new tab, Ctrl+Tab switches tabs and Ctrl+W closes a tab. Split opens a second tab in the same folder. Use it again to ungroup both tabs. Drag a tab to any edge to pair it with the current one. Press F6 to switch panes. On Windows, drag a tab out to create a window or drop it into another window.",
-          "Ctrl+T でタブを追加、Ctrl+Tab で切り替え、Ctrl+W で閉じます。分割ボタンで同じフォルダーのタブを追加し、もう一度押すと両方のタブを残して分割を解除します。タブを上下左右にドラッグして配置し、F6 でペインを切り替えます。Windows ではタブを外にドラッグして新しいウィンドウを開いたり、別のウィンドウに移したりできます。"
+          "按 Ctrl+T 打开新标签，Ctrl+Tab 切换，Ctrl+W 关闭。点地址栏旁的分栏按钮，新建同目录标签并排查看，再点解除分栏并保留两个标签。拖动标签可选上下左右，按 F6 切换窗格。拖动分隔线调整大小，双击恢复均分。在 Windows 上，拖出标签可以独立开窗，也可以拖入已有窗口。",
+          "Ctrl+T opens a new tab, Ctrl+Tab switches tabs and Ctrl+W closes a tab. Split opens a second tab in the same folder. Use it again to ungroup both tabs. Drag a tab to any edge to pair it with the current one. Press F6 to switch panes. Drag the divider to resize, or double-click to reset. On Windows, drag a tab out to create a window or drop it into another window.",
+          "Ctrl+T でタブを追加、Ctrl+Tab で切り替え、Ctrl+W で閉じます。分割ボタンで同じフォルダーのタブを追加し、もう一度押すと両方のタブを残して分割を解除します。タブを上下左右にドラッグして配置し、F6 でペインを切り替えます。境界をドラッグしてサイズを変更し、ダブルクリックで均等に戻せます。Windows ではタブを外にドラッグして新しいウィンドウを開いたり、別のウィンドウに移したりできます。"
         ]
       },
       {

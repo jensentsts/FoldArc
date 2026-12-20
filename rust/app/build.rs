@@ -58,7 +58,16 @@ fn main() {
     for side in ["Top", "Left", "Right", "Bottom"] {
         let slot = format!("<!--PEER_{}-->", side.to_ascii_uppercase());
         let visible = format!("panes.PeerSide=='{side}'");
-        let view = peer.replace("SHOW_SIDE", &visible).replace("SIDE", side);
+        let axis = if matches!(side, "Top" | "Bottom") {
+            "height"
+        } else {
+            "width"
+        };
+        let view = peer
+            .replace("SPLIT_AXIS", axis)
+            .replace("grid.", "peerGrid.")
+            .replace("SHOW_SIDE", &visible)
+            .replace("SIDE", side);
         markup = markup.replace(&slot, &view);
     }
     markup = markup.replace("<!--ARCHIVE_OUTLINE-->", &asset("archive_outline.uix"));

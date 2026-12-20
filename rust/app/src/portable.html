@@ -32,8 +32,8 @@ footer button{padding:1px 7px;font-size:12px;line-height:18px}
 #folders>button{white-space:nowrap}
 #listing,#peer{flex:1 1 0;min-width:0}
 aside{flex:0 0 clamp(230px,25%,360px);border-left:1px solid #edf1f6}
-#peer{display:flex;flex-direction:column;border-left:1px solid #d7e0eb;background:#f8fafc}
-#peer.left{order:-1;border-left:0;border-right:1px solid #d7e0eb}
+#peer{display:flex;flex-direction:column;background:#f8fafc}
+#peer.left{order:-1}
 #peer nav{flex-wrap:nowrap;margin:6px;white-space:nowrap}
 #peer nav button{padding:5px 8px}
 #peerTitle{flex:1;text-align:left}
@@ -63,6 +63,11 @@ button[data-tab-id]{touch-action:none;user-select:none}
 .tabDrop{background:#3888fa22;border:2px solid #3888fa99}
 .tabHint{background:var(--panel,white);box-shadow:0 3px 12px #0002;padding:6px 12px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--edge,#b3c4dd)}
 .paneArea{display:flex;flex:1 1 0;min-width:0;min-height:0}
+.paneGrip{position:relative;flex:0 0 1px;touch-action:none;cursor:col-resize;z-index:2;background:var(--edge,#d7e0eb)}
+.paneGrip:before{content:"";position:absolute;inset:0 -4px}
+.stacked>.paneGrip{cursor:row-resize}
+.stacked>.paneGrip:before{inset:-4px 0}
+.paneGrip:is(:hover,:focus-visible,.dragging){background:#4687ee;box-shadow:0 0 0 1px #4687ee}
 .paneArea.stacked{flex-direction:column}
 
 #folders{flex:1;min-width:0;flex-wrap:nowrap;margin:0;--tabGap:4px;--tabGroup:#e0e7f1;--pairMark:#7fb5ad;--tabHover:#ccdbef;--tabSelected:#dce9ff;--tabSelectedHover:#bfd8ff;--tabAccent:#2864d1;--tabCloseHover:#aec7e8;--tabCloseText:#173e73}
@@ -71,8 +76,6 @@ button[data-tab-id]{touch-action:none;user-select:none}
 #copyPath{display:flex;border:0;border-left:1px solid #d7e0eb;border-radius:0 6px 6px 0}
 .paneArea.stacked{height:60vh}
 .paneArea.stacked :is(#peer,#listing){height:auto;min-height:0;flex:1 1 0;border-inline:none}
-.paneArea.stacked #peer.left{border-bottom:1px solid #d7e0eb}
-.paneArea.stacked #peer:not(.left){border-top:1px solid #d7e0eb}
 @media(max-width:670px){.paneArea{flex:auto} .paneArea #listing,.paneArea #peer{flex:1 1 0}}
 :is(#copyPath,.searchBox button[type=submit]):hover{background:#dceaff;color:#1358ce}
 :is(#copyPath,.searchBox button[type=submit]):active{background:#bfd9ff}
@@ -249,6 +252,64 @@ function startTabDrag(start,native){
  },opts)
 }
 
+// A split belongs to a pair. The fixed share always measures from the left/top.
+function paneSeparator(area,p,save){
+ if(!area)return;
+ area.querySelector('.paneGrip')?.remove();
+ const [a,b]=area.children;
+ for(const child of [a,b])if(child)child.style.removeProperty('flex');
+ if(!p.Open||!p.Split||!b)return;
+ const stacked=p.Stacked,axis=stacked?'clientY':'clientX',minimum=stacked?100:150;
+ const first=p.PeerLeft?area.querySelector('.peerPane,#peer'):area.querySelector('.files,#listing');
+ const second=first===a?b:a;
+ const grip=document.createElement('div');
+ grip.className='paneGrip';grip.tabIndex=0;
+ grip.setAttribute('role','separator');
+ grip.setAttribute('aria-label','调整分栏大小');
+ grip.setAttribute('aria-orientation',stacked?'horizontal':'vertical');
+ grip.setAttribute('aria-valuemin','0');grip.setAttribute('aria-valuemax','100');
+ area.insertBefore(grip,first===a?b:a);
+ let drag=null,ratio=p.Ratio||500;
+ function apply(next){
+  ratio=next;
+  const min='min('+minimum+'px, (100% - 1px) / 2)';
+  first.style.flex='0 0 clamp('+min+', (100% - 1px) * '+ratio/1000+', 100% - 1px - '+min+')';
+  second.style.flex='1 1 0px';
+  grip.setAttribute('aria-valuenow',Math.round(ratio/10));
+ }
+ function finish(next){
+  drag=null;
+  grip.classList.remove('dragging');
+  apply(next);
+  if(next!==(p.Ratio||500))save(next);
+ }
+ apply(ratio);
+ grip.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('dragging');
+  drag={id:e.pointerId,at:e[axis],initial:stacked?first.offsetHeight:first.offsetWidth};
+  e.stopPropagation();
+ };
+ grip.onpointermove=e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const span=Math.max(2,(stacked?area.clientHeight:area.clientWidth)-1);
+  const min=Math.min(minimum,span/2);
+  const px=Math.min(span-min,Math.max(min,drag.initial+e[axis]-drag.at));
+  apply(Math.round(px*1000/span));
+ };
+ grip.onpointerup=e=>{if(drag?.id===e.pointerId)finish(ratio)};
+ grip.onlostpointercapture=grip.onpointercancel=e=>{if(drag?.id===e.pointerId)finish(p.Ratio||500)};
+ grip.ondblclick=()=>finish(500);
+ grip.onkeydown=e=>{
+  const keys=stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight'];
+  if(e.key==='Escape'&&drag)finish(p.Ratio||500);
+  else if(e.key==='Enter'||e.key==='Home')finish(500);
+  else if(keys.includes(e.key))finish(Math.max(1,Math.min(999,ratio+(keys[0]===e.key?-25:25))));
+  else return;
+  e.preventDefault();e.stopPropagation();
+ };
+}
 function drawPanes(p){
  $('folders').hidden=$('split').hidden=$('newTabPref').hidden=!p.Open;
  $('brand').hidden=p.Open;
@@ -338,6 +399,7 @@ function draw(v){
  for(const id of offsets.keys())if(!p.Items.some(t=>t.ID===id))offsets.delete(id);
  current=p.Open?{id:p.Active,location:JSON.stringify([v.address,v.query,v.page,v.sort,v.desc])}:null;
  drawPanes(p);
+ paneSeparator(document.querySelector('.paneArea'),p,ratio=>send('paneResize',String(ratio),p.PeerID));
  dirty=v.hasDirty;
  $('status').textContent=v.error||v.status||'';$('status').className=v.error?'error':'';
  for(const b of $('actions').children)b.disabled=v.locationGrid&&!['refresh','all','none','invert','new'].includes(b.dataset.action);

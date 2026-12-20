@@ -147,6 +147,7 @@ pub(super) struct Pointer {
     peek: Option<FolderPeek>,
     hot_grip: u8,
     resizing: Option<(&'static str, i32, i32)>,
+    pub(super) split_ratio: Option<i32>,
     tab: Option<roots::RootDrag>,
 }
 impl Pointer {
@@ -284,6 +285,37 @@ impl Window {
         }
         PathBuf::from(self.get("target")).join(row["name"].as_str().unwrap_or_default())
     }
+    // Route divider gestures before column resizing. A horizontal split's
+    // grab area extends into the first few pixels of the lower header.
+    pub(super) fn divider_event(&mut self, msg: &MSG) -> Result<bool> {
+        if self.pointer.resizing.is_some() && msg.message == WM_KEYDOWN && msg.wParam == 27 {
+            return self.pointer_event(&MSG {
+                message: WM_CANCELMODE,
+                ..Default::default()
+            });
+        }
+        if !matches!(
+            msg.message,
+            WM_LBUTTONDBLCLK | WM_LBUTTONDOWN | WM_MOUSEMOVE | WM_LBUTTONUP | WM_CANCELMODE
+        ) {
+            return Ok(false);
+        }
+        if self.pointer.resizing.is_some() {
+            return self.pointer_event(msg);
+        }
+        if self.columns.dragging()
+            || self.pointer.dragging()
+            || !self.split_visible()
+            || !matches!(msg.message, WM_LBUTTONDBLCLK | WM_LBUTTONDOWN)
+        {
+            return Ok(false);
+        }
+        let (x, y) = self.pointer_xy(msg);
+        if matches!(self.grip(x, y), Some(("splitX" | "splitY", _))) {
+            return self.pointer_event(msg);
+        }
+        Ok(false)
+    }
     fn grip(&self, x: f32, y: f32) -> Option<(&'static str, i32)> {
         let (left, right) = self.panel_sizes();
         for (shown, id, key, width) in [
@@ -303,12 +335,30 @@ impl Window {
                 return Some((key, width));
             }
         }
+        if self.split_visible() {
+            let (id, stacked) = match self.view["panes"]["PeerSide"].as_str()? {
+                "Left" => (c"splitLeft", false),
+                "Right" => (c"splitRight", false),
+                "Top" => (c"splitTop", true),
+                "Bottom" => (c"splitBottom", true),
+                _ => return None,
+            };
+            let r = self.bounds(id);
+            let area = self.bounds(c"paneArea");
+            if stacked && r.b > r.t && y >= r.t - 4. && y <= r.b + 4. && x >= r.l && x < r.r {
+                return Some(("splitY", (r.t - area.t).round() as i32));
+            }
+            if !stacked && r.r > r.l && x >= r.l - 4. && x <= r.r + 4. && y >= r.t && y < r.b {
+                return Some(("splitX", (r.l - area.l).round() as i32));
+            }
+        }
         None
     }
     pub(super) fn show_grip(&mut self, key: Option<&str>) -> Result<()> {
         let hot = match key {
             Some("TreeWidth") => 1,
             Some("SideWidth") => 2,
+            Some("splitX" | "splitY") => 3,
             _ => 0,
         };
         if hot != self.pointer.hot_grip {
@@ -320,7 +370,30 @@ impl Window {
         }
         Ok(())
     }
+    pub(super) fn commit_split(&mut self, ratio: i32) -> Result<()> {
+        let id = self.view["panes"]["PeerID"].as_u64().unwrap_or(0) as usize;
+        if id != 0 && self.split_visible() && self.view["panes"]["Ratio"] != ratio {
+            self.command(Command {
+                id,
+                value: ratio.to_string(),
+                ..Command::new("paneResize")
+            })?;
+        }
+        Ok(())
+    }
     pub(super) fn drag_grip(&mut self, key: &str, desired: i32) -> Result<()> {
+        if matches!(key, "splitX" | "splitY") {
+            let (span, min) = self.split_range();
+            let ratio = (desired.clamp(min, span - min) * 1000 + span / 2) / span;
+            if self.pointer.split_ratio != Some(ratio) {
+                self.pointer.split_ratio = Some(ratio);
+                self.layout()?;
+                unsafe {
+                    (self.ui.api.window_invalidate)(self.ui.win);
+                }
+            }
+            return Ok(());
+        }
         let (left, right) = self.panel_sizes();
         let (old, min, max) = if key == "TreeWidth" {
             (
@@ -408,15 +481,23 @@ impl Window {
                 && msg.wParam & 1 != 0
                 && unsafe { GetCapture() } == self.ui.hwnd
             {
-                let x = self.pointer_xy(msg).0.round() as i32;
-                let delta = if key == "TreeWidth" {
+                let (x, y) = self.pointer_xy(msg);
+                let x = if key == "splitY" { y } else { x }.round() as i32;
+                let delta = if key != "SideWidth" {
                     x - start
                 } else {
                     start - x
                 };
                 self.drag_grip(key, initial + delta)?;
                 unsafe {
-                    SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+                    SetCursor(LoadCursorW(
+                        null_mut(),
+                        if key == "splitY" {
+                            IDC_SIZENS
+                        } else {
+                            IDC_SIZEWE
+                        },
+                    ));
                 }
                 return Ok(true);
             }
@@ -429,7 +510,17 @@ impl Window {
                         ReleaseCapture();
                     }
                 }
-                self.persist()?;
+                if matches!(key, "splitX" | "splitY") {
+                    if let Some(ratio) = self.pointer.split_ratio.take() {
+                        if msg.message == WM_LBUTTONUP {
+                            self.commit_split(ratio)?
+                        } else {
+                            self.layout()?
+                        }
+                    }
+                } else {
+                    self.persist()?
+                }
             }
             return Ok(true);
         }
@@ -454,8 +545,10 @@ impl Window {
         {
             return Ok(msg.message == WM_RBUTTONUP);
         }
-        let grip = if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP)
-            && self.pointer.tab.is_none()
+        let grip = if matches!(
+            msg.message,
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP
+        ) && self.pointer.tab.is_none()
         {
             self.grip(x, y)
         } else {
@@ -465,12 +558,27 @@ impl Window {
         if let Some((key, initial)) = grip
             && msg.message != WM_LBUTTONUP
         {
+            if msg.message == WM_LBUTTONDBLCLK && matches!(key, "splitX" | "splitY") {
+                self.commit_split(500)?;
+                return Ok(true);
+            }
             unsafe {
-                SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+                SetCursor(LoadCursorW(
+                    null_mut(),
+                    if key == "splitY" {
+                        IDC_SIZENS
+                    } else {
+                        IDC_SIZEWE
+                    },
+                ));
                 if msg.message == WM_LBUTTONDOWN {
                     SetCapture(self.ui.hwnd);
                     if GetCapture() == self.ui.hwnd {
-                        self.pointer.resizing = Some((key, x.round() as i32, initial));
+                        self.pointer.resizing = Some((
+                            key,
+                            if key == "splitY" { y } else { x }.round() as i32,
+                            initial,
+                        ));
                     }
                 }
             }
@@ -579,7 +687,11 @@ impl Window {
         if self.pointer.resizing.is_some() && unsafe { GetCapture() } != self.ui.hwnd {
             self.pointer.resizing = None;
             self.show_grip(None)?;
-            self.persist()?;
+            if self.pointer.split_ratio.take().is_some() {
+                self.layout()?
+            } else {
+                self.persist()?
+            }
         }
         self.root_tick();
         self.marquee_tick()?;

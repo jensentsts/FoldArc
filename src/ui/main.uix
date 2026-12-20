@@ -25,7 +25,7 @@ export default {
    demoZoom:'100%',ctx:{},outline:null,mdLines:null,mdSource:false,dialog:null,preview:'',note:'',notice:'',failureTitle:'',busyLabel:'',taskPercent:-1,taskOffset:0,keyText:'',keyHelp:'',busy:false,edit:'',newName:'',editLabel:'',address:'',query:'',destination:'',secret:'',revealed:'',
    volume:'不分卷',volumePanel:false,volumeIndex:0,volumeSize:'100',zipStyle:0,rarMode:0,level:0,fmt:0,defaultFmt:0,version:'',installed:false,editingPath:false,showTree:true,showPreview:true,peekExpanded:false,gallery:false,photoTitle:'',photoSize:'',photoNumber:'',hasNext:false,hasPrev:false,viewerName:'',
    windowWidth:1180,windowHeight:726,treeWidth:220,side:266,mode:0,hoverFile:-2,drivePicked:0,parentPicked:false,collapsed:false,
-   grid:{Top:0,End:0,Height:38,Gap:4,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
+   peerSpan:220,peerGrid:{Top:0,End:0,Height:38,Gap:4,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},grid:{Top:0,End:0,Height:38,Gap:4,Mode:0,Zoom:100,Slots:[],Drive:{Columns:1,Tile:260,Bar:180,Icon:48,Height:76}},
    barSize:{Volume:110,Password:222,Format:108,Level:98,Search:260,SaveLabel:true},viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:72,viewFocus:-1,dropColumn:-1,shownCols:[true,true,true,true,true,false]
  }},
  computed:{
@@ -930,6 +930,8 @@ input{caret-color:#174999;}
 .paneBoundary{width:1px;flex-shrink:0;background:#d9e2ee;}
 .paneDivider{height:1px;flex-shrink:0;background:#d9e2ee;}
 .night .paneDivider,.night .paneBoundary{background:#373737;}
+.grid.parked{flex:none;}
+.splitHot,.night .splitHot{background:#4687ee;}
 .regexGlyph{font-size:16px;font-weight:600;}
 /* Core UI draws text and SVGs in separate child widgets. Tint both. */
 .actions .locked label,.actions .locked .glyph{color:#778498;}
@@ -1567,17 +1569,17 @@ input{caret-color:#174999;}
    </div>
   <div class="paneArea" id="paneArea" v-show="!peekExpanded&&!finder.Pane">
   <!--PEER_TOP-->
-  <div class="paneDivider" v-show="panes.PeerSide=='Top'"/>
+  <div class="paneDivider" id="splitTop" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Top'"/>
   <div class="paneRow">
   <!--PEER_LEFT-->
-  <div class="paneBoundary" v-show="panes.PeerSide=='Left'"/>
+  <div class="paneBoundary" id="splitLeft" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Left'"/>
   <div class="grid" id="grid" v-show="!peekExpanded&&!finder.Pane">
    <!--BROWSER-->
   </div>
-  <div class="paneBoundary" v-show="panes.PeerSide=='Right'"/>
+  <div class="paneBoundary" id="splitRight" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Right'"/>
   <!--PEER_RIGHT-->
   </div>
-  <div class="paneDivider" v-show="panes.PeerSide=='Bottom'"/>
+  <div class="paneDivider" id="splitBottom" :class="gripHot==3?'splitHot':''" v-show="panes.PeerSide=='Bottom'"/>
   <!--PEER_BOTTOM-->
   </div>
    <div id="previewGrip" class="grip" v-show="!finder.Pane&&(!!showPreview && !peekExpanded)"><div class="gripLine" :class="gripHot==2?'gripHot':''"/></div>

@@ -398,7 +398,7 @@ impl Window {
             preferred("SideWidth", (width * 23 / 100).clamp(218, 420)).clamp(210, max_right);
         (left, right)
     }
-    pub(super) fn column_area(&self) -> i32 {
+    fn pane_width(&self) -> i32 {
         let width = self.width;
         let (tree, peek) = self.panel_sizes();
         let available = width
@@ -408,10 +408,36 @@ impl Window {
             } else {
                 0
             };
-        if self.split_visible() && self.view["panes"]["Stacked"] != true {
-            (available / 2).max(1)
+        available.max(1)
+    }
+    pub(super) fn split_range(&self) -> (i32, i32) {
+        let (length, min) = if self.view["panes"]["Stacked"] == true {
+            let r = self.bounds(c"paneArea");
+            ((r.b - r.t).round() as i32, 100)
         } else {
-            available.max(260)
+            (self.pane_width(), 150)
+        };
+        let span = (length - 1).max(2);
+        (span, min.min(span / 2))
+    }
+    pub(super) fn split_size(&self) -> (i32, i32) {
+        let (span, min) = self.split_range();
+        let ratio = self
+            .pointer
+            .split_ratio
+            .unwrap_or_else(|| self.view["panes"]["Ratio"].as_i64().unwrap_or(500) as i32);
+        let first = ((span * ratio + 500) / 1000).clamp(min, span - min);
+        if self.view["panes"]["PeerLeft"] == true {
+            (span - first, first)
+        } else {
+            (first, span - first)
+        }
+    }
+    pub(super) fn column_area(&self) -> i32 {
+        if self.split_visible() && self.view["panes"]["Stacked"] != true {
+            self.split_size().0
+        } else {
+            self.pane_width()
         }
     }
     pub(super) fn location_grid(&self) -> LocationGrid {
@@ -446,6 +472,26 @@ impl Window {
         self.ui.set(c"treeWidth", &tree)?;
         self.ui.set(c"side", &peek)?;
         self.ui.set(c"barSize", &bar)?;
+        if self.split_visible() {
+            let (_, peer_span) = self.split_size();
+            let peer_width = if self.view["panes"]["Stacked"] == true {
+                area
+            } else {
+                peer_span
+            };
+            let parked = self.table_for(peer_width);
+            let mut peer_grid = grid.clone();
+            peer_grid["Slots"] = json!(parked.slots(self));
+            peer_grid["First"] = json!(parked.first());
+            peer_grid["Columns"] = json!(if self.mode >= 2 {
+                ((peer_width - 12) / tile).max(1)
+            } else {
+                1
+            });
+            peer_grid["Drive"] = json!(LocationGrid::new(peer_width, zoom));
+            self.ui.set(c"peerSpan", &peer_span)?;
+            self.ui.set(c"peerGrid", &peer_grid)?;
+        }
         self.ui.set(c"grid", &grid)?;
         self.configure_glide(&grid);
         Ok(())

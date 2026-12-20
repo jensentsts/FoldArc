@@ -219,8 +219,8 @@ fn request(
             | "switch" | "close" | "refresh" | "search" | "sort" | "select" | "enter" | "all"
             | "none" | "invert" | "page" | "test" | "extract" | "smart" | "compress" | "save"
             | "lock" | "add" | "manager" | "paneNew" | "paneClose" | "paneSelect" | "paneSplit"
-            | "paneMove" | "paneDock" | "paneActivate" | "paneUp" | "panePick" | "paneOpen"
-            | "panePrev" | "paneNext" => {
+            | "paneResize" | "paneMove" | "paneDock" | "paneActivate" | "paneUp" | "panePick"
+            | "paneOpen" | "panePrev" | "paneNext" => {
                 if matches!(op, "paneOpen" | "panePick") {
                     // Resolve the visible entry on the server, including Unix mount roots.
                     let model = s.pane_model(roots);
