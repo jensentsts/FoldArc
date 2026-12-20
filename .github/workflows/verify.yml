@@ -15,11 +15,13 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check desktop design outputs
+        run: python tools/desktop.py --check
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -54,9 +56,9 @@ jobs:
           fi
       - name: Native window and selection smoke test
         if: runner.os != 'Windows'
-        timeout-minutes: 5
+        timeout-minutes: 20
         shell: bash
-        run: bash tools/test-native.sh ./foldarc "$RUNNER_TEMP/native-test"
+        run: bash tools/verify-native.sh
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Windows'
         with:
