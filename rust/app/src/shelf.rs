@@ -332,6 +332,17 @@ impl Listing {
         Ok(())
     }
 }
+
+// Unix locks can outlive a closed handle if a concurrent child inherited it
+// before exec. End the write transaction explicitly, including on early return.
+struct ShelfLock(File);
+
+impl Drop for ShelfLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 impl Shelf {
     pub fn history(&self) -> bool {
         self.id == "clipboard"
@@ -339,7 +350,7 @@ impl Shelf {
     fn limit(&self) -> u64 {
         self.mib.min(2048) as u64 * 1024 * 1024
     }
-    fn lock(&self) -> Result<File> {
+    fn lock(&self) -> Result<ShelfLock> {
         fs::create_dir_all(&self.root)?;
         real_dir(&self.root)?;
         let file = File::options()
@@ -347,9 +358,13 @@ impl Shelf {
             .truncate(false)
             .write(true)
             .open(self.root.join(".lock"))?;
-        file.try_lock()
-            .map_err(|_| "收集区正在被另一个窗口更新，请稍后再试")?;
-        Ok(file)
+        match file.try_lock() {
+            Ok(()) => Ok(ShelfLock(file)),
+            Err(fs::TryLockError::WouldBlock) => {
+                Err("收集区正在被另一个窗口更新，请稍后再试".into())
+            }
+            Err(fs::TryLockError::Error(error)) => Err(error.into()),
+        }
     }
     fn discard(&self, item: &Record) -> Result<()> {
         if item.base.parent() != Some(self.root.as_path())
@@ -634,5 +649,27 @@ fn copy_tree(
             return Err("文件在收集期间发生变化".into());
         }
     }
+    Ok(())
+}
+
+#[test]
+fn shelf_lock_ends_with_the_writer_even_if_a_handle_survives() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let shelf = Shelf {
+        root: dir.path().join("clipboard"),
+        id: "clipboard".into(),
+        name: "Clipboard".into(),
+        mib: 64,
+        days: 7,
+        storage: 1,
+    };
+    let writer = shelf.lock()?;
+    // A duplicate retains the same open file description, just like fork().
+    let inherited = writer.0.try_clone()?;
+    assert!(shelf.lock().is_err());
+    drop(writer);
+    let _next_writer = shelf.lock()?;
+    drop(inherited);
+    assert!(shelf.lock().is_err());
     Ok(())
 }
