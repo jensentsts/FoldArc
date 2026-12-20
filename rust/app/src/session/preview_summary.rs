@@ -77,6 +77,14 @@ impl Session {
                 v["previewFooter"] = json!("拖入文件或按 Ctrl+V 放入");
             }
             return;
+        } else if !book.query.is_empty() {
+            v["previewInfo"] = v["summary"].clone();
+            if local {
+                v["previewArt"] = json!("location");
+            } else if v["saved"] == true {
+                v["previewArt"] = json!("archive");
+            }
+            return;
         } else if local {
             v["previewInfo"] = json!(format!(
                 "本地文件  ·  {}",

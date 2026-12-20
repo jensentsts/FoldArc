@@ -169,11 +169,11 @@ impl Sidebar {
         let mut more = false;
         for row in &self.base {
             match row["icon"].as_str() {
-                Some("pc") => {
+                _ if row["op"] == "systemLocation" => {
                     out.push(json!({"op":"bin","id":0,"name":"回收站","icon":"trash","path":"","indent":""}));
-                    let mut pc = row.clone();
-                    pc["open"] = json!(!collapsed);
-                    out.push(pc);
+                    let mut multi_root = row.clone();
+                    multi_root["open"] = json!(!collapsed);
+                    out.push(multi_root);
                 }
                 Some("drive") => self.expand(row.clone(), &mut out, &mut left, &mut more),
                 Some("folder") if self.pin.is_some() && row["focused"] == true => {
@@ -355,10 +355,12 @@ impl Window {
         self.ui.paint();
         let area = self.bounds(c"treeScroll");
         let sel = self.child(c"treeScroll", &format!("nodeHit{i}"));
-        if area.b <= area.t || sel.b <= sel.t || (sel.t >= area.t && sel.b + 32. <= area.b) {
+        let row = sel.b - sel.t;
+        let stride = row + 2.; // .treeList gap
+        if area.b <= area.t || row <= 0. || (sel.t >= area.t && sel.b + stride <= area.b) {
             return;
         }
-        let y = ((i as f32) * 32. + 7. - (area.b - area.t) * 0.48).max(0.);
+        let y = ((i as f32) * stride + 7. + (row - (area.b - area.t)) * 0.5).max(0.);
         unsafe {
             (self.ui.api.debug_scroll_set)(self.ui.find(c"treeScroll"), y);
         }
@@ -465,7 +467,7 @@ impl Window {
         }
         let id = row["id"].as_u64().unwrap_or_default() as usize;
         match row["op"].as_str() {
-            Some("computer") => self.command(Command::new("foldComputer")),
+            Some("systemLocation") => self.command(Command::new("foldSystem")),
             Some("switch") if row["focused"] != true => self.command(Command {
                 id,
                 ..Command::new("switch")

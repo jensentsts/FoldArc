@@ -113,10 +113,10 @@ pub(super) fn status(dir: &Path) -> &'static str {
 }
 
 #[derive(Debug)]
-struct Change {
-    item: Item,
-    before: Option<String>,
-    after: Option<String>,
+pub(super) struct Change {
+    pub(super) item: Item,
+    pub(super) before: Option<String>,
+    pub(super) after: Option<String>,
 }
 
 fn plan(
@@ -130,7 +130,7 @@ fn plan(
     let marker = backup();
     let previous = read(&marker)?;
     if previous.is_some() && !equal(&previous, STABLE) {
-        return Err("预览注册已更改，请刷新后重试".into());
+        return Err("注册已更改，请刷新后重试".into());
     }
     let mut actions = Vec::new();
     if on {
@@ -188,7 +188,7 @@ fn plan(
 
 fn write_if_unchanged(item: &Item, was: &Option<String>, now: &Option<String>) -> Result<()> {
     if &item.read()? != was {
-        return Err("预览注册已更改，请刷新后重试".into());
+        return Err("注册已更改，请刷新后重试".into());
     }
     if let Some(value) = now {
         Item::new(&item.key, &item.name, value).write(true)
@@ -197,9 +197,9 @@ fn write_if_unchanged(item: &Item, was: &Option<String>, now: &Option<String>) -
     }
 }
 
-fn remove_empty_class() {
+fn remove_empty_class(class_id: &str) {
     for suffix in [r"\InprocServer32", ""] {
-        let path = wide(&format!(r"Software\Classes\CLSID\{CLASS_ID}{suffix}"));
+        let path = wide(&format!(r"Software\Classes\CLSID\{class_id}{suffix}"));
         unsafe {
             let mut key = null_mut();
             if RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_READ, &mut key) != 0 {
@@ -232,6 +232,9 @@ pub(super) fn deploy(dir: &Path, on: bool, switch: bool, cancel: &Cancel) -> Res
         return Err("缺少 ZIP 预览组件，请重新解压完整安装包".into());
     }
     let changes = plan(dir, on, switch, Item::read)?;
+    apply(&changes, on, cancel, CLASS_ID)
+}
+pub(super) fn apply(changes: &[Change], on: bool, cancel: &Cancel, class_id: &str) -> Result<()> {
     for (i, entry) in changes.iter().enumerate() {
         cancel.report(i, changes.len());
         if let Err(err) = cancel
@@ -242,13 +245,13 @@ pub(super) fn deploy(dir: &Path, on: bool, switch: bool, cancel: &Cancel) -> Res
                 let _ = write_if_unchanged(&prior.item, &prior.after, &prior.before);
             }
             if on {
-                remove_empty_class();
+                remove_empty_class(class_id);
             }
             return Err(err);
         }
     }
     if !on && !changes.is_empty() {
-        remove_empty_class();
+        remove_empty_class(class_id);
     }
     cancel.report(changes.len(), changes.len());
     unsafe {

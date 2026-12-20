@@ -50,11 +50,8 @@ impl Book {
 
 impl Session {
     fn virtual_location(&self, input: &str) -> Option<Place> {
-        if ["此电脑", "This PC", "PC", "shell:MyComputerFolder"]
-            .iter()
-            .any(|s| input.eq_ignore_ascii_case(s))
-        {
-            return Some(Place::Computer);
+        if let Some(location) = SystemLocation::parse(input) {
+            return Some(Place::System(location));
         }
         if [
             "文件工作台",
@@ -92,7 +89,11 @@ impl Session {
         if text == ".." {
             return self.execute(Command::new("up"), cancel);
         }
-        let mut slash = text.replace('\\', "/");
+        let mut slash = if cfg!(windows) || matches!(self.place, Place::Archive(..)) {
+            text.replace('\\', "/")
+        } else {
+            text.to_owned()
+        };
         if cfg!(windows)
             && slash.len() == 2
             && slash.ends_with(':')

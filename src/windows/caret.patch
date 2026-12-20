@@ -1,0 +1,369 @@
+--- a/src/ui/controls.cpp
++++ b/src/ui/controls.cpp
+@@ -922,38 +922,49 @@
+     return ((elapsed / blinkMs) % 2ULL) == 0ULL;
+ }
+ 
++// Keep tracking local to single-line editors. Never mutate the shared text cache.
++static ComPtr<IDWriteTextLayout> InputLine(MeasureContext& measure,
++        const std::wstring& text, float size, float height) {
++    if (text.empty()) return {};
++    auto layout = measure.CreateTextLayout(text, 1e6f, height, size);
++    if (!layout) return {};
++    layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
++    ComPtr<IDWriteTextLayout1> spaced;
++    if (SUCCEEDED(layout.As(&spaced)))
++        spaced->SetCharacterSpacing(.45f, .45f, 0, {0, (UINT32)text.size()});
++    return layout;
++}
++
++static float InputX(IDWriteTextLayout* line, int pos) {
++    if (!line) return 0;
++    float x = 0, y = 0;
++    DWRITE_HIT_TEST_METRICS hit{};
++    line->HitTestTextPosition((UINT32)(std::max)(0, pos), FALSE, &x, &y, &hit);
++    return x;
++}
++
++static D2D1_RECT_F InputCaret(const D2D1_RECT_F& box, float x, float size) {
++    const float mid = (box.top + box.bottom) * .5f;
++    const float half = (std::max)(.5f, (std::min)(box.bottom - box.top - 4, size + 4) * .5f);
++    return {x - 1, mid - half, x + 1, mid + half};
++}
++
+ bool TextInputWidget::GetCaretRect(D2D1_RECT_F* out) const {
+-    extern MeasureContext* g_activeMeasureContext;
+     if (!g_activeMeasureContext) return false;
+-    float fontSize = (css.fontSize > 0) ? css.fontSize : theme::kFontSizeNormal;
+-    int pos = std::min(std::max(cursorPos_, 0), (int)text_.size());
+-    float x = rect.left + 11.0f - scrollX_ +
+-              g_activeMeasureContext->MeasureTextWidth(DisplayText().substr(0, pos),
+-                                                       fontSize);
+-    *out = {x, rect.top + 5, x + 1.5f, rect.bottom - 6};
++    float size = css.fontSize > 0 ? css.fontSize : theme::kFontSizeNormal;
++    auto line = InputLine(*g_activeMeasureContext, DisplayText(), size, rect.bottom - rect.top);
++    *out = InputCaret(rect, rect.left + 11 - scrollX_ + InputX(line.Get(), cursorPos_), size);
+     return true;
+ }
+ 
+ int TextInputWidget::CharIndexFromX(MeasureContext& measure, float x) const {
+-    float fontSize = (css.fontSize > 0) ? css.fontSize : theme::kFontSizeNormal;
+-    float textX = rect.left + 11.0f - scrollX_;
+-    if (x <= textX) return 0;
+-
+-    const std::wstring shown = DisplayText();
+-    for (int i = 0; i <= (int)shown.size(); i++) {
+-        std::wstring substr = shown.substr(0, i);
+-        float w = measure.MeasureTextWidth(substr, fontSize, nullptr);
+-        float charX = textX + w;
+-        if (i < (int)shown.size()) {
+-            std::wstring nextSubstr = shown.substr(0, i + 1);
+-            float nextW = measure.MeasureTextWidth(nextSubstr, fontSize, nullptr);
+-            float nextCharX = textX + nextW;
+-            if (x < (charX + nextCharX) / 2.0f) return i;
+-        } else {
+-            return i;
+-        }
+-    }
+-    return (int)text_.size();
++    float size = css.fontSize > 0 ? css.fontSize : theme::kFontSizeNormal;
++    auto line = InputLine(measure, DisplayText(), size, rect.bottom - rect.top);
++    BOOL trailing = FALSE, inside = FALSE;
++    DWRITE_HIT_TEST_METRICS hit{};
++    if (!line || FAILED(line->HitTestPoint(x - rect.left - 11 + scrollX_,
++            (rect.bottom - rect.top) * .5f, &trailing, &inside, &hit))) return 0;
++    return (int)(hit.textPosition + (trailing ? hit.length : 0));
+ }
+ 
+ void TextInputWidget::DeleteSelection() {
+@@ -988,25 +999,19 @@
+     if (onTextChanged) onTextChanged(text_);
+ }
+ 
++static void ScrollInput(IDWriteTextLayout* line, float width, int pos, float& scroll) {
++    DWRITE_TEXT_METRICS metrics{};
++    if (line) line->GetMetrics(&metrics);
++    const float x = InputX(line, pos);
++    width = (std::max)(0.f, width - 22);
++    scroll = (std::max)(x - width, (std::min)(scroll, x));
++    scroll = (std::max)(0.f, (std::min)(scroll, metrics.widthIncludingTrailingWhitespace - width));
++}
++
+ void TextInputWidget::EnsureCursorVisible(MeasureContext& measure) {
+-    float fontSize = (css.fontSize > 0) ? css.fontSize : theme::kFontSizeNormal;
+-    float textAreaW = rect.right - rect.left - 22.0f;  // 11px padding each side
+-    const std::wstring shown = DisplayText();
+-    std::wstring before = shown.substr(0, cursorPos_);
+-    float cursorX = measure.MeasureTextWidth(before, fontSize, nullptr);
+-
+-    if (cursorX - scrollX_ < 0) scrollX_ = cursorX;
+-    else if (cursorX - scrollX_ > textAreaW) scrollX_ = cursorX - textAreaW;
+-    if (scrollX_ < 0) scrollX_ = 0;
+-
+-    /* 还要钳住上界: 上面两条只会"为了让光标可见往前滚", 从不往回退。控件一旦
+-     * 在窄状态下滚动过, 之后变宽 (窗口 resize / 布局变化 / 宿主改 rect), 文字
+-     * 就会一直停在左边、右边空一大片 —— 因为此时光标已经落在可视区内, 两个
+-     * 分支都不触发, 旧的 scrollX_ 就留下了。
+-     * 文本比可视区窄时 maxScroll 为 0, 自然回到左端。 */
+-    const float totalW = measure.MeasureTextWidth(shown, fontSize, nullptr);
+-    const float maxScroll = (totalW > textAreaW) ? (totalW - textAreaW) : 0.0f;
+-    if (scrollX_ > maxScroll) scrollX_ = maxScroll;
++    float size = css.fontSize > 0 ? css.fontSize : theme::kFontSizeNormal;
++    auto line = InputLine(measure, DisplayText(), size, rect.bottom - rect.top);
++    ScrollInput(line.Get(), rect.right - rect.left, cursorPos_, scrollX_);
+ }
+ 
+ std::wstring TextInputWidget::GetSelectedText() const {
+@@ -1087,97 +1092,61 @@
+         }
+     }
+ 
+-    D2D1_RECT_F textArea = {rect.left + 11, rect.top + 5, rect.right - 11, rect.bottom - 6};
+-    r.PushClip(textArea);
+-
++    MeasureContext measure;
++    measure.BindRenderer(&r);
++    auto line = InputLine(measure, DisplayText(), fontSize, rect.bottom - rect.top);
++    ScrollInput(line.Get(), rect.right - rect.left, cursorPos_, scrollX_);
++    const float textX = rect.left + 11 - scrollX_;
++    // Leave room for both halves of the caret at either scroll limit.
++    r.PushClip({rect.left + 9, rect.top + 1, rect.right - 9, rect.bottom - 1});
+     if (text_.empty()) {
+-        D2D1_COLOR_F phColor;
+-        if (css.hasPlaceholderColor) phColor = css.placeholderColor;
+-        else phColor = focused
+-            ? (dark ? theme::Rgba(0xFF,0xFF,0xFF,0.38f) : theme::Rgba(0x00,0x00,0x00,0.38f))
+-            : theme::kContentText();
+-        r.DrawText(placeholder_, textArea, phColor, fontSize);
+-    }
+-
+-    D2D1_COLOR_F caret = css.hasCaretColor ? css.caretColor : accent;
+-
+-    if (!text_.empty()) {
+-        const std::wstring shown = DisplayText();
+-        float textX = rect.left + 11.0f - scrollX_;
+-        D2D1_RECT_F drawArea = {textX, rect.top, textX + 10000, rect.bottom};
+-        bool selDrawn = false;
+-
++        const auto ph = css.hasPlaceholderColor ? css.placeholderColor :
++            (focused ? (dark ? theme::Rgba(255,255,255,.38f) : theme::Rgba(0,0,0,.38f))
++                     : theme::kContentText());
++        r.DrawText(placeholder_, {textX, rect.top, rect.right - 11, rect.bottom}, ph, fontSize);
++    }
++
++    if (line) {
++        auto paint = std::make_shared<InputPaint>();
++        paint->layout = line;
+         if (HasSelection()) {
+-            int start = std::min(selectionStart_, selectionEnd_);
+-            int end = std::max(selectionStart_, selectionEnd_);
+-            std::wstring beforeSel = shown.substr(0, start);
+-            std::wstring selected = shown.substr(start, end - start);
+-            float x1 = textX + r.MeasureTextWidth(beforeSel, fontSize, nullptr);
+-            float x2 = x1 + r.MeasureTextWidth(selected, fontSize, nullptr);
+-            D2D1_RECT_F selRect = {x1, rect.top + 5, x2, rect.bottom - 6};
+-
+-            // 选区色：focused → CSS active / theme accent；
+-            //         !focused → CSS inactive / 半透明灰（Windows 标准）
+-            D2D1_COLOR_F selBg;
+-            if (focused) {
+-                selBg = css.hasSelTextBg ? css.selTextBg : accent;
+-            } else {
+-                selBg = css.hasSelTextBgInactive ? css.selTextBgInactive
+-                      : (dark ? theme::Rgba(0xFF, 0xFF, 0xFF, 0.18f)
+-                              : theme::Rgba(0x00, 0x00, 0x00, 0.18f));
++            const int start = (std::min)(selectionStart_, selectionEnd_);
++            const int end = (std::max)(selectionStart_, selectionEnd_);
++            const auto bgSel = focused ? (css.hasSelTextBg ? css.selTextBg : accent)
++                : (css.hasSelTextBgInactive ? css.selTextBgInactive :
++                   (dark ? theme::Rgba(255,255,255,.18f) : theme::Rgba(0,0,0,.18f)));
++            // A logical selection may span multiple visual runs.
++            UINT32 count = 0;
++            std::vector<DWRITE_HIT_TEST_METRICS> hits(4);
++            auto ranges = [&]() {
++                return line->HitTestTextRange(start, end - start, textX, rect.top,
++                    hits.data(), (UINT32)hits.size(), &count);
++            };
++            HRESULT hr = ranges();
++            if (count > hits.size()) {
++                hits.resize(count);
++                hr = ranges();
+             }
+-            r.FillRect(selRect, selBg);
+-
+-            // 选中文字色：focused → CSS active / 默认白色（配 accent 背景）；
+-            //             !focused → CSS inactive / 保持原 fg
+-            D2D1_COLOR_F selFg = fg;
+-            bool customSelFg = false;
+-            if (focused) {
+-                customSelFg = true;
+-                selFg = css.hasSelTextFg ? css.selTextFg : theme::white;
+-            } else if (css.hasSelTextFgInactive) {
+-                customSelFg = true;
+-                selFg = css.selTextFgInactive;
++            if (SUCCEEDED(hr)) {
++                for (UINT32 i = 0; i < count; ++i) {
++                    const auto& h = hits[i];
++                    r.FillRect({h.left, h.top, h.left + h.width, h.top + h.height}, bgSel);
++                }
+             }
+-
+-            if (customSelFg) {
+-                // 选区前 / 选区内 / 选区后 各 push 一段 clip 画对应颜色
+-                r.PushClip({rect.left, rect.top, x1, rect.bottom});
+-                r.DrawText(shown, drawArea, fg, fontSize);
+-                r.PopClip();
+-                r.PushClip({x1, rect.top, x2, rect.bottom});
+-                r.DrawText(shown, drawArea, selFg, fontSize);
+-                r.PopClip();
+-                r.PushClip({x2, rect.top, rect.right, rect.bottom});
+-                r.DrawText(shown, drawArea, fg, fontSize);
+-                r.PopClip();
+-                selDrawn = true;
++            if (focused || css.hasSelTextFgInactive) {
++                const auto color = focused ? (css.hasSelTextFg ? css.selTextFg : theme::white)
++                                           : css.selTextFgInactive;
++                paint->selection = {(UINT32)start, (UINT32)(end - start)};
++                paint->selectedColor = color;
+             }
+         }
+-
+-        if (!selDrawn) {
+-            r.DrawText(shown, drawArea, fg, fontSize);
+-        }
+-
+-        if (focused && !HasSelection() && ShouldShowCaret()) {
+-            std::wstring before = shown.substr(0, cursorPos_);
+-            float textWidth = r.MeasureTextWidth(before, fontSize, nullptr);
+-            float cursorX = textX + textWidth;
+-            float cy1 = rect.top + 5, cy2 = rect.bottom - 5;
+-            r.DrawLine(cursorX, cy1, cursorX, cy2, caret, 1.5f);
+-        }
+-    }
+-
+-    if (text_.empty() && focused && ShouldShowCaret()) {
+-        float cursorX = rect.left + 11.0f;
+-        float cy1 = rect.top + 5, cy2 = rect.bottom - 5;
+-        r.DrawLine(cursorX, cy1, cursorX, cy2, caret, 1.5f);
+-    }
+-
++        r.DrawInputLine({textX, rect.top, rect.right, rect.bottom}, fg, paint);
++    }
++    if (focused && !HasSelection() && ShouldShowCaret()) {
++        r.FillRect(InputCaret(rect, textX + InputX(line.Get(), cursorPos_), fontSize),
++                   css.hasCaretColor ? css.caretColor : fg);
++    }
+     r.PopClip();
+-    MeasureContext paintMeasure;
+-    paintMeasure.BindRenderer(&r);
+-    EnsureCursorVisible(paintMeasure);
+ }
+ 
+ bool TextInputWidget::OnMouseDown(const MouseEvent& e) {
+--- a/src/ui/widget.cpp
++++ b/src/ui/widget.cpp
+@@ -325,6 +325,12 @@
+ 
+ }  // namespace
+ 
++static bool HasFocusedDescendant(const Widget& root) {
++    for (const auto& child : root.Children())
++        if (child && (child->IsFocused() || HasFocusedDescendant(*child))) return true;
++    return false;
++}
++
+ void Widget::OnDraw(Renderer& r) {
+     if (bgColorFn) bgColor = bgColorFn();
+ 
+@@ -359,6 +365,14 @@
+         if (bw > 0) {
+             D2D1_COLOR_F bc = css.hasBorderColor ? css.borderColor
+                                                   : D2D1_COLOR_F{0, 0, 0, 0.16f};
++            // Compound editors own a single outer frame, including through clip wrappers.
++            for (const auto& name : classList) {
++                if (name == "inputFrame" && HasFocusedDescendant(*this)) {
++                    bc = theme::IsDark() ? theme::Rgba(124,177,255,1.f) : theme::Rgba(42,107,211,1.f);
++                    bw = 1.5f;
++                    break;
++                }
++            }
+             if (radius > 0) r.DrawRoundedRect(rect, radius, radius, bc, bw);
+             else            r.DrawRect(rect, bc, bw);
+         }
+--- a/src/ui/display_list.h
++++ b/src/ui/display_list.h
+@@ -4,6 +4,7 @@
+ 
+ #include <d2d1.h>
+ #include <dwrite.h>
++#include <wrl/client.h>
+ #include <cstdint>
+ #include <string>
+ #include <vector>
+@@ -74,7 +75,15 @@
+     HighQualityCubicClamp,
+ };
+ 
++// Device-independent line shared with the render thread. Brushes stay on the target.
++struct InputPaint {
++    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
++    DWRITE_TEXT_RANGE selection{};
++    D2D1_COLOR_F selectedColor{};
++};
++
+ struct TextStyle {
++    std::shared_ptr<const InputPaint> input;
+     D2D1_COLOR_F color = D2D1::ColorF(0, 0, 0, 1);
+     float font_size = 14.0f;
+     std::wstring font_family;
+--- a/src/ui/renderer.h
++++ b/src/ui/renderer.h
+@@ -146,6 +146,8 @@
+     uint64_t frameGeneration = 0;
+ 
+     void Clear(const D2D1_COLOR_F& color);
++    void DrawInputLine(const D2D1_RECT_F& rect, D2D1_COLOR_F color,
++                       const std::shared_ptr<const InputPaint>& input);
+     void SetDisplayListRecorder(DisplayListRecorder* recorder);
+     DisplayListRecorder* DisplayListRecorderTarget() const { return displayListRecorder_; }
+     bool IsRecordingDisplayList() const { return ActiveDisplayListRecorder() != nullptr; }
+--- a/src/ui/renderer.cpp
++++ b/src/ui/renderer.cpp
+@@ -936,6 +936,26 @@
+     }
+     if (!ctx_) return;
+     ctx_->Clear(color);
++}
++
++void Renderer::DrawInputLine(const D2D1_RECT_F& rect, D2D1_COLOR_F color,
++                             const std::shared_ptr<const InputPaint>& input) {
++    if (auto* recorder = ActiveDisplayListRecorder()) {
++        TextStyle style;
++        style.color = color;
++        style.input = input;
++        recorder->DrawText({}, rect, style);
++        if (!ctx_) return;
++    }
++    auto brush = GetBrush(color);
++    if (!brush || !input->layout) return;
++    auto* line = input->layout.Get();
++    if (input->selection.length) {
++        auto selected = GetBrush(input->selectedColor);
++        line->SetDrawingEffect(selected.Get(), input->selection);
++    }
++    ctx_->DrawTextLayout({rect.left, rect.top}, line, brush.Get());
++    if (input->selection.length) line->SetDrawingEffect(nullptr, input->selection);
+ }
+ 
+ void Renderer::SetDisplayListRecorder(DisplayListRecorder* recorder) {
+@@ -3066,6 +3086,10 @@
+             }
+             break;
+         case DrawCommandType::DrawText: {
++            if (cmd.text_style.input) {
++                DrawInputLine(cmd.rect, cmd.text_style.color, cmd.text_style.input);
++                break;
++            }
+             if (cmd.text_index >= list.text_pool.size()) break;
+             DrawText(list.text_pool[cmd.text_index],
+                      cmd.rect,

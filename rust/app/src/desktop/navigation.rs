@@ -204,6 +204,63 @@ fn down(vk: u16) -> bool {
     unsafe { GetKeyState(vk as i32) < 0 }
 }
 impl Window {
+    // Use the same column count as marquee hit testing. A resize can
+    // change it between key presses and a final row can be incomplete.
+    pub(super) fn location_key(&mut self, key: u16, range: bool) -> Result<bool> {
+        let n = self.view["drives"].as_array().map_or(0, Vec::len);
+        if n == 0 {
+            return Ok(false);
+        }
+        if key == VK_ESCAPE && self.view["driveCount"].as_u64().unwrap_or_default() > 0 {
+            self.select_locations(&Command::new("none"))?;
+            return Ok(true);
+        }
+        let focus = self.view["locationFocus"]
+            .as_u64()
+            .map(|v| v as usize)
+            .filter(|&i| i < n);
+        let clip = self.bounds(c"driveScroll");
+        let rect = self.child(c"driveScroll", "driveHit0");
+        let cols = self.location_grid().columns as usize;
+        let page = (((clip.b - clip.t) / (rect.b - rect.t).max(1.)).floor() as usize).max(1) * cols;
+        let current = focus.unwrap_or(0);
+        let to = match key {
+            VK_HOME => 0,
+            VK_END => n - 1,
+            VK_LEFT => current.saturating_sub(1),
+            VK_RIGHT => current + 1,
+            VK_UP => current.saturating_sub(cols),
+            VK_DOWN => current + cols,
+            VK_PRIOR => current.saturating_sub(page),
+            VK_NEXT => current + page,
+            _ => return Ok(false),
+        };
+        let id = if focus.is_none() && key != VK_END {
+            0
+        } else {
+            to.min(n - 1)
+        };
+        self.select_locations(&Command {
+            id,
+            range,
+            ..Command::new("pickDrive")
+        })?;
+        let r = self.child(c"driveScroll", &format!("driveHit{id}"));
+        let delta = if r.t < clip.t {
+            r.t - clip.t
+        } else {
+            (r.b - clip.b).max(0.)
+        };
+        if delta != 0. {
+            let top = (clip.t - self.bounds(c"driveArea").t + delta).max(0.);
+            unsafe {
+                (self.ui.api.debug_scroll_set)(self.ui.find(c"driveScroll"), top);
+            }
+            self.ui.paint();
+        }
+        Ok(true)
+    }
+
     pub(super) fn modal_open(&self) -> bool {
         self.dialog.is_some() || self.challenge.is_some() || self.editing
     }
@@ -227,19 +284,39 @@ impl Window {
         }
         text
     }
+    pub(super) fn caption_point(&mut self, x: f32, y: f32) -> Result<()> {
+        let mut open = false;
+        if (0.0..36.).contains(&y)
+            && self.tab_strip_visible()
+            && !self.modal_open()
+            && self.tab_drag.is_none()
+            && !self.pointer.dragging()
+        {
+            let gear = unsafe { (self.ui.api.widget_get_rect)(self.nav[0]) };
+            let slots = if self.caption_open { 5. } else { 2. };
+            open = x >= gear.r - slots * (gear.r - gear.l) && x < gear.r;
+        }
+        if open != self.caption_open {
+            self.caption_open = open;
+            self.ui.set(c"captionOpen", &open)?;
+            self.sync_caption();
+        }
+        Ok(())
+    }
     pub(super) fn sync_caption(&self) {
         let home = self.is("home");
         let work = self.is("workspace");
         let overlay = self.modal_open();
+        let tabs = self.tab_strip_visible();
         let flags = [
+            tabs,
             home,
             work,
             self.settings,
             overlay,
             self.dark,
             self.is("hasBook"),
-            self.is("canForward"),
-            self.is("canBack"),
+            self.caption_open,
             self.is("local"),
         ];
         let locale = self.locale();
@@ -264,27 +341,30 @@ impl Window {
         } else {
             format!(
                 "{}    —    {app}",
-                if work && self.is("desk") || self.is("computer") || self.is("ShelfTop") {
+                if work && self.is("desk") || self.is("locationGrid") || self.is("ShelfTop") {
                     self.tr(title)
                 } else {
                     title
                 }
             )
         };
-        self.ui.title(&title);
+        self.ui.title(&title, tabs);
         for (&h, (op, _, text)) in self.nav.iter().zip(events::BUTTONS) {
             let on = !overlay
                 && match op {
-                    "theme" => true,
-                    _ if self.settings => false,
-                    "home" | "captionOpen" => !home,
-                    "bench" => !work,
-                    "manager" => work,
-                    "resume" => home && self.is("hasBook"),
-                    "back" => home && self.is("canBack"),
-                    "forward" => home && self.is("canForward"),
-                    _ => true,
+                    // While Settings covers the browser this slot restores its
+                    // source, even inside a plug-in or release detail page.
+                    "bench" => work == self.settings,
+                    "manager" => work != self.settings,
+                    "settings" => true,
+                    "resume" => !self.settings && home && self.is("hasBook"),
+                    _ => !tabs || self.caption_open,
                 };
+            let text = if self.settings && home && matches!(op, "bench" | "manager") {
+                "首页"
+            } else {
+                text
+            };
             let mut tip = self.tr(text).to_owned();
             if op == "captionOpen" {
                 tip.push_str("  Ctrl+O");
@@ -371,7 +451,7 @@ impl Window {
                 return Ok(true);
             }
             if msg.message == WM_MOUSEWHEEL && self.dialog.is_some() && !self.notice.is_empty() {
-                let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+                let (x, y) = self.pointer_xy(msg);
                 return Ok(!self.bounds(c"failureBody").inside(x, y));
             }
             return Ok(msg.message == WM_MOUSEWHEEL);
@@ -380,7 +460,7 @@ impl Window {
             return self.panel_input(msg);
         }
         if self.path_edit && matches!(msg.message, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
-            let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+            let (x, y) = self.pointer_xy(msg);
             if ![c"addressSlot", c"goAddress"]
                 .iter()
                 .any(|key| self.bounds(key).inside(x, y))
@@ -426,6 +506,17 @@ impl Window {
             return Ok(false);
         }
         let key = msg.wParam as u16;
+        if self.finder.pane
+            && !down(VK_CONTROL)
+            && !down(VK_MENU)
+            && matches!(key, VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT)
+        {
+            self.command(Command {
+                id: key as usize,
+                ..Command::new("lookupMove")
+            })?;
+            return Ok(true);
+        }
         if key == VK_ESCAPE && self.expanded {
             self.command(Command::new("collapsePeek"))?;
             return Ok(true);
@@ -445,7 +536,10 @@ impl Window {
             self.step_photo(to)?;
             return Ok(true);
         }
-        if self.is("computer") || self.is("desk") {
+        if self.is("locationGrid") && !self.finder.pane && !down(VK_CONTROL) && !down(VK_MENU) {
+            return self.location_key(key, down(VK_SHIFT));
+        }
+        if self.is("locationGrid") || self.is("desk") {
             return Ok(false);
         }
         if self.view["count"].as_u64().unwrap_or_default() == 0

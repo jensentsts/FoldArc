@@ -46,11 +46,11 @@ impl Window {
         self.context(r.r - 5., r.b - 4.)
     }
     pub(super) fn context(&mut self, x: f32, y: f32) -> Result<()> {
-        if !self.is("computer") && !self.is("desk") && self.bounds(c"tableHead").inside(x, y) {
+        if !self.is("locationGrid") && !self.is("desk") && self.bounds(c"tableHead").inside(x, y) {
             return self.menu(false);
         }
         let inspector = self.bounds(c"inspector");
-        let preview = self.peek && inspector.inside(x, y) && y >= inspector.t + 34.;
+        let preview = self.peek && inspector.inside(x, y) && y >= self.bounds(c"previewBar").b;
         self.show_context(x, y, preview)
     }
     fn show_context(&mut self, x: f32, y: f32, use_selection: bool) -> Result<()> {
@@ -70,23 +70,29 @@ impl Window {
                 .or_else(|| self.hit("drives", x, y, false))
             {
                 target = Target::from(row);
-                match target.op.as_str() {
-                    "shelf" => "shelfRoot",
-                    "switch" => "root",
-                    "computer" => "computer",
-                    "bin" => "bin",
-                    "enter" => {
-                        if let Some(path) = row["branchPath"].as_str() {
-                            target.path = path.into()
+                if row["Picked"] == true && self.view["driveCount"].as_u64().unwrap_or(0) > 1 {
+                    target.path = self.location_paths().into();
+                    "locations"
+                } else {
+                    match target.op.as_str() {
+                        "namespace" => "namespace",
+                        "shelf" => "shelfRoot",
+                        "switch" => "root",
+                        "systemLocation" => "systemLocation",
+                        "bin" => "bin",
+                        "enter" => {
+                            if let Some(path) = row["branchPath"].as_str() {
+                                target.path = path.into()
+                            }
+                            "branch"
                         }
-                        "branch"
+                        _ => "target",
                     }
-                    _ => "target",
                 }
             } else if self.tree && self.bounds(c"treeScroll").inside(x, y) || self.is("desk") {
                 "treeBlank"
-            } else if self.is("computer") {
-                "computer"
+            } else if self.is("locationGrid") {
+                "systemLocation"
             } else if self.is("canUp")
                 && self
                     .bounds(if self.mode < 2 {
@@ -187,6 +193,7 @@ impl Window {
         let mut command = Command::new(action);
         match action {
             "openTarget" => match t.op.as_str() {
+                "namespace" => return super::places::browse(owner, &t.path),
                 "switch" | "enter" => {
                     command = Command {
                         id: t.id,
@@ -230,7 +237,12 @@ impl Window {
                     ..Command::new("close")
                 }
             }
-            "systemPC" => return shell::open_external(owner, Path::new("shell:MyComputerFolder")),
+            "systemRootExternal" => {
+                return shell::open_external(
+                    owner,
+                    Path::new(foldarc::locations::SystemLocation::root().external()),
+                );
+            }
             "copyTarget" => return shell::copy_text(owner, &t.path.to_string_lossy()),
             "copyBranch" => {
                 return shell::copy_text(

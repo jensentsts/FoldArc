@@ -21,7 +21,7 @@ pub fn profile() -> Result<PathBuf> {
     Ok(dir.ok_or("无法定位配置目录")?.join("FoldArc-Rust"))
 }
 pub fn defaults() -> Value {
-    let mut cfg = json!({"Theme":0,"Language":0,"Compact":false,"HidePacked":false,"Level":0,"Format":0,
+    let mut cfg = json!({"Theme":0,"Language":0,"Compact":false,"NewTabSystem":true,"HidePacked":false,"Level":0,"Format":0,
         "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false,
         "HideTree":false,"HidePreview":false,"Zoom":100,"HiddenColumns":0,"Mode":0,"WheelZoom":false,"Checker":false,"Smooth":true,
         "StationSize":3,"HistorySize":2,"HistoryDays":2,"StationDays":2,"Storage":0,
@@ -45,7 +45,11 @@ pub fn read(dir: &Path) -> Value {
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
     {
         for (key, val) in cfg.as_object_mut().unwrap() {
-            let item = &saved[key];
+            let item = if key == "NewTabSystem" && saved[key].is_null() {
+                &saved["NewTabComputer"]
+            } else {
+                &saved[key]
+            };
             if key == "MutedPreviews"
                 && item.as_array().is_some_and(|ids| {
                     ids.len() <= 64
@@ -387,6 +391,16 @@ pub mod cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_new_tab_setting_survives_provider_migration() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let config = root.path().join("settings.json");
+        fs::write(&config, br#"{"NewTabComputer":false}"#)?;
+        assert_eq!(read(root.path())["NewTabSystem"], false);
+        fs::write(&config, br#"{"NewTabComputer":false,"NewTabSystem":true}"#)?;
+        assert_eq!(read(root.path())["NewTabSystem"], true);
+        Ok(())
+    }
     #[test]
     fn savings_migrates_five_column_profiles() -> Result<()> {
         let root = tempfile::tempdir()?;

@@ -157,7 +157,7 @@ impl Tiles {
     }
 }
 
-fn register(ui: &Ui, name: &str, bytes: &[u8]) {
+pub(super) fn register(ui: &Ui, name: &str, bytes: &[u8]) {
     if let Ok(key) = CString::new(name) {
         unsafe {
             (ui.api.asset_register_blob)(key.as_ptr(), bytes.as_ptr().cast(), bytes.len());
@@ -175,6 +175,7 @@ impl Icons {
         unsafe {
             (ui.api.asset_reset)();
         }
+        super::register_pending(ui);
         let Tiles { images, wanted, .. } = &mut self.tiles;
         images.retain(|id, _| wanted.contains(id));
         register(

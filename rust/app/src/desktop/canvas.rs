@@ -87,7 +87,7 @@ impl Window {
         if self.settings
             || self.expanded
             || self.is("home")
-            || self.is("computer")
+            || self.is("locationGrid")
             || self.is("desk")
             || self.pointer.dragging()
             || !clip.inside(x, y)
@@ -177,7 +177,7 @@ impl Window {
         if self.challenge.is_some() || self.editing || self.busy {
             return Ok(false);
         }
-        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        let (x, y) = self.pointer_xy(msg);
         let steps = ((msg.wParam >> 16) as i16 as f32 / 120.).clamp(-8., 8.);
         if msg.wParam & 8 != 0 && self.list_zoom(x, y, steps)? {
             return Ok(true);
@@ -280,6 +280,7 @@ impl Window {
             for delta in [120i16, -120] {
                 let msg = MSG {
                     pt,
+                    lParam: (pt.x as isize & 0xffff) | ((pt.y as isize & 0xffff) << 16),
                     message: WM_MOUSEWHEEL,
                     wParam: ((delta as u16 as usize) << 16) | if reverse { 0 } else { 8 },
                     ..MSG::default()

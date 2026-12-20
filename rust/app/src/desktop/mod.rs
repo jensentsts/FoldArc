@@ -19,6 +19,7 @@ mod explorer;
 mod extensions;
 mod feedback;
 mod fileops;
+mod finder;
 mod forms;
 mod gallery;
 mod history;
@@ -28,7 +29,9 @@ mod iso;
 mod layout;
 mod menus;
 mod ole;
+mod panes;
 mod picker;
+mod places;
 mod pointer;
 mod prefs;
 mod providers;
@@ -38,6 +41,8 @@ mod shell;
 mod shell_actions;
 mod sidebar;
 mod smoke;
+mod tab_drag;
+mod tab_link;
 mod text_menu;
 mod virtual_list;
 mod watch;
@@ -61,6 +66,10 @@ use worker::{Answer, Content, Workers};
 const PAGE: &str = include_str!(concat!(env!("OUT_DIR"), "/main.uix"));
 const REFRESH: usize = 0xFA17;
 const TIMER: usize = 0xFA16;
+// Keep separate from the viewport's settle timer. Both can be active
+// when typing during a scroll, and KillTimer only keys on (HWND, id).
+const SEARCH_TIMER: usize = 0xFA74;
+const REFRESH_PULSE: usize = 0xFA83;
 const ZOOM_SAVE: usize = 0xFA71;
 
 struct Pending {
@@ -72,8 +81,12 @@ struct Pending {
 
 struct Window {
     editor: edits::Monitor,
+    tab_drag: Option<tab_drag::TabDrag>,
+    tab_link: tab_link::Transfer,
     columns: columns::Columns,
     viewport: virtual_list::Viewport,
+    browsers: panes::Views,
+    finder: finder::Finder,
     cache_job: std::cell::RefCell<Option<cache::Job>>,
     animation: Option<animation::Timeline>,
     media: media::Player,
@@ -97,9 +110,11 @@ struct Window {
     tree_focused: bool,
     panel: &'static str,
     path_edit: bool,
+    caption_open: bool,
     caption_state: std::cell::RefCell<String>,
     overwrite_ok: std::collections::HashSet<PathBuf>,
     settings: bool,
+    compact_on_entry: bool,
     section: usize,
     tool_panel: String,
     grants: std::collections::HashMap<&'static str, providers::converter::Grant>,
@@ -169,13 +184,18 @@ impl Window {
         let ui = Ui::create(PAGE, dark)?;
         let (theme, nav) = events::connect(&ui, dark)?;
         let workers = Workers::new(ui.hwnd)?;
+        icons::register_pending(&ui);
         ui.set(c"version", &foldarc::VERSION)?;
         let installed =
             std::env::current_exe().is_ok_and(|exe| exe.with_file_name("unins000.exe").is_file());
         ui.set(c"installed", &installed)?;
         let mut window = Self {
+            tab_drag: None,
+            tab_link: tab_link::Transfer::default(),
             columns: Default::default(),
             viewport: Default::default(),
+            browsers: Default::default(),
+            finder: finder::Finder::default(),
             cache_job: Default::default(),
             animation: None,
             media: media::Player::default(),
@@ -202,9 +222,11 @@ impl Window {
             tree_focused: false,
             panel: "",
             path_edit: false,
+            caption_open: false,
             caption_state: Default::default(),
             overwrite_ok: Default::default(),
             settings: false,
+            compact_on_entry: false,
             section: 0,
             tool_panel: String::new(),
             grants: providers::ITEMS
@@ -279,6 +301,7 @@ impl Window {
                 self.view[key] = incoming[key].take();
             }
             self.workers.icons.decorate(&mut self.view);
+            self.ui.set(c"panes", &self.view["panes"])?;
             self.ui.set(c"v", &self.view)?;
             self.ui.paint();
             return Ok(());
@@ -286,7 +309,7 @@ impl Window {
         let Frame {
             local_children,
             edit_probe,
-            view,
+            mut view,
             preview,
             external,
             glide,
@@ -302,8 +325,12 @@ impl Window {
         }
         let changed =
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
+        self.remember_tab(&view["panes"]);
         let previous = self.view["options"] == true;
         let location_changed = self.view["address"] != view["address"];
+        if location_changed || op == "refresh" {
+            self.workers.icons.change_location(op == "refresh");
+        }
         if changed || location_changed {
             self.hide_root();
         }
@@ -311,12 +338,14 @@ impl Window {
             self.context_target = None;
             self.hide_marquee();
             self.pointer.clear();
-            self.watch =
-                if view["local"] == true && view["computer"] != true && view["ShelfTop"] != true {
-                    view["target"].as_str().and_then(watch::Watch::folder)
-                } else {
-                    None
-                };
+            self.watch = if view["local"] == true
+                && view["locationGrid"] != true
+                && view["ShelfTop"] != true
+            {
+                view["target"].as_str().and_then(watch::Watch::folder)
+            } else {
+                None
+            };
         }
         let monitor_changed = self.editor.update(edit_probe, op);
         if location_changed || monitor_changed {
@@ -336,6 +365,8 @@ impl Window {
         {
             self.leave_output(&view, op)?;
         }
+        view["Actions"] = serde_json::to_value(places::Capabilities::for_view(&view))?;
+        let pane_scroll = self.prepare_panes(&mut view, op)?;
         self.view = view;
         self.view["parentPicked"] = Value::Bool(op == "selectParent");
         if self.view["options"] == true && (changed || !previous) {
@@ -352,7 +383,13 @@ impl Window {
         let old_y = self.scroll_top();
         self.layout()?;
         self.update_sidebar(location_changed, op, local_children)?;
+        let was_split = self.split_visible();
+        self.sync_finder(op)?;
+        if was_split != self.split_visible() {
+            self.layout()?;
+        }
         self.workers.icons.decorate(&mut self.view);
+        self.ui.set(c"panes", &self.view["panes"])?;
         let view = &self.view;
         let ui = &self.ui;
         if self.editing {
@@ -363,6 +400,12 @@ impl Window {
             op,
             "select"
                 | "all"
+                | "paneSplit"
+                | "paneDock"
+                | "paneMove"
+                | "panePick"
+                | "panePrev"
+                | "paneNext"
                 | "boxSelect"
                 | "boxCommit"
                 | "boxCancel"
@@ -381,11 +424,20 @@ impl Window {
         ) || location_changed;
         ui.set(c"parentPicked", &view["parentPicked"])?;
         if reset {
-            ui.set(c"drivePicked", &0)?;
+            ui.set(
+                c"drivePicked",
+                &view["locationFocus"].as_u64().map_or(0, |i| i + 1),
+            )?;
             self.path_edit = false;
             ui.set(c"editingPath", &false)?;
             ui.set(c"address", &view["address"])?;
-            ui.set(c"query", &view["query"])?;
+            // A filter result may arrive after the next keystroke.
+            if !matches!(op, "liveSearch" | "sort" | "page") || location_changed {
+                unsafe {
+                    KillTimer(ui.hwnd, SEARCH_TIMER);
+                }
+                ui.set(c"query", &view["query"])?;
+            }
         }
         if self.settings {
             ui.set(c"settings", &false)?;
@@ -419,6 +471,34 @@ impl Window {
         self.ui.paint();
         self.size_trail()?;
         self.restore_viewport(op, reset, old_y);
+        if let Some(y) = pane_scroll {
+            if self.is("locationGrid") {
+                unsafe {
+                    (self.ui.api.debug_scroll_set)(self.ui.find(c"driveScroll"), y.max(0.));
+                }
+            } else {
+                self.scroll_to(y);
+            }
+        }
+        if pane_scroll.is_some()
+            || matches!(
+                op,
+                "panePrev"
+                    | "paneNext"
+                    | "paneSplit"
+                    | "paneDock"
+                    | "paneActivate"
+                    | "panePick"
+                    | "paneSelect"
+                    | "paneCycle"
+                    | "paneReverse"
+                    | "paneClose"
+                    | "paneOpen"
+                    | "paneUp"
+            )
+        {
+            self.reset_peer_scroll();
+        }
         if let Some(path) = external
             && let Err(err) = self.launch_file(&path, op)
         {
@@ -621,6 +701,31 @@ impl Window {
     }
 
     fn dispatch(&mut self, mut cmd: Command) -> Result<()> {
+        if self.view["panes"]["Open"] == true
+            && matches!(
+                cmd.op.as_str(),
+                "up" | "back"
+                    | "forward"
+                    | "address"
+                    | "enter"
+                    | "open"
+                    | "systemLocation"
+                    | "bench"
+                    | "home"
+                    | "manager"
+                    | "explore"
+                    | "switch"
+                    | "paneOpen"
+                    | "paneUp"
+            )
+            && let Some(id) = self.view["panes"]["Active"].as_u64()
+        {
+            cmd.tab_view = Some(self.capture_tab(id as usize));
+        }
+        cmd.search_in_pane = matches!(cmd.op.as_str(), "search" | "liveSearch")
+            && self.is("folderSearch")
+            && self.is("hasSubfolders")
+            && !(self.finder.here && self.finder.same_folder(self.get("target")));
         cmd.internal_viewer = !cmd.open_in_system && self.cfg["InternalViewer"] == true;
         cmd.reveal_output = self.live
             && self.cfg["Reveal"] == true
@@ -700,6 +805,9 @@ impl Window {
                         self.queued = self.resume.take();
                     }
                     self.draw(*frame, &pending.op)?;
+                    if pending.op == "paneImport" {
+                        self.confirm_tab_import();
+                    }
                     if matches!(pending.op.as_str(), "reviewEdit" | "reviewEdits") && !self.quitting
                     {
                         self.queued = None;
@@ -737,6 +845,7 @@ impl Window {
                         )?;
                     }
                 }
+                Answer::TabOffer(data) => self.send_tab_offer(data)?,
                 Answer::Outbound(paths) => {
                     if pending.op == "exportCopy" {
                         fileops::copy(self.ui.hwnd as usize, &paths, false)?;
@@ -794,7 +903,28 @@ impl Window {
     }
 
     fn interaction(&mut self, msg: &MSG) -> Result<bool> {
-        if self.text_context(msg)? {
+        if self.transfer_message(msg)? {
+            return Ok(true);
+        }
+        if msg.message == WM_TIMER && msg.wParam == REFRESH_PULSE {
+            unsafe {
+                KillTimer(self.ui.hwnd, REFRESH_PULSE);
+            }
+            self.ui.set(c"refreshPulse", &false)?;
+            unsafe {
+                (self.ui.api.window_invalidate)(self.ui.win);
+            }
+            return Ok(true);
+        }
+        if msg.message == WM_MOUSEMOVE && (self.caption_open || ((msg.lParam >> 16) as i16) < 160) {
+            let (x, y) = self.pointer_xy(msg);
+            self.caption_point(x, y)?;
+        } else if self.caption_open
+            && matches!(msg.message, WM_MOUSELEAVE | WM_KILLFOCUS | WM_NCMOUSEMOVE)
+        {
+            self.caption_point(-1., -1.)?;
+        }
+        if self.tab_event(msg)? || self.text_context(msg)? {
             return Ok(true);
         }
         if matches!(
@@ -815,7 +945,33 @@ impl Window {
             }
         }
     }
+    fn search_tick(&mut self) -> Result<()> {
+        if self.pending.is_some() {
+            return Ok(());
+        }
+        unsafe {
+            KillTimer(self.ui.hwnd, SEARCH_TIMER);
+        }
+        if self.settings
+            || self.modal_open()
+            || self.expanded
+            || self.view["home"] == true
+            || self.view["desk"] == true
+        {
+            return Ok(());
+        }
+        let value = self.ui.input(c"query");
+        if self.finder.editing || self.view["query"] != value.trim() {
+            self.command(Command {
+                value,
+                ..Command::new("liveSearch")
+            })?;
+        }
+        Ok(())
+    }
+
     fn pump(&mut self) -> Result<()> {
+        self.check_tab_drag()?;
         self.check_columns()?;
         self.poll_cache()?;
         self.poll_sidebar()?;
@@ -833,6 +989,11 @@ impl Window {
         while let Some(event) = events::pop() {
             let result = match event {
                 Event::Resize(width, height) => self.resize(width, height),
+                Event::QueryFocus(on) => self.ui.set(c"queryFocus", &on),
+                Event::QueryEdited => {
+                    self.finder.editing_query(self.ui.input(c"query").trim());
+                    Ok(())
+                }
                 Event::SelectPage => {
                     if events::in_pdf() {
                         unsafe {
@@ -841,7 +1002,7 @@ impl Window {
                     }
                     Ok(())
                 }
-                Event::Action(cmd) => self.command(cmd),
+                Event::Action(cmd) => self.command(*cmd),
                 Event::Drop(paths) => self.dropped(paths),
                 Event::Invalid => Err("无法识别此操作".into()),
             };
@@ -852,8 +1013,16 @@ impl Window {
         if let Err(e) = self.receive() {
             self.notice(&e.to_string())?;
         }
+        if let Err(e) = self.poll_finder() {
+            self.notice(&e.to_string())?;
+        }
         self.update_viewport()?;
-        if !self.viewport.coasting() && !self.busy && !self.settings && !self.expanded {
+        if !self.finder.pane
+            && !self.viewport.coasting()
+            && !self.busy
+            && !self.settings
+            && !self.expanded
+        {
             self.workers
                 .icons
                 .tiles(&self.ui, &mut self.view, self.mode >= 2)?;
@@ -922,6 +1091,7 @@ impl Window {
 
     fn run(&mut self, launch: Option<Command>) -> Result<()> {
         self.live = true;
+        self.attach_tabs()?;
         let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
         let quick_pack = launch.as_ref().is_some_and(|cmd| cmd.op == "shellPack");
         if let Some(cmd) = launch {
@@ -998,7 +1168,22 @@ impl Window {
                         }
                     }
                 }
-                if msg.hwnd == self.ui.hwnd && msg.message == WM_TIMER && msg.wParam == ZOOM_SAVE {
+                if msg.hwnd == self.ui.hwnd
+                    && msg.message == WM_TIMER
+                    && msg.wParam == icons::ICON_TIMER
+                {
+                    self.workers.icons.timeout(&self.ui, &mut self.view)?;
+                } else if msg.hwnd == self.ui.hwnd
+                    && msg.message == WM_TIMER
+                    && msg.wParam == SEARCH_TIMER
+                {
+                    if let Err(error) = self.search_tick() {
+                        self.notice(&error.to_string())?;
+                    }
+                } else if msg.hwnd == self.ui.hwnd
+                    && msg.message == WM_TIMER
+                    && msg.wParam == ZOOM_SAVE
+                {
                     KillTimer(self.ui.hwnd, ZOOM_SAVE);
                     if let Err(e) = self.persist() {
                         self.notice(&e.to_string())?;

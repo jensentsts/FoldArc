@@ -102,6 +102,8 @@ Windows 界面框架 · 果核团队|Windows UI framework · ghboke|Windows UI �
 全部第三方声明|Third-party notices|サードパーティの声明
 组件、版权与许可原文|Components and full licenses|コンポーネントとライセンス原文
 项目主页|Project page|プロジェクトページ
+返回插件|Back to plugins|プラグインに戻る
+启用插件|Enable plugin|プラグインを有効化
 返回关于页|Back to About|概要に戻る
 无法打开链接|Unable to open link|リンクを開けません
 按日期、类型或内容查找|Search by date, type or content|日付・種類・内容で検索
@@ -1020,3 +1022,22 @@ Word · Excel · PowerPoint · Visio|Word · Excel · PowerPoint · Visio|Word �
 外部看图 · 当前会话|External viewer · This session|外部ビューア · 今回のみ
 无法读取图片|Could not read this image|画像を読み込めません
 图片已更改|Image changed|画像が変更されました
+空格组合关键词，双引号匹配短语。示例：报告 ext:pdf,xlsx -草稿 或 *.zip|Combine terms with spaces, quote phrases. Try report ext:pdf,xlsx -draft or *.zip|空白で複数語、引用符でフレーズを検索。例：報告 ext:pdf,xlsx -下書き または *.zip
+退出搜索|Exit search|検索を終了
+含子目录|Include subfolders|サブフォルダーを含む
+返回驱动器|Back to drives|ドライブに戻る
+按回车搜索所有本地磁盘|Press Enter to search all local drives|Enter でローカルドライブを検索
+正在搜索|Searching|検索中
+已停止|Stopped|停止しました
+结果已达上限，请缩小范围|Limit reached. Narrow your search.|上限に達しました。条件を絞ってください
+请检查筛选条件|Check your filters|検索条件を確認してください
+项结果|results|件
+已检查|Checked|確認済み
+已跳过|Skipped|スキップ
+停止搜索|Stop|停止
+重新搜索|Search again|再検索
+筛选示例|Examples|検索例
+所在目录|Location|場所
+定位|Locate|表示
+年度计划  ·  ndjh  ·  niandujihua            扩展名:pdf,xlsx  -草稿            大小:1MB..20MB            日期:7天|Annual plan     ext:pdf,xlsx -draft     size:1MB..20MB     date:7d     Pinyin and initials for Chinese names|年間計画     ext:pdf,xlsx -下書き     size:1MB..20MB     date:7d     中国語名のピンイン・頭文字にも対応
+路径:资料/北区            内容:"项目计划"            仅查本地普通文本，单个文件最多 4 MiB|path:notes/2026     content:project     Searches local plain text files up to 4 MiB each|path:資料/2026     content:計画     ローカルのテキストファイルのみ、1 件あたり 4 MiB まで

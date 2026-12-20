@@ -1,0 +1,8 @@
+  <div class="grid" id="peerSIDE" v-show="panes.Open&&panes.Split&&SHOW_SIDE&&!finder.Pane&&!peekExpanded" @click="doIt('paneActivate',0,'',panes.PeerID)">
+   <!--BROWSER-->
+   <div class="peerPages" v-show="SHOW_SIDE&&panes.PeerPages>1">
+    <div class="tool" :enabled="panes.PeerPage>1" @click="doIt('panePrev',0,'',panes.PeerID)"><!--@left--></div>
+    <label class="small">{{panes.PeerPage}} / {{panes.PeerPages}}</label>
+    <div class="tool" :enabled="panes.PeerPage<panes.PeerPages" @click="doIt('paneNext',0,'',panes.PeerID)"><!--@right--></div>
+   </div>
+  </div>

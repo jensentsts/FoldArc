@@ -60,3 +60,28 @@ fn invalid_single_stream_and_document_output_leave_no_file() {
         assert!(!p.exists());
     }
 }
+
+#[test]
+fn distribution_containers_are_read_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("manifest.txt");
+    fs::write(&file, b"test").unwrap();
+    let mut draft = Draft::default();
+    let c = Cancel::default();
+    draft.add("", &[file], &c).unwrap();
+    for (ext, base) in [
+        ("crate", "tar.gz"),
+        ("ova", "tar"),
+        ("gem", "tar"),
+        ("conda", "zip"),
+        ("wgt", "zip"),
+    ] {
+        let path = tmp.path().join(format!("app.{base}"));
+        draft.save(&path, Save::default(), &c).unwrap();
+        let target = tmp.path().join(format!("app.{}", ext.to_uppercase()));
+        fs::rename(path, &target).unwrap();
+        let opened = Catalog::open(&target, "", &c).unwrap();
+        assert_eq!(opened.name(opened.children(ROOT)[0]), "manifest.txt");
+        assert!(foldarc_core::formats::output(&target).is_none());
+    }
+}

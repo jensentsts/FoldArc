@@ -423,6 +423,228 @@ impl Canvas {
     }
 }
 
+// Join sparse cached categories by point index without opening data sources.
+struct ChartPoint {
+    kind: &'static str,
+    name: String,
+    category: String,
+    index: usize,
+    label: String,
+    n: f64,
+    series: usize,
+}
+fn chart_rows(chart: &Document<'_>) -> Vec<ChartPoint> {
+    let mut sets = Vec::new();
+    for series in chart
+        .descendants()
+        .filter(|n| n.tag_name().name() == "ser")
+        .take(4)
+    {
+        let mut name = String::new();
+        let mut labels: [String; 16] = Default::default();
+        let mut values = [None; 16];
+        for field in series.children().filter(|n| n.is_element()) {
+            let key = field.tag_name().name();
+            if key == "tx" {
+                if let Some(t) = field
+                    .descendants()
+                    .find(|n| n.tag_name().name() == "v")
+                    .and_then(|n| n.text())
+                {
+                    name = t.trim().chars().take(24).collect();
+                }
+                continue;
+            }
+            if !matches!(key, "cat" | "xVal" | "val" | "yVal") {
+                continue;
+            }
+            for pt in field.descendants().filter(|n| n.tag_name().name() == "pt") {
+                let Some(i) = pt
+                    .attribute("idx")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|i| *i < 16)
+                else {
+                    continue;
+                };
+                let Some(v) = pt
+                    .children()
+                    .find(|n| n.tag_name().name() == "v")
+                    .and_then(|n| n.text())
+                    .map(str::trim)
+                else {
+                    continue;
+                };
+                if matches!(key, "cat" | "xVal") {
+                    labels[i] = v.chars().take(24).collect();
+                } else if let Ok(n) = v.parse::<f64>()
+                    && n.is_finite()
+                {
+                    values[i] = Some(n);
+                }
+            }
+        }
+        let parent = series.parent_element().unwrap_or(series);
+        let kind = if parent.children().any(|n| match n.tag_name().name() {
+            "barDir" => n.attribute("val") == Some("bar"),
+            "grouping" => matches!(n.attribute("val"), Some("stacked" | "percentStacked")),
+            _ => false,
+        }) {
+            ""
+        } else {
+            match parent.tag_name().name() {
+                "lineChart" => "lineChart",
+                "barChart" => "barChart",
+                _ => "",
+            }
+        };
+        sets.push((name, labels, values, kind));
+    }
+    let mut rows = Vec::new();
+    for i in 0..16 {
+        for (j, (name, labels, values, kind)) in sets.iter().enumerate() {
+            let Some(n) = values[i] else { continue };
+            let mut label = labels[i].clone();
+            if label.is_empty() {
+                label = (i + 1).to_string();
+            }
+            if !name.is_empty() {
+                label = format!("{name} · {label}");
+            } else if sets.len() > 1 {
+                label = format!("S{} · {label}", j + 1);
+            }
+            rows.push(ChartPoint {
+                kind,
+                name: name.clone(),
+                category: labels[i].clone(),
+                index: i,
+                label,
+                n,
+                series: j,
+            });
+        }
+    }
+    rows
+}
+const CHART_COLORS: [u32; 4] = [0xb6772c, 0x7c941f, 0x2a69c5, 0xb05c80];
+impl Canvas {
+    fn plot_chart(&mut self, [x, y, r, b]: [i32; 4], values: &[ChartPoint]) -> bool {
+        if values.is_empty() || r - x < 240 || b - y < 160 {
+            return false;
+        }
+        let kind = values[0].kind;
+        if kind.is_empty() {
+            return false;
+        }
+        let mut names = [""; 4];
+        let mut cats = [""; 16];
+        let (mut groups, mut count) = (0usize, 0usize);
+        let (mut lo, mut hi) = (0f64, 0f64);
+        for v in values {
+            if v.kind != kind {
+                return false;
+            }
+            groups = groups.max(v.index + 1);
+            count = count.max(v.series + 1);
+            names[v.series] = &v.name;
+            if !v.category.is_empty() {
+                cats[v.index] = &v.category;
+            }
+            lo = lo.min(v.n);
+            hi = hi.max(v.n);
+        }
+        if !(hi - lo).is_finite() {
+            return false;
+        }
+        if hi == lo {
+            hi = 1.;
+        }
+        let (left, top, right, bottom) = (x + 70, y + 38, r - 10, b - 30);
+        let width = (right - left) / groups as i32;
+        if width < count as i32 * 4 {
+            return false;
+        }
+        let coord = |n: f64| top + ((hi - n) / (hi - lo) * f64::from(bottom - top)) as i32;
+        let zero = coord(0.);
+        for i in 0..count {
+            let xx = left + i as i32 * (right - left) / count as i32;
+            let name = if names[i].is_empty() {
+                format!("S{}", i + 1)
+            } else {
+                names[i].to_string()
+            };
+            self.fill([xx, y + 9, xx + 12, y + 21], CHART_COLORS[i]);
+            self.text(
+                [
+                    xx + 16,
+                    y + 4,
+                    left + (i + 1) as i32 * (right - left) / count as i32,
+                    y + 26,
+                ],
+                &name,
+                16,
+                true,
+            );
+        }
+        for n in [hi, lo, 0.] {
+            let yy = coord(n);
+            self.fill(
+                [left, yy, right, yy + 1],
+                if n == 0. { 0x402d1f } else { 0xe9ded4 },
+            );
+            if n == 0. || (yy - zero).abs() > 17 {
+                self.text([x + 3, yy - 9, left - 2, yy + 10], &n.to_string(), 14, true);
+            }
+        }
+        for (i, cat) in cats.iter().take(groups).enumerate() {
+            let label = if cat.is_empty() {
+                (i + 1).to_string()
+            } else {
+                cat.to_string()
+            };
+            let xx = left + i as i32 * width;
+            self.text(
+                [xx + 2, bottom + 4, xx + width, bottom + 25],
+                &label,
+                15,
+                true,
+            );
+        }
+        let mut last = [(0, 0, 0); 4];
+        for v in values {
+            let j = v.series;
+            let mut xx = left + v.index as i32 * width;
+            let yy = coord(v.n);
+            if kind == "lineChart" {
+                xx += width / 2;
+                let (a, b, next) = last[j];
+                if v.index > 0 && next == v.index {
+                    // SAFETY: the canvas exclusively owns this DC. Restore its previous
+                    // pen before deleting the temporary series pen.
+                    unsafe {
+                        let pen = CreatePen(PS_SOLID, 3, CHART_COLORS[j]);
+                        if !pen.is_null() {
+                            let old = SelectObject(self.dc, pen);
+                            self.line(a, b, xx, yy);
+                            SelectObject(self.dc, old);
+                            DeleteObject(pen);
+                        }
+                    }
+                }
+                last[j] = (xx, yy, v.index + 1);
+                self.fill([xx - 4, yy - 4, xx + 5, yy + 5], CHART_COLORS[j]);
+            } else {
+                let bar = width * 4 / 5 / count as i32;
+                xx += width / 10 + j as i32 * bar;
+                self.fill(
+                    [xx, yy.min(zero), xx + bar - 1, yy.max(zero)],
+                    CHART_COLORS[j],
+                );
+            }
+        }
+        self.painted = true;
+        true
+    }
+}
 fn slide(
     parts: &mut Parts<'_>,
     part: &str,
@@ -436,6 +658,7 @@ fn slide(
         (number(n, key).unwrap_or(0.) * scale).clamp(-5000., 5000.) as i32
     };
     let mut fallback = 32;
+    let mut charts = 0;
     let mut pictures = 0;
     for shape in doc
         .descendants()
@@ -483,6 +706,101 @@ fn slide(
             unsafe {
                 SetTextColor(c.dc, 0x402d1c);
             }
+        }
+        if let Some(tbl) = shape.descendants().find(|n| n.tag_name().name() == "tbl") {
+            let rows: Vec<_> = tbl
+                .children()
+                .filter(|n| n.tag_name().name() == "tr")
+                .take(40)
+                .collect();
+            let nr = rows.len() as i32;
+            for (i, row) in rows.into_iter().enumerate() {
+                let cells: Vec<_> = row
+                    .children()
+                    .filter(|n| n.tag_name().name() == "tc")
+                    .take(24)
+                    .collect();
+                let nc = cells.len() as i32;
+                for (j, cell) in cells.into_iter().enumerate() {
+                    let (i, j) = (i as i32, j as i32);
+                    let (l, t, r, b) = (
+                        x + j * dx / nc,
+                        y + i * dy / nr,
+                        x + (j + 1) * dx / nc,
+                        y + (i + 1) * dy / nr,
+                    );
+                    let text: String = cell
+                        .descendants()
+                        .filter(|n| n.tag_name().name() == "t")
+                        .filter_map(|n| n.text())
+                        .flat_map(str::chars)
+                        .take(512)
+                        .collect();
+                    c.fill([l, t, r, b], 0xe9ded4);
+                    if r - l > 6 && b - t > 6 {
+                        c.fill(
+                            [l + 1, t + 1, r - 1, b - 1],
+                            if i == 0 { 0xfbeee2 } else { 0xffffff },
+                        );
+                        c.text(
+                            [l + 3, t + 2, r - 2, b - 2],
+                            &text,
+                            (b - t - 6).clamp(12, 24),
+                            false,
+                        );
+                    }
+                }
+            }
+            continue;
+        }
+        if charts < 8
+            && let Some(link) = shape
+                .descendants()
+                .find(|n| n.tag_name().name() == "chart")
+                .and_then(|n| n.attributes().find(|a| a.name() == "id"))
+                .and_then(|a| links.get(a.value()))
+                .filter(|v| v.starts_with("ppt/charts/"))
+        {
+            charts += 1;
+            if let Ok(raw) = parts.xml(link)
+                && let Ok(chart) = parse(&raw)
+            {
+                let values = chart_rows(&chart);
+                if c.plot_chart(rect, &values) {
+                    continue;
+                }
+                let values = &values[..values.len().min(16)];
+                let peak = values.iter().fold(0f64, |a, v| a.max(v.n.abs()));
+                let mid = x + dx / 2;
+                for (
+                    i,
+                    ChartPoint {
+                        label, n, series, ..
+                    },
+                ) in values.iter().enumerate()
+                {
+                    let top = y + i as i32 * dy / values.len() as i32;
+                    let bottom = y + (i as i32 + 1) * dy / values.len() as i32;
+                    if peak > 0. && bottom - top > 4 {
+                        let end = mid + (n / peak * f64::from(dx / 2)) as i32;
+                        c.fill(
+                            [mid.min(end), top + 2, mid.max(end), bottom - 2],
+                            CHART_COLORS[*series],
+                        );
+                        c.painted = true;
+                    }
+                    let (l, r) = if *n < 0. { (mid, x + dx) } else { (x, mid) };
+                    if r - l > 4 {
+                        c.text(
+                            [l + 4, top, r, bottom],
+                            &format!("{n}  {label}"),
+                            (bottom - top).clamp(12, 24),
+                            true,
+                        );
+                    }
+                }
+            }
+            continue;
         }
         if pictures < 32
             && let Some(link) = shape
@@ -765,6 +1083,21 @@ fn visio(doc: &Document<'_>) -> Result<Canvas> {
 mod tests {
     use super::*;
     use std::io::Write;
+    #[test]
+    fn word_table_keeps_rows_across_page_breaks() -> Result<()> {
+        let doc = fixture(&[(
+            "word/document.xml",
+            r#"<w:document xmlns:w="urn:word"><w:p><w:t>说明</w:t><w:br w:type="page"/></w:p><w:tbl><w:tr><w:tc><w:p><w:t>项目</w:t></w:p></w:tc><w:tc><w:p><w:t>金额</w:t></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:t>合计</w:t></w:p></w:tc><w:tc><w:p><w:t>2300</w:t></w:p></w:tc></w:tr></w:tbl><w:p><w:t>结束</w:t></w:p></w:document>"#,
+        )])?;
+        let book = word::read(&doc)?;
+        let book = workbook::Book::decode(&serde_json::to_vec(&book)?)?;
+        assert!(book.text().contains("项目\t金额\r\n合计\t2300\r\n结束"));
+        let p = book.render(2)?;
+        assert_eq!(p.count, 2);
+        let offset = (55 * p.w as usize + 492) * 4;
+        assert_ne!(&p.pixels[offset..offset + 3], &[255; 3]);
+        Ok(())
+    }
     fn fixture(files: &[(&str, &str)]) -> Result<Vec<u8>> {
         let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for &(part, xml) in files {
@@ -772,6 +1105,114 @@ mod tests {
             z.write_all(xml.as_bytes())?;
         }
         Ok(z.finish()?.into_inner())
+    }
+    #[test]
+    fn nested_workbook() -> Result<()> {
+        let data = fixture(&[
+            (
+                "_rels/.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#,
+            ),
+            (
+                "[Content_Types].xml",
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#,
+            ),
+            (
+                "xl/workbook.xml",
+                r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="预算" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>100</v></c><c r="B1"><v>200</v></c><c r="C1"><f>AVERAGE(A1:B1)*2+7</f></c><c r="D1"><f>A1+B1</f><v>444</v></c></row></sheetData></worksheet>"#,
+            ),
+        ])?;
+        let sheet = workbook::Book::read(&data)?.text();
+        assert!(
+            sheet.contains("307") && sheet.contains("444"),
+            "standalone workbook: {sheet}"
+        );
+        let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (part, xml) in [
+            (
+                "word/document.xml",
+                r#"<document><body><p><t>说明</t><OLEObject id="skip"/><OLEObject id="local"/><OLEObject id="local"/><OLEObject id="second"/></p></body></document>"#,
+            ),
+            (
+                "word/_rels/document.xml.rels",
+                r#"<Relationships><Relationship Id="skip" TargetMode="External" Target="https://example.invalid/skip.xlsx"/><Relationship Id="local" Target="embeddings/data.xlsx"/><Relationship Id="second" Target="embeddings/b.xlsx"/></Relationships>"#,
+            ),
+        ] {
+            z.start_file(part, zip::write::SimpleFileOptions::default())?;
+            z.write_all(xml.as_bytes())?;
+        }
+        z.start_file(
+            "word/embeddings/data.xlsx",
+            zip::write::SimpleFileOptions::default(),
+        )?;
+        z.write_all(&data)?;
+        z.start_file(
+            "word/embeddings/b.xlsx",
+            zip::write::SimpleFileOptions::default(),
+        )?;
+        z.write_all(&data)?;
+        let book = word::read(&z.finish()?.into_inner())?;
+        let text = book.text();
+        assert!(
+            book.has_cells()
+                && book.neighbor(2, true) == Some(3)
+                && text.matches("307").count() == 2
+                && text.contains("工作簿2")
+                && text.contains("444"),
+            "{text}"
+        );
+        Ok(())
+    }
+    #[test]
+    fn chart_pixels() -> Result<()> {
+        let sample = r#"<chart><TYPE><ser><val><numLit><pt idx="0"><v>1</v></pt><pt idx="1"><v>1</v></pt></numLit></val></ser><ser><val><numLit><pt idx="0"><v>-1</v></pt></numLit></val></ser></TYPE></chart>"#;
+        for kind in ["lineChart", "barChart"] {
+            let raw = sample.replace("TYPE", kind);
+            let chart = parse(&raw)?;
+            let mut c = Canvas::new(480, 268)?;
+            assert!(c.plot_chart([0, 0, 480, 268], &chart_rows(&chart)));
+            let page = c.finish(1)?;
+            let pixel = |x: usize, y: usize| {
+                let p = (y * 480 + x) * 4;
+                &page.pixels[p..p + 3]
+            };
+            if kind == "lineChart" {
+                assert_eq!(pixel(270, 38), &[182, 119, 44]);
+            } else {
+                assert_eq!(pixel(130, 88), &[182, 119, 44]);
+                assert_eq!(pixel(210, 188), &[124, 148, 31]);
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn chart_and_breaks() -> Result<()> {
+        let chart = parse(
+            r#"<chart><barChart><ser><tx><v>售电</v></tx><cat><strLit><pt idx="0"><v>甲</v></pt><pt idx="2"><v>丙</v></pt></strLit></cat><val><numLit><pt idx="2"><v>-4</v></pt></numLit></val></ser><ser><val><numLit><pt idx="0"><v>7</v></pt><pt idx="1"><v>NaN</v></pt></numLit></val></ser></barChart></chart>"#,
+        )?;
+        let rows = chart_rows(&chart);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].n, 7.);
+        assert_eq!(
+            (&*rows[1].label, rows[1].n, rows[1].series),
+            ("售电 · 丙", -4., 0)
+        );
+        let bytes = fixture(&[(
+            "word/document.xml",
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>甲</w:t><w:br w:type="page"/><w:t>乙</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>丙</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore w:val="0"/></w:pPr><w:r><w:t>丁</w:t><w:br w:type="page"/></w:r></w:p></w:body></w:document>"#,
+        )])?;
+        let doc = word::read(&bytes)?;
+        assert_eq!(doc.body.len(), 3);
+        assert_eq!(doc.body[2][1].text, "丁");
+        Ok(())
     }
     #[test]
     fn slide_order_size_and_clipping() -> Result<()> {

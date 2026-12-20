@@ -1,5 +1,5 @@
 //! The Office guest decodes a workbook once. Only a bounded sparse set of
-//! displayed values crosses the pipe; no formulas are executed or links opened.
+//! displayed values crosses the pipe; only bounded local arithmetic is evaluated, no macros are executed or links opened.
 //! The desktop worker paints one requested region, never a bitmap of a sheet.
 use super::{Page, Result, draw_region, word};
 use calamine::{Data, DataRef, Reader, Sheets, open_workbook_auto_from_rs};
@@ -123,10 +123,29 @@ impl Book {
                         result.partial = true;
                         continue;
                     };
+                    let mut numbers = BTreeMap::new();
                     while let Some(cell) = rows.next_cell_with_formula()? {
                         let text = if matches!(cell.value, DataRef::Empty) {
-                            cell.formula.map(|f| format!("={f}")).unwrap_or_default()
+                            cell.formula
+                                .map(|f| {
+                                    if let Some(n) = preview_calc(&f, &numbers) {
+                                        numbers.insert(cell.pos, n);
+                                        display(Data::Float(n))
+                                    } else {
+                                        format!("={f}")
+                                    }
+                                })
+                                .unwrap_or_default()
                         } else {
+                            match &cell.value {
+                                DataRef::Float(n) => {
+                                    numbers.insert(cell.pos, *n);
+                                }
+                                DataRef::Int(n) => {
+                                    numbers.insert(cell.pos, *n as f64);
+                                }
+                                _ => {}
+                            }
                             display(cell.value.into())
                         };
                         if !emit(cell.pos, text) {
@@ -180,6 +199,31 @@ impl Book {
         Ok(result)
     }
 
+    pub(super) fn append_embedded(&mut self, mut other: Self, id: usize) -> bool {
+        if self.blocks.len() + other.blocks.len() > MAX_BLOCKS {
+            return false;
+        }
+        let mut cells = 0;
+        let mut bytes = 0;
+        for block in self.blocks.iter().chain(&other.blocks) {
+            cells += block.cells.len();
+            bytes += block.cells.iter().map(|c| c.2.len()).sum::<usize>();
+        }
+        if cells > MAX_CELLS || bytes > MAX_TEXT {
+            return false;
+        }
+        if id > 0 {
+            for b in &mut other.blocks {
+                b.title = format!("工作簿{id} · {}", b.title)
+                    .chars()
+                    .take(100)
+                    .collect();
+            }
+        }
+        self.partial |= other.partial;
+        self.blocks.append(&mut other.blocks);
+        true
+    }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let book: Self = serde_json::from_slice(bytes)?;
         if (book.blocks.is_empty() && book.body.is_empty())
@@ -307,5 +351,163 @@ mod tests {
         assert_eq!(book.text().matches("预算").count(), 1);
         book.blocks[0].col = usize::MAX;
         assert!(Book::decode(&serde_json::to_vec(&book).unwrap()).is_err());
+    }
+}
+
+fn preview_calc(s: &str, m: &BTreeMap<(u32, u32), f64>) -> Option<f64> {
+    if s.len() > 128 {
+        return None;
+    }
+    calc_expr(&s.trim().to_ascii_uppercase(), m, 0, &mut 512)
+}
+
+fn addr(t: &str) -> Option<(u32, u32)> {
+    let t = t.trim().strip_prefix('$').unwrap_or(t.trim());
+    let i = t.find(|c: char| !c.is_ascii_uppercase())?;
+    if !(1..=3).contains(&i) {
+        return None;
+    }
+    let col = t[..i].bytes().fold(0u32, |a, b| a * 26 + u32::from(b - 64));
+    let r = t[i..].strip_prefix('$').unwrap_or(&t[i..]);
+    if r.starts_with('0') || !r.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let row = r.parse::<u32>().ok()?;
+    (row <= 1048576 && col <= 16384).then_some((row - 1, col - 1))
+}
+
+// Only numeric operands and previously read cells. Preserve the formula
+// when any dependency is unknown or an intermediate result is invalid.
+fn calc_expr(s: &str, m: &BTreeMap<(u32, u32), f64>, depth: u8, budget: &mut u32) -> Option<f64> {
+    let s = s.trim();
+    if depth > 12 || s.is_empty() {
+        return None;
+    }
+    let finite = |v: f64| v.is_finite().then_some(v);
+    let mut sub = |t: &str| calc_expr(t, m, depth + 1, budget);
+    let (mut level, mut split, mut priority, mut prev) = (0, None, 3, '\0');
+    for (i, ch) in s.char_indices() {
+        match ch {
+            ' ' | '\t' | '\r' | '\n' => continue,
+            '(' => level += 1,
+            ')' => {
+                level -= 1;
+                if level < 0 {
+                    return None;
+                }
+            }
+            '+' | '-' | '*' | '/' if level == 0 && prev != '\0' && !"+-*/".contains(prev) => {
+                let rank = if matches!(ch, '+' | '-') { 1 } else { 2 };
+                if rank <= priority {
+                    split = Some(i);
+                    priority = rank;
+                }
+            }
+            _ => {}
+        }
+        prev = ch;
+    }
+    if level != 0 {
+        return None;
+    }
+    if let Some(i) = split {
+        let a = sub(&s[..i])?;
+        let b = sub(&s[i + 1..])?;
+        return finite(match s.as_bytes()[i] {
+            b'+' => a + b,
+            b'-' => a - b,
+            b'*' => a * b,
+            _ => a / b,
+        });
+    }
+    if let Some(t) = s.strip_prefix('-') {
+        return Some(-sub(t)?);
+    }
+    if let Some(t) = s.strip_prefix('+') {
+        return sub(t);
+    }
+    if let Some(t) = s.strip_suffix('%') {
+        return Some(sub(t)? / 100.);
+    }
+    if let Some((func, args)) = s.strip_suffix(')').and_then(|t| t.split_once('(')) {
+        let func = func.trim();
+        match func {
+            "" => return sub(args),
+            "SUM" | "AVERAGE" | "MIN" | "MAX" | "COUNT" => {}
+            _ => return None,
+        }
+        let (l, r) = args.split_once(':')?;
+        let (y, x) = addr(l)?;
+        let (row, col) = addr(r)?;
+        if x > col || y > row {
+            return None;
+        }
+        let size = (col - x + 1).checked_mul(row - y + 1)?;
+        *budget = budget.checked_sub(size)?;
+        // Compensate for small values lost when summing dissimilar magnitudes.
+        let (mut n, mut correction) = (0f64, 0f64);
+        for i in y..=row {
+            for j in x..=col {
+                let v = finite(*m.get(&(i, j))?)?;
+                n = match func {
+                    "MIN" | "MAX" if (i, j) == (y, x) => v,
+                    "MIN" => n.min(v),
+                    "MAX" => n.max(v),
+                    "COUNT" => n + 1.,
+                    _ => {
+                        let sum = n + v;
+                        correction += if n.abs() >= v.abs() {
+                            (n - sum) + v
+                        } else {
+                            (v - sum) + n
+                        };
+                        sum
+                    }
+                };
+            }
+        }
+        n += correction;
+        if func == "AVERAGE" {
+            n /= f64::from(size);
+        }
+        return finite(n);
+    }
+    if let Some(k) = addr(s) {
+        return finite(*m.get(&k)?);
+    }
+    if !s.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+        || s.bytes()
+            .filter(|c| *c != b'.')
+            .skip_while(|c| *c == b'0')
+            .count()
+            > 15
+    {
+        return None;
+    }
+    finite(s.parse().ok()?)
+}
+#[test]
+fn bounded_preview_calc() {
+    let m = BTreeMap::from([((0, 0), 2.), ((1, 0), 3.)]);
+    assert_eq!(preview_calc("SUM(A1:$A$2)", &m), Some(5.));
+    assert_eq!(preview_calc("A1*A2", &m), Some(6.));
+    assert_eq!(preview_calc("(A1+A2)*20%", &m), Some(1.));
+    assert_eq!(preview_calc("AVERAGE(A1:A2)+MAX(A1:A2)*2", &m), Some(8.5));
+    assert_eq!(preview_calc("COUNT(A1:A2)-MIN(A1:A2)", &m), Some(0.));
+    assert_eq!(preview_calc("-A2+8/2/2", &m), Some(-1.));
+    let mixed = BTreeMap::from([((0, 0), 1e16), ((1, 0), 1.), ((2, 0), -1e16)]);
+    assert_eq!(preview_calc("SUM(A1:A3)", &mixed), Some(1.));
+    for f in [
+        "1234567890123456+2",
+        "A1/0",
+        "SUM(A1:A999999)",
+        "A1+B1",
+        "LINK()",
+        "A1/(A2-3)",
+        "(A1+2",
+        "Sheet2!A1",
+        "MAX(A1:A3)",
+    ] {
+        assert_eq!(preview_calc(f, &m), None)
     }
 }

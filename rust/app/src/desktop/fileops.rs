@@ -394,6 +394,9 @@ impl Files {
                     }
                     _ => {
                         self.transfer(owner, &cmd, cancel)?;
+                        if cmd.transfer_to_peer {
+                            state.focus_transfer_peer()?;
+                        }
                         if cmd.op == "moveHere" {
                             "已移动"
                         } else {

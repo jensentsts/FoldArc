@@ -13,6 +13,7 @@ pub(super) struct Gesture {
     pub(super) click: Option<Command>,
     drag: Option<Drag>,
     last: Option<Span>,
+    locations: Option<Vec<bool>>,
 }
 
 struct Drag {
@@ -50,6 +51,11 @@ struct Grid {
 
 impl Grid {
     fn measure(&self, g: &Gesture, scroll: f32) -> (Rect, Span) {
+        self.measure_at(g, scroll, 0., 0.)
+    }
+    // A group heading and an inset change the grid origin, not its scroll
+    // viewport. Keep the rectangle clipped to the entire visible surface.
+    fn measure_at(&self, g: &Gesture, scroll: f32, dx: f32, dy: f32) -> (Rect, Span) {
         let c = self.clip;
         let x = g.cursor.0.clamp(c.l, c.r);
         let y = g.cursor.1.clamp(c.t, c.b);
@@ -68,10 +74,10 @@ impl Grid {
                 .saturating_sub(self.lead)
                 .min(self.count)
         };
-        let start = row((g.anchor.min(end) / self.height).floor());
-        let end = row((g.anchor.max(end) / self.height).ceil());
-        let first = ((left - c.l) / self.width).floor() as usize;
-        let last = (((right - c.l) / self.width).ceil() as usize).min(self.cols);
+        let start = row(((g.anchor.min(end) - dy) / self.height).floor());
+        let end = row(((g.anchor.max(end) - dy) / self.height).ceil());
+        let first = ((left - c.l - dx) / self.width).floor() as usize;
+        let last = (((right - c.l - dx) / self.width).ceil() as usize).min(self.cols);
         if start >= end || first >= last {
             return (paint, Span::default());
         }
@@ -127,12 +133,13 @@ impl Window {
         flags: usize,
         double: bool,
     ) -> Option<Gesture> {
-        let files = self.bounds(c"files");
-        if self.is("computer")
-            || self.is("desk")
+        let multi_root = self.is("locationGrid");
+        let scroll = if multi_root { c"driveScroll" } else { c"files" };
+        let files = self.bounds(scroll);
+        if self.is("desk")
             || !files.inside(x, y)
             || x >= files.r - 12.
-            || unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(c"files")) } == 0
+            || unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(scroll)) } == 0
         {
             return None;
         }
@@ -140,14 +147,35 @@ impl Window {
         let shift = flags & 4 != 0;
         let mut g = Gesture {
             origin: (x, y),
-            anchor: y - files.t + self.scroll_top(),
+            anchor: y - files.t + self.gesture_scroll(multi_root),
             cursor: (x, y),
             ctrl,
             shift,
             click: None,
             drag: None,
             last: None,
+            locations: None,
         };
+        if multi_root {
+            g.locations = Some(self.location_set());
+            if let Some((row, r)) = self.hit_box("drives", x, y, false) {
+                let check =
+                    crate::desktop::layout::LocationGrid::on_check(x - r.l, y - (r.b + r.t) * 0.5);
+                g.click = Some(Command {
+                    id: row["ID"].as_u64()? as usize,
+                    multi: ctrl || check,
+                    range: shift,
+                    ..Command::new(if double && !check {
+                        "openLocation"
+                    } else {
+                        "pickDrive"
+                    })
+                })
+            } else if !ctrl && !shift {
+                g.click = Some(Command::new("none"))
+            }
+            return Some(g);
+        }
         if self.is("canUp")
             && self.view["start"] == 0
             && self
@@ -239,22 +267,51 @@ impl Window {
             .gesture
             .as_ref()
             .is_some_and(|g| g.last.is_some());
+        let old = self
+            .pointer
+            .gesture
+            .as_mut()
+            .and_then(|g| g.locations.take());
         self.hide_marquee();
+        if let Some(set) = old {
+            if active && self.is("locationGrid") {
+                self.mark_locations(&set, usize::MAX)?
+            }
+            return Ok(());
+        }
         if active {
             self.command(Command::new("boxCancel"))?;
         }
         Ok(())
     }
 
+    fn gesture_scroll(&self, multi_root: bool) -> f32 {
+        if multi_root {
+            (self.bounds(c"driveScroll").t - self.bounds(c"driveArea").t).max(0.)
+        } else {
+            self.scroll_top()
+        }
+    }
     fn scroll_marquee(&mut self) -> Result<()> {
         if let Some(g) = &self.pointer.gesture
             && g.last.is_some()
         {
-            let delta = edge_delta(self.bounds(c"files"), g.cursor.1);
+            let multi_root = g.locations.is_some();
+            let delta = edge_delta(
+                self.bounds(if multi_root { c"driveScroll" } else { c"files" }),
+                g.cursor.1,
+            );
             if delta != 0. {
-                let before = self.scroll_top();
-                self.scroll_to((before + delta).max(0.));
-                if self.scroll_top() != before {
+                let before = self.gesture_scroll(multi_root);
+                let top = (before + delta).max(0.);
+                if multi_root {
+                    unsafe {
+                        (self.ui.api.debug_scroll_set)(self.ui.find(c"driveScroll"), top);
+                    }
+                } else {
+                    self.scroll_to(top)
+                }
+                if self.gesture_scroll(multi_root) != before {
                     self.update_marquee(false)?;
                 }
             }
@@ -315,13 +372,21 @@ impl Window {
     }
 
     fn update_marquee(&mut self, commit: bool) -> Result<()> {
-        let clip = self.bounds(c"files");
+        let multi_root = self
+            .pointer
+            .gesture
+            .as_ref()
+            .is_some_and(|g| g.locations.is_some());
+        if multi_root != self.is("locationGrid") {
+            return self.abort_marquee();
+        }
+        let clip = self.bounds(if multi_root { c"driveScroll" } else { c"files" });
         if clip.r <= clip.l + 12. || clip.b <= clip.t + 1. {
             return self.abort_marquee();
         }
         let (cols, height) = self.virtual_geometry();
-        let scroll = self.scroll_top();
-        let grid = Grid {
+        let scroll = self.gesture_scroll(multi_root);
+        let mut grid = Grid {
             clip,
             cols,
             height,
@@ -333,10 +398,26 @@ impl Window {
             lead: usize::from(self.is("canUp")),
             count: self.view["count"].as_u64().unwrap_or_default() as usize,
         };
+        let first = if multi_root {
+            let layout = self.location_grid();
+            let first = self.child(c"driveScroll", "driveHit0");
+            grid.cols = layout.columns as usize;
+            grid.width = layout.tile as f32;
+            grid.height = (first.b - first.t).max(1.);
+            grid.count = self.view["drives"].as_array().map_or(0, Vec::len);
+            grid.lead = 0;
+            Some(first)
+        } else {
+            None
+        };
         let Some(g) = self.pointer.gesture.as_mut() else {
             return Ok(());
         };
-        let (paint, span) = grid.measure(g, scroll);
+        let (paint, span) = if let Some(r) = first {
+            grid.measure_at(g, scroll, r.l - clip.l, r.t - clip.t + scroll)
+        } else {
+            grid.measure(g, scroll)
+        };
         if !commit {
             self.ui.set(c"selectionBox",&serde_json::json!({"x":paint.l,"y":paint.t,"w":paint.r-paint.l,"h":paint.b-paint.t}))?;
             unsafe {
@@ -347,6 +428,23 @@ impl Window {
             }
         }
         g.last = Some(span);
+        if let Some(old) = &g.locations {
+            let mut set = if g.ctrl || g.shift {
+                old.clone()
+            } else {
+                vec![false; old.len()]
+            };
+            for (i, on) in set.iter_mut().enumerate().take(span.end).skip(span.start) {
+                if (span.first..=span.last).contains(&(i % span.cols)) {
+                    *on = !g.ctrl || !*on
+                }
+            }
+            if commit {
+                self.view["driveAnchor"] = serde_json::json!(set.iter().position(|&on| on));
+                self.hide_marquee();
+            }
+            return self.mark_locations(&set, span.start);
+        }
         let command = span.command(g, commit);
         if commit {
             self.hide_marquee();
@@ -365,7 +463,7 @@ impl Window {
         if !matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONUP) {
             return Ok(true);
         }
-        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        let (x, y) = self.pointer_xy(msg);
         let in_tree = self.tree && self.bounds(c"treeScroll").inside(x, y);
         let Some(g) = self.pointer.gesture.as_mut() else {
             return Ok(false);
@@ -418,6 +516,65 @@ impl Window {
 
 impl Window {
     // Run without moving the OS cursor, entering OLE, or taking capture.
+    pub(in crate::desktop) fn verify_location_marquee(&mut self, out: &Path) -> Result<()> {
+        let rows = self.view["drives"].as_array().ok_or("设备列表缺失")?;
+        let count = rows.len();
+        if count == 0 {
+            return Ok(());
+        }
+        self.ui.paint();
+        let first = self.child(c"driveScroll", "driveHit0");
+        let clip = self.bounds(c"driveScroll");
+        let mut g = self
+            .list_gesture(clip.r - 32., clip.b - 12., 0, false)
+            .ok_or("设备框选起点不可见")?;
+        g.cursor = (first.l + 28., first.t + 10.);
+        self.pointer.gesture = Some(g);
+        self.update_marquee(false)?;
+        self.shot(out, "computer-marquee")?;
+        let selected = self.location_set();
+        if !selected[0] || self.bounds(c"marquee").r - self.bounds(c"marquee").l < 10. {
+            return Err("设备框选矩形或命中错误".into());
+        }
+        self.abort_marquee()?;
+        if self.location_set().iter().filter(|&&f| f).count() != 1 {
+            return Err("设备框选取消失败".into());
+        }
+        self.command(Command::new("all"))?;
+        if self.view["driveCount"] != count {
+            return Err("设备全选失败".into());
+        }
+        if count > 1 {
+            self.command(Command {
+                multi: true,
+                id: 1,
+                ..Command::new("pickDrive")
+            })?;
+            if self.view["driveCount"] != count - 1 {
+                return Err("设备反选失败".into());
+            }
+            self.command(Command {
+                range: true,
+                id: 0,
+                ..Command::new("pickDrive")
+            })?;
+            if self.view["driveCount"] != 2 {
+                return Err("设备范围选择失败".into());
+            }
+        }
+        self.command(Command::new("none"))?;
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_ESCAPE, VK_HOME};
+        self.location_key(VK_END, false)?;
+        self.location_key(VK_HOME, true)?;
+        if self.view["driveCount"] != count {
+            return Err("设备键盘范围选择失败".into());
+        }
+        self.location_key(VK_ESCAPE, false)?;
+        if self.view["driveCount"] != 0 {
+            return Err("设备键盘取消选择失败".into());
+        }
+        Ok(())
+    }
     pub(in crate::desktop) fn verify_marquee(&mut self, out: &Path) -> Result<()> {
         self.ui.paint();
         let clip = self.bounds(c"files");
@@ -600,6 +757,7 @@ mod tests {
             click: None,
             drag: None,
             last: None,
+            locations: None,
         }
     }
     #[test]

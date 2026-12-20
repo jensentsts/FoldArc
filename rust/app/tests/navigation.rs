@@ -175,16 +175,16 @@ fn missing_manager_and_stale_history_do_not_trap_the_user() -> Result<()> {
     for op in ["bench", "manager"] {
         go(&mut s, op, "")?;
     }
-    assert_eq!(s.frame(&[]).view["computer"], true);
+    assert_eq!(s.frame(&[]).view["locationGrid"], true);
     path(&mut s, dir.path())?;
     go(&mut s, "bench", "")?;
     dir.close()?;
     go(&mut s, "manager", "")?;
-    assert_eq!(s.frame(&[]).view["computer"], true);
+    assert_eq!(s.frame(&[]).view["locationGrid"], true);
     go(&mut s, "back", "")?;
     assert_eq!(s.frame(&[]).view["desk"], true);
     go(&mut s, "back", "")?;
-    assert_eq!(s.frame(&[]).view["computer"], true);
+    assert_eq!(s.frame(&[]).view["locationGrid"], true);
     go(&mut s, "forward", "")?;
     assert_eq!(s.frame(&[]).view["desk"], true);
     Ok(())
@@ -324,7 +324,7 @@ fn replaced_folder_never_becomes_an_archive_in_the_manager() -> Result<()> {
     make_archive(&folder)?;
     go(&mut s, "manager", "")?;
     let v = s.frame(&[]).view;
-    assert_eq!(v["computer"], true);
+    assert_eq!(v["locationGrid"], true);
     assert_eq!(v["workspace"], false);
     assert!(s.local_dir().is_none());
     Ok(())
@@ -360,5 +360,27 @@ fn duplicate_clipboard_labels_do_not_change_the_selected_record() -> Result<()> 
     assert_eq!(f.view["count"], 2);
     assert_eq!(f.view["selected"], 1);
     assert_eq!(f.preview.unwrap().bytes(&c)?, b"original");
+    Ok(())
+}
+
+#[test]
+fn system_navigation_uses_provider_identity_and_permissions() -> Result<()> {
+    let mut s = Session::default();
+    let root = foldarc::locations::SystemLocation::root();
+    go(&mut s, "systemLocation", root.id())?;
+    let view = s.frame(&[]).view;
+    assert_eq!(view["systemId"], root.id());
+    assert_eq!(view["title"], root.title());
+    assert_eq!(view["systemIcon"], root.icon());
+    assert_eq!(view["Actions"]["Create"], false);
+    assert_eq!(view["Actions"]["Select"], true);
+    assert_eq!(s.pane_model(&[])["Items"][0]["SystemId"], root.id());
+    assert!(go(&mut s, "systemLocation", "system:unknown").is_err());
+    assert_eq!(s.system_location(), Some(root));
+    let folder = tempfile::tempdir()?;
+    path(&mut s, folder.path())?;
+    assert_eq!(s.system_location(), None);
+    go(&mut s, "back", "")?;
+    assert_eq!(s.system_location(), Some(root));
     Ok(())
 }

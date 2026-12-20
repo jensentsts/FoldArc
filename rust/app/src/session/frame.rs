@@ -87,7 +87,7 @@ impl Preview {
     }
 }
 
-pub(super) fn icon(name: &str, dir: bool) -> &'static str {
+pub fn icon(name: &str, dir: bool) -> &'static str {
     if dir {
         return "folder";
     }
@@ -112,7 +112,7 @@ pub(super) fn icon(name: &str, dir: bool) -> &'static str {
     }
 }
 
-fn bytes(value: u64) -> String {
+pub fn bytes(value: u64) -> String {
     if value < 1024 {
         return format!("{value} B");
     }
@@ -136,10 +136,21 @@ fn node(
     child: bool,
 ) -> Value {
     json!({"op":op,"id":id,"name":name,"path":path,"icon":icon,"active":active,"child":child,
-        "indent":if child||icon=="drive" {"indent1"} else {""},"tab":op=="switch","branch":op=="switch"||icon=="drive"||icon=="pc","open":active||icon=="pc"})
+        "indent":if child||icon=="drive" {"indent1"} else {""},"tab":op=="switch","branch":op=="switch"||icon=="drive"||op=="systemLocation","open":active||op=="systemLocation"})
 }
 
-fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
+pub(super) fn sort_key(sort: Sort) -> &'static str {
+    match sort {
+        Sort::Name => "name",
+        Sort::Size => "size",
+        Sort::Type => "type",
+        Sort::Modified => "modified",
+        Sort::Packed => "packed",
+        Sort::Ratio => "ratio",
+    }
+}
+
+pub(super) fn row(c: &Catalog, id: usize, checked: bool, search: bool) -> Value {
     let name = c.name(id);
     let dir = c.is_dir(id);
     let ext = name
@@ -308,7 +319,7 @@ pub struct GlideSource {
     order: Arc<Vec<usize>>,
     selected: Arc<BTreeSet<usize>>,
     listing: Option<Arc<Listing>>,
-    search: bool,
+    query: String,
 }
 
 impl From<&Book> for GlideSource {
@@ -318,7 +329,7 @@ impl From<&Book> for GlideSource {
             order: book.order.clone(),
             selected: book.selected.clone(),
             listing: book.listing.clone(),
-            search: !book.query.is_empty(),
+            query: book.query.clone(),
         }
     }
 }
@@ -327,7 +338,14 @@ impl GlideSource {
     pub fn rows(&self, start: usize, limit: usize) -> Vec<Value> {
         let ids = self.order.iter().skip(start).take(limit);
         let mut rows: Vec<_> = ids
-            .map(|&id| row(&self.index, id, self.selected.contains(&id), self.search))
+            .map(|&id| {
+                row(
+                    &self.index,
+                    id,
+                    self.selected.contains(&id),
+                    !self.query.is_empty(),
+                )
+            })
             .collect();
         if let Some(l) = &self.listing {
             for item in &mut rows {
@@ -344,6 +362,13 @@ impl GlideSource {
                         item["type"].as_str().unwrap_or_default()
                     ));
                 }
+            }
+        }
+        if !self.query.is_empty() {
+            let mut q = foldarc_core::Search::new(&self.query);
+            for item in &mut rows {
+                item["Hits"] =
+                    json!(q.highlights(item["name"].as_str().unwrap_or_default(), false));
             }
         }
         rows
@@ -374,14 +399,15 @@ impl Session {
 
     pub fn frame(&self, roots: &[(String, PathBuf)]) -> Frame {
         let home = self.place == Place::Home;
-        let computer = self.place == Place::Computer;
+        let system = self.place.system();
+        let root = SystemLocation::root();
         let desk = self.place == Place::Desk;
         let archive = matches!(self.place, Place::Archive(..));
         let pinned = matches!(self.place, Place::Pinned(..));
         let roots_edit = self.copy_roots();
         let mut v = json!({
             "hasCopies":!roots_edit.is_empty(),"copyRoot":roots_edit,
-            "home":home,"computer":computer,"desk":desk,"archive":archive,
+            "home":home,"desk":desk,"archive":archive,
             "workspace":self.place.in_workspace(),"hasBook":self.resume.is_some(),
             "canBack":!self.back.is_empty(),"canForward":!self.forward.is_empty(),"canUp":false,
             "openTabs":self.tabs.iter().map(|t|t.id).collect::<Vec<_>>(),
@@ -391,6 +417,14 @@ impl Session {
             "start":0,"focus":null,"count":0,"selected":0,"page":0,"pages":1,"tab":0,"name":"",
             "description":"","estimate":"","previewTitle":"","previewInfo":"","previewSize":"","summary":"","sort":"","desc":false
         });
+        v["locationGrid"] = json!(system.is_some());
+        v["systemId"] = json!(system.map_or("", SystemLocation::id));
+        v["systemTitle"] = json!(root.title());
+        v["systemIcon"] = json!(system.map_or("", SystemLocation::icon));
+        v["Actions"] = json!(system.map_or(
+            crate::locations::Actions::DIRECTORY,
+            SystemLocation::actions
+        ));
         let mut rows = Vec::new();
         let mut tree = Vec::new();
         let mut tree_truncated = false;
@@ -466,8 +500,16 @@ impl Session {
                         _ => "folder",
                     }
                 };
-                if icon == "drive" && !tree.iter().any(|n| n["op"] == "computer") {
-                    tree.push(node("computer", 0, "此电脑", "", "pc", computer, false));
+                if icon == "drive" && !tree.iter().any(|n| n["op"] == "systemLocation") {
+                    tree.push(node(
+                        "systemLocation",
+                        0,
+                        root.title(),
+                        root.id(),
+                        root.icon(),
+                        system == Some(root),
+                        false,
+                    ));
                 }
                 let mut n = node(
                     "address",
@@ -478,7 +520,7 @@ impl Session {
                     active,
                     false,
                 );
-                if computer {
+                if system.is_some() {
                     n["size"] = json!("");
                     n["type"] = json!(if icon == "drive" {
                         "驱动器"
@@ -523,7 +565,7 @@ impl Session {
         let mut pairs = Vec::new();
         let mut crumbs = Vec::new();
         v["local"] =
-            json!(pinned || shelf || matches!(self.place, Place::Folder(_) | Place::Computer));
+            json!(pinned || shelf || matches!(self.place, Place::Folder(_) | Place::System(_)));
         if let Some(b) = self.active() {
             let c = &b.index;
             let dir = c.relative(b.dir);
@@ -604,9 +646,15 @@ impl Session {
             );
             v["encrypted"] = json!(b.encrypted_member.is_some());
             v["needsPassword"] = json!(b.encrypted_member.is_some() && b.password.is_empty());
+            v["folderSearch"] = json!(matches!(self.place, Place::Folder(_) | Place::Pinned(..)));
+            v["hasSubfolders"] = json!(b.counts.1 != 0);
             v["query"] = json!(b.query);
-            v["canUp"] =
-                json!(c.format == Format::Folder || b.dir != ROOT || c.location.is_absolute());
+            v["canUp"] = json!(
+                !b.query.is_empty()
+                    || c.format == Format::Folder
+                    || b.dir != ROOT
+                    || c.location.is_absolute()
+            );
             v["kind"] = json!(c.format.label());
             v["dirty"] = json!(b.dirty);
             v["locked"] = json!(archive && b.locked);
@@ -659,14 +707,7 @@ impl Session {
             v["focus"] = json!(b.focus);
             v["page"] = json!(b.start / PAGE);
             v["pages"] = json!(b.order.len().div_ceil(PAGE).max(1));
-            v["sort"] = json!(match b.sort {
-                Sort::Name => "name",
-                Sort::Size => "size",
-                Sort::Type => "type",
-                Sort::Modified => "modified",
-                Sort::Packed => "packed",
-                Sort::Ratio => "ratio",
-            });
+            v["sort"] = json!(sort_key(b.sort));
             v["desc"] = json!(b.desc);
             if let Ok(id) = b.selected_one() {
                 v["name"] = json!(c.name(id));
@@ -740,6 +781,8 @@ impl Session {
                     b.selected
                         .iter()
                         .fold(0u64, |s, &id| s.saturating_add(c.size(id)))
+                } else if let Some((_, size)) = b.filtered {
+                    size
                 } else if b.dir == ROOT {
                     c.total
                 } else {
@@ -773,6 +816,8 @@ impl Session {
                 let at_root = b.dir == ROOT && b.query.is_empty() && !shelf;
                 let (files, folders) = if at_root {
                     (files, folders)
+                } else if let Some((dirs, _)) = b.filtered {
+                    (b.order.len() - dirs, dirs)
                 } else {
                     let dirs = b.order.iter().filter(|&&i| c.is_dir(i)).count();
                     (b.order.len() - dirs, dirs)
@@ -801,11 +846,19 @@ impl Session {
                 pairs.push(json!({"label":"大小","value":v["previewSize"]}));
                 v["estimate"] = json!(format!("已选  {}", v["previewSize"].as_str().unwrap_or("")));
             }
+            let count_label = if b.query.is_empty() {
+                "当前"
+            } else {
+                "匹配"
+            };
+            if !b.query.is_empty() && b.selected.is_empty() {
+                v["estimate"] = v["previewSize"].clone();
+            }
             v["summary"] = json!(if b.selected.is_empty() {
-                format!("当前 {} 项", b.order.len())
+                format!("{count_label} {} 项", b.order.len())
             } else {
                 format!(
-                    "当前 {} 项    ·    已选 {} 项",
+                    "{count_label} {} 项    ·    已选 {} 项",
                     b.order.len(),
                     b.selected.len()
                 )
@@ -813,15 +866,19 @@ impl Session {
         } else {
             let name = if home {
                 "叠卷  ·  FoldArc"
-            } else if computer {
-                "此电脑"
+            } else if let Some(location) = system {
+                location.title()
             } else {
                 "文件工作台"
             };
             v["title"] = json!(name);
             v["address"] = json!(name);
+            if system.is_some() {
+                v["query"] = json!(self.drive_query);
+                v["canUp"] = json!(!self.drive_query.is_empty());
+            }
             v["previewTitle"] = json!(name);
-            v["previewInfo"] = json!(if computer {
+            v["previewInfo"] = json!(if system.is_some() {
                 "双击打开目录"
             } else {
                 "选择左侧项目或打开压缩包"

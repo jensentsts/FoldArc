@@ -274,11 +274,42 @@ pub(in crate::desktop) fn test_pdf() -> Vec<u8> {
 
     pdf.into_bytes()
 }
+// Production loads Windows.Data.Pdf only in --preview-guest. libtest owns
+// main here, so run the exact test in a fresh harness instead. In particular,
+// unloading the Intel graphics runtime alongside Explorer menu extensions
+// can fail during process teardown even after all assertions have passed.
+#[cfg(test)]
+pub(in crate::desktop) fn pdf_test_parent() -> Result<bool> {
+    const ROLE: &str = "FOLDARC_PDF_TEST_CHILD";
+    let thread = std::thread::current();
+    let name = thread.name().ok_or("missing PDF test name")?;
+    if std::env::var(ROLE).as_deref() == Ok(name) {
+        return Ok(false);
+    }
+    let output = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", name, "--test-threads=1", "--nocapture"])
+        .env(ROLE, name)
+        .output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() || !stdout.contains("test result: ok. 1 passed;") {
+        return Err(format!(
+            "{name} child {}\n{stdout}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .into());
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn pages_and_limits() -> Result<()> {
+        if pdf_test_parent()? {
+            return Ok(());
+        }
         let bytes = Arc::new(test_pdf());
         let cancel = Cancel::default();
         for (number, dimensions, color) in [

@@ -40,8 +40,11 @@ impl Cancel {
         self.0.stopped.store(true, Ordering::Release);
     }
 
+    pub fn stopped(&self) -> bool {
+        self.0.stopped.load(Ordering::Acquire)
+    }
     pub fn check(&self) -> Result<()> {
-        if self.0.stopped.load(Ordering::Acquire) {
+        if self.stopped() {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "操作已取消").into());
         }
         Ok(())
@@ -365,24 +368,38 @@ impl Catalog {
         let mut descendants = Vec::new();
         let mut direct = self.children(dir);
         let mut filter = query;
-        if recursive && self.format != Format::Folder {
+        // Filter as we walk the catalog. The snapshot can now sort the
+        // matches directly without re-running a broad query on a second pass.
+        if recursive {
             let mut todo = vec![dir];
-            let full = query.contains('/');
-            let pattern = query.to_lowercase();
+            let mut pattern = crate::Search::new(query);
+            let full = self.format != Format::Folder && pattern.uses_path();
             while let Some(folder) = todo.pop() {
                 for &id in self.children(folder) {
-                    if self.is_dir(id) {
+                    if self.format != Format::Folder && self.is_dir(id) {
                         todo.push(id);
                     }
-                    if !full || self.relative(id).to_lowercase().contains(&pattern) {
+                    let relative;
+                    let path = if full {
+                        relative = self.relative(id);
+                        relative.as_str()
+                    } else {
+                        ""
+                    };
+                    if pattern.matches_entry(
+                        self.name(id),
+                        path,
+                        "",
+                        self.is_dir(id),
+                        Some(self.size(id)),
+                        self.info(id).modified,
+                    ) {
                         descendants.push(id);
                     }
                 }
             }
             direct = &descendants;
-            if full {
-                filter = "";
-            }
+            filter = "";
         }
         let helpers = Helpers::claim(direct.len());
         let mut ids = if filter.is_empty() {

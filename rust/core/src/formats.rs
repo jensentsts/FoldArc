@@ -55,7 +55,9 @@ pub const EXTENSIONS: &[&str] = &[
     "cbr",
     "cbt",
     "cbz",
+    "conda",
     "cpio",
+    "crate",
     "deb",
     "docm",
     "docx",
@@ -66,6 +68,7 @@ pub const EXTENSIONS: &[&str] = &[
     "ear",
     "egg",
     "epub",
+    "gem",
     "ggb",
     "gz",
     "gzip",
@@ -108,6 +111,7 @@ pub const EXTENSIONS: &[&str] = &[
     "otp",
     "ots",
     "ott",
+    "ova",
     "oxps",
     "oxt",
     "pages",
@@ -167,6 +171,7 @@ pub const EXTENSIONS: &[&str] = &[
     "vstm",
     "vstx",
     "war",
+    "wgt",
     "whl",
     "xap",
     "xapk",
@@ -213,25 +218,24 @@ impl Format {
         Some(match suffix(path)?.as_str() {
             "7z" | "cb7" => Self::SevenZip,
             "rar" | "cbr" => Self::Rar,
-            "zip" | "cbz" | "zipx" | "jar" | "war" | "ear" | "apk" | "aab" | "apks" | "xapk"
-            | "ipa" | "epub" | "xpi" | "vsix" | "nupkg" | "whl" | "kmz" | "3mf" | "docx"
-            | "pptx" | "xlsx" | "docm" | "pptm" | "xlsm" | "odt" | "ods" | "odp" | "odg"
-            | "ora" | "kra" | "sketch" | "aar" | "apkm" | "appx" | "appxbundle" | "msix"
-            | "msixbundle" | "xap" | "oxt" | "snupkg" | "egg" | "pyz" | "pyzw" | "jmod"
-            | "omnijar" | "hwt" | "mtz" | "mcpack" | "mcaddon" | "mcworld" | "xmind" | "dorico"
-            | "musx" | "mscz" | "sb2" | "sb3" | "oxps" | "xps" | "dwfx" | "idml" | "hwpx"
-            | "dotx" | "dotm" | "xltx" | "xltm" | "xlam" | "xlsb" | "potx" | "potm" | "ppsx"
-            | "ppsm" | "ppam" | "sldx" | "sldm" | "thmx" | "vsdx" | "vsdm" | "vstx" | "vstm"
-            | "vssx" | "vssm" | "odf" | "odb" | "odm" | "otg" | "otp" | "ots" | "ott" | "oth"
-            | "odc" | "pages" | "numbers" | "key" | "pk3" | "pk4" | "usdz" | "zxp" | "ggb" => {
-                Self::Zip
-            }
+            "conda" | "wgt" | "zip" | "cbz" | "zipx" | "jar" | "war" | "ear" | "apk" | "aab"
+            | "apks" | "xapk" | "ipa" | "epub" | "xpi" | "vsix" | "nupkg" | "whl" | "kmz"
+            | "3mf" | "docx" | "pptx" | "xlsx" | "docm" | "pptm" | "xlsm" | "odt" | "ods"
+            | "odp" | "odg" | "ora" | "kra" | "sketch" | "aar" | "apkm" | "appx" | "appxbundle"
+            | "msix" | "msixbundle" | "xap" | "oxt" | "snupkg" | "egg" | "pyz" | "pyzw"
+            | "jmod" | "omnijar" | "hwt" | "mtz" | "mcpack" | "mcaddon" | "mcworld" | "xmind"
+            | "dorico" | "musx" | "mscz" | "sb2" | "sb3" | "oxps" | "xps" | "dwfx" | "idml"
+            | "hwpx" | "dotx" | "dotm" | "xltx" | "xltm" | "xlam" | "xlsb" | "potx" | "potm"
+            | "ppsx" | "ppsm" | "ppam" | "sldx" | "sldm" | "thmx" | "vsdx" | "vsdm" | "vstx"
+            | "vstm" | "vssx" | "vssm" | "odf" | "odb" | "odm" | "otg" | "otp" | "ots" | "ott"
+            | "oth" | "odc" | "pages" | "numbers" | "key" | "pk3" | "pk4" | "usdz" | "zxp"
+            | "ggb" => Self::Zip,
             "iso" => Self::Iso,
             "ar" | "a" | "lib" | "deb" | "udeb" | "ipk" => Self::Ar,
             "cpio" => Self::Cpio,
-            "tar" | "cbt" => Self::Tar(None),
+            "gem" | "ova" | "tar" | "cbt" => Self::Tar(None),
             "gz" | "gzip" => Self::Single(Codec::Gz),
-            "tar.gz" | "tgz" | "tar.gzip" => Self::Tar(Some(Codec::Gz)),
+            "crate" | "tar.gz" | "tgz" | "tar.gzip" => Self::Tar(Some(Codec::Gz)),
             "xz" => Self::Single(Codec::Xz),
             "tar.xz" | "txz" => Self::Tar(Some(Codec::Xz)),
             "bz" | "bz2" | "bzip2" => Self::Single(Codec::Bz2),
@@ -286,17 +290,35 @@ impl Format {
         Self::from_path(path) == Some(Self::Zip)
             && suffix(path).is_some_and(|s| !matches!(s.as_str(), "zip" | "zipx" | "cbz"))
     }
+    // A positive container signature beats the suffix. For self-extracting
+    // stubs, short reads and split headers keep the supplied decoder.
+    pub(crate) fn container_header(data: &[u8]) -> Option<Self> {
+        if data.starts_with(b"PK\x03\x04") || data.starts_with(b"PK\x05\x06") {
+            Some(Self::Zip)
+        } else if data.starts_with(b"7z\xbc\xaf\x27\x1c") {
+            Some(Self::SevenZip)
+        } else if data.starts_with(b"Rar!\x1a\x07\x00") || data.starts_with(b"Rar!\x1a\x07\x01\x00")
+        {
+            Some(Self::Rar)
+        } else {
+            None
+        }
+    }
     pub fn detect(path: &Path) -> Result<Self> {
-        if let Some(fmt) = Self::from_path(path) {
+        let named = Self::from_path(path);
+        if let Some(fmt) = named
+            && !matches!(fmt, Self::Zip | Self::SevenZip | Self::Rar)
+        {
             return Ok(fmt);
         }
         let mut header = [0; 512];
         let n = std::fs::File::open(path)?.read(&mut header)?;
         let data = &header[..n];
+        if let Some(fmt) = Self::container_header(data).or(named) {
+            return Ok(fmt);
+        }
         for (magic, fmt) in [
-            (b"7z\xbc\xaf\x27\x1c".as_slice(), Self::SevenZip),
-            (b"Rar!\x1a\x07", Self::Rar),
-            (b"!<arch>\n", Self::Ar),
+            (b"!<arch>\n".as_slice(), Self::Ar),
             (b"070701", Self::Cpio),
             (b"070702", Self::Cpio),
             (b"\x1f\x8b", Self::Single(Codec::Gz)),

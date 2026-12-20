@@ -150,6 +150,14 @@ table! {
     gh_img_view_get_pan(H,*mut f32,*mut f32);
     gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
+    foldarc_tab_attach(H,i32)->i32;
+    foldarc_tab_preview(H,isize,usize,*const Rect,*const Rect);
+    foldarc_tab_remember(H,usize,*const Rect);
+    foldarc_tab_offer(H,isize,Wide)->u32;
+    foldarc_tab_child(H,u32);
+    foldarc_tab_take(H,H,u32,*mut u16,u32)->i32;
+    foldarc_tab_reply(H,H,u32)->i32;
+    foldarc_tab_confirm(H,H,u32)->i32;
     debug_scroll_set(H,f32)->i32;
     debug_slider_set(H,H,f32)->i32;
     debug_screenshot(H,Wide)->i32;
@@ -257,11 +265,18 @@ impl Ui {
             String::from_utf16_lossy(read_wide((self.api.text_input_get_text)(self.find(id))))
         }
     }
-    pub fn title(&self, title: &str) {
+    pub fn title(&self, title: &str, tabs: bool) {
         let title = wide(title);
         unsafe {
             (self.api.window_set_title)(self.win, title.as_ptr());
-            (self.api.titlebar_set_title)(self.find(c"caption"), title.as_ptr());
+            (self.api.titlebar_set_title)(
+                self.find(c"caption"),
+                if tabs {
+                    [0u16].as_ptr()
+                } else {
+                    title.as_ptr()
+                },
+            );
         }
     }
     pub fn paint(&self) {
@@ -276,6 +291,7 @@ impl Drop for Ui {
     fn drop(&mut self) {
         unsafe {
             if self.win != 0 {
+                (self.api.foldarc_tab_attach)(self.hwnd as u64, 0);
                 (self.api.window_destroy)(self.win);
             }
             if self.page != 0 {

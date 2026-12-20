@@ -258,6 +258,7 @@ pub enum Answer {
     Explorer(bool),
     Update(Box<Frame>),
     Outbound(Vec<std::path::PathBuf>),
+    TabOffer(Vec<u16>),
     Error(String),
     Preview(u64, Content),
 }
@@ -281,7 +282,7 @@ pub struct Workers {
     serial: u64,
 }
 
-fn post(hwnd: usize) {
+pub(super) fn post(hwnd: usize) {
     // A notification carries no pointers. The receiver owns the result.
     unsafe {
         PostMessageW(hwnd as HWND, WAKE, 0, 0);
@@ -302,6 +303,7 @@ impl Workers {
                 let mut files = super::fileops::Files::default();
                 let apartment = super::fileops::Apartment::new();
                 let mut roots = Vec::new();
+                let mut drives = super::layout::DriveSnapshot::default();
                 while let Ok((cmd, cancel)) = requests.recv() {
                     let subject = match cmd.op.as_str() {
                         "address" if !cmd.value.is_empty() => Some(cmd.value.clone()),
@@ -351,12 +353,20 @@ impl Workers {
                         if cmd.op == "invalidShell" {
                             return Err("右键菜单操作或所选文件无效".into());
                         }
+                        if cmd.op == "paneExport" {
+                            cancel.check()?;
+                            let text = state
+                                .export_tab(cmd.id, cmd.tab_view.as_ref().ok_or("缺少标签快照")?)?;
+                            let data = text.encode_utf16().chain([0]).collect();
+                            cancel.check()?;
+                            return Ok(Answer::TabOffer(data));
+                        }
                         if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
                             let clicked = (cmd.op == "exportDrag").then_some(cmd.id);
                             return Ok(Answer::Outbound(state.outbound(clicked, &cancel)?));
                         }
                         if roots.is_empty()
-                            || matches!(cmd.op.as_str(), "computer" | "explore" | "refresh")
+                            || matches!(cmd.op.as_str(), "systemLocation" | "explore" | "refresh")
                         {
                             roots = shell::locations();
                         }
@@ -364,6 +374,7 @@ impl Workers {
                             return Err(e.to_string().into());
                         }
                         let viewport = cmd.op == "viewport";
+                        let filtering = matches!(cmd.op.as_str(), "liveSearch" | "search");
                         if matches!(cmd.op.as_str(), "mount" | "eject" | "shellMount") {
                             discs.run(&mut state, cmd, &cancel)?;
                             roots = shell::locations();
@@ -375,8 +386,12 @@ impl Workers {
                         } else {
                             state.frame(&roots)
                         };
-                        super::layout::decorate(&mut frame.view);
+                        drives.decorate(&mut frame.view, filtering);
                         if !viewport {
+                            frame.view["panes"] = state.pane_model(&roots);
+                            if let Some(hint) = state.restored_tab_view() {
+                                frame.view["Imported"] = serde_json::to_value(hint)?;
+                            }
                             state.preview_summary(&mut frame.view);
                             discs.decorate(&state, &mut frame.view);
                         }

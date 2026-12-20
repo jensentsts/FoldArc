@@ -18,10 +18,12 @@ mod group;
 mod local;
 mod navigation;
 mod nested;
+mod panes;
+pub use panes::transfer::TabView;
 mod preview_summary;
 pub mod tree;
 mod viewport;
-pub use frame::{Frame, GlideSource, Preview, TileSource};
+pub use frame::{Frame, GlideSource, Preview, TileSource, bytes, icon};
 use navigation::Visit;
 
 pub const PAGE: usize = 96;
@@ -29,9 +31,15 @@ pub const PAGE: usize = 96;
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Command {
+    #[serde(skip)]
+    pub tab_view: Option<TabView>,
     pub op: String,
+    /// Origin of a split-view event. Zero denotes the focused command target.
+    pub tab_id: usize,
     #[serde(skip)]
     pub edit_review: Option<Box<EditReview>>,
+    #[serde(skip)]
+    pub transfer_to_peer: bool,
     pub id: usize,
     pub value: String,
     #[serde(skip)]
@@ -48,6 +56,10 @@ pub struct Command {
     pub reveal_output: bool,
     #[serde(skip)]
     pub internal_viewer: bool,
+    /// The desktop scanner owns a recursive folder query. Other callers
+    /// and other views still get the ordinary in-catalog order.
+    #[serde(skip)]
+    pub search_in_pane: bool,
     #[serde(skip)]
     pub open_in_system: bool,
     #[serde(skip)]
@@ -95,6 +107,7 @@ struct Book {
     kind: String,
     days: u32,
     counts: (usize, usize),
+    filtered: Option<(usize, u64)>,
     id: usize,
     index: Arc<Catalog>,
     draft: Option<Arc<Draft>>,
@@ -133,6 +146,7 @@ impl Book {
             kind: String::new(),
             days: 0,
             counts: counts(&index),
+            filtered: None,
             encrypted_member: if index.format == Format::Folder {
                 None
             } else {
@@ -182,32 +196,62 @@ impl Book {
     }
 
     fn update(&mut self, reset: bool) -> Result<()> {
-        self.order = Arc::new(if let Some(l) = &self.listing {
-            let query = self.query.to_lowercase();
-            let mut ids = if l.spec.history() && self.sort == Sort::Name && !self.desc {
-                (0..l.list.len()).collect()
+        self.update_order(reset, false)
+    }
+
+    fn update_order(&mut self, reset: bool, search_in_pane: bool) -> Result<()> {
+        self.order = Arc::new(
+            if search_in_pane
+                && !self.query.is_empty()
+                && self.listing.is_none()
+                && self.index.format == Format::Folder
+                && self.counts.1 != 0
+            {
+                // The streaming results include this directory. Do not do another
+                // full pass and sort for a table that isn't being displayed.
+                Vec::new()
+            } else if let Some(l) = &self.listing {
+                let mut query = foldarc_core::Search::new(&self.query);
+                let mut ids = if l.spec.history() && self.sort == Sort::Name && !self.desc {
+                    (0..l.list.len()).collect()
+                } else {
+                    self.index.order(ROOT, self.sort, self.desc, "")?
+                };
+                let cutoff = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs()
+                    .saturating_sub(u64::from(self.days) * 86400);
+                ids.retain(|&id| {
+                    let r = &l.list[id];
+                    (self.days == 0 || r.created() >= cutoff)
+                        && (self.kind.is_empty()
+                            || self.kind == r.kind()
+                            || self.kind == "file" && r.kind() == "folder")
+                        && query.matches_entry(
+                            r.name(),
+                            "",
+                            r.summary(),
+                            r.kind() == "folder",
+                            Some(self.index.size(id)),
+                            Some(r.created()),
+                        )
+                });
+                ids
             } else {
-                self.index.order(ROOT, self.sort, self.desc, "")?
-            };
-            let cutoff = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-                .saturating_sub(u64::from(self.days) * 86400);
-            ids.retain(|&id| {
-                let r = &l.list[id];
-                (self.days == 0 || r.created() >= cutoff)
-                    && (self.kind.is_empty()
-                        || self.kind == r.kind()
-                        || self.kind == "file" && r.kind() == "folder")
-                    && (query.is_empty()
-                        || r.name().to_lowercase().contains(&query)
-                        || r.summary().to_lowercase().contains(&query))
-            });
-            ids
-        } else {
-            self.index
-                .order(self.dir, self.sort, self.desc, &self.query)?
+                self.index
+                    .order(self.dir, self.sort, self.desc, &self.query)?
+            },
+        );
+        // Aggregate once per filter, not once per scroll or selection frame.
+        self.filtered = (!self.query.is_empty() || self.listing.is_some()).then(|| {
+            self.order.iter().fold((0usize, 0u64), |(dirs, size), &id| {
+                if self.index.is_dir(id) {
+                    (dirs + 1, size)
+                } else {
+                    (dirs, size.saturating_add(self.index.size(id)))
+                }
+            })
         });
         self.start = 0;
         self.focus = None;
@@ -298,7 +342,7 @@ impl Book {
 enum Place {
     #[default]
     Home,
-    Computer,
+    System(SystemLocation),
     Folder(PathBuf),
     Pinned(usize, PathBuf),
     Shelf(String),
@@ -306,7 +350,20 @@ enum Place {
     Archive(usize, String),
 }
 
+use crate::locations::SystemLocation;
+
 impl Place {
+    fn system_root() -> Self {
+        Self::System(SystemLocation::root())
+    }
+
+    fn system(&self) -> Option<SystemLocation> {
+        match self {
+            Self::System(location) => Some(*location),
+            _ => None,
+        }
+    }
+
     fn in_workspace(&self) -> bool {
         matches!(
             self,
@@ -322,7 +379,11 @@ fn counts(c: &Catalog) -> (usize, usize) {
 
 #[derive(Clone, Default)]
 pub struct Session {
+    view_hint: Option<Arc<TabView>>,
+    restored: Option<Arc<TabView>>,
+    panes: panes::Deck,
     place: Place,
+    drive_query: String,
     resume: Option<Arc<Visit>>,
     manager: Option<Arc<Visit>>,
     workspace: Option<Arc<Visit>>,
@@ -342,6 +403,10 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn system_location(&self) -> Option<SystemLocation> {
+        self.place.system()
+    }
+
     pub fn active_iso(&self) -> Option<Arc<Catalog>> {
         let b = self.active()?;
         (b.index.format == Format::Iso
@@ -550,6 +615,8 @@ impl Session {
     /// load leaves the original screen, history, selections and drafts intact.
     pub fn apply(&mut self, command: Command, cancel: &Cancel) -> Result<()> {
         let mut next = self.clone();
+        next.restored = None;
+        next.view_hint = command.tab_view.clone().map(Arc::new);
         if let Some(list) = command.providers.clone() {
             next.providers = list;
             let providers = next.providers.clone();
@@ -571,6 +638,16 @@ impl Session {
         next.open_external = None;
         next.album_requested = false;
         next.status.clear();
+        if command.tab_id != 0 && !command.op.starts_with("pane") {
+            next.apply_tab_command(command, cancel)?;
+            *self = next;
+            return Ok(());
+        }
+        if command.op.starts_with("pane") {
+            next.change_pane(command, cancel)?;
+            *self = next;
+            return Ok(());
+        }
         let record = self.place == next.place
             && !matches!(command.op.as_str(), "back" | "forward" | "close");
         if !matches!(
@@ -581,8 +658,11 @@ impl Session {
             book.finish_box(false);
         }
         next.execute(command, cancel)?;
+        if self.place != next.place && next.restored.is_none() {
+            next.drive_query.clear();
+        }
         if record && self.place != next.place {
-            let from = self.visit();
+            let from = self.visit_with(next.view_hint.clone());
             next.bookmark(&from);
             next.push_back(from);
             next.forward.clear();
@@ -679,13 +759,29 @@ impl Session {
                 )?;
             }
             "home" => self.place = Place::Home,
-            "computer" => self.place = Place::Computer,
-            "explore" if self.place == Place::Home => self.place = Place::Computer,
+            "systemLocation" => {
+                let location = if cmd.value.is_empty() {
+                    SystemLocation::root()
+                } else {
+                    SystemLocation::parse(&cmd.value).ok_or("未知系统位置")?
+                };
+                self.jump(Place::System(location), cancel)?;
+            }
+            "explore" if self.place == Place::Home => self.place = Place::system_root(),
             "manager" | "explore" => self.show_manager(cancel)?,
             "bench" => self.show_workspace(cancel)?,
             "resume" => self.resume_list(cancel)?,
             "back" | "forward" => self.travel(cmd.op == "forward", cancel)?,
             "new" => self.create(&cmd.paths, cancel)?,
+            "locateResult" => {
+                let path = cmd.paths.first().ok_or("未选中搜索结果")?;
+                let parent = path.parent().ok_or("无法定位所在目录")?;
+                if !parent.is_dir() {
+                    return Err("所在目录已移动或不可用".into());
+                }
+                self.open(parent, "", cancel)?;
+                self.book()?.focus_child(path)?;
+            }
             "address" => {
                 let address = cmd
                     .paths
@@ -831,6 +927,12 @@ impl Session {
                 self.jump(t.place(), cancel)?;
             }
             "close" => self.close(cmd.id, cmd.confirmed, cancel)?,
+            "up" if self.place.system().is_some() => self.drive_query.clear(),
+            "up" if self.active().is_some_and(|b| !b.query.is_empty()) => {
+                let book = self.book()?;
+                book.query.clear();
+                book.update(true)?;
+            }
             "up" if matches!(self.place, Place::Pinned(..)) => {
                 let b = self.active().ok_or("文件夹未打开")?;
                 let child = b.index.location.clone();
@@ -840,7 +942,7 @@ impl Session {
                         Place::Pinned(b.id, p.to_owned())
                     }
                     Some(p) => Place::Folder(p.to_owned()),
-                    None => Place::Computer,
+                    None => Place::system_root(),
                 };
                 self.jump(place, cancel)?;
                 if let Ok(b) = self.book() {
@@ -869,7 +971,7 @@ impl Session {
                         .map(Path::to_owned);
                     let folder = b.index.format == Format::Folder;
                     let next = path.map(Place::Folder).unwrap_or(if folder {
-                        Place::Computer
+                        Place::system_root()
                     } else {
                         Place::Desk
                     });
@@ -886,7 +988,7 @@ impl Session {
                     self.place = Place::Archive(b.id, b.index.relative(b.dir));
                 }
             }
-            "select" if self.place == Place::Computer => {}
+            "select" if self.place.system().is_some() => {}
             "select" => self.book()?.pick(cmd.id, cmd.multi, cmd.range)?,
             "focusFirst" | "focusLast" | "focusNext" | "focusPrev" => {
                 self.book()?.move_focus(&cmd)?
@@ -961,10 +1063,13 @@ impl Session {
                 b.limit = PAGE;
                 b.start = cmd.id.min(b.order.len().saturating_sub(1) / PAGE) * PAGE;
             }
-            "search" => {
+            "search" | "liveSearch" if self.place.system().is_some() => {
+                self.drive_query = cmd.value.trim().to_owned();
+            }
+            "search" | "liveSearch" => {
                 let b = self.book()?;
                 b.query = cmd.value.trim().to_owned();
-                b.update(true)?;
+                b.update_order(true, cmd.search_in_pane)?;
             }
             "sort" => {
                 let b = self.book()?;
@@ -980,7 +1085,7 @@ impl Session {
                 b.sort = key;
                 b.update(false)?;
             }
-            "refresh" if matches!(self.place, Place::Computer | Place::Desk) => {}
+            "refresh" if matches!(self.place, Place::System(_) | Place::Desk) => {}
             "refresh" if matches!(self.place, Place::Shelf(_)) => {
                 let Place::Shelf(id) = self.place.clone() else {
                     unreachable!()

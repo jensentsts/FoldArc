@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.7.0",
+    "title": [
+      "多标签与并排浏览",
+      "Tabs and side-by-side browsing",
+      "タブと左右分割"
+    ],
+    "summary": [
+      "标签可分栏、跨窗口拖动。改进办公文档预览和系统文件管理器集成。",
+      "Split tabs or drag them between windows. Improved Office previews and file manager integration.",
+      "タブの分割と別ウィンドウへの移動、文書プレビューとファイル管理機能の改善。"
+    ],
+    "sections": [
+      {
+        "topic": [
+          "文件夹",
+          "Folders",
+          "フォルダー"
+        ],
+        "body": [
+          "按 Ctrl+T 打开新标签，Ctrl+Tab 切换，Ctrl+W 关闭。点地址栏旁的分栏按钮，新建同目录标签并排查看，再点解除分栏并保留两个标签。拖动标签可选上下左右，按 F6 切换窗格。在 Windows 上，拖出标签可以独立开窗，也可以拖入已有窗口。",
+          "Ctrl+T opens a new tab, Ctrl+Tab switches tabs and Ctrl+W closes a tab. Split opens a second tab in the same folder. Use it again to ungroup both tabs. Drag a tab to any edge to pair it with the current one. Press F6 to switch panes. On Windows, drag a tab out to create a window or drop it into another window.",
+          "Ctrl+T でタブを追加、Ctrl+Tab で切り替え、Ctrl+W で閉じます。分割ボタンで同じフォルダーのタブを追加し、もう一度押すと両方のタブを残して分割を解除します。タブを上下左右にドラッグして配置し、F6 でペインを切り替えます。Windows ではタブを外にドラッグして新しいウィンドウを開いたり、別のウィンドウに移したりできます。"
+        ]
+      },
+      {
+        "topic": [
+          "导航",
+          "Navigation",
+          "ナビゲーション"
+        ],
+        "body": [
+          "目录和预览开关移到地址栏两端，放大镜收进搜索框。设置中可用标题栏的模式按钮返回原来的文件夹或工作台。设置页只在底边显示任务进度。",
+          "The address row holds the tree and preview toggles and search includes its own button. Return from Settings using the mode button. Settings shows task progress along the bottom edge.",
+          "アドレス行の両端でツリーとプレビューを切り替えます。検索ボタンは入力欄の中に移動しました。設定から元の画面に戻れます。設定では下端に進捗のみ表示します。"
+        ]
+      },
+      {
+        "topic": [
+          "办公预览",
+          "Office previews",
+          "文書プレビュー"
+        ],
+        "body": [
+          "Word 支持手动分页和多个内嵌工作簿。Excel 在没有缓存结果时可计算部分常用公式。PowerPoint 可显示普通折线图和分组柱形图。",
+          "Preview manual page breaks and multiple embedded workbooks in Word, common uncached Excel formulas and basic line and clustered column charts in PowerPoint.",
+          "Word の改ページと複数の埋め込みブック、Excel の一部の数式、PowerPoint の折れ線グラフと集合縦棒グラフをプレビューできます。"
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.6.3",
     "title": [
       "Rust 版独立安装",

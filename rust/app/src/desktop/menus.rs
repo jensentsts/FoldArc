@@ -57,6 +57,7 @@ impl Window {
                         "WheelZoom"
                     }
                     "compact" => "Compact",
+                    "newTabSystem" => "NewTabSystem",
                     "packed" => "HidePacked",
                     "reveal" => "Reveal",
                     "deleteKeys" => "DisableDeleteKeys",
@@ -98,6 +99,10 @@ impl Window {
             return self.close_panel();
         }
         if self.modal_open() || self.settings || self.expanded || self.busy {
+            return Ok(());
+        }
+        let action = if new { "newMenu" } else { "viewMenu" };
+        if !places::Capabilities::for_view(&self.view).allows(action) {
             return Ok(());
         }
         let anchor = self.bounds(if new { c"newItem" } else { c"viewMode" });
@@ -154,7 +159,7 @@ impl Window {
         Ok(())
     }
     fn panel_readonly(&self) -> bool {
-        self.is("locked") || self.is("computer")
+        self.is("locked") || !places::Capabilities::for_view(&self.view).create
     }
     fn root_first(&self) -> bool {
         (self.tree_focused && self.tree && !self.expanded) || self.panel_readonly()
@@ -170,19 +175,12 @@ impl Window {
         {
             return;
         }
-        let (x, y) = self.panel_xy(msg);
+        let (x, y) = self.pointer_xy(msg);
         if self.tree && self.bounds(c"directory").inside(x, y) {
             self.tree_focused = true;
         } else if self.bounds(c"grid").inside(x, y) {
             self.tree_focused = false;
         }
-    }
-    pub(super) fn panel_xy(&self, msg: &MSG) -> (f32, f32) {
-        let dpi = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) }.max(0.5);
-        (
-            msg.lParam as i16 as f32 / dpi,
-            (msg.lParam >> 16) as i16 as f32 / dpi,
-        )
     }
     fn set_panel_focus(&mut self, next: i32) -> Result<()> {
         if self.panel_focus != next {
@@ -216,7 +214,7 @@ impl Window {
                     return Ok(true);
                 }
                 WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN => {
-                    let (x, y) = self.panel_xy(msg);
+                    let (x, y) = self.pointer_xy(msg);
                     if !self.bounds(c"volumeBox").inside(x, y) {
                         self.close_panel()?;
                         return Ok(true);
@@ -270,7 +268,7 @@ impl Window {
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_CONTEXTMENU | WM_MBUTTONDOWN | WM_MBUTTONUP
             | WM_RBUTTONUP => return Ok(true),
             WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN => {
-                let (x, y) = self.panel_xy(msg);
+                let (x, y) = self.pointer_xy(msg);
                 let rect = self.bounds(if new { c"newBox" } else { c"viewBox" });
                 let inside = rect.inside(x, y);
                 if msg.message != WM_MOUSEMOVE && !inside {

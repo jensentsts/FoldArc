@@ -20,6 +20,8 @@ use windows::{
 };
 use windows_sys::Win32::{Globalization::GetUserDefaultUILanguage, System::LibraryLoader::*};
 
+mod classic;
+const CLASSIC: GUID = GUID::from_u128(0x75eb592b_194f_4deb_9de5_d780719177d1);
 const CLASS: GUID = GUID::from_u128(0x72917442_e5d7_464b_ab4b_16f2ef7bd540);
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static LOCKS: AtomicUsize = AtomicUsize::new(0);
@@ -62,10 +64,11 @@ pub unsafe extern "system" fn DllGetClassObject(
         if cls.is_null() || iid.is_null() {
             return E_POINTER;
         }
-        if *cls != CLASS {
+        if *cls != CLASS && *cls != CLASSIC {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
         let factory: IClassFactory = Factory {
+            classic: *cls == CLASSIC,
             _life: Lifetime::new(),
         }
         .into();
@@ -74,6 +77,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 #[implement(IClassFactory)]
 struct Factory {
+    classic: bool,
     _life: Lifetime,
 }
 impl IClassFactory_Impl for Factory_Impl {
@@ -92,6 +96,9 @@ impl IClassFactory_Impl for Factory_Impl {
         }
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
+        }
+        if self.classic {
+            return unsafe { classic::create().query(iid, out).ok() };
         }
         unsafe { command(0).query(iid, out).ok() }
     }
@@ -489,7 +496,7 @@ mod tests {
             assert_eq!(DllCanUnloadNow(), S_FALSE);
             let path = std::env::current_exe()
                 .unwrap()
-                .with_file_name("foldarc-test.zip");
+                .with_file_name(format!("foldarc-test-{}.zip", std::process::id()));
             // Use a temporary local file, never register or invoke a command.
             let file = std::fs::OpenOptions::new()
                 .create_new(true)
@@ -511,6 +518,39 @@ mod tests {
             let file: IShellItem =
                 SHCreateItemFromParsingName(&HSTRING::from(split.0.as_os_str()), None)?;
             let files: IShellItemArray = SHCreateShellItemArrayFromShellItem(&file)?;
+            {
+                use windows::Win32::UI::WindowsAndMessaging::*;
+                DllGetClassObject(&CLASSIC, &IClassFactory::IID, &mut raw).ok()?;
+                let classic_factory = IClassFactory::from_raw(raw);
+                let init: IShellExtInit = classic_factory.CreateInstance(None)?;
+                let other: IShellItem =
+                    SHCreateItemFromParsingName(&HSTRING::from(scratch.0.as_os_str()), None)?;
+                let a = SHGetIDListFromObject(&file)?;
+                let b = SHGetIDListFromObject(&other)?;
+                let selected = SHCreateShellItemArrayFromIDLists(&[a, b]);
+                CoTaskMemFree(Some(a.cast()));
+                CoTaskMemFree(Some(b.cast()));
+                let data: IDataObject = selected?.BindToHandler(None, &BHID_DataObject)?;
+                init.Initialize(None, &data, Default::default())?;
+                let menu: IContextMenu = init.cast()?;
+                let popup = CreatePopupMenu()?;
+                assert_eq!(
+                    menu.QueryContextMenu(popup, 0, 100, 101, CMF_DEFAULTONLY),
+                    S_OK
+                );
+                assert_eq!(
+                    menu.QueryContextMenu(popup, 0, 100, 101, CMF_NORMAL),
+                    HRESULT(2)
+                );
+                assert_eq!(GetMenuItemCount(Some(GetSubMenu(popup, 0))), 2);
+                DestroyMenu(popup)?;
+                let popup = CreatePopupMenu()?;
+                assert_eq!(
+                    menu.QueryContextMenu(popup, 0, 0, 100, CMF_NORMAL),
+                    HRESULT(4)
+                );
+                DestroyMenu(popup)?;
+            }
             let mount = command(ITEMS.iter().position(|v| v.0 == "mount").unwrap());
             assert_eq!(mount.GetState(&files, false).unwrap_err().code(), E_PENDING);
             assert_eq!(mount.GetState(&files, true)?, ECS_ENABLED.0 as u32);
@@ -578,7 +618,10 @@ mod tests {
                 CoTaskMemFree(Some(title.0.cast()));
                 assert!(!label.is_empty());
                 if matches!(op, "zip" | "7z") {
-                    assert!(label.contains(&format!("foldarc-test.{op}")), "{label}");
+                    assert!(
+                        label.contains(&format!("foldarc-test-{}.{op}", std::process::id())),
+                        "{label}"
+                    );
                 }
                 let icon = entry.GetIcon(None)?;
                 assert!(icon.to_string().unwrap().ends_with("FoldArc.exe,0"));

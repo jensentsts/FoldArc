@@ -34,7 +34,7 @@ impl Window {
             }
             _ => return Ok(false),
         };
-        let (x, y) = self.panel_xy(msg);
+        let (x, y) = self.pointer_xy(msg);
         let mut state = State {
             x,
             y,

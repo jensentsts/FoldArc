@@ -8,24 +8,26 @@ const HISTORY_LIMIT: usize = 128;
 const SELECTION_LIMIT: usize = 512;
 
 pub(super) struct Visit {
-    place: Place,
+    pub(super) place: Place,
     pub(super) rows: Option<Rows>,
+    pub(super) hint: Option<Arc<TabView>>,
+    pub(super) query: String,
 }
 
 pub(super) struct Rows {
-    kind: String,
-    days: u32,
-    query: String,
-    sort: Sort,
-    desc: bool,
-    start: usize,
-    limit: usize,
-    anchor: Option<OsString>,
-    selected: HashSet<OsString>,
+    pub(super) kind: String,
+    pub(super) days: u32,
+    pub(super) query: String,
+    pub(super) sort: Sort,
+    pub(super) desc: bool,
+    pub(super) start: usize,
+    pub(super) limit: usize,
+    pub(super) anchor: Option<OsString>,
+    pub(super) selected: HashSet<OsString>,
 }
 
 impl Book {
-    fn row_key(&self, id: usize) -> OsString {
+    pub(super) fn row_key(&self, id: usize) -> OsString {
         if let Some(list) = &self.listing {
             return list.list[id].key().to_owned();
         }
@@ -99,7 +101,13 @@ impl Book {
 
 impl Session {
     pub(super) fn visit(&self) -> Arc<Visit> {
+        self.visit_with(self.view_hint.clone())
+    }
+
+    pub(super) fn visit_with(&self, hint: Option<Arc<TabView>>) -> Arc<Visit> {
         Arc::new(Visit {
+            hint,
+            query: self.drive_query.clone(),
             place: self.place.clone(),
             rows: self.active().map(Book::remember_rows),
         })
@@ -121,6 +129,7 @@ impl Session {
     }
 
     pub(super) fn retain_places(&mut self, keep: impl Fn(&Place) -> bool) {
+        self.panes.retain(&keep);
         self.back.retain(|v| keep(&v.place));
         self.forward.retain(|v| keep(&v.place));
         self.shelves.retain(|_, v| keep(&v.place));
@@ -138,10 +147,15 @@ impl Session {
         self.back.push_back(visit);
     }
 
-    fn restore(&mut self, visit: &Visit, cancel: &Cancel) -> Result<()> {
+    pub(super) fn restore(&mut self, visit: &Visit, cancel: &Cancel) -> Result<()> {
         self.jump(visit.place.clone(), cancel)?;
         if let Some(rows) = &visit.rows {
             self.book()?.restore_rows(rows)?;
+        }
+        self.drive_query.clone_from(&visit.query);
+        self.restored = visit.hint.clone();
+        if self.place.system().is_some() && self.restored.is_none() {
+            self.restored = Some(Arc::default());
         }
         Ok(())
     }
@@ -158,7 +172,7 @@ impl Session {
             cancel.check()?;
             self.manager = None;
         }
-        self.jump(Place::Computer, cancel)
+        self.jump(Place::system_root(), cancel)
     }
 
     pub(super) fn show_workspace(&mut self, cancel: &Cancel) -> Result<()> {

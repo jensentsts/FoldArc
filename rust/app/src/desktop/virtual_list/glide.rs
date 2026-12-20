@@ -178,7 +178,8 @@ impl Paint {
                 s.selected = slot.checked_sub(s.lead);
                 let p = if tile { pad } else { 0. };
                 fill(rect(x + p, y + pad, x + width - p, y + h - pad), selected);
-                text("✓", rect(x + 14., y, x + 32., y + h.min(29.)), main, 2);
+                let check_height = if tile { h.min(29.) } else { h };
+                text("✓", rect(x + 14., y, x + 32., y + check_height), main, 2);
             }
             let size = if tile { num("IconSize") } else { 17. };
             let left = x + if tile { (width - size) / 2. } else { 43. };
@@ -310,11 +311,12 @@ impl Window {
             )
     }
     pub(in crate::desktop) fn mount_glide_click(&mut self, msg: &MSG) -> Result<()> {
-        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        let (x, y) = self.pointer_xy(msg);
         self.mount_at(x, y)
     }
     fn mount_at(&mut self, x: f32, y: f32) -> Result<()> {
         if self.settings
+            || self.finder.pane
             || self.expanded
             || self.modal_open()
             || !self.panel.is_empty()

@@ -522,7 +522,7 @@ checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "foldarc"
-version = "1.6.3"
+version = "1.7.0"
 dependencies = [
  "base64",
  "calamine",
@@ -552,12 +552,14 @@ version = "0.1.0"
 dependencies = [
  "brotli",
  "bzip2",
+ "chrono",
  "crc32fast",
  "encoding_rs",
  "flate2",
  "lz4_flex",
  "lzma-rust2 0.26.1",
  "rars",
+ "regex",
  "serde_json",
  "sevenz-rust2",
  "snap",
@@ -569,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "foldarc-winmenu"
-version = "1.6.3"
+version = "1.7.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -578,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "foldarc-zippreview"
-version = "1.6.3"
+version = "1.7.0"
 dependencies = [
  "libloading",
  "tempfile",
@@ -1106,6 +1108,35 @@ dependencies = [
  "sha2",
  "zeroize",
 ]
+
+[[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-automata"
+version = "0.4.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-syntax"
+version = "0.8.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "resvg"

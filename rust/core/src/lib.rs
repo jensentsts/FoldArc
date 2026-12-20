@@ -6,16 +6,20 @@ pub mod archive;
 pub mod catalog;
 mod containers;
 pub mod formats;
+pub mod locations;
 mod name;
 pub mod pack;
+mod phonetic;
 mod rar;
+pub mod search;
+mod search_filter;
 pub mod spanned;
 mod stream;
 pub mod templates;
 pub mod volumes;
 
-pub use name::natural;
-use name::{Search, by_type};
+use name::by_type;
+pub use name::{Search, natural};
 use std::cmp::Ordering;
 
 pub const DIRECTORY: u32 = 1 << 31;
@@ -115,7 +119,7 @@ impl Snapshot<'_> {
                     continue;
                 }
                 let text = std::str::from_utf8(leaf).map_err(|_| Error::InvalidText)?;
-                if !plan.matches(text) {
+                if !plan.matches_entry(text, "", "", row.directory(), Some(row.bytes), None) {
                     continue;
                 }
             }

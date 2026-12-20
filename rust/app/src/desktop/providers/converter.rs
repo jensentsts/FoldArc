@@ -403,6 +403,9 @@ mod tests {
     use crate::desktop::worker::{Content, pdf::render_local, test_pdf};
     #[test]
     fn grants_job_and_pdf() -> Result<()> {
+        if crate::desktop::worker::pdf::pdf_test_parent()? {
+            return Ok(());
+        }
         let tmp = tempfile::tempdir()?;
         let profile = tmp.path();
         let office = profile.join("soffice.exe");

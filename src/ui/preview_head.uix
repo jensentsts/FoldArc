@@ -1,8 +1,8 @@
-    <div class="appArt" v-show="!gallery&&(v.computer||(!preview&&!!v.previewArt&&(v.previewArt!='file'||!!note||!!v.previewHeading)))">
+    <div class="appArt" v-show="!gallery&&(v.locationGrid||(!preview&&!!v.previewArt&&(v.previewArt!='file'||!!note||!!v.previewHeading)))">
      <img :src="v.previewArt=='archive'?'foldarc.png':(v.fileIcon||'')" v-show="!!v.fileIcon||v.previewArt=='archive'" width="80" height="80" object-fit="contain"/>
      <div v-show="!v.fileIcon&&(v.previewArt=='folder'||v.previewArt=='location')"><!--@folder--></div>
-     <div v-show="v.computer&&!v.fileIcon&&!drivePicked"><!--@computerArt--></div>
-     <div v-show="v.computer&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
+     <div v-show="v.locationGrid&&!v.fileIcon&&!drivePicked"><!--@systemRootArt--></div>
+     <div v-show="v.locationGrid&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
     </div>
     <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified">{{'修改时间'}}　{{v.modified}}</label></div>
 <!--SPLIT_BODY-->

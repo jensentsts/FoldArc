@@ -3,44 +3,75 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+// Cargo may rerun a cached build script when just a UI asset changed.
+// Read the current file on each run instead of embedding it in the script.
+fn asset(name: &str) -> String {
+    let path = format!("../../src/ui/{name}");
+    println!("cargo:rerun-if-changed={path}");
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
 fn main() {
-    println!("cargo:rerun-if-changed=../../src/ui/main.uix");
-    println!("cargo:rerun-if-changed=../../src/ui/icons.json");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
     {
         embed_icon(&out);
     }
-    let icons: Value = serde_json::from_str(include_str!("../../src/ui/icons.json")).unwrap();
-    let mut markup = String::from(include_str!("../../src/ui/main.uix"));
-    println!("cargo:rerun-if-changed=../../src/ui/archive_outline.uix");
-    markup = markup.replace(
-        "<!--ARCHIVE_OUTLINE-->",
-        include_str!("../../src/ui/archive_outline.uix"),
-    );
-    println!("cargo:rerun-if-changed=../../src/ui/preview_head.uix");
-    let (header, body) = include_str!("../../src/ui/preview_head.uix")
+    let icons: Value = serde_json::from_str(&asset("icons.json")).unwrap();
+    let mut markup = asset("main.uix");
+    let field = asset("text_action.uix");
+    const FIELD: &str = "<!--FIELD:";
+    while let Some(start) = markup.find(FIELD) {
+        let (spec, rest) = markup[start + FIELD.len()..]
+            .split_once("-->")
+            .expect("text action header");
+        let (extra, tail) = rest
+            .split_once("<!--/FIELD-->")
+            .expect("text action content");
+        let spec: Value = serde_json::from_str(spec).expect("text action properties");
+        let mut content = field.clone();
+        for key in ["input", "model", "submit", "button", "icon"] {
+            let attr = spec[key]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| panic!("missing text action property {key}"));
+            content = content.replace(&format!("FIELD_{}", key.to_ascii_uppercase()), attr);
+        }
+        let end = markup.len() - tail.len();
+        markup.replace_range(start..end, &content.replace("FIELD_EXTRA", extra));
+    }
+    // Resolve both browser instances from the same table, tile and location
+    // template. The bindings vary only the data owner, event route and IDs.
+    let browser = asset("browser.uix");
+    let props: std::collections::BTreeMap<String, [String; 2]> =
+        serde_json::from_str(&asset("browser.json")).expect("browser bindings");
+    let instance = |side: usize| {
+        let mut result = browser.clone();
+        for (key, pair) in &props {
+            result = result.replace(&format!("__{key}__"), &pair[side]);
+        }
+        result
+    };
+    markup = markup.replace("<!--BROWSER-->", &instance(0));
+    let peer = asset("peer.uix").replace("<!--BROWSER-->", &instance(1));
+    for side in ["Top", "Left", "Right", "Bottom"] {
+        let slot = format!("<!--PEER_{}-->", side.to_ascii_uppercase());
+        let visible = format!("panes.PeerSide=='{side}'");
+        let view = peer.replace("SHOW_SIDE", &visible).replace("SIDE", side);
+        markup = markup.replace(&slot, &view);
+    }
+    markup = markup.replace("<!--ARCHIVE_OUTLINE-->", &asset("archive_outline.uix"));
+    let preview = asset("preview_head.uix");
+    let (header, body) = preview
         .split_once("<!--SPLIT_BODY-->")
         .expect("preview layout needs its body marker");
     markup = markup
         .replace("<!--PREVIEW_HEAD-->", header)
         .replace("<!--PREVIEW_BODY-->", body);
-    println!("cargo:rerun-if-changed=../../src/ui/markdown.uix");
-    markup = markup.replace(
-        "<!--MARKDOWN_PREVIEW-->",
-        include_str!("../../src/ui/markdown.uix"),
-    );
-    println!("cargo:rerun-if-changed=../../src/ui/media.uix");
-    markup = markup.replace(
-        "<!--MEDIA_PREVIEW-->",
-        include_str!("../../src/ui/media.uix"),
-    );
-    println!("cargo:rerun-if-changed=../../src/ui/menus.uix");
-    markup = markup.replace(
-        "<!--CONTEXT_MENUS-->",
-        include_str!("../../src/ui/menus.uix"),
-    );
+    markup = markup.replace("<!--MARKDOWN_PREVIEW-->", &asset("markdown.uix"));
+    markup = markup.replace("<!--MEDIA_PREVIEW-->", &asset("media.uix"));
+    markup = markup.replace("<!--CONTEXT_MENUS-->", &asset("menus.uix"));
     while let Some(start) = markup.find("<!--@") {
         let end = markup[start..].find("-->").unwrap() + start;
         let token = &markup[start + 5..end];
@@ -60,13 +91,9 @@ fn main() {
     }
     // Bind only template literals. File names and user-provided strings never
     // pass through the dictionary when switching language.
-    println!("cargo:rerun-if-changed=../../src/ui/languages.txt");
     let mut dictionaries = [String::new(), String::new(), String::new()];
     let mut seen = std::collections::HashSet::new();
-    for (n, line) in include_str!("../../src/ui/languages.txt")
-        .lines()
-        .enumerate()
-    {
+    for (n, line) in asset("languages.txt").lines().enumerate() {
         let parts: Vec<_> = line.split('|').collect();
         if parts.len() != 3 || parts[0].is_empty() || !seen.insert(parts[0]) {
             continue;

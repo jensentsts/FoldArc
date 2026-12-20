@@ -1,0 +1,11 @@
+[["ndjh", "年度计划.xlsx", false, [0, 4]],
+ ["ai", "下载_修改_打开.txt", false, null],
+ ["ai", "🎯mainAI.pak", false, [3, 2, 6, 2]],
+ ["ai", "爱_开.xlsx", false, [0, 1]],
+ ["type:folder", "年度计划", true, []],
+ ["type:file", "年度计划", true, null],
+ ["size:>1MB", "年度计划", false, null],
+ ["content:月报", "方案.docx", false, null],
+ ["path:private", "照片", true, null],
+ ["ext:txt", "照片.txt", false, [3, 3]],
+ ["", "外接设备", true, []]]

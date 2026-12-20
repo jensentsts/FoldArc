@@ -16,6 +16,15 @@ impl Window {
         dest: PathBuf,
         choice: Option<bool>,
     ) -> Result<()> {
+        self.transfer_to(paths, dest, choice, false)
+    }
+    pub(super) fn transfer_to(
+        &mut self,
+        paths: Vec<PathBuf>,
+        dest: PathBuf,
+        choice: Option<bool>,
+        transfer_to_peer: bool,
+    ) -> Result<()> {
         if paths.is_empty() {
             return Err("剪切板中没有文件".into());
         }
@@ -32,7 +41,7 @@ impl Window {
                     if n == 0 {
                         return Ok(());
                     }
-                    w.transfer_files(paths, dest, Some(n == 2))
+                    w.transfer_to(paths, dest, Some(n == 2), transfer_to_peer)
                 },
             );
         };
@@ -41,6 +50,7 @@ impl Window {
         }
         self.dispatch(Command {
             paths,
+            transfer_to_peer,
             value: dest.to_string_lossy().into_owned(),
             ..Command::new(if moving { "moveHere" } else { "copyHere" })
         })
@@ -143,7 +153,7 @@ impl Window {
             }
             return Err("请切换到插件页添加插件，或退出设置后拖入文件".into());
         }
-        if self.is("local") && !self.is("computer") {
+        if self.is("local") && places::Capabilities::for_view(&self.view).files {
             if self.is("ShelfTop") {
                 return self.command(Command {
                     paths,
@@ -260,7 +270,9 @@ impl Window {
     }
 
     pub(super) fn edit(&mut self, kind: &str) -> Result<()> {
-        if (self.is("locked") && kind != "renameRoot") || self.is("computer") {
+        if (self.is("locked") && kind != "renameRoot")
+            || !places::Capabilities::for_view(&self.view).create
+        {
             return Err("请先打开可编辑的目录或压缩包".into());
         }
         let (label, init) = match kind {
@@ -313,7 +325,61 @@ impl Window {
         Ok(())
     }
 
+    fn set_settings(&mut self, open: bool) -> Result<()> {
+        if !open {
+            if self.release_detail {
+                self.show_release(0)?;
+            }
+            self.tool_panel.clear();
+            self.ui.set(c"pluginDetail", &0)?;
+        }
+        self.settings = open;
+        if self.settings {
+            self.compact_on_entry = self.cfg["Compact"] == true;
+            self.explorer_status()?;
+        }
+        self.cache_sync()?;
+        self.sync_caption();
+        self.ui.set(c"settings", &self.settings)?;
+        self.demo_sync()?;
+        if self.settings {
+            if matches!(self.section, 4 | 5) {
+                self.refresh_preview_controls();
+            }
+            self.sync_plugins()?;
+        } else {
+            // The tree can only measure its new row height once the browser is visible.
+            if self.compact_on_entry != (self.cfg["Compact"] == true) {
+                self.follow_tree();
+            }
+            if std::mem::take(&mut self.plugins_changed) {
+                return self.dispatch(Command::new("providers"));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn command(&mut self, mut cmd: Command) -> Result<()> {
+        if cmd.op == "togglePattern" {
+            let value = cmd
+                .value
+                .strip_prefix("re:")
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("re:{}", cmd.value));
+            self.ui.set(c"query", &value)?;
+            self.ui.focus(c"query");
+            cmd = Command {
+                value,
+                ..Command::new("liveSearch")
+            };
+        }
+        if cmd.op == "refresh" && !self.settings && self.is("local") && !self.modal_open() {
+            self.ui.set(c"refreshPulse", &true)?;
+            unsafe {
+                (self.ui.api.window_invalidate)(self.ui.win);
+                SetTimer(self.ui.hwnd, REFRESH_PULSE, 170, None);
+            }
+        }
         if cmd.op == "textEdit" {
             self.apply_text_edit(cmd.id);
             return Ok(());
@@ -391,6 +457,19 @@ impl Window {
         {
             return self.show_release(0);
         }
+        if self.settings
+            && self.section == 5
+            && !self.tool_panel.is_empty()
+            && self.dialog.is_none()
+            && matches!(cmd.op.as_str(), "pluginBack" | "settings" | "esc" | "back")
+        {
+            self.tool_panel.clear();
+            return self.ui.set(c"pluginDetail", &0);
+        }
+        if self.settings && self.section == 5 && cmd.op == "pluginPage" && matches!(cmd.id, 1 | 2) {
+            self.tool_panel = if cmd.id == 1 { "clipboard" } else { "station" }.to_owned();
+            return self.ui.set(c"pluginDetail", &cmd.id);
+        }
         if self.settings && cmd.op == "back" {
             cmd.op = "settings".into();
         }
@@ -435,6 +514,9 @@ impl Window {
                 || self.pdf.as_ref().is_some_and(|p| p.turning) && !events::in_text()
             {
                 return self.cancel_pdf();
+            } else if events::in_query() || self.finder.active {
+                unsafe { (self.ui.api.window_focus_widget)(self.ui.win, 0) };
+                return self.command(Command::new("search"));
             } else if events::in_text() {
                 unsafe { (self.ui.api.window_focus_widget)(self.ui.win, 0) };
                 return Ok(());
@@ -444,6 +526,42 @@ impl Window {
                 "dismiss"
             }
             .into();
+        }
+        self.route_pane_key(&mut cmd);
+        if cmd.op.starts_with("lookup") {
+            return self.finder_command(&cmd);
+        }
+        if !self.settings && self.finder.pane {
+            match cmd.op.as_str() {
+                "up" => return self.command(Command::new("search")),
+                "refresh" | "copyFiles" | "enter" => return self.finder_command(&cmd),
+                "edit" | "remove" | "permanent" | "cutFiles" | "pasteFiles" | "properties"
+                | "toggleAll" | "select" | "all" | "invert" | "none" | "selectParent"
+                | "boxSelect" | "menuKey" | "addToStation" | "compressSelected" | "compress"
+                | "toStation" | "intoShelf" | "paste" | "deleteLocal" | "deleteForever"
+                | "delete" | "viewMenu" | "newMenu" | "undoBin" | "preview" => return Ok(()),
+                _ => {}
+            }
+        }
+        if self.is("locationGrid") && !self.settings && !self.finder.pane {
+            match cmd.op.as_str() {
+                "copyFiles" if self.view["driveCount"].as_u64().unwrap_or(0) > 0 => {
+                    return shell::copy_text(owner, &self.location_paths());
+                }
+                "enter" if self.view["driveCount"] == 1 => {
+                    if let Some(i) = self.location_set().iter().position(|&x| x) {
+                        return self.open_location(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !self.settings
+            && !self.finder.pane
+            && cmd.tab_id == 0
+            && !places::Capabilities::for_view(&self.view).allows(&cmd.op)
+        {
+            return Ok(());
         }
         match cmd.op.as_str() {
             "answer" => return Ok(()),
@@ -476,6 +594,7 @@ impl Window {
             if matches!(
                 p.op.as_str(),
                 "viewport"
+                    | "panePick"
                     | "boxSelect"
                     | "boxCommit"
                     | "boxEnd"
@@ -491,18 +610,23 @@ impl Window {
             {
                 // Win32 emits a final button-up click after the double click.
                 // Do not let it replace the navigation we just accepted.
-                if !matches!(cmd.op.as_str(), "select" | "selectParent")
-                    || self
-                        .queued
-                        .as_ref()
-                        .is_none_or(|q| matches!(q.op.as_str(), "select" | "selectParent"))
+                if !matches!(cmd.op.as_str(), "select" | "selectParent" | "panePick")
+                    || self.queued.as_ref().is_none_or(|q| {
+                        matches!(q.op.as_str(), "select" | "selectParent" | "panePick")
+                    })
                 {
                     self.queued = Some(cmd);
                 }
-            } else if !matches!(cmd.op.as_str(), "select" | "selectParent" | "enter") {
+            } else if !matches!(
+                cmd.op.as_str(),
+                "select" | "selectParent" | "enter" | "panePick"
+            ) {
                 return Err("正在处理上一步，可按 Esc 取消".into());
             }
             return Ok(());
+        }
+        if cmd.tab_id != 0 || cmd.op.starts_with("pane") && !cmd.op.starts_with("panel") {
+            return self.pane_command(cmd);
         }
         if cmd.op == "openPreview" {
             if !self.is("canOpenFile") || self.gallery.is_some() || self.view["selected"] != 1 {
@@ -545,6 +669,12 @@ impl Window {
         {
             self.resume = (cmd.op != "password").then_some(cmd);
             return self.prompt_secret(Command::new("password"), "输入密码以读取加密内容");
+        }
+        if self.settings
+            && (matches!(cmd.op.as_str(), "bench" | "manager")
+                || cmd.op == "home" && self.is("home"))
+        {
+            return self.set_settings(false);
         }
         if self.settings && cmd.op == "explorerPref" {
             return self.explorer_option(&cmd.value);
@@ -608,6 +738,7 @@ impl Window {
                     | "explore"
                     | "manager"
                     | "resume"
+                    | "folder"
                     | "open"
                     | "new"
             )
@@ -643,7 +774,7 @@ impl Window {
             "properties" => {
                 if self.is("local") {
                     let mut paths = self.selected_paths();
-                    if paths.is_empty() && !self.is("computer") {
+                    if paths.is_empty() && places::Capabilities::for_view(&self.view).files {
                         paths.push(self.get("target").into())
                     }
                     return fileops::properties(&paths);
@@ -665,7 +796,7 @@ impl Window {
                 if self.is("ShelfTop") {
                     return self.dropped(paths);
                 }
-                if self.is("local") && !self.is("computer") {
+                if self.is("local") && places::Capabilities::for_view(&self.view).files {
                     return self.transfer_files(paths, self.get("target").into(), Some(cut));
                 }
                 if paths.is_empty() {
@@ -682,25 +813,7 @@ impl Window {
                 return self.local_delete(cmd.op == "permanent");
             }
             "undoDelete" if !self.is("local") => return Ok(()),
-            "settings" => {
-                self.settings = !self.settings;
-                if self.settings {
-                    self.explorer_status()?;
-                }
-                self.cache_sync()?;
-                self.sync_caption();
-                self.ui.set(c"settings", &self.settings)?;
-                self.demo_sync()?;
-                if self.settings {
-                    if matches!(self.section, 4 | 5) {
-                        self.refresh_preview_controls();
-                    }
-                    self.sync_plugins()?;
-                } else if std::mem::take(&mut self.plugins_changed) {
-                    return self.dispatch(Command::new("providers"));
-                }
-                return Ok(());
-            }
+            "settings" => return self.set_settings(!self.settings),
             "github" => {
                 return shell::open_external(
                     owner,
@@ -748,15 +861,31 @@ impl Window {
             "rotate" => return self.rotate_photo(),
             "viewer" | "resetviewer" => return self.pick_viewer(cmd.op == "resetviewer"),
             "copyPreview" => return shell::copy_text(owner, &self.last_text),
-            "pickDrive" => return self.ui.set(c"drivePicked", &(cmd.id + 1)),
+            "pickDrive" | "none" | "all" | "invert" if self.is("locationGrid") => {
+                return self.select_locations(&cmd);
+            }
+            "openLocation" if self.is("locationGrid") => return self.open_location(cmd.id),
+            "pickDrive" | "openLocation" => return Ok(()),
+            "address" => {
+                if let Some((kind, value)) = places::resolve(&cmd.value) {
+                    match kind {
+                        1 => cmd.value = value,
+                        2 => {
+                            cmd.op = "systemLocation".to_owned();
+                            cmd.value = foldarc::locations::SystemLocation::root().id().to_owned()
+                        }
+                        3 => return places::browse(owner, Path::new(&value)),
+                        _ => {}
+                    }
+                }
+            }
             "systemFolder" => {
                 return shell::open_external(
                     owner,
-                    Path::new(if self.is("computer") {
-                        r"shell:MyComputerFolder"
-                    } else {
-                        self.get("target")
-                    }),
+                    Path::new(
+                        foldarc::locations::SystemLocation::parse(self.get("systemId"))
+                            .map_or(self.get("target"), |location| location.external()),
+                    ),
                 );
             }
             "bin" | "binOpen" => {
@@ -767,12 +896,12 @@ impl Window {
             "expand" => return self.fold_tree(cmd.id),
             "collapse" if self.is("local") => return self.collapse_local_dirs(),
             "collapse" if self.is("archive") => return self.dispatch(Command::new("foldArchive")),
-            "collapse" | "foldComputer" => {
+            "collapse" | "foldSystem" => {
                 self.collapsed = !self.collapsed;
                 self.ui.set(c"collapsed", &self.collapsed)?;
                 if let Some(rows) = self.view["tree"].as_array_mut() {
                     for row in rows {
-                        if row["icon"] == "pc" {
+                        if row["op"] == "systemLocation" {
                             row["open"] = Value::Bool(!self.collapsed);
                         }
                     }
@@ -1032,7 +1161,7 @@ impl Window {
             "forward" if !self.is("canForward") => return Ok(()),
             "up" if !self.is("canUp") => return Ok(()),
             "select" | "sort" | "all" | "none" | "invert"
-                if self.is("computer") || self.is("desk") =>
+                if self.is("locationGrid") || self.is("desk") =>
             {
                 return Ok(());
             }

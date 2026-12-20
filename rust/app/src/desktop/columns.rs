@@ -248,7 +248,7 @@ impl Window {
         ) {
             return Ok(false);
         }
-        let (x, y) = self.panel_xy(msg);
+        let (x, y) = self.pointer_xy(msg);
         let head = self.bounds(c"tableHead");
         let rel = x - head.l;
         if let Some(mut d) = self.columns.drag {
@@ -288,7 +288,7 @@ impl Window {
             || self.busy
             || self.settings
             || self.expanded
-            || self.is("computer")
+            || self.is("locationGrid")
             || self.is("home")
             || !self.notice.is_empty() && self.bounds(c"errorBanner").inside(x, y)
             || unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(c"tableHead")) } == 0

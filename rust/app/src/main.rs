@@ -11,7 +11,18 @@ fn main() {
     }
 }
 
+#[cfg(any(unix, test))]
+mod portable;
+
 #[cfg(not(windows))]
 fn main() {
+    #[cfg(unix)]
+    if portable::desktop_requested() {
+        if let Err(error) = portable::run() {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     foldarc::cli::main();
 }

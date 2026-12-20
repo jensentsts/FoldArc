@@ -129,6 +129,15 @@ impl Builder {
     }
 
     fn scan<R: Read + Seek + Send + 'static>(&mut self, source: R, kind: Format) -> Result<()> {
+        let mut source = source;
+        let kind = if matches!(kind, Format::Zip | Format::Rar | Format::SevenZip) {
+            let mut header = [0; 8];
+            let n = source.read(&mut header)?;
+            source.rewind()?;
+            Format::container_header(&header[..n]).unwrap_or(kind)
+        } else {
+            kind
+        };
         let max = if kind == Format::Zip {
             ZIP_BUDGET
         } else {
@@ -397,6 +406,18 @@ mod tests {
             };
             assert_eq!(ordered(false), ["空目录", "页2.txt", "页10.txt"], "{ext}");
             assert_eq!(ordered(true), ["页10.txt", "页2.txt", "空目录"], "{ext}");
+            if kind == Format::Rar {
+                let alias = temp.path().join("mislabelled.zip");
+                fs::copy(&path, &alias)?;
+                assert_eq!(Format::detect(&alias)?, Format::Rar);
+                let mismatched = Index::open(&alias, Format::Zip, &cancel)?;
+                assert_eq!(mismatched.entries[0].bytes, 9);
+                assert_eq!(
+                    Index::from_bytes(fs::read(&alias)?, Format::Zip, &cancel)?.entries[0].bytes,
+                    9
+                );
+                crate::catalog::Catalog::open(&alias, "", &cancel)?.verify("", &cancel)?;
+            }
             if kind == Format::Zip {
                 let nested = Index::from_bytes(fs::read(&path)?, kind, &cancel)?;
                 assert_eq!(nested.entries[0].bytes, 9);

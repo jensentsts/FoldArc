@@ -70,6 +70,13 @@
  <menuitem id="1513" @click="doIt('context',0,'deletePrefs')"><!--@gear--><label>文件删除</label></menuitem>
  <menuitem id="1514" @click="doIt('context',0,'binProperties')"><!--@info--><label>回收站属性</label></menuitem>
 </menu>
+<menu id="ctx_namespace" defer-items="true">
+ <menuitem id="1931" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
+ <menuitem id="1932" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
+</menu>
+<menu id="ctx_locations" defer-items="true">
+ <menuitem id="1933" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
+</menu>
 <menu id="ctx_target" defer-items="true">
  <menuitem id="1138" v-if="!ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@folder--><label>打开</label></menuitem>
  <menuitem id="1607" v-if="ctx.drive" shortcut="Enter" @click="doIt('context',0,'openTarget')"><!--@drive--><label>打开驱动器</label></menuitem>
@@ -91,13 +98,13 @@
  <separator/>
  <menuitem id="1148" @click="doIt('context',0,'pluginSettings')"><!--@gear--><label>插件设置</label></menuitem>
 </menu>
-<menu id="ctx_computer" defer-items="true">
- <menuitem id="1149" @click="doIt('context',0,'computer')"><!--@display--><label>此电脑</label></menuitem>
+<menu id="ctx_systemLocation" defer-items="true">
+ <menuitem id="1149" @click="doIt('context',0,'systemLocation')"><!--@display--><label>{{v.systemTitle}}</label></menuitem>
  <menuitem id="1150" shortcut="F5" @click="doIt('context',0,'refresh')"><!--@restore--><label>刷新</label></menuitem>
  <separator/>
  <menuitem id="1151" shortcut="Ctrl+O" @click="doIt('context',0,'open')"><!--@folder--><label>打开文件…</label></menuitem>
  <menuitem id="1152" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@box--><label>新建压缩包</label></menuitem>
- <menuitem id="1153" @click="doIt('context',0,'systemPC')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
+ <menuitem id="1153" @click="doIt('context',0,'systemRootExternal')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
 </menu>
 <menu id="ctx_root" defer-items="true">
  <menuitem id="1154" @click="doIt('context',0,'openTarget')"><!--@list--><label>切换到此标签</label></menuitem>

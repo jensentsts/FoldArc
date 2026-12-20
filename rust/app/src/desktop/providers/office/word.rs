@@ -1,4 +1,4 @@
-//! Reflow the main story, then append the first locally embedded workbook.
+//! Reflow the main story, then append up to four locally embedded workbooks.
 //! Reading mode joins soft wraps so a search also works across page breaks.
 use super::{Canvas, Cursor, Page, Parts, Result, parse, workbook::Book};
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,41 @@ pub(super) struct Line {
     pub text: String,
     heading: bool,
     pub end: bool,
+    #[serde(default)]
+    table: bool,
+}
+
+// Only short rows are kept together. A very wide or tall row is reflowed
+// through the normal paragraph path so its text is still readable.
+fn row_height(text: &str) -> Option<i32> {
+    let columns = text.split('\t').count();
+    if columns > 12 || text.len() > 1024 {
+        return None;
+    }
+    let units = (908 / columns - 20) / 14;
+    let lines = text
+        .split('\t')
+        .map(|cell| {
+            let width: usize = cell
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_lowercase() || c.is_ascii_digit() {
+                        1
+                    } else {
+                        2
+                    }
+                })
+                .sum();
+            width.div_ceil(units).max(1)
+        })
+        .max()?;
+    (lines <= 8).then_some(18 + 32 * lines as i32)
 }
 impl Line {
     fn height(&self) -> i32 {
+        if self.table {
+            return row_height(&self.text).unwrap_or(49);
+        }
         if self.heading {
             60
         } else if self.end {
@@ -41,6 +73,19 @@ impl Body {
         }
         true
     }
+    fn row(&mut self, cells: &mut Vec<String>) -> bool {
+        let text = cells.join("\t");
+        cells.clear();
+        if row_height(&text).is_none() {
+            return self.paragraph(&text, false);
+        }
+        self.push(Line {
+            text,
+            heading: false,
+            end: true,
+            table: true,
+        })
+    }
     fn paragraph(&mut self, s: &str, heading: bool) -> bool {
         let mut line = String::new();
         let mut width = 0;
@@ -58,6 +103,7 @@ impl Body {
                     text: std::mem::take(&mut line),
                     heading,
                     end: ch == '\n',
+                    table: false,
                 }) {
                     return false;
                 }
@@ -74,6 +120,7 @@ impl Body {
                 text: line,
                 heading,
                 end: true,
+                table: false,
             })
     }
 }
@@ -106,10 +153,49 @@ pub fn read(bytes: &[u8]) -> Result<Book> {
     let mut partial = false;
     let mut para = String::new();
     let mut heading = false;
-    let mut embedded = None;
+    let mut embedded: Vec<String> = Vec::new();
+    let mut overflow = false;
+    let mut links = None;
     // Traverse once, avoiding quadratic work on maliciously nested paragraphs.
+    let mut row: Option<roxmltree::Node<'_, '_>> = None;
+    let mut cells = Vec::<String>::new();
     for n in doc.descendants().filter(|n| n.is_element()) {
-        match n.tag_name().name() {
+        if row.is_some_and(|r| n.range().start >= r.range().end) {
+            if !cells.is_empty() && !body.row(&mut cells) {
+                partial = true;
+                break;
+            }
+            row = None;
+        }
+        let tag = n.tag_name().name();
+        if tag == "tr" && row.is_none() {
+            if !para.trim().is_empty() && !body.paragraph(&para, heading) {
+                partial = true;
+                break;
+            }
+            para.clear();
+            heading = false;
+            row = Some(n);
+            continue;
+        }
+        if row.is_some() && tag != "OLEObject" {
+            if tag == "tc" && n.parent() == row {
+                cells.push(String::new());
+            } else if let Some(value) = cells.last_mut() {
+                match tag {
+                    "t" => value.extend(
+                        n.text()
+                            .unwrap_or_default()
+                            .chars()
+                            .map(|c| if c.is_whitespace() { ' ' } else { c }),
+                    ),
+                    "p" | "tab" | "br" | "cr" if !value.is_empty() => value.push(' '),
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        match tag {
             "p" => {
                 if !para.trim().is_empty() && !body.paragraph(&para, heading) {
                     partial = true;
@@ -127,38 +213,85 @@ pub fn read(bytes: &[u8]) -> Result<Book> {
             }
             "t" => para.push_str(n.text().unwrap_or_default()),
             "tab" => para.push('\t'),
+            "pageBreakBefore"
+                if !n
+                    .attributes()
+                    .any(|a| a.name() == "val" && matches!(a.value(), "0" | "off" | "false")) =>
+            {
+                body.height = 1320
+            }
+            "br" if n
+                .attributes()
+                .any(|a| a.name() == "type" && a.value() == "page") =>
+            {
+                if !para.trim().is_empty() && !body.paragraph(&para, heading) {
+                    partial = true;
+                    break;
+                }
+                para.clear();
+                body.height = 1320;
+            }
             "br" | "cr" => para.push('\n'),
-            "OLEObject" if embedded.is_none() => {
-                embedded = n.attributes().find(|a| a.name() == "id").map(|a| a.value())
+            "OLEObject" => {
+                let refs = links.get_or_insert_with(|| parts.links("word/document.xml"));
+                if let Some(key) = n
+                    .attributes()
+                    .find(|a| a.name() == "id")
+                    .and_then(|a| refs.get(a.value()))
+                    && key.starts_with("word/embeddings/")
+                    && matches!(
+                        key.rsplit('.')
+                            .next()
+                            .map(str::to_ascii_lowercase)
+                            .as_deref(),
+                        Some("xlsx" | "xlsm" | "xlsb" | "xls" | "xltx" | "xltm" | "bin")
+                    )
+                    && !embedded.contains(key)
+                {
+                    if embedded.len() < 4 {
+                        embedded.push(key.clone());
+                    } else {
+                        overflow = true;
+                    }
+                }
             }
             _ => {}
         }
+    }
+    if !partial && !cells.is_empty() && !body.row(&mut cells) {
+        partial = true;
     }
     if !partial && !para.trim().is_empty() && !body.paragraph(&para, heading) {
         partial = true;
     }
     let mut book = Book::default();
-    if let Some(id) = embedded
-        && let Some(key) = parts.links("word/document.xml").get(id)
-        && key.starts_with("word/embeddings/")
-        && matches!(
-            key.rsplit('.')
-                .next()
-                .map(str::to_ascii_lowercase)
-                .as_deref(),
-            Some("xlsx" | "xlsm" | "xlsb" | "xls" | "xltx" | "xltm" | "bin")
-        )
-    {
+    partial |= overflow;
+    let mut budget = 8usize << 20;
+    let mut index = 0;
+    for key in &embedded {
         if let Ok(file) = parts.zip.by_name(key)
             && !file.encrypted()
-            && file.size() <= 8 << 20
+            && file.size() <= budget as u64
         {
             let mut raw = Vec::new();
-            if file.take((8 << 20) + 1).read_to_end(&mut raw).is_ok()
-                && raw.len() <= 8 << 20
-                && let Ok(b) = embedded_book(&raw)
+            if file
+                .take((budget + 1) as u64)
+                .read_to_end(&mut raw)
+                .is_err()
+                || raw.len() > budget
             {
-                book = b;
+                partial = true;
+                break;
+            }
+            budget -= raw.len();
+            if let Ok(b) = embedded_book(&raw) {
+                let id = if embedded.len() > 1 { index + 1 } else { 0 };
+                if book.append_embedded(b, id) {
+                    index += 1;
+                } else {
+                    partial = true;
+                    break;
+                }
             } else {
                 partial = true;
             }
@@ -279,6 +412,20 @@ pub(super) fn render(lines: &[Line], count: usize) -> Result<Page> {
     let mut c = Canvas::new(984, 1392)?;
     let mut y = 30;
     for l in lines {
+        if l.table
+            && let Some(height) = row_height(&l.text)
+        {
+            let cols = l.text.split('\t').count() as i32;
+            c.fill([38, y, 946, y + height], 0xe9ded4);
+            for (i, cell) in l.text.split('\t').enumerate() {
+                let x = 38 + 908 * i as i32 / cols;
+                let right = 38 + 908 * (i as i32 + 1) / cols;
+                c.fill([x + 1, y + 1, right - 1, y + height - 1], 0xffffff);
+                c.text([x + 8, y + 8, right - 8, y + height - 4], cell, 23, false);
+            }
+            y += height;
+            continue;
+        }
         c.text(
             [38, y, 946, y + if l.heading { 56 } else { 39 }],
             &l.text.replace('\t', "    "),

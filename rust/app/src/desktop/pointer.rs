@@ -145,6 +145,7 @@ pub(super) struct Pointer {
     hint: Option<drop_hint::Hint>,
     drag_session: u64,
     peek: Option<FolderPeek>,
+    hot_grip: u8,
     resizing: Option<(&'static str, i32, i32)>,
     tab: Option<roots::RootDrag>,
 }
@@ -164,6 +165,18 @@ impl Rect {
     }
 }
 impl Window {
+    // Use the coordinates that belong to the event. Window movement, capture
+    // and queued messages can make the current screen cursor a different point.
+    pub(super) fn pointer_xy(&self, msg: &MSG) -> (f32, f32) {
+        let x = msg.lParam as i16 as i32;
+        let y = (msg.lParam >> 16) as i16 as i32;
+        if matches!(msg.message, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+            return self.local_xy(x, y);
+        }
+        let scale = self.pointer_scale();
+        (x as f32 / scale, y as f32 / scale)
+    }
+
     pub(super) fn local_xy(&self, x: i32, y: i32) -> (f32, f32) {
         let mut pt = POINT { x, y };
         unsafe {
@@ -201,6 +214,12 @@ impl Window {
         }
     }
     pub(super) fn bounds(&self, key: &CStr) -> Rect {
+        // Hidden widgets can still report their last layout bounds.
+        if self.finder.pane
+            && (key == c"files" || key == c"grid" || key == c"inspector" || key == c"driveScroll")
+        {
+            return Rect::default();
+        }
         unsafe { (self.ui.api.widget_get_rect)(self.ui.find(key)) }
     }
     pub(super) fn child(&self, parent: &CStr, key: &str) -> Rect {
@@ -217,8 +236,8 @@ impl Window {
     fn hit_box(&self, group: &str, x: f32, y: f32, tight: bool) -> Option<(&Value, Rect)> {
         let (parent, prefix) = match group {
             "tree" if self.tree => (c"treeScroll", "nodeHit"),
-            "drives" if self.is("computer") => (c"driveScroll", "driveHit"),
-            "rows" if !self.is("computer") => (c"files", "hit"),
+            "drives" if self.is("locationGrid") => (c"driveScroll", "driveHit"),
+            "rows" if !self.is("locationGrid") => (c"files", "hit"),
             _ => return None,
         };
         if !self.bounds(parent).inside(x, y) {
@@ -266,17 +285,40 @@ impl Window {
         PathBuf::from(self.get("target")).join(row["name"].as_str().unwrap_or_default())
     }
     fn grip(&self, x: f32, y: f32) -> Option<(&'static str, i32)> {
-        if y < 114.0 || y > self.height as f32 - 27. {
-            return None;
-        }
         let (left, right) = self.panel_sizes();
-        if self.tree && (x - left as f32).abs() <= 3.0 {
-            return Some(("TreeWidth", left));
-        }
-        if self.peek && (x - (self.width - right) as f32).abs() <= 3.0 {
-            return Some(("SideWidth", right));
+        for (shown, id, key, width) in [
+            (self.tree, c"treeGrip", "TreeWidth", left),
+            (
+                self.peek && !self.finder.pane,
+                c"previewGrip",
+                "SideWidth",
+                right,
+            ),
+        ] {
+            if !shown {
+                continue;
+            }
+            let r = self.bounds(id);
+            if r.r > r.l && x >= r.l - 4. && x <= r.r + 4. && y >= r.t && y < r.b {
+                return Some((key, width));
+            }
         }
         None
+    }
+    pub(super) fn show_grip(&mut self, key: Option<&str>) -> Result<()> {
+        let hot = match key {
+            Some("TreeWidth") => 1,
+            Some("SideWidth") => 2,
+            _ => 0,
+        };
+        if hot != self.pointer.hot_grip {
+            self.pointer.hot_grip = hot;
+            self.ui.set(c"gripHot", &hot)?;
+            unsafe {
+                (self.ui.api.window_invalidate)(self.ui.win);
+            }
+        }
+        Ok(())
     }
     pub(super) fn drag_grip(&mut self, key: &str, desired: i32) -> Result<()> {
         let (left, right) = self.panel_sizes();
@@ -366,7 +408,7 @@ impl Window {
                 && msg.wParam & 1 != 0
                 && unsafe { GetCapture() } == self.ui.hwnd
             {
-                let x = self.local_xy(msg.pt.x, msg.pt.y).0.round() as i32;
+                let x = self.pointer_xy(msg).0.round() as i32;
                 let delta = if key == "TreeWidth" {
                     x - start
                 } else {
@@ -380,6 +422,8 @@ impl Window {
             }
             if msg.message != WM_MOUSELEAVE {
                 self.pointer.resizing = None;
+                let (x, y) = self.pointer_xy(msg);
+                self.show_grip(self.grip(x, y).map(|g| g.0))?;
                 unsafe {
                     if GetCapture() == self.ui.hwnd {
                         ReleaseCapture();
@@ -398,9 +442,10 @@ impl Window {
             || self.busy
             || self.expanded
         {
+            self.show_grip(None)?;
             return Ok(false);
         }
-        let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+        let (x, y) = self.pointer_xy(msg);
         // The error banner floats above real rows. Leave its buttons to
         // Core UI even when a checkbox or a pane divider sits behind it.
         if !self.notice.is_empty()
@@ -409,9 +454,16 @@ impl Window {
         {
             return Ok(msg.message == WM_RBUTTONUP);
         }
-        if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONDOWN)
+        let grip = if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP)
             && self.pointer.tab.is_none()
-            && let Some((key, initial)) = self.grip(x, y)
+        {
+            self.grip(x, y)
+        } else {
+            None
+        };
+        self.show_grip(grip.map(|g| g.0))?;
+        if let Some((key, initial)) = grip
+            && msg.message != WM_LBUTTONUP
         {
             unsafe {
                 SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
@@ -526,6 +578,7 @@ impl Window {
         // mouse messages, including when a monitor disappears.
         if self.pointer.resizing.is_some() && unsafe { GetCapture() } != self.ui.hwnd {
             self.pointer.resizing = None;
+            self.show_grip(None)?;
             self.persist()?;
         }
         self.root_tick();
@@ -632,7 +685,10 @@ impl Window {
                     ..Command::new("treeDrop")
                 });
             }
-            if d.op != "manager" || self.is("workspace") || !self.is("local") || self.is("computer")
+            if d.op != "manager"
+                || self.is("workspace")
+                || !self.is("local")
+                || self.is("locationGrid")
             {
                 return Ok(());
             }

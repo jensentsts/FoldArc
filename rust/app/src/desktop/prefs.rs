@@ -27,6 +27,9 @@ impl Window {
         unsafe {
             (ui.api.page_load_language_string)(ui.page, name.as_ptr(), data.as_ptr());
             (ui.api.page_set_locale)(ui.page, name.as_ptr());
+            let tip =
+                self.tr("空格组合关键词，双引号匹配短语。示例：报告 ext:pdf,xlsx -草稿 或 *.zip");
+            (ui.api.widget_set_tooltip)(ui.find(c"find"), wide(tip).as_ptr());
             let img = ui.find(c"picture");
             (ui.api.gh_img_view_set_checkerboard)(img, i32::from(self.cfg["Checker"] == true));
             (ui.api.gh_img_view_set_wheel_zoom_enabled)(img, 0);

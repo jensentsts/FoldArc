@@ -37,23 +37,98 @@ fn verify(out: &Path) -> Result<()> {
         place.join("图标.png"),
         include_bytes!("../../../../src/ui/assets/foldarc.png"),
     )?;
+    // Exercise only isolated fixtures on busy machines. Never start a drive
+    // query or invoke a third-party provider in this mode.
+    if std::env::var_os("FOLDARC_SMOKE_DROP_ONLY").is_some() {
+        app.command(Command::open(vec![place.clone()]))?;
+        app.wait_ready()?;
+        app.ui.paint();
+        let target = ole::Registration::register(app.ui.hwnd)?;
+        return app.verify_drop_hint(out, &target);
+    }
+    if std::env::var_os("FOLDARC_SMOKE_LAYOUT_ONLY").is_some() {
+        app.verify_chrome(out, &place)?;
+        return app.verify_search(out, &place);
+    }
+    if std::env::var_os("FOLDARC_SMOKE_SEARCH_ONLY").is_some() {
+        return app.verify_search(out, &place);
+    }
     app.shot(out, "home")?;
     events::verify_icons(&app.ui)?;
     app.click(c"explore", false)?;
-    if !app.is("computer") {
+    if !app.is("locationGrid") {
         return Err("首页跳转失败".into());
     }
+    app.shot(out, "computer-first")?;
+    if let Some(drive) = app.view["drives"].get(0).cloned() {
+        app.command(Command::new("pickDrive"))?;
+        if app.view["previewTitle"] != drive["title"]
+            || app.view["fileIcon"] != app.view["drives"][0]["Thumb"]
+        {
+            return Err("驱动器图标与预览不一致".into());
+        }
+        app.shot(out, "computer-drive")?;
+        // The first frame is already captured. Compare the settled icon
+        // state separately, without adding latency to application startup.
+        let until = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < until
+            && app.view["drives"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|r| r["Thumb"] == "type-pending.png"))
+        {
+            app.wait_ready()?;
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        app.verify_location_marquee(out)?;
+    }
+    app.command(Command {
+        value: "__foldarc_absent_drive__".into(),
+        ..Command::new("liveSearch")
+    })?;
+    app.wait_ready()?;
+    if !app.finder.active || app.finder.pane || app.finder.running {
+        return Err("此电脑输入时意外启动了磁盘搜索".into());
+    }
+    if app.view["count"] != 0 || app.view["drives"].as_array().is_none_or(|d| !d.is_empty()) {
+        return Err("驱动器筛选未生效".into());
+    }
+    app.command(Command::new("search"))?;
+    app.wait_ready()?;
     app.command(Command::open(vec![place.clone()]))?;
     app.wait_ready()?;
     if app.view["count"] != 3 {
         return Err("示例目录读取失败".into());
     }
     let start = Instant::now();
-    while app.view["rows"][0]["Thumb"].is_null() && start.elapsed() < Duration::from_secs(2) {
+    app.shot(out, "directory-first")?;
+    while (app.view["rows"][0]["Thumb"].is_null()
+        || app.view["rows"][0]["Thumb"] == "type-pending.png")
+        && start.elapsed() < Duration::from_secs(2)
+    {
         app.wait_ready()?;
         std::thread::sleep(Duration::from_millis(10));
     }
     app.shot(out, "directory")?;
+    app.ui.focus(c"query");
+    app.ui.set(c"query", &"图标")?;
+    app.ui.set(c"query", &"ext:txt,png -图标")?;
+    app.search_tick()?;
+    app.wait_ready()?;
+    if app.view["count"] != 1
+        || app.view["rows"][0]["name"] != "Notes.txt"
+        || app.view["previewSize"] != format!("{} B", fs::metadata(place.join("Notes.txt"))?.len())
+        || app.ui.input(c"query") != "ext:txt,png -图标"
+    {
+        return Err("组合筛选未保留搜索文字或选错了行".into());
+    }
+    app.shot(out, "search-combined")?;
+    app.command(Command::new("esc"))?;
+    app.wait_ready()?;
+    if app.view["count"] != 3 || !app.ui.input(c"query").is_empty() {
+        return Err("Esc 未能退出搜索".into());
+    }
+    app.verify_search(out, &place)?;
+    app.verify_row_density(out)?;
     app.verify_sidebar(out)?;
     app.verify_tree_pages(out)?;
     app.verify_dpi(out)?;
@@ -87,25 +162,26 @@ fn verify(out: &Path) -> Result<()> {
     app.command(Command::new("refresh"))?;
     app.wait_ready()?;
     app.ui.paint();
+    let (x, y) = app.sample_folder_point()?;
     if app
-        .hit("rows", 314.0, 200.0, false)
+        .hit("rows", x, y, false)
         .is_none_or(|v| v["name"] != "设计稿")
     {
-        return Err(format!("列表命中失败 {:?}", app.child(c"files", "hit0")).into());
+        return Err(format!("列表命中失败 ({x}, {y})").into());
     }
     let test_target = ole::Registration::register(app.ui.hwnd)?;
     test_target.verify_transfer()?;
     let _test_data = fileops::data(&[place.join("Notes.txt"), place.join("图标.png")])?;
 
     unsafe {
-        (app.ui.api.debug_click_at)(app.ui.win, 314.0, 200.0);
+        (app.ui.api.debug_click_at)(app.ui.win, x, y);
     }
     app.wait_ready()?;
     if app.view["selected"] != 1 {
         return Err("单击目录失败".into());
     }
     unsafe {
-        (app.ui.api.debug_double_click_at)(app.ui.win, 314.0, 200.0);
+        (app.ui.api.debug_double_click_at)(app.ui.win, x, y);
     }
     app.wait_ready()?;
     if app.view["count"] != 0 {
@@ -298,6 +374,7 @@ fn verify(out: &Path) -> Result<()> {
         return Err("插件存放方式未保存".into());
     }
 
+    app.click(c"pluginBack", false)?;
     app.click(c"settingsBack", false)?;
     app.click(c"closeTab", false)?;
     if !app.is("desk") {
@@ -390,19 +467,19 @@ fn verify(out: &Path) -> Result<()> {
     app.shot(out, "engineering")?;
     app.enter_settings(4)?;
     app.shot(out, "preview-all-plugins")?;
-    app.click_in(c"previewOptions", c"optionToggle-engineering")?;
+    app.click_rebuilt_toggle(c"previewOptions", c"optionToggle-engineering")?;
     if providers::select("board.dxf", &app.cfg).is_some()
         || !providers::ITEMS[2].enabled(&app.cfg)
         || providers::select("board.dxf", &foldarc::preferences::read(&app.profile)).is_some()
     {
         return Err("关闭工程图预览影响了插件授权或未保存".into());
     }
-    app.click_in(c"previewOptions", c"optionToggle-engineering")?;
+    app.click_rebuilt_toggle(c"previewOptions", c"optionToggle-engineering")?;
     if providers::select("board.dxf", &app.cfg).is_none() {
         return Err("无法从原位恢复工程图预览".into());
     }
     app.click(c"tab5", false)?;
-    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click_rebuilt_toggle(c"pluginsScroll", c"previewToggle-kicad")?;
     app.shot(out, "disabled-kicad")?;
     if providers::ITEMS[1].enabled(&app.cfg) {
         return Err(format!(
@@ -431,7 +508,7 @@ fn verify(out: &Path) -> Result<()> {
         return Err("过期的开关事件重新启用了 KiCad".into());
     }
     app.click(c"previewPlugins", false)?;
-    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click_rebuilt_toggle(c"pluginsScroll", c"previewToggle-kicad")?;
     app.click(c"tab4", false)?;
     app.click(c"optionToggle-kicad", false)?;
     if !providers::ITEMS[1].enabled(&app.cfg)
@@ -441,8 +518,8 @@ fn verify(out: &Path) -> Result<()> {
     }
     app.shot(out, "preview-kicad-muted")?;
     app.click(c"tab5", false)?;
-    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
-    app.click_in(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click_rebuilt_toggle(c"pluginsScroll", c"previewToggle-kicad")?;
+    app.click_rebuilt_toggle(c"pluginsScroll", c"previewToggle-kicad")?;
     app.shot(out, "plugin-kicad-muted")?;
     app.click_in(c"pluginsScroll", c"mutedPreview-kicad")?;
     if app.section != 4 || providers::select("board.kicad_pcb", &app.cfg).is_some() {
@@ -451,6 +528,37 @@ fn verify(out: &Path) -> Result<()> {
     app.click(c"optionToggle-kicad", false)?;
     if providers::select("board.kicad_pcb", &app.cfg).is_none() {
         return Err("KiCad 重新启用后设置没有恢复".into());
+    }
+    // Reproduce the case where a toggle under the pointer is replaced
+    // before the next mouse move. Exercise details as well as the shortcut.
+    for (option, details, toggle, shortcut) in [
+        (
+            c"optionToggle-documents",
+            c"previewSettings-documents",
+            c"detailToggle-documents",
+            c"mutedPreview-documents",
+        ),
+        (
+            c"optionToggle-kicad",
+            c"previewSettings-kicad",
+            c"detailToggle-kicad",
+            c"mutedPreview-kicad",
+        ),
+        (
+            c"optionToggle-engineering",
+            c"previewSettings-engineering",
+            c"detailToggle-engineering",
+            c"mutedPreview-engineering",
+        ),
+    ] {
+        app.click_rebuilt_toggle(c"previewOptions", option)?;
+        app.click(c"tab5", false)?;
+        app.click_in(c"pluginsScroll", details)?;
+        app.click_rebuilt_toggle(c"pluginPage", toggle)?;
+        app.click_rebuilt_toggle(c"pluginPage", toggle)?;
+        app.click_in(c"pluginPage", c"pluginBack")?;
+        app.click_in(c"pluginsScroll", shortcut)?;
+        app.click_rebuilt_toggle(c"previewOptions", option)?;
     }
     app.verify_preview_registration(out)?;
     app.click(c"settingsBack", false)?;
@@ -869,6 +977,298 @@ impl Window {
         Ok(())
     }
 
+    fn wait_finder(&mut self) -> Result<()> {
+        let start = Instant::now();
+        loop {
+            self.wait_ready()?;
+            if !self.finder.running {
+                return Ok(());
+            }
+            if start.elapsed() > Duration::from_secs(8) {
+                return Err("搜索未及时结束".into());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn verify_chrome(&mut self, out: &Path, place: &Path) -> Result<()> {
+        let check_bar = |app: &Self, step: &str| -> Result<()> {
+            app.ui.paint();
+            let status = app.ui.find(c"statusArea");
+            if status == 0
+                || (unsafe { (app.ui.api.debug_widget_is_visible)(status) } != 0) == app.settings
+            {
+                return Err(format!("{step} 状态栏可见性异常").into());
+            }
+            if app.settings {
+                let rail = app.bounds(c"settingsRail");
+                if (rail.b - app.height as f32).abs() > 1. {
+                    return Err(format!("{step} 设置页底部仍占位 {rail:?}").into());
+                }
+                return Ok(());
+            }
+            let bar = app.bounds(c"statusArea");
+            if (bar.b - bar.t - 28.).abs() > 1. || (bar.b - app.height as f32).abs() > 1. {
+                return Err(format!("{step} 状态栏位置异常 {bar:?}").into());
+            }
+            Ok(())
+        };
+        self.shot(out, "home")?;
+        check_bar(self, "home")?;
+        self.command(Command::open(vec![place.to_owned()]))?;
+        self.shot(out, "folder")?;
+        check_bar(self, "folder")?;
+        let group = self.bounds(c"searchGroup");
+        let field = self.bounds(c"searchBox");
+        let button = self.bounds(c"find");
+        let preview = self.bounds(c"peekSwitch");
+        let tree = self.bounds(c"treeSwitch");
+        let back = self.bounds(c"back");
+        if field.l != group.l
+            || field.r > preview.l
+            || preview.r != group.r
+            || button.l < field.l
+            || button.r > field.r
+            || tree.r > back.l
+            || tree.t != back.t
+        {
+            return Err(format!(
+                "地址栏错位 {group:?} {field:?} {button:?} {preview:?} {tree:?} {back:?}"
+            )
+            .into());
+        }
+        self.click(c"paneNew", false)?;
+        if !self.is("locationGrid") {
+            return Err("新标签未打开此电脑".into());
+        }
+        self.shot(out, "new-computer")?;
+        let original = self.view["panes"]["Items"][0]["ID"]
+            .as_u64()
+            .ok_or("标签缺失")? as usize;
+        // Same two models across both orientations. Pick only a mounted disk,
+        // never launch a Shell provider during a smoke check.
+        self.command(Command {
+            id: original,
+            value: "top".into(),
+            ..Command::new("paneDock")
+        })?;
+        self.wait_ready()?;
+        self.shot(out, "system-bottom")?;
+        self.click(c"peerRowTop0", false)?;
+        self.shot(out, "folder-top")?;
+        if self.is("locationGrid")
+            || self.view["panes"]["Active"] != original
+            || self.view["panes"]["PeerView"]["locationGrid"] != true
+            || self.view["selected"] != 1
+        {
+            return Err("上下分栏切换没有同步标签、选区和系统位置".into());
+        }
+        if self.view["panes"]["PeerView"]["drives"][0]["Virtual"] != true
+            && self.view["panes"]["PeerView"]["drives"][0]["path"].is_string()
+        {
+            self.click(c"peerDriveBottom0", false)?;
+            if !self.is("locationGrid")
+                || self.view["driveCount"] != 1
+                || self.view["panes"]["Active"] == original
+            {
+                return Err("点击磁盘没有恢复对应的标签和预览".into());
+            }
+            self.shot(out, "system-picked")?;
+            for slot in 0..2 {
+                let body = self.child(c"folderTabs", &format!("tabBody{slot}"));
+                let icon = self.child(c"folderTabs", &format!("tabIcon{slot}"));
+                if (icon.l - body.l - 10.).abs() > 1. {
+                    return Err(format!("分栏标签 {slot} 的图标位置有误 {body:?} {icon:?}").into());
+                }
+            }
+            self.click(c"peerTop_all", false)?;
+            if self.view["panes"]["Active"] != original || !self.is("allSelected") {
+                return Err("另一栏的表头没有切换标签并执行全选".into());
+            }
+            self.shot(out, "peer-select-all")?;
+            self.click(c"all", false)?;
+            self.command(Command::new("paneActivate"))?;
+            self.wait_ready()?;
+        }
+        self.click(c"paneSplit", false)?;
+        self.command(Command {
+            id: original,
+            ..Command::new("paneSelect")
+        })?;
+        self.wait_ready()?;
+        self.ui.paint();
+        self.click(c"paneSplit", false)?;
+        self.shot(out, "split")?;
+        if !self.split_visible() || self.view["panes"]["PeerLeft"] != false {
+            return Err("未能打开右窗格".into());
+        }
+        self.verify_tab_drag(out)?;
+        self.verify_peer_drop(place)?;
+        self.click(c"peerRowRight0", false)?;
+        if self.view["panes"]["Items"][1]["Active"] != true {
+            return Err("点击另一栏未激活对应标签".into());
+        }
+        self.shot(out, "left")?;
+        if !self.split_visible() || self.view["panes"]["PeerLeft"] != true {
+            return Err("切换活动窗格失败".into());
+        }
+        let before = self.view["panes"].clone();
+        self.caption_click("settings")?;
+        self.shot(out, "settings")?;
+        check_bar(self, "settings")?;
+        self.click(c"tab6", false)?;
+        self.shot(out, "about")?;
+        check_bar(self, "about")?;
+        self.show_progress("updateMenu")?;
+        self.update_progress(Some(43))?;
+        self.capture_feedback(out, "progress")?;
+        check_bar(self, "busy")?;
+        let fill = self.bounds(c"taskFill");
+        if (fill.b - self.height as f32).abs() > 1. || (fill.b - fill.t - 3.).abs() > 1. {
+            return Err(format!("进度位置异常 {fill:?}").into());
+        }
+        self.busy = false;
+        self.ui.set(c"busy", &false)?;
+        self.show_release(1)?;
+        self.caption_click("manager")?;
+        if self.settings || self.view["panes"] != before || Path::new(self.get("target")) != place {
+            return Err("未返回进入设置前的标签及目录".into());
+        }
+        self.click(c"paneSplit", false)?;
+        if self.split_visible() || self.view["panes"]["Items"].as_array().map(Vec::len) != Some(3) {
+            return Err("解除分栏应保留两个独立的标签".into());
+        }
+        // The extra tab opened above now points at the system root. Closing
+        // the focused half selects its next neighbour in the strip.
+        self.click(c"closeTab1", false)?;
+        if !self.is("locationGrid") {
+            return Err("关闭活动标签后没有选中相邻标签".into());
+        }
+        self.command(Command {
+            id: original,
+            ..Command::new("paneSelect")
+        })?;
+        self.wait_ready()?;
+        self.ui.paint();
+        self.caption_click("bench")?;
+        self.caption_click("settings")?;
+        self.shot(out, "bench-settings")?;
+        self.caption_click("bench")?;
+        check_bar(self, "workbench")?;
+        if self.settings || !self.is("workspace") {
+            return Err("未能返回工作台".into());
+        }
+        self.caption_click("manager")?;
+        self.shot(out, "restored")?;
+        self.click(c"paneSplit", false)?;
+        let src = place.join("Notes.txt");
+        let dest = place.join("设计稿");
+        self.transfer_to(vec![src.clone()], dest.clone(), Some(false), true)?;
+        self.wait_ready()?;
+        if fs::read(&src)? != fs::read(dest.join("Notes.txt"))?
+            || Path::new(self.get("target")) != dest
+            || self.view["panes"]["PeerLeft"] != true
+            || self.view["panes"]["PeerPath"].as_str().map(Path::new) != Some(place)
+        {
+            return Err("跨窗格复制结果异常".into());
+        }
+        self.click(c"peerPathLeft", false)?;
+        self.click(c"paneSplit", false)?;
+        Ok(())
+    }
+    fn verify_search(&mut self, out: &Path, place: &Path) -> Result<()> {
+        let root = out.join("Lookup");
+        for (parent, text) in [("销售", "销售部门"), ("开发", "试制样品")] {
+            let folder = root.join(parent);
+            fs::create_dir_all(&folder)?;
+            fs::write(folder.join("年度计划.txt"), text)?;
+        }
+        fs::write(root.join("年度计划.txt"), "办公室")?;
+        for n in 1..=52 {
+            fs::write(root.join(format!("开发/文件{n}.log")), "sample")?;
+        }
+        self.command(Command::open(vec![root.clone()]))?;
+        self.wait_ready()?;
+        self.ui.focus(c"query");
+        self.ui.set(c"query", &"ndjh")?;
+        self.search_tick()?;
+        self.wait_finder()?;
+        if !self.finder.pane || self.finder.hits.len() != 3 {
+            return Err(format!(
+                "子目录搜索不完整 {} / {}",
+                self.finder.pane,
+                self.finder.hits.len()
+            )
+            .into());
+        }
+        self.shot(out, "search-deep")?;
+        // Stop before the UI consumes the first batch, even on fast SSDs.
+        self.finder_command(&Command::new("lookupRetry"))?;
+        self.finder_command(&Command::new("lookupStop"))?;
+        self.wait_ready()?;
+        if self.finder.running || !self.finder.hits.is_empty() {
+            return Err("停止后仍收到了旧结果".into());
+        }
+        self.shot(out, "search-stopped")?;
+        self.click(c"lookupRetry", false)?;
+        self.wait_finder()?;
+        self.click(c"lookupHere", false)?;
+        if self.finder.pane || self.view["count"] != 1 {
+            return Err("当前文件夹范围未生效".into());
+        }
+        self.click(c"includeChildren", false)?;
+        self.wait_finder()?;
+        if self.finder.hits.len() != 3 {
+            return Err("恢复子目录搜索失败".into());
+        }
+        self.ui.focus(c"query");
+        self.ui.set(c"query", &"*.log")?;
+        self.search_tick()?;
+        self.wait_finder()?;
+        self.click(c"lookupSortName", false)?;
+        self.click(c"lookupNext", false)?;
+        self.click(c"lookupName0", false)?;
+        if !self
+            .finder
+            .selected_path()
+            .is_some_and(|p| p.ends_with("文件41.log"))
+        {
+            return Err("排序翻页后选错文件".into());
+        }
+        self.shot(out, "search-sorted")?;
+        self.ui.focus(c"query");
+        self.ui.set(c"query", &"内容:试制 ext:txt")?;
+        self.search_tick()?;
+        self.wait_finder()?;
+        let expected = root.join("开发").join("年度计划.txt");
+        if self.finder.hits.len() != 1 || self.finder.hits[0].path != expected {
+            return Err("正文筛选未能区分同名文件".into());
+        }
+        if self.finder.selected_path().is_some() {
+            return Err("旧搜索的选中项未清除".into());
+        }
+        self.command(Command {
+            id: 40,
+            ..Command::new("lookupMove")
+        })?;
+        self.shot(out, "search-content")?;
+        self.click(c"lookupLocate0", false)?;
+        if self.finder.active
+            || self.view["selected"] != 1
+            || self.view["previewTitle"] != "年度计划.txt"
+            || self.view["target"] != serde_json::json!(root.join("开发"))
+            || !self.ui.input(c"query").is_empty()
+        {
+            return Err(format!(
+                "定位结果错误 {} {} {}",
+                self.view["target"], self.view["selected"], self.view["previewTitle"]
+            )
+            .into());
+        }
+        self.shot(out, "search-located")?;
+        self.command(Command::open(vec![place.to_owned()]))?;
+        self.wait_ready()
+    }
+
     pub(super) fn wait_ready(&mut self) -> Result<()> {
         let start = Instant::now();
         loop {
@@ -881,7 +1281,13 @@ impl Window {
                 return Err(self.notice.clone().into());
             }
             if self.pending.is_none() && !self.viewport.coasting() {
-                return Ok(());
+                // The 85 ms glide deadline can pass while pump() paints icons.
+                // Let the just-settled viewport request its final slice before
+                // declaring the UI idle. The next jump must really cross a gap.
+                self.update_viewport()?;
+                if self.pending.is_none() && !self.viewport.coasting() {
+                    return Ok(());
+                }
             }
             if start.elapsed() > Duration::from_secs(15) {
                 return Err("等待后台任务超时".into());
@@ -941,7 +1347,7 @@ impl Window {
         };
         let scale = unsafe { (self.ui.api.window_dpi_scale)(self.ui.win) };
         resize(self, (960. * scale) as i32, (600. * scale) as i32)?;
-        self.click_in(c"previewOptions", c"optionToggle-hex-sample")?;
+        self.click_rebuilt_toggle(c"previewOptions", c"optionToggle-hex-sample")?;
         let pkg = self.registry.get("hex-sample")?.clone();
         let ctrl = providers::PreviewControl::package(&pkg).ok_or("插件未声明设置")?;
         if !pkg.still_permitted(&self.profile)
@@ -965,7 +1371,7 @@ impl Window {
             return Err("预览选项挤占了示例区".into());
         }
         resize(self, rect.right - rect.left, rect.bottom - rect.top)?;
-        self.click_in(c"previewOptions", c"optionToggle-hex-sample")?;
+        self.click_rebuilt_toggle(c"previewOptions", c"optionToggle-hex-sample")?;
         if !ctrl.renders(&self.cfg) {
             return Err("第三方预览没有重新启用".into());
         }
@@ -1003,6 +1409,21 @@ impl Window {
 
     fn click_release(&mut self, id: &CStr) -> Result<()> {
         self.click_in(c"aboutScroll", id)
+    }
+
+    fn click_rebuilt_toggle(&mut self, parent: &CStr, id: &CStr) -> Result<()> {
+        self.ui.paint();
+        let old = self.ui.find(id);
+        self.click_in(parent, id)?;
+        self.ui.paint();
+        let new = self.ui.find(id);
+        // The on/off key creates a fresh row. A detached old handle must
+        // no longer resolve, even if the allocator reused its address.
+        let r = unsafe { (self.ui.api.widget_get_rect)(old) };
+        if old == 0 || new == 0 || old == new || r.r > r.l || r.b > r.t {
+            return Err(format!("插件行重建后控件句柄未正确更新 {id:?} ({old} -> {new})").into());
+        }
+        Ok(())
     }
 
     fn click_in(&mut self, parent: &CStr, id: &CStr) -> Result<()> {
@@ -1092,12 +1513,7 @@ impl Window {
             }
             self.wait_ready()?;
             self.ui.paint();
-            let id = self.view["rows"]
-                .as_array()
-                .and_then(|rows| rows.iter().find(|r| r["name"] == "设计稿"))
-                .and_then(|r| r["id"].as_u64())
-                .ok_or("找不到示例目录")?;
-            let r = self.child(c"files", &format!("hit{id}"));
+            let r = self.sample_folder()?;
             let mut pt = POINT {
                 x: ((r.l + 64.) * scale).round() as i32,
                 y: ((r.b + r.t) * 0.5 * scale).round() as i32,
@@ -1316,6 +1732,54 @@ impl Window {
         self.wait_ready()
     }
 
+    fn verify_row_density(&mut self, out: &Path) -> Result<()> {
+        for compact in [true, false] {
+            self.command(Command::new("settings"))?;
+            self.click(c"listDensity", false)?;
+            self.click(c"settingsBack", false)?;
+            self.ui.paint();
+            let row = self.sample_folder()?;
+            let tree = self.child(c"treeScroll", "nodeHit0");
+            let header = self.bounds(c"tableHead");
+            let body = if compact { 26. } else { 34. };
+            let branch = if compact { 30. } else { 36. };
+            let x = row.l + 64.;
+            if self.cfg["Compact"] != compact
+                || (row.b - row.t - body).abs() > 1.
+                || (tree.b - tree.t - branch).abs() > 1.
+                || (header.b - self.bounds(c"previewBar").b).abs() > 1.
+                || self.hit("rows", x, row.b - 1., false).is_none()
+                || self.hit("rows", x, row.b + 1., false).is_some()
+            {
+                return Err(
+                    format!("行距或命中区域异常 compact={compact} {row:?} {tree:?}").into(),
+                );
+            }
+            if compact {
+                self.shot(out, "compact-directory")?;
+            }
+        }
+        Ok(())
+    }
+
+    fn sample_folder(&self) -> Result<api::Rect> {
+        let id = self.view["rows"]
+            .as_array()
+            .and_then(|rows| rows.iter().find(|r| r["name"] == "设计稿"))
+            .and_then(|r| r["id"].as_u64())
+            .ok_or("找不到示例目录")?;
+        let r = self.child(c"files", &format!("hit{id}"));
+        if r.r <= r.l + 64. || r.b <= r.t {
+            return Err(format!("示例目录没有可用的点击区域 {r:?}").into());
+        }
+        Ok(r)
+    }
+
+    fn sample_folder_point(&self) -> Result<(f32, f32)> {
+        let r = self.sample_folder()?;
+        Ok((r.l + 64., (r.t + r.b) * 0.5))
+    }
+
     fn verify_context(&mut self, out: &Path) -> Result<()> {
         self.ui.set(c"query", &"文本检索")?;
         self.edit_popup(c"query", false, 6107, Some((out, "search-menu")))?;
@@ -1335,10 +1799,11 @@ impl Window {
         unsafe {
             (self.ui.api.debug_set_menu_autoclose)(0);
         }
-        self.context(314., 200.)?;
+        let (x, y) = self.sample_folder_point()?;
+        self.context(x, y)?;
         self.wait_ready()?;
         if self.view["selected"] != 1 || self.get("name") != "设计稿" {
-            return Err("右键选错文件".into());
+            return Err(format!("右键选错文件 ({x}, {y}) {:?}", self.get("name")).into());
         }
         self.popup_shot(out, "folder-menu")?;
         if unsafe { (self.ui.api.debug_menu_click_id)(self.ui.win, 1107) } != 0 {
@@ -1367,7 +1832,8 @@ impl Window {
         unsafe {
             (self.ui.api.debug_set_menu_autoclose)(0);
         }
-        self.context(314., 200.)?;
+        let (x, y) = self.sample_folder_point()?;
+        self.context(x, y)?;
         self.wait_ready()?;
         self.popup_shot(out, "multi-menu")?;
         unsafe {

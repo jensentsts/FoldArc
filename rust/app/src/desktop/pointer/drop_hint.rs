@@ -40,6 +40,70 @@ fn clip(r: Rect, p: Rect) -> Rect {
     }
 }
 impl Window {
+    // A hit on a virtual root must never fall through to the active folder.
+    fn peer_drop(&self, (x, y): (f32, f32)) -> Option<(PathBuf, Rect)> {
+        if !self.split_visible() {
+            return None;
+        }
+        let panes = &self.view["panes"];
+        let side = panes["PeerSide"].as_str()?;
+        let panel = std::ffi::CString::new(format!("peer{side}")).ok()?;
+        let area = self.bounds(&panel);
+        if !area.inside(x, y) {
+            return None;
+        }
+        let root = PathBuf::from(panes["PeerPath"].as_str().unwrap_or_default());
+        let content = &panes["PeerView"];
+        let collection = content["locationGrid"] == true;
+        let (host, prefix, items) = if collection {
+            ("peerDriveScroll", "peerDrive", &content["drives"])
+        } else {
+            (
+                "peerScroll",
+                if self.mode >= 2 {
+                    "peerTile"
+                } else {
+                    "peerRow"
+                },
+                &panes["PeerRows"],
+            )
+        };
+        let scroll = std::ffi::CString::new(format!("{host}{side}")).ok()?;
+        let viewport = self.bounds(&scroll);
+        if viewport.inside(x, y)
+            && let Some(rows) = items.as_array()
+        {
+            let mut range = 0..rows.len();
+            if !collection && self.mode < 2 && !rows.is_empty() {
+                let first = self.child(&scroll, &format!("{prefix}{side}0"));
+                let step = first.b - first.t;
+                if step > 2. && y >= first.t {
+                    let slot = ((y - first.t) / step) as usize;
+                    range = slot..rows.len().min(slot.saturating_add(1));
+                }
+            }
+            for slot in range {
+                let row = &rows[slot];
+                let item = self.child(&scroll, &format!("{prefix}{side}{slot}"));
+                if !item.inside(x, y) {
+                    continue;
+                }
+                let destination = if collection && row["Virtual"] != true {
+                    row["path"].as_str().map(PathBuf::from)
+                } else if !collection && row["Dir"] == true && root.is_absolute() {
+                    row["Name"].as_str().map(|name| root.join(name))
+                } else {
+                    None
+                };
+                if let Some(path) = destination.filter(|p| p.is_absolute()) {
+                    return Some((path, clip(item, viewport)));
+                }
+                break;
+            }
+        }
+        Some((root, area))
+    }
+
     fn destination(
         &self,
         pos: (f32, f32),
@@ -89,8 +153,13 @@ impl Window {
                 && self.bounds(c"files").inside(x, y)
             {
                 (path.to_owned(), self.bounds(c"files"))
-            } else if self.is("computer") {
-                let Some((row, r)) = self.hit_box("drives", x, y, false) else {
+            } else if let Some(peer) = self.peer_drop(pos) {
+                peer
+            } else if self.is("locationGrid") {
+                let Some((row, r)) = self
+                    .hit_box("drives", x, y, false)
+                    .filter(|(r, _)| r["Virtual"] != true)
+                else {
                     return plain(Action::Ignore);
                 };
                 (self.item_path(row), clip(r, self.bounds(c"driveScroll")))
@@ -132,7 +201,9 @@ impl Window {
             p.origin.as_deref(),
         );
         match dst.action {
-            Action::Transfer(path, op) => self.transfer_files(p.paths, path, op),
+            Action::Transfer(path, op) => {
+                self.transfer_to(p.paths, path, op, self.peer_drop(pos).is_some())
+            }
             Action::Shelf(value) => self.command(Command {
                 paths: p.paths,
                 value,
@@ -166,7 +237,7 @@ impl Window {
             } else if self.pointer.dwell.as_ref().is_some_and(|d| d.due.is_none()) {
                 if self.is("workspace") {
                     ["放入工作台", "Add to workspace", "ワークスペースに追加"][lang].into()
-                } else if self.is("computer") {
+                } else if self.is("locationGrid") {
                     blocked = true;
                     ["请选择文件夹", "Choose a folder", "フォルダーを選択"][lang].into()
                 } else {
@@ -367,6 +438,19 @@ impl Window {
         self.ui.paint();
         Ok(())
     }
+    pub(in crate::desktop) fn verify_peer_drop(&self, place: &Path) -> Result<()> {
+        let r = self.child(c"peerScrollRight", "peerRowRight0");
+        let pos = (r.l + 10., (r.t + r.b) / 2.);
+        for (keys, mode) in [(8, Some(false)), (4, Some(true)), (0, None)] {
+            let hit = self.destination(pos, None, &[place.join("Notes.txt")], keys, None);
+            if !matches!(hit.action, Action::Transfer(p, op) if p == place.join("设计稿") && op == mode)
+            {
+                return Err(format!("并排窗格拖放目标异常 {r:?}").into());
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::desktop) fn verify_drop_hint(
         &mut self,
         out: &Path,

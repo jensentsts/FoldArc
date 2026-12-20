@@ -695,7 +695,7 @@
 +            fontSize * 2.0f + 8.0f,
 +            layout.GetAddressOf());
 +        if (FAILED(hr) || !layout) return 0.0f;
-+    
++
 +        DWRITE_TEXT_METRICS metrics{};
 +        hr = layout->GetMetrics(&metrics);
 +        if (FAILED(hr)) return 0.0f;
@@ -732,7 +732,7 @@
 +            10000.0f,
 +            layout.GetAddressOf());
 +        if (FAILED(hr) || !layout) return 0.0f;
-+    
++
 +        DWRITE_TEXT_METRICS metrics{};
 +        hr = layout->GetMetrics(&metrics);
 +        if (FAILED(hr)) return 0.0f;
@@ -789,13 +789,18 @@
       * dash: 0=实线 1=虚线 2=点线 3=点划线 (D2D1_DASH_STYLE 的前四种)。
 --- a/src/ui/ui_window.cpp
 +++ b/src/ui/ui_window.cpp
-@@ -187,6 +187,13 @@
+@@ -187,6 +187,18 @@
  }
 
  // ---- Helper: tree traversal ----
 +template<class F>
 +static void ForInput(Widget* w, Widget::InputKind kind, const F& fn) {
 +    if (!(w->BranchInputs() & kind)) return;
++    // Overlay controls bypass HitTest. Respect the same inactive ancestors
++    // without interrupting animation or focus cleanup on hidden pages.
++    constexpr auto overlays = Widget::InputScroll | Widget::InputCombo |
++                              Widget::InputFlyout | Widget::InputSplit;
++    if ((kind & overlays) && (!w->visible || !w->enabled || w->opacity <= 0.0f)) return;
 +    if (kind == Widget::InputAnimation || (w->OwnInput() & kind)) fn(w);
 +    for (auto& child : w->Children()) ForInput(child.get(), kind, fn);
 +}
@@ -803,7 +808,7 @@
  static void ForEachWidget(Widget* w, const std::function<void(Widget*)>& fn) {
      fn(w);
      for (auto& c : w->Children()) ForEachWidget(c.get(), fn);
-@@ -796,7 +803,10 @@
+@@ -796,7 +808,10 @@
                  TraceF64("deadline_in_ms", plan.now ? 0.0
                               : (double)(plan.deadline - now.QuadPart) * 1000.0 / (double)freq.QuadPart)});
      if (plan.now) {
@@ -815,7 +820,7 @@
          return;
      }
      inputPaintPending_ = true;
-@@ -1450,7 +1460,7 @@
+@@ -1450,7 +1465,7 @@
 
      animationHost_.Clear();
      if (root_) {
@@ -824,7 +829,7 @@
              /* 每次重建都先 Clear: 控件自己报还在动, 漏报会让在飞的动画停在半路。 */
              if (w->AnimationActive())
                  animationHost_.RegisterWidget(w, w->AnimationInvalidationFlags());
-@@ -1469,6 +1479,9 @@
+@@ -1469,6 +1484,9 @@
  void UiWindowImpl::RegisterAnimatingWidget(Widget* w, AnimationInvalidation invalidation) {
      if (!hwnd_ || !w) return;
 
@@ -834,7 +839,7 @@
      animationHost_.RegisterWidget(w, invalidation);
      EnsureAnimationTimer();
      Invalidate();
-@@ -2116,7 +2129,7 @@
+@@ -2116,7 +2134,7 @@
              // plain arrow and stop here.
              if (root_) {
                  bool inDropdown = false;
@@ -843,7 +848,7 @@
                      if (inDropdown) return;
                      auto* cb = dynamic_cast<ComboBoxWidget*>(w);
                      if (!cb || !cb->IsOpen()) return;
-@@ -2138,6 +2151,7 @@
+@@ -2138,6 +2156,7 @@
              if (root_) {
                  bool splitterCursor = false;
                  std::function<bool(Widget*)> checkSplitter = [&](Widget* w) -> bool {
@@ -851,7 +856,7 @@
                      auto* sp = dynamic_cast<SplitterWidget*>(w);
                      if (sp) {
                          LPCTSTR cursor = sp->IsVertical() ? IDC_SIZENS : IDC_SIZEWE;
-@@ -2679,6 +2693,9 @@
+@@ -2679,6 +2698,9 @@
      DisplayListRecorder* previousRecorder = nullptr;
      if (recordDisplayList) {
          DisplayList base;
@@ -861,7 +866,7 @@
          base.window_id = renderWindowId_.window_id;
          base.generation = frameGeneration;
          base.width_px = static_cast<int>(clientWidthPx_);
-@@ -2832,7 +2849,11 @@
+@@ -2832,7 +2854,11 @@
      }
      TraceEvent("core_window", "on_paint_end");
      if (recordDisplayList) {
@@ -874,7 +879,7 @@
      }
      return {};
  }
-@@ -3006,29 +3027,41 @@
+@@ -3006,29 +3032,41 @@
 
      BeginInputMove();   // 到 RequestInputPaint 之前: 期间的 Invalidate 只记脏 (这一段没有提前 return)
 
@@ -924,7 +929,7 @@
                  if (w->onMouseEnterHook) {
                      MouseEvent enterE{dx, dy};
                      StampDomMouseState(enterE);
-@@ -3070,7 +3103,7 @@
+@@ -3070,7 +3108,7 @@
              if (hit->OnMouseMove(e)) repaintNow = true;
          }
 
@@ -933,7 +938,7 @@
              auto* cb = dynamic_cast<ComboBoxWidget*>(w);
              if (cb && cb->IsOpen()) {
                  MouseEvent e{dx, dy};
-@@ -3079,7 +3112,7 @@
+@@ -3079,7 +3117,7 @@
          });
 
          // Update ScrollView scrollbar hover state (overlay scrollbar)
@@ -942,7 +947,7 @@
              auto* sv = dynamic_cast<ScrollViewWidget*>(w);
              if (sv && sv->visible && sv->NeedsScrollbar()) {
                  MouseEvent e{dx, dy};
-@@ -3091,8 +3124,10 @@
+@@ -3091,8 +3129,10 @@
       * 控件 (Slider 圆点、Toggle、图片缩放、加载转圈…) 都自己登记, 同一控件里移动不用扫。 */
      if (hoverChanged) UpdateToggleAnimTimer();
      --inputMoveDepth_;
@@ -955,7 +960,7 @@
 
      /* 模拟移动不登记离开跟踪: 真实光标不在窗口上时系统会立刻发 WM_MOUSELEAVE,
       * 把刚模拟出来的悬停清掉, 悬停相关的自动化验证就看光标停在哪碰运气。 */
-@@ -3125,7 +3160,7 @@
+@@ -3125,7 +3165,7 @@
          SetFocus(target);
 
          // Clear NumberBox focus when clicking elsewhere
@@ -964,7 +969,7 @@
              auto* nb = dynamic_cast<NumberBoxWidget*>(w);
              if (nb && nb != target && nb != hit) {
                  if (nb->focused) { nb->focused = false; }
-@@ -3136,7 +3171,7 @@
+@@ -3136,7 +3176,7 @@
      // Check open ComboBox dropdowns
      {
          bool handledByDropdown = false;
@@ -973,7 +978,7 @@
              if (handledByDropdown) return;
              auto* cb = dynamic_cast<ComboBoxWidget*>(w);
              if (!cb || !cb->IsOpen()) return;
-@@ -3168,7 +3203,7 @@
+@@ -3168,7 +3208,7 @@
      // Check open Flyouts — dismiss on outside click, forward on inside click
      {
          bool handledByFlyout = false;
@@ -982,7 +987,7 @@
              if (handledByFlyout) return;
              auto* fw = dynamic_cast<FlyoutWidget*>(w);
              if (!fw || !fw->IsOpen()) return;
-@@ -3190,7 +3225,7 @@
+@@ -3190,7 +3230,7 @@
      // Check ScrollView scrollbar clicks (overlay scrollbar area)
      {
          bool handledByScrollbar = false;
@@ -991,7 +996,7 @@
              if (handledByScrollbar) return;
              auto* sv = dynamic_cast<ScrollViewWidget*>(w);
              if (!sv || !sv->visible || !sv->NeedsScrollbar()) return;
-@@ -3445,7 +3480,7 @@
+@@ -3445,7 +3485,7 @@
          // HitTest would otherwise deliver this wheel event to the ScrollView
          // or other widget behind it.
          bool handledByDropdown = false;

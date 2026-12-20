@@ -1,5 +1,6 @@
 //! Opt-in registration for the current user. The Rust edition has
 //! its own ProgID and command verbs, independent of the installed stable app.
+mod classic;
 mod modern;
 mod preview;
 use super::*;
@@ -205,10 +206,11 @@ pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
         "updateZipPreview" | "switchZipPreview" => {
             return preview::deploy(dir, on, op == "switchZipPreview", cancel);
         }
-        "updateMenu" | "updateAssociations" => {}
+        "updateMenu" => return classic::deploy(&exe, on, cancel),
+        "updateAssociations" => {}
         _ => return Err("未知命令".into()),
     }
-    let list = items(&exe, op == "updateMenu")?;
+    let list = items(&exe, false)?;
     let plan = changes(&list, on, Item::read)?;
     for (i, item) in plan.iter().enumerate() {
         cancel.report(i, plan.len());
@@ -255,13 +257,7 @@ impl Window {
         let exe = std::env::current_exe()?;
         let associations = items(&exe, false)?;
         let open_with = changes(&associations, true, Item::read).is_ok_and(|d| d.is_empty());
-        let verbs = items(&exe, true)?;
-        let (status, removable) = match changes(&verbs, true, Item::read) {
-            Ok(d) if d.is_empty() => ("已注册", true),
-            Ok(d) if d.len() == verbs.len() => ("未启用", false),
-            Ok(_) => ("待修复", true),
-            Err(_) => ("注册冲突或不可读", false),
-        };
+        let (status, removable) = classic::status(&exe);
         let dir = exe.parent().ok_or("无法读取程序路径")?;
         self.extension_rows(modern::status(dir), preview::status(dir))?;
         self.explorer_rows(open_with, status, removable)

@@ -161,8 +161,9 @@ impl Window {
         }
 
         if self.settings
+            || self.finder.pane
             || self.expanded
-            || self.is("computer")
+            || self.is("locationGrid")
             || self.is("home")
             || self.is("desk")
             || self.index("count") == 0

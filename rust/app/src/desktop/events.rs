@@ -12,16 +12,19 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 pub enum Event {
-    Action(Command),
+    Action(Box<Command>),
     Resize(i32, i32),
     Drop(Vec<PathBuf>),
     SelectPage,
+    QueryEdited,
+    QueryFocus(bool),
     Invalid,
 }
 
 thread_local! {
     static QUEUE:RefCell<VecDeque<Event>>=const {RefCell::new(VecDeque::new())};
     static IN_PDF:Cell<bool>=const {Cell::new(false)};
+    static IN_QUERY:Cell<bool>=const {Cell::new(false)};
     static IN_TEXT:Cell<bool>=const {Cell::new(false)};
 }
 pub fn pop() -> Option<Event> {
@@ -40,11 +43,15 @@ fn push(event: Event) {
     QUEUE.with_borrow_mut(|q| match (event, q.back_mut()) {
         (Event::Resize(w, h), Some(Event::Resize(prev, prev_h))) => (*prev, *prev_h) = (w, h),
         (Event::Drop(files), Some(Event::Drop(batch))) => batch.extend(files),
+        (Event::QueryEdited, Some(Event::QueryEdited)) => (),
         (event, _) => q.push_back(event),
     });
 }
 fn action(op: &str) {
-    push(Event::Action(Command::new(op)));
+    queue_command(Command::new(op));
+}
+fn queue_command(command: Command) {
+    push(Event::Action(Box::new(command)));
 }
 fn down(key: u16) -> bool {
     unsafe { GetKeyState(key as i32) < 0 }
@@ -59,13 +66,13 @@ extern "C" fn changed(_: H, _: *const c_char, json: *const c_char, _: *mut c_voi
         return;
     }
     if let Ok(mut cmd) = serde_json::from_slice::<Command>(data) {
-        if cmd.op == "all" {
+        if cmd.tab_id == 0 && cmd.op == "all" {
             // The header checkbox toggles. Ctrl+A is always additive.
             cmd.op = "toggleAll".into();
         }
         cmd.multi = down(VK_CONTROL);
         cmd.range = down(VK_SHIFT);
-        push(Event::Action(cmd));
+        queue_command(cmd);
     } else {
         push(Event::Invalid);
     }
@@ -95,6 +102,27 @@ extern "C" fn page_focus(_: H, p: *mut c_void) {
     }
     IN_TEXT.set(!p.is_null());
 }
+pub(super) fn in_query() -> bool {
+    IN_QUERY.get()
+}
+extern "C" fn query_focus(w: H, p: *mut c_void) {
+    IN_QUERY.set(!p.is_null());
+    push(Event::QueryFocus(in_query()));
+    focus(w, p);
+}
+extern "C" fn query_edit(_: H, _: *const c_char, _: *const c_char, hwnd: *mut c_void) {
+    if in_query() {
+        push(Event::QueryEdited);
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(
+                hwnd,
+                super::SEARCH_TIMER,
+                160,
+                None,
+            );
+        }
+    }
+}
 extern "C" fn focus(_: H, p: *mut c_void) {
     IN_PDF.set(false);
     IN_TEXT.set(!p.is_null());
@@ -109,15 +137,21 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
                 "externalEdit"
             }),
             VK_O => action("open"),
-            VK_N if down(VK_SHIFT) => push(Event::Action(Command {
+            VK_N if down(VK_SHIFT) => queue_command(Command {
                 value: "mkdir".into(),
                 ..Command::new("edit")
-            })),
+            }),
             VK_N => action("new"),
             VK_F => action("query"),
             VK_L | VK_D => action("location"),
             VK_S => action(if down(VK_SHIFT) { "saveAs" } else { "save" }),
-            VK_W => action("close"),
+            VK_W => action("paneCloseKey"),
+            VK_T => action("paneNew"),
+            VK_TAB => action(if down(VK_SHIFT) {
+                "paneReverse"
+            } else {
+                "paneCycle"
+            }),
             VK_A if !IN_TEXT.get() => action(if down(VK_SHIFT) { "none" } else { "all" }),
             VK_I if !IN_TEXT.get() => action("invert"),
             VK_C if !IN_TEXT.get() => action("copyFiles"),
@@ -143,36 +177,35 @@ extern "C" fn key(_: H, code: i32, _: *mut c_void) {
             VK_F10 if down(VK_SHIFT) => action("menuKey"),
             VK_BACK => action("up"),
             VK_F5 => action("refresh"),
-            VK_F4 | VK_F6 => action("location"),
+            VK_F4 => action("location"),
+            VK_F6 => action("paneFocusKey"),
             VK_F3 => action("query"),
             VK_DELETE => action(if down(VK_SHIFT) {
                 "permanent"
             } else {
                 "remove"
             }),
-            VK_F2 => push(Event::Action(Command {
+            VK_F2 => queue_command(Command {
                 value: "rename".into(),
                 ..Command::new("edit")
-            })),
-            VK_RETURN => push(Event::Action(Command {
+            }),
+            VK_RETURN => queue_command(Command {
                 value: "picked".into(),
                 ..Command::new("enter")
-            })),
+            }),
             _ => {}
         }
     }
 }
 
-pub(super) const BUTTONS: [(&str, &str, &str); 9] = [
+pub(super) const BUTTONS: [(&str, &str, &str); 7] = [
     ("settings", "gear", "设置"),
-    ("theme", "moon", "切换主题"),
-    ("captionOpen", "folder", "打开"),
     ("bench", "box", "文件工作台"),
     ("manager", "workbench", "返回资源管理器"),
+    ("theme", "moon", "切换主题"),
+    ("captionOpen", "folder", "打开"),
     ("resume", "list", "文件列表"),
     ("home", "home", "首页"),
-    ("forward", "right", "前进"),
-    ("back", "left", "后退"),
 ];
 pub(super) fn in_text() -> bool {
     IN_TEXT.get()
@@ -270,6 +303,14 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (api.widget_on_click)(h, clicked, i as *mut c_void);
         }
         for (id, tip) in [
+            (c"togglePattern", "正则表达式 · 匹配文件名"),
+            (c"find", "搜索  Enter"),
+            (c"paneNew", "新建标签页  Ctrl+T"),
+            (c"paneSplit", "分栏 / 解除分栏"),
+            (c"peerUpLeft", "上一级"),
+            (c"peerUpRight", "上一级"),
+            (c"peerUpTop", "上一级"),
+            (c"peerUpBottom", "上一级"),
             (c"treeSwitch", "显示或隐藏目录"),
             (c"peekSwitch", "显示或隐藏预览"),
             (c"openPreview", "用默认应用打开"),
@@ -322,8 +363,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
         (api.text_area_set_read_only)(ui.find(c"readBody"), 1);
         for id in [
             c"address",
-            c"query",
             c"editName",
+            c"settingsQuery",
             c"secret",
             c"keyInput",
             c"readQuery",
@@ -334,6 +375,10 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (api.widget_on_focus)(ui.find(id), focus, std::ptr::dangling_mut());
             (api.widget_on_blur)(ui.find(id), focus, null_mut());
         }
+        let query = ui.find(c"query");
+        (api.widget_on_focus)(query, query_focus, std::ptr::dangling_mut());
+        (api.widget_on_blur)(query, query_focus, null_mut());
+        (api.page_watch)(ui.page, c"query".as_ptr(), query_edit, ui.hwnd);
         let page = ui.find(c"previewNumber");
         (api.widget_on_focus)(page, page_focus, std::ptr::dangling_mut());
         (api.widget_on_blur)(page, page_focus, null_mut());

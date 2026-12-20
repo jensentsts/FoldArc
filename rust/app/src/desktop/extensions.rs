@@ -494,6 +494,10 @@ impl Window {
     }
 
     pub(super) fn enter_settings(&mut self, index: usize) -> Result<()> {
+        if !self.tool_panel.is_empty() {
+            self.tool_panel.clear();
+            self.ui.set(c"pluginDetail", &0)?;
+        }
         if index == 6 || self.release_detail {
             self.show_release(0)?;
         }
@@ -642,10 +646,19 @@ impl Window {
             return Err("文档插件设置没有独立展开".into());
         }
         self.shot(out, "plugin-details")?;
-        let scroll = self.ui.find(c"pluginsScroll");
-        unsafe {
-            (self.ui.api.debug_scroll_set)(scroll, 280.);
-        }
+        self.click(c"pluginBack", false)?;
+        // A page change can rebuild the list. Never reuse a widget handle across clicks.
+        let scroll_list = |app: &Self, offset| -> Result<()> {
+            let list = app.ui.find(c"pluginsScroll");
+            if list == 0 || unsafe { (app.ui.api.debug_widget_is_visible)(list) } == 0 {
+                return Err("Plugin list is not visible".into());
+            }
+            unsafe {
+                (app.ui.api.debug_scroll_set)(list, offset);
+            }
+            Ok(())
+        };
+        scroll_list(self, 280.)?;
         self.ui.paint();
         self.click(c"previewSettings-kicad", false)?;
         self.ui.paint();
@@ -653,10 +666,8 @@ impl Window {
             return Err("插件设置切换失败".into());
         }
         self.shot(out, "kicad-details")?;
-        self.click(c"previewSettings-kicad", false)?;
-        unsafe {
-            (self.ui.api.debug_scroll_set)(scroll, 0.);
-        }
+        self.click(c"pluginBack", false)?;
+        scroll_list(self, 0.)?;
         self.ui.paint();
         self.click(c"previewSettings-documents", false)?;
         self.click(c"previewRemove-documents", false)?;
@@ -686,17 +697,12 @@ impl Window {
         }
         // Exercise the same controls with a user-added renderer. Expanding it
         // and cancelling the consent prompt must not grant access to files.
-        unsafe {
-            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 1024.);
-        }
+        scroll_list(self, 1024.)?;
         self.click(c"previewToggle-hex-preview", false)?;
         if self.registry.renderer("test.bin").is_some() {
             return Err("未能关闭第三方预览插件".into());
         }
         self.click(c"previewSettings-hex-preview", false)?;
-        unsafe {
-            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 1024.);
-        }
         // Let Core UI finish the off animation before capturing this frame.
         for _ in 0..15 {
             std::thread::sleep(std::time::Duration::from_millis(16));
@@ -708,7 +714,7 @@ impl Window {
         {
             return Err("查看插件能力不得授予权限".into());
         }
-        self.click(c"previewToggle-hex-preview", false)?;
+        self.click(c"detailToggle-hex-preview", false)?;
         if self.dialog.is_none() || self.registry.renderer("test.bin").is_some() {
             return Err("第三方预览插件未请求权限".into());
         }
@@ -716,7 +722,7 @@ impl Window {
         if self.registry.renderer("test.bin").is_some() {
             return Err("取消授权后插件仍处于开启状态".into());
         }
-        self.click(c"previewToggle-hex-preview", false)?;
+        self.click(c"detailToggle-hex-preview", false)?;
         self.command(Command {
             id: 1,
             ..Command::new("answer")
@@ -724,10 +730,8 @@ impl Window {
         if self.registry.renderer("test.bin").is_none() {
             return Err("授权后插件未生效".into());
         }
-        self.click(c"previewSettings-hex-preview", false)?;
-        unsafe {
-            (self.ui.api.debug_scroll_set)(self.ui.find(c"pluginsScroll"), 0.);
-        }
+        self.click(c"pluginBack", false)?;
+        scroll_list(self, 0.)?;
         Ok(())
     }
 

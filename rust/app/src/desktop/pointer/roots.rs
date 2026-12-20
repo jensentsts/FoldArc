@@ -272,7 +272,7 @@ impl Window {
             WM_MOUSEMOVE | WM_LBUTTONUP => {
                 // Both hit testing and the four-DIP threshold use the same
                 // conversion as the renderer, including fractional scaling.
-                let (x, y) = self.local_xy(msg.pt.x, msg.pt.y);
+                let (x, y) = self.pointer_xy(msg);
                 let moving = drag.cursor.is_some()
                     || (drag.origin.0 - x).abs() >= 4.
                     || (drag.origin.1 - y).abs() >= 4.;
@@ -348,12 +348,14 @@ impl Window {
                 x: (x * dpi).round() as i32,
                 y: (y * dpi).round() as i32,
             };
+            let xy = (pt.x as isize & 0xffff) | ((pt.y as isize & 0xffff) << 16);
             if unsafe { ClientToScreen(w.ui.hwnd, &mut pt) } == 0 {
                 return Err(std::io::Error::last_os_error().into());
             }
             let msg = MSG {
                 message,
                 pt,
+                lParam: xy,
                 hwnd: w.ui.hwnd,
                 wParam: usize::from(message != WM_LBUTTONUP),
                 ..Default::default()
@@ -363,10 +365,27 @@ impl Window {
             }
             Ok(())
         };
-        let first = rect(self, ids[0])?;
-        let second = rect(self, ids[1])?;
-        let x = first.l + 20.;
         let clip = self.bounds(c"treeScroll");
+        // At roomier densities the accumulated QA tabs no longer fit on a
+        // single screen. Scroll the source into view before sending input.
+        let reveal = |w: &Window, id: usize| -> Result<Rect> {
+            let r = rect(w, id)?;
+            if r.t < clip.t || r.b > clip.b {
+                let offset = clip.t + 7. - w.child(c"treeScroll", "nodeHit0").t;
+                let center = (r.t + r.b - clip.t - clip.b) * 0.5;
+                unsafe {
+                    (w.ui.api.debug_scroll_set)(
+                        w.ui.find(c"treeScroll"),
+                        (offset + center).max(0.),
+                    );
+                }
+                w.ui.paint();
+            }
+            rect(w, id)
+        };
+        let second = reveal(self, ids[1])?;
+        let first = rect(self, ids[0])?;
+        let x = first.l + 20.;
         send(self, WM_LBUTTONDOWN, x, second.t + 10.)?;
         send(self, WM_MOUSEMOVE, x, clip.b - 3.)?;
         self.scroll_roots()?;
@@ -397,8 +416,12 @@ impl Window {
             .iter()
             .position(|r| r["op"] == "shelf" && r["path"] == "station")
             .ok_or("中转站缺失")?;
+        unsafe {
+            (self.ui.api.debug_scroll_set)(self.ui.find(c"treeScroll"), 0.);
+        }
+        self.ui.paint();
+        let source = reveal(self, archive)?;
         let shelf = self.child(c"treeScroll", &format!("nodeHit{station}"));
-        let source = rect(self, archive)?;
         send(self, WM_LBUTTONDOWN, x, source.t + 10.)?;
         send(self, WM_MOUSEMOVE, x + 2., source.t + 10.)?;
         if self.pointer.tab.as_ref().is_none_or(|g| g.cursor.is_some()) {
@@ -439,6 +462,8 @@ impl Window {
         if self.view["openTabs"] != tabs {
             return Err("发送压缩包改变了根顺序".into());
         }
+        let second = reveal(self, ids[1])?;
+        let first = rect(self, ids[0])?;
         send(self, WM_LBUTTONDOWN, x, second.t + 10.)?;
         send(self, WM_MOUSEMOVE, x, first.t + 4.)?;
         self.shot(out, "root-insert")?;
@@ -461,8 +486,8 @@ impl Window {
             (self.ui.api.debug_scroll_set)(self.ui.find(c"treeScroll"), 0.);
         }
         self.ui.paint();
+        let target = reveal(self, ids[0])?;
         let source = rect(self, ids[1])?;
-        let target = rect(self, ids[0])?;
         send(self, WM_LBUTTONDOWN, x, source.t + 10.)?;
         send(self, WM_MOUSEMOVE, x, target.b - 4.)?;
         send(self, WM_LBUTTONUP, x, target.b - 4.)?;
@@ -470,7 +495,7 @@ impl Window {
         if self.view["openTabs"] != tabs || self.view["tab"] != ids[0] {
             return Err("根节点后插失败".into());
         }
-        let y = rect(self, ids[1])?.t + 10.;
+        let y = reveal(self, ids[1])?.t + 10.;
         send(self, WM_LBUTTONDOWN, x, y)?;
         send(self, WM_LBUTTONUP, x, y)?;
         self.wait_ready()?;

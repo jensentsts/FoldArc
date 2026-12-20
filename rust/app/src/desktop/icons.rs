@@ -1,6 +1,6 @@
 //! Request stock and file-type artwork on an independent STA. A slow Shell
 //! provider must not hold up file navigation, selection, previews or painting.
-//! We only pass known-folder IDs, our install folder, drive letters and synthetic filenames.
+//! Local directory decorations are resolved separately without binding Shell extensions.
 //! Never resolve a user-supplied shortcut or pass archive paths to the shell.
 use super::{Result, Ui, Value, api::wide, fileops::Apartment, worker::WAKE};
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
@@ -11,20 +11,76 @@ use windows_sys::{
     Win32::{
         Foundation::HWND,
         Graphics::Gdi::*,
-        Storage::FileSystem::{FILE_ATTRIBUTE_NORMAL, GetDriveTypeW, GetVolumeInformationW},
+        Storage::FileSystem::{
+            FILE_ATTRIBUTE_NORMAL, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+        },
         System::Com::CoTaskMemFree,
         UI::{
             Shell::*,
-            WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx, HICON, PostMessageW},
+            WindowsAndMessaging::{
+                DI_NORMAL, DestroyIcon, DrawIconEx, HICON, KillTimer, PostMessageW, SetTimer,
+            },
         },
     },
     core::GUID,
 };
 
+mod folders;
 mod tiles;
 const SIDE: i32 = 32;
 const CACHE: usize = 384;
 const BATCH: usize = 48;
+const ORDINARY_LIMIT: usize = 4096;
+const PENDING: &str = "type-pending.png";
+pub(super) const ICON_TIMER: usize = 0xFA73;
+
+pub(super) fn register_pending(ui: &Ui) {
+    // A shared transparent image keeps the slot in the flow until the
+    // native image is ready. Only a failed or slow lookup uses a type glyph.
+    static PIXELS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let bytes = PIXELS.get_or_init(|| encode(&mut [0; 4], 1, 1).unwrap_or_default());
+    if !bytes.is_empty() {
+        tiles::register(ui, PENDING, bytes);
+    }
+}
+
+fn warm_keys() -> Vec<String> {
+    let mut keys = vec!["systemRoot".to_owned(), "folder".to_owned()];
+    let drives = unsafe { GetLogicalDrives() };
+    for i in 0..26 {
+        if drives & (1 << i) != 0 {
+            keys.push(format!("{}:\\", char::from(b'A' + i)));
+        }
+    }
+    keys.extend(
+        [
+            "home",
+            "display",
+            "download",
+            "text",
+            "picture",
+            "music",
+            "play",
+            "trash",
+            "file",
+            "type.txt",
+            "type.zip",
+            "type.png",
+            "type.jpg",
+            "type.pdf",
+            "type.md",
+            "type.docx",
+            "type.xlsx",
+            "type.pptx",
+            "type.csv",
+            "type.ini",
+            "type.json",
+            "type.log",
+        ]
+        .map(str::to_owned),
+    );
+    keys
+}
 struct Artwork {
     key: String,
     png: Option<Vec<u8>>,
@@ -35,13 +91,17 @@ type Registered = (String, Box<[u8]>);
 
 pub(super) struct Icons {
     send: mpsc::SyncSender<Vec<String>>,
-    received: mpsc::Receiver<Batch>,
+    received: mpsc::Receiver<(Batch, bool)>,
     // Core UI borrows the bytes through asset_reset. Window drops Ui before
     // Workers. Every registered Box allocation is retained until then. A full
     // cache falls back to the existing type artwork, never unbounded storage.
     cache: HashMap<String, Option<Registered>>,
     labels: HashMap<String, String>,
+    ordinary: std::collections::HashSet<String>,
     loading: bool,
+    hwnd: HWND,
+    slow: bool,
+    offline: bool,
     tiles: tiles::Tiles,
 }
 
@@ -54,20 +114,40 @@ impl Icons {
             .name("shell-icons".into())
             .spawn(move || {
                 let Ok(_sta) = Apartment::new() else { return };
+                let mut warm = true;
                 while let Ok(keys) = requests.recv() {
-                    let batch = keys
-                        .into_iter()
-                        .map(|key| {
-                            let data = std::panic::catch_unwind(|| load(&key)).ok().flatten();
-                            let label = volume_label(&key);
-                            Artwork {
-                                key,
-                                png: data,
-                                label,
+                    let mut start = std::time::Instant::now();
+                    let mut batch = Vec::new();
+                    let mut remaining = keys.into_iter();
+                    while let Some(key) = remaining.next() {
+                        let data = std::panic::catch_unwind(|| load(&key)).ok().flatten();
+                        let label = volume_label(&key);
+                        batch.push(Artwork {
+                            key,
+                            png: data,
+                            label,
+                        });
+                        if start.elapsed() >= std::time::Duration::from_millis(24) {
+                            // Let the next viewport decide which rows still matter.
+                            if !warm {
+                                break;
                             }
-                        })
-                        .collect();
-                    if out.send(batch).is_err() {
+                            // During startup the rest of the associations may take
+                            // much longer. Publish ready artwork without ending
+                            // the request or restarting the fallback deadline.
+                            if remaining.len() != 0 {
+                                if out.send((std::mem::take(&mut batch), true)).is_err() {
+                                    return;
+                                }
+                                unsafe {
+                                    PostMessageW(address as HWND, WAKE, 0, 0);
+                                }
+                                start = std::time::Instant::now();
+                            }
+                        }
+                    }
+                    warm = false;
+                    if out.send((batch, false)).is_err() {
                         break;
                     }
                     unsafe {
@@ -75,13 +155,31 @@ impl Icons {
                     }
                 }
             });
+        let loading = send.try_send(warm_keys()).is_ok();
+        if loading {
+            unsafe {
+                SetTimer(hwnd, ICON_TIMER, 360, None);
+            }
+        }
         Self {
             send,
             received,
             cache: HashMap::new(),
             labels: HashMap::new(),
-            loading: false,
+            ordinary: Default::default(),
+            loading,
+            hwnd,
+            slow: false,
+            offline: !loading,
             tiles: tiles::Tiles::default(),
+        }
+    }
+
+    // Negative lookups are cheap to discard. A directory with many ordinary
+    // subfolders must not permanently starve the next tab of custom icons.
+    pub(super) fn change_location(&mut self, refresh: bool) {
+        if refresh || self.ordinary.len() >= ORDINARY_LIMIT / 2 {
+            self.ordinary.clear();
         }
     }
 
@@ -117,43 +215,146 @@ impl Icons {
                     changed = true;
                 }
             }
-            if let Some(loaded) = self.cache.get(key) {
-                if let Some((name, _)) = loaded
-                    && row[field] != *name
-                {
-                    row[field] = Value::String(name.clone());
+            let directory = key.starts_with(folders::PREFIX);
+            let key = if directory
+                && (self.ordinary.contains(key)
+                    || (self.ordinary.len() >= ORDINARY_LIMIT && !self.cache.contains_key(key)))
+            {
+                "folder"
+            } else {
+                key
+            };
+            let fallback = self
+                .cache
+                .get("folder")
+                .and_then(Option::as_ref)
+                .map(|(name, _)| name.as_str());
+            let next = match self.cache.get(key) {
+                Some(entry) => entry.as_ref().map(|(name, _)| name.as_str()),
+                None if !self.offline && self.cache.len() < CACHE => {
+                    if !self.loading
+                        && missing.len() < BATCH
+                        && self.cache.len() + missing.len() < CACHE
+                        && !missing.iter().any(|s| s == key)
+                    {
+                        missing.push(key.to_owned());
+                    }
+                    if directory {
+                        fallback
+                    } else {
+                        (!self.slow).then_some(PENDING)
+                    }
+                }
+                _ if directory => fallback,
+                _ => None,
+            };
+            if let Some(name) = next {
+                if row[field] != name {
+                    row[field] = Value::String(name.to_owned());
                     changed = true;
                 }
-            } else if !self.loading
-                && missing.len() < BATCH
-                && self.cache.len() + missing.len() < CACHE
-                && !missing.iter().any(|s| s == key)
-            {
-                missing.push(key.to_owned());
+            } else if !row[field].is_null() {
+                row[field] = Value::Null;
+                changed = true;
             }
         };
-        let mut location = if view["computer"] == true {
-            "pc"
+        let known = view["tree"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| {
+                let icon = n["icon"].as_str()?;
+                matches!(
+                    icon,
+                    "home" | "display" | "download" | "text" | "picture" | "music" | "play"
+                )
+                .then_some((n["path"].as_str()?.to_ascii_lowercase(), icon.to_owned()))
+            })
+            .collect::<HashMap<_, _>>();
+        let folder = |path: &str| folders::key(path, &known);
+        let base = |field: &str| {
+            view["panes"]["Items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|tab| tab[field] == true)
+                .and_then(|tab| tab["Path"].as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let current = if view["archive"] == true || view["panes"]["Open"] != true {
+            String::new()
+        } else {
+            base("Active")
+        };
+        let peer = base("Peer");
+        let mut location = if view["locationGrid"] == true {
+            view["systemIcon"].as_str().unwrap_or("folder")
         } else if view["local"] == true && view["ShelfTop"] != true {
-            "folder"
+            if drive_key(&current) == current {
+                current.as_str()
+            } else {
+                "folder"
+            }
         } else {
             ""
         }
         .to_owned();
+        if location == "folder" && !current.is_empty() {
+            location = folder(&current);
+        }
         if view["archive"] == true && view["saved"] == true {
             location = file_key(view["rootName"].as_str().unwrap_or_default());
         }
-        for key in ["tree", "drives", "rows"] {
-            let Some(rows) = view[key].as_array_mut() else {
+        // Reuse the Shell icon cache used by the breadcrumb and navigation tree.
+        // Stable tab IDs keep the correct artwork across moves and asynchronous loads.
+        let tabs = view["panes"]["Items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|tab| {
+                let id = tab["ID"].as_u64()?.to_string();
+                let key = if tab["LocationGrid"] == true {
+                    tab["SystemIcon"].as_str().unwrap_or("folder").to_owned()
+                } else if tab["Volume"] == true {
+                    drive_key(tab["Path"].as_str()?)
+                } else {
+                    folder(tab["Path"].as_str().unwrap_or_default())
+                };
+                Some((id, key))
+            })
+            .collect::<Vec<_>>();
+        if !tabs.is_empty() {
+            if !view["TabIcons"].is_object() {
+                view["TabIcons"] = serde_json::json!({});
+            }
+            for (id, key) in tabs {
+                assign(&mut view["TabIcons"], &id, &key);
+            }
+        }
+        for (key, pointer) in [
+            ("drives", "/drives"),
+            ("rows", "/rows"),
+            ("tree", "/tree"),
+            ("rows", "/panes/PeerRows"),
+            ("drives", "/panes/PeerView/drives"),
+        ] {
+            let Some(rows) = view.pointer_mut(pointer).and_then(Value::as_array_mut) else {
                 continue;
             };
             for row in rows {
                 let icon = row["icon"].as_str().unwrap_or("drive");
-                let asset = if icon == "drive" {
+                let asset = if key == "drives" && row["Virtual"] == true {
+                    if row["Device"] == true {
+                        continue;
+                    }
+                    row["path"].as_str().unwrap_or_default().to_owned()
+                } else if icon == "drive" {
                     drive_key(row["path"].as_str().unwrap_or_default())
                 } else if key == "tree" {
                     match icon {
-                        "folder" | "display" | "home" | "trash" | "pc" | "text" | "picture"
+                        "folder" => folder(row["path"].as_str().unwrap_or_default()),
+                        "display" | "home" | "trash" | "systemRoot" | "text" | "picture"
                         | "music" | "play" | "download" => icon.to_owned(),
                         "zip" if row["op"] == "switch" => {
                             file_key(row["name"].as_str().unwrap_or_default())
@@ -161,7 +362,23 @@ impl Icons {
                         _ => continue,
                     }
                 } else if icon == "folder" {
-                    "folder".to_owned()
+                    let base = if pointer == "/panes/PeerRows" {
+                        &peer
+                    } else {
+                        &current
+                    };
+                    if base.is_empty() {
+                        "folder".to_owned()
+                    } else {
+                        let name = row["name"].as_str().unwrap_or_default();
+                        folder(&format!(
+                            "{}\\{}",
+                            base.trim_end_matches('\\'),
+                            name.replace('/', "\\")
+                        ))
+                    }
+                } else if row["op"] == "address" && row["path"].is_string() {
+                    folder(row["path"].as_str().unwrap_or_default())
                 } else {
                     file_key(row["name"].as_str().unwrap_or_default())
                 };
@@ -178,11 +395,21 @@ impl Icons {
         if !location.is_empty() {
             assign(view, "LocationIcon", &location)
         }
-        if view["computer"] == true {
-            assign(view, "fileIcon", "pc")
+        if view["locationGrid"] == true {
+            let key = view["pickedDrivePath"]
+                .as_str()
+                .map(|p| {
+                    if p.starts_with("::{") {
+                        p.to_owned()
+                    } else {
+                        drive_key(p)
+                    }
+                })
+                .unwrap_or_else(|| location.clone());
+            assign(view, "fileIcon", &key)
         } else {
             let art = match view["previewArt"].as_str() {
-                Some("folder") => "folder".to_owned(),
+                Some("folder") => folder(view["paths"][0].as_str().unwrap_or_default()),
                 Some("location" | "archive") => location,
                 Some("file") => file_key(view["name"].as_str().unwrap_or_default()),
                 _ => String::new(),
@@ -191,18 +418,55 @@ impl Icons {
                 assign(view, "fileIcon", &art);
             }
         }
-        if !missing.is_empty() && self.send.try_send(missing).is_ok() {
-            self.loading = true
+        if !missing.is_empty() {
+            if self.send.try_send(missing).is_ok() {
+                self.loading = true;
+                self.slow = false;
+                unsafe {
+                    SetTimer(self.hwnd, ICON_TIMER, 360, None);
+                }
+            } else {
+                self.offline = true;
+                self.decorate(view);
+                return true;
+            }
         }
         changed
     }
 
+    pub(super) fn timeout(&mut self, ui: &Ui, view: &mut Value) -> Result<()> {
+        unsafe {
+            KillTimer(self.hwnd, ICON_TIMER);
+        }
+        if self.loading {
+            self.slow = true;
+            if self.decorate(view) {
+                ui.set(c"v", view)?;
+                if view["panes"]["Split"] == true {
+                    ui.set(c"panes", &view["panes"])?;
+                }
+                ui.paint();
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn receive(&mut self, ui: &Ui, view: &mut Value) -> Result<()> {
-        if let Ok(batch) = self.received.try_recv() {
-            self.loading = false;
+        if let Ok((batch, more)) = self.received.try_recv() {
+            self.loading = more;
+            if !more {
+                unsafe {
+                    KillTimer(self.hwnd, ICON_TIMER);
+                }
+                self.slow = false;
+            }
             for Artwork { key, png, label } in batch {
                 if let Some(label) = label {
                     self.labels.entry(key.clone()).or_insert(label);
+                }
+                if key.starts_with(folders::PREFIX) && png.is_none() {
+                    self.ordinary.insert(key);
+                    continue;
                 }
                 if self.cache.contains_key(&key) || self.cache.len() >= CACHE {
                     continue;
@@ -224,6 +488,9 @@ impl Icons {
             }
             if self.decorate(view) {
                 ui.set(c"v", view)?;
+                if view["panes"]["Split"] == true {
+                    ui.set(c"panes", &view["panes"])?;
+                }
                 ui.paint();
             }
         }
@@ -324,13 +591,22 @@ fn known(id: &GUID) -> HICON {
 }
 
 fn load(key: &str) -> Option<Vec<u8>> {
-    if key == "folder"
-        && let Some(art) = folder_art()
-    {
-        return Some(art);
+    // Reserve larger native renditions for artwork also used at 80 DIP
+    // in the inspector. Never request custom artwork for an arbitrary path.
+    let large = match key {
+        "folder" => std::env::current_exe()
+            .ok()
+            .and_then(|exe| shell_art(exe.parent()?)),
+        "systemRoot" => shell_art(Path::new("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")),
+        _ => None,
+    };
+    if large.is_some() {
+        return large;
     }
     let icon = match key {
-        "pc" => known(&FOLDERID_ComputerFolder),
+        s if s.starts_with(folders::PREFIX) => folders::icon(s.strip_prefix(folders::PREFIX)?)?,
+        s if s.starts_with("::{") => super::places::resource_icon(s)?,
+        "systemRoot" => known(&FOLDERID_ComputerFolder),
         "home" => known(&FOLDERID_Profile),
         "display" => known(&FOLDERID_Desktop),
         "download" => known(&FOLDERID_Downloads),
@@ -351,7 +627,12 @@ fn load(key: &str) -> Option<Vec<u8>> {
             let path = wide(root);
             match unsafe { GetDriveTypeW(path.as_ptr()) } {
                 2 => stock(SIID_DRIVEREMOVE, 0),
-                3 => associated(path.as_ptr(), 0),
+                3 => {
+                    if let Some(art) = shell_art(Path::new(root)) {
+                        return Some(art);
+                    }
+                    associated(path.as_ptr(), 0)
+                }
                 4 => stock(SIID_DRIVENET, 0),
                 5 => stock(SIID_DRIVECD, 0),
                 6 => stock(SIID_DRIVERAM, 0),
@@ -374,10 +655,9 @@ fn load(key: &str) -> Option<Vec<u8>> {
     encode(&mut pixels, SIDE as u32, SIDE as u32)
 }
 
-/// Cache one high-DPI folder icon across all folder rows and the header. An
-/// icon-only request on our own application directory avoids thumbnail scans
-/// and loading shell customisations from arbitrary folders under the pointer.
-fn folder_art() -> Option<Vec<u8>> {
+/// Only the computer namespace, fixed drive roots and the application
+/// directory reach this function. Ask for icons, never thumbnails.
+fn shell_art(path: &Path) -> Option<Vec<u8>> {
     use windows::{
         Win32::{
             Foundation::SIZE,
@@ -385,8 +665,7 @@ fn folder_art() -> Option<Vec<u8>> {
         },
         core::HSTRING,
     };
-    let exe = std::env::current_exe().ok()?;
-    let name = HSTRING::from(exe.parent()?.as_os_str());
+    let name = HSTRING::from(path.as_os_str());
     let factory: IShellItemImageFactory =
         unsafe { SHCreateItemFromParsingName(&name, None) }.ok()?;
     let bitmap = unsafe { factory.GetImage(SIZE { cx: 96, cy: 96 }, SIIGBF_ICONONLY) }
