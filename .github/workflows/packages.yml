@@ -1,0 +1,44 @@
+name: Rust desktop packages
+on:
+  push:
+    branches: [rust]
+    paths:
+      - .github/workflows/packages.yml
+      - tools/package-unix.sh
+      - tools/finder.m
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15-intel]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          v=$(awk -F '"' '/^version = /{print $2; exit}' rust/app/Cargo.toml)
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ steps.version.outputs.value }}-rust
+          path: source
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and verify tagged application
+        run: bash tools/package-unix.sh "${{ matrix.arch }}" "${{ steps.version.outputs.value }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-${{ runner.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

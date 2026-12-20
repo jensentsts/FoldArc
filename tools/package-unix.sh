@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+arch=$1
+version=$2
+root=$PWD
+cd source
+test "$(awk -F '"' '/^version = /{print $2; exit}' rust/app/Cargo.toml)" = "$version"
+git rev-parse HEAD
+case "$arch" in
+    arm64) cpu=aarch64; deb=arm64; apple=arm64 ;;
+    x64) cpu=x86_64; deb=amd64; apple=x86_64 ;;
+    *) exit 2 ;;
+esac
+runner=()
+case "$(uname)" in
+    Darwin)
+        os=macOS
+        target=$cpu-apple-darwin
+        export MACOSX_DEPLOYMENT_TARGET=12.0
+        ;;
+    Linux)
+        os=linux
+        target=$cpu-unknown-linux-gnu
+        if [[ $arch == arm64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+            runner=(qemu-aarch64 -L /usr/aarch64-linux-gnu)
+        fi
+        ;;
+    *) exit 2 ;;
+esac
+rustup target add "$target"
+cargo build --release --locked -p foldarc --bin foldarc --target "$target"
+bin=$PWD/target/$target/release/foldarc
+file "$bin"
+mkdir -p "$root/dist" "$root/stage"
+dest=$root/dist/FoldArc-Rust-$version-$os-$arch
+docs() { cp README.md LICENSE THIRD_PARTY.txt "$1/"; }
+if [[ $os == linux ]]; then
+    pkg=$root/stage/deb
+    portable=$root/stage/FoldArc-Rust
+    mkdir -p "$pkg/DEBIAN" "$pkg/usr/share/applications" "$pkg/usr/share/doc/foldarc-rust" "$portable"
+    install -Dm755 "$bin" "$pkg/usr/bin/foldarc-rust"
+    install -Dm644 src/ui/assets/foldarc.png "$pkg/usr/share/pixmaps/foldarc-rust.png"
+    docs "$pkg/usr/share/doc/foldarc-rust"
+    cp LICENSE "$pkg/usr/share/doc/foldarc-rust/copyright"
+    cat > "$pkg/DEBIAN/control" <<EOF
+Package: foldarc-rust
+Version: $version
+Architecture: $deb
+Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
+Depends: libc6 (>= 2.35), libgcc-s1, xdg-utils
+Description: FoldArc Rust archive manager and local browser interface
+EOF
+    cat > "$pkg/usr/share/applications/foldarc-rust.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=FoldArc Rust
+Name[zh_CN]=叠卷 Rust
+Exec=foldarc-rust --desktop %F
+Icon=foldarc-rust
+Terminal=false
+Categories=Utility;Archiving;
+MimeType=application/zip;application/x-7z-compressed;application/vnd.rar;application/x-tar;application/gzip;application/x-xz;application/zstd;
+EOF
+    dpkg-deb --root-owner-group --build "$pkg" "$dest.deb"
+    test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$deb"
+    dpkg-deb -x "$dest.deb" "$root/check"
+    cp "$bin" "$portable/foldarc"
+    docs "$portable"
+    tar czf "$dest.tar.gz" -C "$root/stage" FoldArc-Rust
+    tar xzf "$dest.tar.gz" -C "$root/check"
+    exe=$root/check/FoldArc-Rust/foldarc
+    cmp "$exe" "$root/check/usr/bin/foldarc-rust"
+else
+    app="$root/stage/FoldArc Rust.app"
+    mac="$app/Contents/MacOS"
+    res="$app/Contents/Resources"
+    mkdir -p "$mac" "$res"
+    docs "$res"
+    cp src/ui/assets/foldarc.icns "$res/"
+    cp "$bin" "$mac/foldarc"
+    xcrun clang -arch "$apple" -mmacosx-version-min=12.0 -fobjc-arc -Os -framework AppKit -framework CoreServices "$root/tools/finder.m" -o "$mac/FoldArcLauncher"
+    python3 - "$app/Contents/Info.plist" "$version" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "wb") as f:
+    plistlib.dump(dict(CFBundleIdentifier="local.foldarc.rust.desktop",
+        CFBundleExecutable="FoldArcLauncher", CFBundleName="FoldArc Rust",
+        CFBundleIconFile="foldarc.icns", CFBundlePackageType="APPL",
+        CFBundleVersion=sys.argv[2], CFBundleShortVersionString=sys.argv[2],
+        LSMinimumSystemVersion="12.0", NSHighResolutionCapable=True,
+        CFBundleDocumentTypes=[dict(CFBundleTypeName="Archive", CFBundleTypeRole="Viewer",
+            LSHandlerRank="Alternate", CFBundleTypeExtensions="zip cbz 7z rar tar gz tgz xz zst bz2".split())]), f)
+PY
+    plutil -lint "$app/Contents/Info.plist"
+    for tool in "$mac/foldarc" "$mac/FoldArcLauncher"; do
+        test "$(lipo -archs "$tool")" = "$apple"
+    done
+    codesign --force --sign - "$mac/foldarc"
+    codesign --force --sign - "$app"
+    codesign --verify --strict "$app"
+    ditto -c -k --norsrc --keepParent "$app" "$dest.zip"
+    ditto -x -k "$dest.zip" "$root/unpacked"
+    pkgbuild --root "$root/stage" --install-location /Applications --identifier local.foldarc.rust.desktop --version "$version" "$dest.pkg"
+    pkgutil --expand-full "$dest.pkg" "$root/check"
+    exe="$root/unpacked/FoldArc Rust.app/Contents/MacOS/foldarc"
+    cmp "$exe" "$root/check/Payload/FoldArc Rust.app/Contents/MacOS/foldarc"
+    codesign --verify --strict "$root/unpacked/FoldArc Rust.app"
+    if [[ $apple != "$(uname -m)" ]]; then exit 0; fi
+fi
+cd "$root"
+echo FoldArc > sample.txt
+${runner[@]+"${runner[@]}"} "$exe" pack sample.zip sample.txt
+${runner[@]+"${runner[@]}"} "$exe" test sample.zip
+unzip -p sample.zip | cmp sample.txt -
