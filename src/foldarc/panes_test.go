@@ -161,7 +161,7 @@ func TestManagerPaneIndependentGroupLifecycle(t *testing.T) {
 			t.Fatalf("%s: %s", op, a.v.Status)
 		}
 		m := a.paneModel()
-		// A single outline spans each pair, even while another group is active.
+		// A shared background spans each pair, even while another group is active.
 		for i := 0; i < len(m.Items); i++ {
 			if m.Items[i].Part == 0 {
 				continue

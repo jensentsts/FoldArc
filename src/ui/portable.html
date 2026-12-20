@@ -554,12 +554,10 @@ body>header .tool.on{color:var(--accent);background:var(--selected)}
 .where .searchGroup button{display:inline-flex;width:30px;height:30px}
 main>.bar{padding-block:3px;height:auto;min-height:36px}
 .managerTabs,.folderTab,.peerHead,.peerPager{display:flex;align-items:center;gap:3px;min-width:0}
-.managerTabs{flex:1;--tabGap:3px;--tabTint:#e9eff7;--pairEdge:#94abc6;--pairMark:#7fb5ad}
-:root.dark .managerTabs{--tabTint:#292e34;--pairEdge:#60748a;--pairMark:#528983}
-.tabStrip{display:flex;gap:3px;min-width:0;overflow:auto;scrollbar-width:thin}
-.folderTab{border:1px solid var(--edge);border-radius:7px;flex:0 1 155px;min-width:78px}
-.folderTab.peerTab{border-color:var(--edge)}
-.folderTab.on{box-shadow:inset 0 -3px var(--accent)}
+.managerTabs{flex:1;--tabGap:4px;--tabGroup:#e0e7f1;--pairMark:#7fb5ad;--tabHover:#ccdbef;--tabSelected:#dce9ff;--tabSelectedHover:#bfd8ff;--tabAccent:#2864d1;--tabCloseHover:#aec7e8;--tabCloseText:#173e73}
+:root.dark .managerTabs{--tabGroup:#313131;--pairMark:#528983;--tabHover:#434343;--tabSelected:#414141;--tabSelectedHover:#525252;--tabAccent:#83bdff;--tabCloseHover:#666;--tabCloseText:#fff}
+.tabStrip{display:flex;gap:var(--tabGap);min-width:0;overflow:auto;scrollbar-width:thin}
+.folderTab{position:relative;border-radius:6px;height:32px;flex:0 1 155px;min-width:78px}
 .managerTabs button,.peerPane button{height:28px;padding:4px 6px;font-size:13px}
 .managerTabs .glyph,.peerPane .glyph{width:16px;height:16px}
 .managerTabs button[data-do=paneSelect],.peerPane button:is([data-do=panePick],[data-do=paneActivate]){flex:1;justify-content:flex-start;min-width:0}
@@ -578,11 +576,18 @@ main>.bar{padding-block:3px;height:auto;min-height:36px}
 }
 
 button[data-tab-id]{touch-action:none;user-select:none}
-.folderTab.part1{border-radius:7px 0 0 7px;margin-right:calc(-1 * var(--tabGap));border-right:0}
-.folderTab.part1,.folderTab.part2{border-color:var(--pairEdge);background:var(--tabTint)}
-.folderTab.part2{position:relative;border-radius:0 7px 7px 0;border-left:0}
+.folderTab.part1{border-radius:6px 0 0 6px;margin-right:calc(-1 * var(--tabGap))}
+.folderTab.part2{border-radius:0 6px 6px 0}
+.folderTab.part1,.folderTab.part2{background:var(--tabGroup)}
 .folderTab.part2::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:16px;background:var(--pairMark);pointer-events:none}
-.folderTab.part1.on,.folderTab.part2.on{background:var(--selected)}
+.folderTab:hover{background:var(--tabHover)}
+.folderTab.current{background:var(--tabSelected);color:var(--tabAccent)}
+.folderTab.current:hover{background:var(--tabSelectedHover)}
+.folderTab.current::after{content:"";position:absolute;bottom:0;left:3px;right:3px;height:3px;border-radius:2px;background:var(--tabAccent);pointer-events:none}
+.folderTab>button,.folderTab>button:hover{border:0;background:transparent;color:inherit}
+.folderTab>button[data-tab-id]{padding-left:10px}
+.folderTab>button:not([data-tab-id]){flex:none;width:24px;height:24px;padding:0;margin-right:4px;border-radius:5px}
+.folderTab>button:not([data-tab-id]):hover{background:var(--tabCloseHover);color:var(--tabCloseText)}
 .tabDrop,.tabHint{position:fixed;pointer-events:none;z-index:10000;border-radius:8px;box-sizing:border-box}
 .tabDrop{background:#3888fa22;border:2px solid #3888fa99}
 .tabHint{background:var(--panel,white);box-shadow:0 3px 12px #0002;padding:6px 12px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--edge,#b3c4dd)}
@@ -1772,7 +1777,7 @@ function startTabDrag(start,native){
 
 function folderTabs(p){
  if(!p.Open)return '';
- const items=p.Items.map(t=>'<div class="folderTab part'+t.Part+' '+(t.Active?'on':t.Peer?'peerTab':'')+'"><button class="tool" data-do="paneSelect" draggable="true" data-tab-id="'+t.ID+'" data-id="'+t.ID+'" aria-pressed="'+t.Active+'" title="'+esc(t.Title)+'">'+svg(t.Icon||'folder')+'<span>'+esc(t.Title)+'</span></button>'+(p.Items.length>1?btn('paneClose','close',tx('关闭标签页'),t.ID):'')+'</div>').join('');
+ const items=p.Items.map(t=>'<div class="folderTab part'+t.Part+' '+(t.Active?'current':'')+'"><button class="tool" data-do="paneSelect" draggable="true" data-tab-id="'+t.ID+'" data-id="'+t.ID+'" aria-pressed="'+t.Active+'" title="'+esc(t.Title)+'">'+svg(t.Icon||'folder')+'<span>'+esc(t.Title)+'</span></button>'+(p.Items.length>1?btn('paneClose','close',tx('关闭标签页'),t.ID):'')+'</div>').join('');
  return '<div class="managerTabs"><div class="tabStrip">'+items+'</div>'+btn('paneNew','plus',tx('新建标签页'))+'</div>'
 }
 function peerPane(p){
@@ -1951,7 +1956,7 @@ async function renderView(data){
  if($('.peerList'))$('.peerList').scrollTop=peerTop;
  if($('.tabStrip')){
   $('.tabStrip').scrollLeft=stripLeft;
-  if(panes.Items.find(t=>t.Active)?.ID!==prevPanes.Items?.find(t=>t.Active)?.ID)$('.folderTab.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(panes.Items.find(t=>t.Active)?.ID!==prevPanes.Items?.find(t=>t.Active)?.ID)$('.folderTab.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
   $('[data-do=paneSplit]')?.classList.toggle('on',panes.Split)
  }
  if(create){
