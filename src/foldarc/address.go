@@ -112,18 +112,18 @@ func (a *app) jump(text string) {
 // Accept both Explorer-style paths and FoldArc's explicit !/ separators.
 // An existing directory called "archive.zip" always wins over its suffix.
 func archiveAncestor(full string) *archiveInput {
-	for p := filepath.Dir(full); p != filepath.Dir(p); p = filepath.Dir(p) {
-		outer := strings.TrimSuffix(p, "!")
-		if !nestedArchive(outer) {
+	// Backslashes are legal filename characters on Unix. Keep the on-disk
+	// prefix intact and normalize only the suffix of a confirmed archive.
+	volume := len(filepath.VolumeName(full))
+	for end := len(full); end > volume; end = strings.LastIndexAny(full[:end], `/\`) {
+		prefix := full[:end]
+		outer, explicit := strings.CutSuffix(prefix, "!")
+		if (!explicit && end == len(full)) || !nestedArchive(outer) {
 			continue
 		}
 		if st, err := os.Stat(outer); err == nil && st.Mode().IsRegular() {
-			return &archiveInput{file: outer, member: -1, inside: filepath.ToSlash(full[len(p)+1:])}
-		}
-	}
-	if outer, ok := strings.CutSuffix(full, "!"); ok && nestedArchive(outer) {
-		if st, err := os.Stat(outer); err == nil && st.Mode().IsRegular() {
-			return &archiveInput{file: outer, member: -1}
+			inside := strings.TrimLeft(full[end:], `/\`)
+			return &archiveInput{file: outer, member: -1, inside: strings.ReplaceAll(inside, `\`, "/")}
 		}
 	}
 	return nil

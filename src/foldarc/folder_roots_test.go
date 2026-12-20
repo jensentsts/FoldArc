@@ -102,3 +102,31 @@ func TestExplorerStyleNestedAddress(t *testing.T) {
 		t.Fatal("document opened as archive", a.v.Address)
 	}
 }
+
+func TestArchiveRouteWithExplorerSeparators(t *testing.T) {
+	root := t.TempDir()
+	if filepath.Separator == '/' {
+		root = filepath.Join(root, `本地\项目`)
+		must(t, os.Mkdir(root, 0700))
+	}
+	outer := workspaceFixture(t, root, "outer.zip", "项目/a/doc.txt")
+	for _, suffix := range []string{`\项目\a`, `!\项目/a`, `!/项目\a`} {
+		in := archiveAncestor(outer + suffix)
+		if in == nil || in.file != outer || in.inside != "项目/a" {
+			t.Fatalf("archive route %q: %#v", suffix, in)
+		}
+	}
+	if filepath.Separator == '/' {
+		literal := outer + `\项目\a`
+		must(t, os.Mkdir(literal, 0700))
+		a := newApp()
+		defer a.shutdown()
+		a.explore(root, "", "start")
+		awaitOpen(t, a)
+		a.act(command{Op: "address", Text: literal})
+		awaitOpen(t, a)
+		if !a.v.Local || a.b.file != literal {
+			t.Fatalf("expected literal directory, got %q", a.b.file)
+		}
+	}
+}
