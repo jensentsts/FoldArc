@@ -28,7 +28,7 @@
  <menuitem id="1996" v-if="ctx.real&&!ctx.single" @click="doIt('context',0,'packEach')"><!--@zip--><label>分别压缩为 ZIP</label></menuitem>
  </menu>
  <menuitem id="1115" shortcut="Alt+Enter" @click="doIt('context',0,'properties')"><!--@info--><label>属性</label></menuitem>
- <menu><!--@grid--><label>更多</label>
+ <menu><!--@more--><label>更多</label>
  <menuitem id="1116" v-if="ctx.single&&(ctx.folder||ctx.archive)" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
  <menuitem id="1117" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <menuitem id="1603" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'chooseApp')"><!--@external--><label>选择应用打开…</label></menuitem>
@@ -61,7 +61,7 @@
  </menu>
  <separator/>
  <menuitem id="1134" shortcut="Alt+Enter" @click="doIt('context',0,'folderProps')"><!--@info--><label>属性</label></menuitem>
- <menu><!--@grid--><label>更多</label>
+ <menu><!--@more--><label>更多</label>
  <menuitem id="1135" @click="doIt('context',0,'copyPath')"><!--@copy--><label>复制路径</label></menuitem>
  <menuitem id="1136" @click="doIt('context',0,'pin')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <menuitem id="1137" @click="doIt('context',0,'systemFolder')"><!--@explorer--><label>在系统文件管理器中打开</label></menuitem>

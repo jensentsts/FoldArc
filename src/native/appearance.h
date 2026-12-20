@@ -57,7 +57,7 @@ inline QIcon glyph(QString name, QString tone = "secondary", int size = 20) {
     if (icons.contains(key))
         return icons.value(key);
     static const auto art = QJsonDocument::fromJson(resource("icons.json")).object();
-    auto body = art["colors"][name].toString();
+    auto body = (tone == "ink" && name == "folder") ? QString{} : art["colors"][name].toString();
     const auto path = art["paths"][name].toString(art["paths"]["file"].toString());
     if (body.isEmpty()) {
         const auto color = tone == "white" ? QString("#ffffff") : palette[tone].name();

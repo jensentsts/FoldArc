@@ -37,7 +37,7 @@ QTreeView::item { height: 36px; padding: 0 6px; margin: 1px 0; border: 0; }
 QTreeView::item:hover { background: @rowHover; }
 QTreeView::item:selected, QTreeView::item:selected:!active { background: @rowSelected; color: @chosen; }
 QTreeView#folders { padding: 5px 7px; }
-QTreeView#folders::item { border-radius: 6px; }
+QTreeView#folders::item { margin: 0; border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
 QTextBrowser { padding: 10px; }
 QLabel#previewArt { background: @header; }
 QLabel#previewTitle { font-size: 14px; font-weight: 600; color: @ink; }
