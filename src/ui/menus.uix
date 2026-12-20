@@ -14,7 +14,7 @@
  <menuitem id="1993" v-if="ctx.single&&ctx.archive&&ctx.real" @click="doIt('context',0,'archiveTest')"><!--@verify--><label>校验压缩包</label></menuitem>
  <menuitem id="1102" v-if="ctx.single&&!ctx.folder&&!ctx.archive" @click="doIt('context',0,'asArchive')"><!--@zip--><label>以压缩包打开</label></menuitem>
  <menuitem id="1103" v-if="ctx.single&&!ctx.folder" shortcut="Space" @click="doIt('context',0,'look')"><!--@expand--><label>快速预览</label></menuitem>
- <menuitem id="1104" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <menuitem id="1104" :enabled="ctx.canPaste" v-if="ctx.single&&ctx.folder" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
  <separator v-if="ctx.single"/>
  <menu><!--@list--><label>整理</label>
  <menuitem id="1109" @click="doIt('context',0,'copySelectedPaths')"><!--@copy--><label>复制路径</label></menuitem>
@@ -40,7 +40,7 @@
 </menu>
 <menu id="ctx_background" defer-items="true">
  <menuitem id="1120" @click="doIt('context',0,'newMenu')"><!--@newCircle--><label>新建…</label></menuitem>
- <menuitem id="1121" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
+ <menuitem id="1121" :enabled="ctx.canPaste" shortcut="Ctrl+V" @click="doIt('context',0,'paste')"><!--@paste--><label>粘贴</label></menuitem>
  <menuitem id="1122" shortcut="Ctrl+Z" @click="doIt('context',0,'undoDelete')"><!--@back--><label>撤销删除</label></menuitem>
  <separator/>
  <menuitem id="1123" @click="doIt('context',0,'viewMenu')"><!--@grid--><label>视图与列设置</label></menuitem>
@@ -91,7 +91,7 @@
  <menuitem id="1140" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
  <separator/>
  <menuitem id="1141" @click="doIt('context',0,'copyTarget')"><!--@copy--><label>复制路径</label></menuitem>
- <menuitem id="1142" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <menuitem id="1142" :enabled="ctx.canPaste" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
  <separator/>
  <menuitem id="1143" shortcut="Alt+Enter" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
  <menuitem id="1144" @click="doIt('context',0,'exploreTarget')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
@@ -134,7 +134,7 @@
  <menuitem id="1166" @click="doIt('context',0,'copyBranch')"><!--@copy--><label>复制路径</label></menuitem>
  <menuitem id="1608" v-if="ctx.real" @click="doIt('context',0,'newWindow')"><!--@app--><label>在新窗口中打开</label></menuitem>
  <menuitem id="1609" v-if="ctx.real" @click="doIt('context',0,'pinTarget')"><!--@adddir--><label>将文件夹加入工作台</label></menuitem>
- <menuitem id="1610" v-if="ctx.real" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
+ <menuitem id="1610" :enabled="ctx.canPaste" v-if="ctx.real" @click="doIt('context',0,'pasteInto')"><!--@paste--><label>粘贴到此文件夹</label></menuitem>
  <menuitem id="1611" v-if="ctx.real" shortcut="Alt+Enter" @click="doIt('context',0,'targetProps')"><!--@info--><label>属性</label></menuitem>
  <menuitem id="1612" v-if="ctx.real" @click="doIt('context',0,'exploreTarget')"><!--@explorer--><label>在资源管理器中打开</label></menuitem>
  <menuitem id="1613" v-if="ctx.real" @click="doIt('context',0,'shellTarget')"><!--@display--><label>显示系统菜单…</label></menuitem>

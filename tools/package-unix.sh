@@ -52,7 +52,7 @@ Package: foldarc-rust
 Version: $version
 Architecture: $deb
 Maintainer: FoldArc contributors <jensentsts@users.noreply.github.com>
-Depends: libc6 (>= 2.39), libgcc-s1, xdg-utils, libqt6widgets6t64 | libqt6widgets6, qt6-qpa-plugins
+Depends: libc6 (>= 2.39), libgcc-s1, xdg-utils, libqt6widgets6t64 | libqt6widgets6, libqt6svg6, qt6-qpa-plugins
 Recommends: fonts-noto-cjk, qt6-wayland
 Description: FoldArc Rust archive manager and native Qt desktop
 EOF

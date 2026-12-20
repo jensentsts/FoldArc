@@ -5,50 +5,16 @@
 #include <cstdio>
 #include <unistd.h>
 
+#include "appearance.h"
 #include "platform.h"
+using foldarc::bindIcon;
+using foldarc::fileGlyph;
+using foldarc::glyph;
 #include <filesystem>
 #include <system_error>
 
 namespace {
 constexpr int ActionWidth = 52, ActionHeight = 38;
-QIcon actionIcon(const QString &name) {
-    auto icon = QIcon::fromTheme(name);
-    if (!icon.isNull())
-        return icon;
-    // Native themes may omit individual commands, notably in offscreen sessions.
-    QPixmap pixels(48, 48);
-    pixels.fill(Qt::transparent);
-    QPainter p(&pixels);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.scale(2, 2);
-    p.setPen(QPen(QApplication::palette().color(QPalette::ButtonText), 1.6, Qt::SolidLine, Qt::RoundCap,
-                  Qt::RoundJoin));
-    if (name == "edit-copy") {
-        p.drawRoundedRect(QRectF(8, 8, 12, 13), 2, 2);
-        p.drawLine(4, 15, 4, 4);
-        p.drawLine(4, 4, 15, 4);
-    } else if (name == "edit-rename") {
-        p.drawPolygon(QPolygonF{{4, 20}, {5, 15}, {16, 4}, {20, 8}, {9, 19}});
-        p.drawLine(13, 20, 21, 20);
-    } else if (name == "document-share") {
-        p.drawPolyline(QPolygonF{{11, 5}, {4, 5}, {4, 20}, {19, 20}, {19, 13}});
-        p.drawLine(10, 14, 20, 4);
-        p.drawPolyline(QPolygonF{{14, 4}, {20, 4}, {20, 10}});
-    } else if (name == "edit-cut") {
-        p.drawEllipse(QPointF(6, 17), 3, 3);
-        p.drawEllipse(QPointF(18, 17), 3, 3);
-        p.drawLine(8, 15, 19, 4);
-        p.drawLine(16, 15, 5, 4);
-    } else {
-        p.drawLine(4, 6, 20, 6);
-        p.drawLine(10, 3, 14, 3);
-        p.drawLine(10, 10, 10, 17);
-        p.drawLine(14, 10, 14, 17);
-        p.drawPolyline(QPolygonF{{6, 7}, {7, 21}, {17, 21}, {18, 7}});
-    }
-    p.end();
-    return QIcon(pixels);
-}
 QStringList strings(const QJsonValue &value) {
     QStringList result;
     for (auto item : value.toArray())
@@ -126,9 +92,76 @@ static QString droppedFolder(const QMimeData *data) {
 class FolderTabs final : public QTabBar {
   public:
     std::function<void(QString)> openFolder;
+    QSize tabSizeHint(int) const override { return {qBound(62, width() / qMax(1, count()), 196), 36}; }
+    QSize minimumTabSizeHint(int i) const override { return tabSizeHint(i); }
+    void insertPage() {
+        int i = addTab("");
+        auto *button = new QToolButton;
+        button->setFixedSize(24, 24);
+        button->setObjectName("tabClose");
+        button->setToolTip("关闭标签页");
+        connect(button, &QToolButton::clicked, this, [this, button] {
+            for (int j = 0; j < count(); ++j)
+                if (tabButton(j, RightSide) == button) {
+                    emit tabCloseRequested(j);
+                    break;
+                }
+        });
+        setTabButton(i, RightSide, button);
+    }
+    void refreshArt() {
+        for (int i = 0; i < count(); ++i) {
+            auto tab = tabData(i).toJsonObject();
+            QString icon = tab["LocationGrid"].toBool() || tab["Path"].toString().isEmpty()
+                               ? "systemRootArt"
+                               : (tab["Volume"].toBool() || tab["Icon"] == "drive" ? "volumeArt" : "folder");
+            setTabIcon(i, glyph(icon));
+            auto *b = static_cast<QToolButton *>(tabButton(i, RightSide));
+            b->setIcon(glyph("close"));
+            b->setIconSize({13, 13});
+            b->setVisible(count() > 1);
+        }
+        update();
+    }
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        auto &colors = foldarc::palette;
+        const auto cursor = mapFromGlobal(QCursor::pos());
+        for (int i = 0; i < count(); ++i) {
+            auto rect = tabRect(i).adjusted(2, 2, -2, -2);
+            const int part = tabData(i).toJsonObject()["Part"].toInt();
+            const bool current = i == currentIndex(), hover = underMouse() && rect.contains(cursor);
+            p.setPen(Qt::NoPen);
+            if (part == 1 && i + 1 < count()) {
+                p.setBrush(colors["pair"]);
+                p.drawRoundedRect(rect.united(tabRect(i + 1).adjusted(2, 2, -2, -2)), 6, 6);
+            }
+            if (current || hover) {
+                p.setBrush(colors[current ? (hover ? "currentHover" : "selected") : "tabHover"]);
+                p.drawRoundedRect(rect, 6, 6);
+            }
+            if (part == 2)
+                p.fillRect(rect.x() - 2, 10, 1, 16, QColor(foldarc::night ? "#528983" : "#7fb5ad"));
+            int x = rect.left() + 10;
+            if (rect.width() >= 84) {
+                tabIcon(i).paint(&p, x, 10, 16, 16);
+                x += 23;
+            }
+            p.setPen(colors[current ? "chosen" : "secondary"]);
+            QRect label(x, 0, qMax(0, rect.right() - x - (count() > 1 ? 32 : 6)), 36);
+            p.drawText(label, Qt::AlignLeft | Qt::AlignVCenter,
+                       fontMetrics().elidedText(tabText(i), Qt::ElideRight, label.width()));
+            if (current)
+                p.fillRect(rect.x() + 3, 32, rect.width() - 6, 3, colors["accent"]);
+        }
+    }
     FolderTabs() {
         setAcceptDrops(true);
-        setTabsClosable(true);
+        setMouseTracking(true);
+        setIconSize({16, 16});
+        setFixedHeight(36);
         setExpanding(false);
         setElideMode(Qt::ElideMiddle);
         setMovable(true);
@@ -179,8 +212,12 @@ class Listing final : public QTreeWidget {
     }
     Listing() {
         setRootIsDecorated(false);
-        setIconSize(QSize(20, 20));
-        setStyleSheet("QTreeView::item { padding: 5px 2px; } QHeaderView::section { padding: 6px; }");
+        setIconSize(QSize(18, 18));
+        header()->setFixedHeight(38);
+        header()->setStretchLastSection(false);
+        header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        setColumnWidth(1, 74);
+        setColumnWidth(2, 98);
         setUniformRowHeights(true);
         setSelectionMode(ExtendedSelection);
         setHeaderLabels({"名称", "类型", "大小", "修改时间"});
@@ -193,10 +230,12 @@ class Listing final : public QTreeWidget {
     Frame row(QTreeWidgetItem *item) const {
         return item ? item->data(0, Qt::UserRole).toJsonObject() : Frame();
     }
-    static int id(Frame r) { return r.value("ID").toInt(r.value("id").toInt()); }
-    static QString name(Frame r) { return r.value("name").toString(r.value("Name").toString()); }
-    static QString path(Frame r) { return r.value("path").toString(r.value("Path").toString()); }
-    static bool folder(Frame r) { return r["Dir"].toBool() || r["icon"] == "folder" || r["icon"] == "drive"; }
+    static int id(const Frame &r) { return r.value("ID").toInt(r.value("id").toInt()); }
+    static QString name(const Frame &r) { return r.value("name").toString(r.value("Name").toString()); }
+    static QString path(const Frame &r) { return r.value("path").toString(r.value("Path").toString()); }
+    static bool folder(const Frame &r) {
+        return r["Dir"].toBool() || r["icon"] == "folder" || r["icon"] == "drive";
+    }
     void startDrag(Qt::DropActions) override {
         QList<QUrl> paths;
         for (auto *item : selectedItems()) {
@@ -226,19 +265,20 @@ class Listing final : public QTreeWidget {
         QTreeWidgetItem *first = nullptr;
         int i = 0;
         for (auto it : rows) {
-            auto r = it.toObject();
+            const auto r = it.toObject();
             auto *line = reuse ? topLevelItem(i) : new QTreeWidgetItem(this);
             ++i;
+            auto date = r["date"].toString(r["Date"].toString());
+            if (date.isEmpty() && r["mtime"].toInteger() > 0)
+                date = QDateTime::fromSecsSinceEpoch(r["mtime"].toInteger()).toString("yyyy-MM-dd HH:mm");
             const QStringList values{name(r), r["type"].toString(r["Type"].toString()),
-                                     r["size"].toString(r["Size"].toString()),
-                                     r["date"].toString(r["Date"].toString())};
+                                     r["size"].toString(r["Size"].toString()), date};
             for (int col = 0; col < values.size(); ++col)
                 line->setText(col, values[col]);
             line->setFlags(line->flags() & ~Qt::ItemIsUserCheckable);
             line->setData(0, Qt::UserRole, r);
-            line->setIcon(0, style()->standardIcon(r["icon"] == "drive" ? QStyle::SP_DriveHDIcon
-                                                   : folder(r)          ? QStyle::SP_DirIcon
-                                                                        : QStyle::SP_FileIcon));
+            line->setIcon(
+                0, glyph(fileGlyph(r["icon"].toString(r["Icon"].toString(folder(r) ? "folder" : "file")))));
             line->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
             bool selected = r["selected"].toBool() || r["Selected"].toBool() || r["Picked"].toBool();
             line->setCheckState(0, selected ? Qt::Checked : Qt::Unchecked);
@@ -272,11 +312,14 @@ class Desktop final : public QMainWindow {
     QStackedWidget *pages = new QStackedWidget;
     QTextBrowser *preview = new QTextBrowser;
     QDockWidget *inspector = new QDockWidget("预览", this);
-    QToolBar *commands = addToolBar("操作"), *navigation = addToolBar("位置");
+    QToolBar *caption = addToolBar("标题"), *commands = addToolBar("操作"), *navigation = addToolBar("位置");
     QTimer poll, resizeDelay;
+    QLabel *title = new QLabel("叠卷   ·   FoldArc");
+    QLabel *art = new QLabel, *detailsTitle = new QLabel, *detailsMeta = new QLabel;
+    QAction *theme, *cut, *copy, *renameFile, *pasteFiles, *deleteFiles;
     QLabel *page = new QLabel;
     QProgressBar *progress = new QProgressBar;
-    QAction *save, *test, *extract, *compress, *add, *newTab, *divide, *previous, *next;
+    QAction *lock, *pageItem, *save, *test, *extract, *compress, *add, *newTab, *divide, *previous, *next;
     int active = 0;
     void pump() {
         if (awaiting || queue.isEmpty())
@@ -350,92 +393,209 @@ class Desktop final : public QMainWindow {
         layout.addWidget(&group);
         dialog.exec();
     }
+    void saveAs() {
+        QDialog dialog(this);
+        dialog.setWindowTitle("保存压缩包");
+        QFormLayout form(&dialog);
+        QComboBox level;
+        for (auto choice : {qMakePair("均衡", "normal"), qMakePair("快速", "fast"),
+                            qMakePair("高压缩", "max"), qMakePair("仅存储", "store")})
+            level.addItem(choice.first, choice.second);
+        QLineEdit password;
+        password.setEchoMode(QLineEdit::Password);
+        password.setPlaceholderText("可选 · ZIP 或 7Z");
+        form.addRow("压缩级别", &level);
+        form.addRow("密码", &password);
+        QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+        connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        form.addRow(&buttons);
+        if (!dialog.exec())
+            return;
+        QString filters = "ZIP (*.zip);;7Z (*.7z)";
+        if (password.text().isEmpty())
+            filters += ";;TAR (*.tar);;TAR.GZ (*.tar.gz)";
+        QString choice;
+        auto dest = QFileDialog::getSaveFileName(this, "保存压缩包", "Archive", filters, &choice);
+        if (dest.isEmpty())
+            return;
+        if (QFileInfo(dest).suffix().isEmpty())
+            dest += choice.section('*', 1).section(')', 0, 0);
+        saveTo(dest, level.currentData().toString(), password.text());
+    }
+    void saveTo(const QString &dest, const QString &level, const QString &password) {
+        queue.enqueue(Frame{{"op", "save"}, {"value", dest}, {"level", level}, {"password", password}});
+        pump();
+    }
+    void applyTheme(bool dark) {
+        foldarc::setTheme(dark);
+        bindIcon(theme, dark ? "sun" : "moon", "ink");
+        for (auto a : findChildren<QAction *>()) {
+            auto icon = a->property("art").toString();
+            if (!icon.isEmpty())
+                bindIcon(a, icon, a->property("tone").toString());
+        }
+        tabs->refreshArt();
+        update();
+    }
+    void updateFileActions() {
+        bool local = view["localFolder"].toBool() && !view["busy"].toBool();
+        auto files = strings(view["paths"]);
+        for (auto a : {cut, copy, deleteFiles})
+            a->setEnabled(local && !files.isEmpty());
+        renameFile->setEnabled(local && files.size() == 1);
+        const auto *clip = QApplication::clipboard()->mimeData();
+        pasteFiles->setEnabled(local && !transferJob && clip && clip->hasUrls());
+    }
     void createActions() {
-        auto action = [this](QToolBar *bar, QString name, auto callback, QKeySequence key = {}) {
+        auto button = [](QToolBar *bar, QAction *a, QString icon, int width = 32, QString role = {}) {
+            const bool caption = bar->objectName() == "caption";
+            const bool nav = bar->objectName() == "navigation";
+            bindIcon(a, icon, role == "primary" ? "white" : (caption ? "ink" : "secondary"));
+            auto *b = static_cast<QToolButton *>(bar->widgetForAction(a));
+            b->setObjectName(role);
+            b->setIconSize((caption || nav) ? QSize(16, 16) : QSize(18, 18));
+            b->setFixedSize(width, caption ? 36 : (nav ? 31 : 34));
+            b->setAccessibleName(a->text());
+            if (!caption && !nav && width > 40)
+                b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            return a;
+        };
+        auto action = [this, button](QToolBar *bar, QString name, QString icon, auto callback,
+                                     QKeySequence key = {}, int width = 32, QString role = {}) {
             auto *a = bar->addAction(name);
             connect(a, &QAction::triggered, this, callback);
             if (!key.isEmpty())
                 a->setShortcut(key);
-            return a;
+            return button(bar, a, icon, width, role);
         };
-        action(commands, "首页", [this] { send("home"); });
-        action(commands, "文件管理器", [this] { send("manager"); });
-        action(commands, "打开", [this] { open(); }, QKeySequence::Open);
-        action(commands, "新建压缩包", [this] { send("new"); }, QKeySequence::New);
-        add = action(commands, "添加", [this] {
+        auto space = [](QToolBar *bar) {
+            auto *stretch = new QWidget;
+            stretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            bar->addWidget(stretch);
+        };
+        auto *mark = new QLabel;
+        mark->setFixedSize(28, 36);
+        mark->setPixmap(QIcon(":/foldarc/caption.png").pixmap(20, 20));
+        caption->addWidget(mark);
+        auto *strip = new QWidget;
+        auto *layout = new QHBoxLayout(strip);
+        strip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        layout->addWidget(title);
+        title->setStyleSheet("font-weight:bold; padding-left:3px");
+        tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        layout->addWidget(tabs, 1);
+        newTab = new QAction("新建标签页", this);
+        newTab->setShortcut(QKeySequence::AddTab);
+        addAction(newTab);
+        bindIcon(newTab, "plus");
+        connect(newTab, &QAction::triggered, this, [this] { send("paneNew"); });
+        auto *plus = foldarc::tool(strip, newTab, 28, 30);
+        layout->addWidget(plus);
+        connect(newTab, &QAction::visibleChanged, plus,
+                [this, plus] { plus->setVisible(newTab->isVisible()); });
+        layout->addStretch(0);
+        caption->addWidget(strip);
+        action(caption, "首页", "home", [this] { send("home"); }, {}, 46);
+        action(caption, "文件管理器", "folder", [this] { send("manager"); }, {}, 46);
+        theme = action(
+            caption, "切换主题", "moon",
+            [this] {
+                applyTheme(!foldarc::night);
+                QSettings("FoldArc", "Desktop").setValue("dark", foldarc::night);
+            },
+            {}, 46);
+        action(caption, "新建压缩包", "box", [this] { send("new"); }, QKeySequence::New, 46);
+        action(caption, "设置", "gear", [this] { settings(); }, QKeySequence::Preferences, 46);
+
+        action(commands, "新建", "newCircle", [this] { send("new"); }, {}, 72);
+        action(commands, "打开", "explorer", [this] { open(); }, QKeySequence::Open);
+        commands->addSeparator();
+        cut = action(
+            commands, "剪切", "cut", [this] { platform::putFiles(strings(view["paths"]), true); },
+            QKeySequence::Cut);
+        copy = action(
+            commands, "复制", "copy", [this] { platform::putFiles(strings(view["paths"]), false); },
+            QKeySequence::Copy);
+        renameFile = action(
+            commands, "重命名", "rename",
+            [this] {
+                auto files = strings(view["paths"]);
+                if (files.size() == 1)
+                    rename(files.first());
+            },
+            QKeySequence(Qt::Key_F2));
+        pasteFiles = action(
+            commands, "粘贴", "paste", [this] { paste(view["folderPath"].toString()); }, QKeySequence::Paste);
+        deleteFiles = action(
+            commands, "移入回收站", "trash", [this] { trash(strings(view["paths"])); }, QKeySequence::Delete);
+        for (auto *a : {cut, copy, renameFile, pasteFiles, deleteFiles}) {
+            mainList->addAction(a);
+            a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        }
+        connect(QApplication::clipboard(), &QClipboard::dataChanged, this, [this] { updateFileActions(); });
+        commands->addSeparator();
+        action(commands, "反选", "invert", [this] { send("invert"); });
+        space(commands);
+        lock = action(commands, "编辑", "lock", [this] { send("lock"); });
+        lock->setCheckable(true);
+        add = action(commands, "添加", "plus", [this] {
             auto files = QFileDialog::getOpenFileNames(this, "添加文件");
             if (!files.isEmpty())
                 sendPaths("add", files);
         });
-        compress = action(commands, "压缩所选", [this] { send("compress"); });
-        save = action(
-            commands, "保存",
+        save = action(commands, "保存", "save", [this] { saveAs(); }, QKeySequence::Save);
+        test = action(commands, "测试", "verify", [this] { send("test"); });
+        extract = action(
+            commands, "解压到", "extract",
             [this] {
-                auto p = QFileDialog::getSaveFileName(this, "保存压缩包", "Archive.zip");
+                auto p = QFileDialog::getExistingDirectory(this, "解压到");
                 if (!p.isEmpty())
-                    send("save", 0, p);
+                    send("extract", 0, p);
             },
-            QKeySequence::Save);
-        test = action(commands, "测试", [this] { send("test"); });
-        extract = action(commands, "解压到", [this] {
-            auto p = QFileDialog::getExistingDirectory(this, "解压到");
-            if (!p.isEmpty())
-                send("extract", 0, p);
+            {}, 90, "edge");
+        compress = action(commands, "压缩所选", "box", [this] { send("compress"); }, {}, 104, "primary");
+
+        auto toggle = [this, button](QDockWidget *dock, QString icon) {
+            auto *a = dock->toggleViewAction();
+            navigation->addAction(a);
+            button(navigation, a, icon, 28, "panelToggle");
+        };
+        toggle(folders, "tree");
+        action(navigation, "后退", "left", [this] { send("back"); }, QKeySequence::Back, 28);
+        action(navigation, "前进", "right", [this] { send("forward"); }, QKeySequence::Forward, 28);
+        action(navigation, "上一级", "up", [this] { send("up"); }, QKeySequence("Alt+Up"), 28);
+        action(navigation, "刷新", "refresh", [this] { send("refresh"); }, QKeySequence::Refresh, 28);
+        navigation->addWidget(new foldarc::Field(path, true));
+        connect(path, &QLineEdit::returnPressed, this, [this] {
+            mainList->setFocus();
+            send("address", 0, path->text());
         });
-        action(commands, "设置", [this] { settings(); }, QKeySequence::Preferences);
-        action(navigation, "←", [this] { send("back"); }, QKeySequence::Back);
-        action(navigation, "→", [this] { send("forward"); }, QKeySequence::Forward);
-        action(navigation, "↑", [this] { send("up"); }, QKeySequence("Alt+Up"));
-        action(navigation, "刷新", [this] { send("refresh"); }, QKeySequence::Refresh);
-        navigation->addWidget(path);
-        path->setMinimumWidth(180);
-        path->addAction(style()->standardIcon(QStyle::SP_ArrowForward), QLineEdit::TrailingPosition);
-        connect(path->actions().last(), &QAction::triggered, this,
-                [this] { send("address", 0, path->text()); });
-        connect(path, &QLineEdit::returnPressed, this, [this] { send("address", 0, path->text()); });
-        divide = action(navigation, "分栏", [this] { send("paneSplit"); });
-        search->setPlaceholderText("搜索");
+        divide = action(navigation, "分栏", "split", [this] { send("paneSplit"); }, {}, 28);
+        search->setPlaceholderText("搜索  " +
+                                   QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText));
         search->setClearButtonEnabled(true);
-        search->setMaximumWidth(300);
-        navigation->addWidget(search);
+        auto *query = new foldarc::Field(search, false);
+        query->setMaximumWidth(300);
+        navigation->addWidget(query);
         connect(search, &QLineEdit::textEdited, this, [this](const QString &s) { send("search", 0, s); });
         connect(search, &QLineEdit::returnPressed, this, [this] { send("search", 0, search->text()); });
-        auto key = [this](QKeySequence seq, auto callback) {
-            auto *shortcut = new QShortcut(seq, mainList);
-            shortcut->setContext(Qt::WidgetWithChildrenShortcut);
-            connect(shortcut, &QShortcut::activated, this, callback);
-        };
-        key(QKeySequence::SelectAll, [this] { send("all"); });
-        key(QKeySequence::Copy, [this] {
-            auto files = strings(view["paths"]);
-            if (!files.isEmpty())
-                platform::putFiles(files, false);
-        });
-        key(QKeySequence::Cut, [this] {
-            auto files = strings(view["paths"]);
-            if (!files.isEmpty())
-                platform::putFiles(files, true);
-        });
-        key(QKeySequence::Paste, [this] { paste(view["folderPath"].toString()); });
-        key(QKeySequence::Delete, [this] {
-            auto files = strings(view["paths"]);
-            if (!files.isEmpty())
-                trash(files);
-        });
-        key(QKeySequence(Qt::Key_F2), [this] {
-            auto files = strings(view["paths"]);
-            if (files.size() == 1)
-                rename(files.first());
-        });
+        toggle(inspector, "side");
+        auto *selectAll = new QShortcut(QKeySequence::SelectAll, mainList);
+        selectAll->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(selectAll, &QShortcut::activated, this, [this] { send("all"); });
         auto *find = new QShortcut(QKeySequence::Find, this);
         connect(find, &QShortcut::activated, this, [this] {
             search->setFocus();
             search->selectAll();
         });
-        newTab = action(navigation, "＋", [this] { send("paneNew"); }, QKeySequence::AddTab);
-        previous = action(navigation, "‹", [this] { send("page", view["page"].toInt() - 1); });
-        navigation->addWidget(page);
-        next = action(navigation, "›", [this] { send("page", view["page"].toInt() + 1); });
+        previous =
+            action(navigation, "上一页", "left", [this] { send("page", view["page"].toInt() - 1); }, {}, 28);
+        pageItem = navigation->addWidget(page);
+        next =
+            action(navigation, "下一页", "right", [this] { send("page", view["page"].toInt() + 1); }, {}, 28);
     }
     QDockWidget *folders = new QDockWidget("目录", this);
     QTreeView *tree = new QTreeView;
@@ -459,7 +619,11 @@ class Desktop final : public QMainWindow {
             tree->hideColumn(i);
         tree->setHeaderHidden(true);
         tree->setUniformRowHeights(true);
-        tree->setStyleSheet("QTreeView::item { padding: 5px 0; }");
+        tree->setObjectName("folders");
+        tree->setIconSize({18, 18});
+        tree->setIndentation(18);
+        static foldarc::DirectoryArt directoryArt;
+        directories->setIconProvider(&directoryArt);
         tree->setDragEnabled(true);
         tree->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(tree, &QTreeView::clicked, this,
@@ -478,10 +642,9 @@ class Desktop final : public QMainWindow {
             pasteAction(menu, dir, "粘贴到此文件夹");
             menu.exec(tree->viewport()->mapToGlobal(p));
         });
-        commands->addAction(folders->toggleViewAction());
-        commands->addAction(inspector->toggleViewAction());
+
         published->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        published->setIcon(style()->standardIcon(QStyle::SP_FileIcon));
+        published->setIcon(glyph("zip"));
         published->setAutoRaise(true);
         published->setMaximumWidth(205);
         connect(published, &QToolButton::clicked, this, [this] { send("revealPacked"); });
@@ -607,7 +770,7 @@ class Desktop final : public QMainWindow {
             button->setFixedSize(ActionWidth, ActionHeight);
             button->setAccessibleName(label);
             button->setToolTip(label);
-            button->setIcon(actionIcon(icon));
+            button->setIcon(glyph(icon, "ink"));
             button->setIconSize(QSize(18, 18));
             connect(button, &QToolButton::clicked, this, [&menu, fn] {
                 menu.close();
@@ -616,16 +779,16 @@ class Desktop final : public QMainWindow {
             layout->addWidget(button);
             return button;
         };
-        addAction("edit-cut", "剪切", [files] { platform::putFiles(files, true); });
-        addAction("edit-copy", "复制", [files] { platform::putFiles(files, false); });
-        addAction("edit-rename", "重命名", [this, files] {
+        addAction("cut", "剪切", [files] { platform::putFiles(files, true); });
+        addAction("copy", "复制", [files] { platform::putFiles(files, false); });
+        addAction("rename", "重命名", [this, files] {
             rename(files.first());
         })->setEnabled(files.size() == 1);
         const auto label = platform::shareLabel(files);
-        addAction("document-share", label.isEmpty() ? "共享" : label, [this, files] {
+        addAction("share", label.isEmpty() ? "共享" : label, [this, files] {
             platform::share(files, this);
         })->setEnabled(!label.isEmpty());
-        addAction("user-trash", "移入回收站", [this, files] { trash(files); });
+        addAction("trash", "移入回收站", [this, files] { trash(files); });
         layout->addStretch();
         actions->setDefaultWidget(bar);
         menu.addAction(actions);
@@ -686,6 +849,8 @@ class Desktop final : public QMainWindow {
             menu.addSeparator();
         }
         if (view["archive"].toBool() || view["draft"].toBool()) {
+            if (lock->isEnabled())
+                menu.addAction(lock);
             menu.addAction(add);
             menu.addAction(save);
             if (!view["draft"].toBool()) {
@@ -718,7 +883,7 @@ class Desktop final : public QMainWindow {
         if (local)
             fileActions(menu, files);
         if (single)
-            menu.addAction("打开", this, [this, row] { enter(row); });
+            menu.addAction(Listing::folder(row) ? "打开文件夹" : "打开", this, [this, row] { enter(row); });
         if (single && Listing::folder(row) && QDir::isAbsolutePath(p)) {
             menu.addAction("在新标签页中打开", this, [this, p] { send("paneFolder", 0, p); })
                 ->setEnabled(newTab->isEnabled());
@@ -743,10 +908,17 @@ class Desktop final : public QMainWindow {
                 menu.addAction(view["revealLabel"].toString("在文件管理器中显示"), this,
                                [this, row, p] { send("revealItems", Listing::id(row), p); });
             platform::addFileActions(menu, files, this);
-        } else if (view["archive"].toBool() && !view["draft"].toBool()) {
-            menu.addAction(extract);
-            menu.addAction("智能解压", this, [this] { send("smart"); });
-            menu.addAction(test);
+        } else if (view["archive"].toBool() || view["draft"].toBool()) {
+            if (!view["draft"].toBool()) {
+                menu.addAction(extract);
+                menu.addAction("智能解压", this, [this] { send("smart"); });
+                menu.addAction(test);
+                menu.addAction(lock);
+            }
+            menu.addAction(add);
+            menu.addAction("从压缩包中移除", this, [this] { send("archiveRemove"); })
+                ->setEnabled(add->isEnabled() && view["selected"].toInt() > 0);
+            menu.addAction(save);
         }
         menu.addSeparator();
         QStringList names;
@@ -829,10 +1001,8 @@ class Desktop final : public QMainWindow {
         for (int i = 0; i < items.size(); ++i) {
             auto t = items.at(i).toObject();
             if (i >= tabs->count())
-                tabs->addTab("");
+                tabs->insertPage();
             tabs->setTabText(i, t["Title"].toString());
-            tabs->setTabIcon(i, style()->standardIcon(t["Path"].toString().isEmpty() ? QStyle::SP_ComputerIcon
-                                                                                     : QStyle::SP_DirIcon));
             tabs->setTabData(i, t);
             tabs->setTabToolTip(i, t["Path"].toString());
             if (t["Active"].toBool()) {
@@ -842,6 +1012,9 @@ class Desktop final : public QMainWindow {
         }
         bool visible = panes["Open"].toBool();
         tabs->setVisible(visible);
+        tabs->setMaximumWidth(qMax(1, tabs->count()) * 196);
+        tabs->refreshArt();
+        title->setVisible(!visible);
         divide->setVisible(visible);
         newTab->setVisible(visible);
         newTab->setEnabled(items.size() < 8);
@@ -855,6 +1028,8 @@ class Desktop final : public QMainWindow {
         pages->setCurrentIndex(home ? 0 : 1);
         setWindowTitle(view["title"].toString() + "  ·  FoldArc");
         statusBar()->setVisible(!home);
+        commands->setVisible(!home);
+        updateFileActions();
         navigation->setVisible(!home);
         syncPanels(home, busy);
         statusBar()->showMessage(view["summary"].toString() + "   " + view["status"].toString());
@@ -868,7 +1043,7 @@ class Desktop final : public QMainWindow {
         previous->setEnabled(number > 0);
         next->setVisible(count > 1);
         next->setEnabled(number + 1 < count);
-        page->setVisible(count > 1);
+        pageItem->setVisible(count > 1);
         page->setText(QString("%1 / %2").arg(number + 1).arg(count));
         QString key = QString::number(active) + "|" + view["address"].toString() + "|" +
                       QString::number(number) + "|" + view["query"].toString();
@@ -885,16 +1060,35 @@ class Desktop final : public QMainWindow {
                 split->setSizes({ratio, 1000 - ratio});
         }
         auto archive = view["archive"].toBool(), draft = view["draft"].toBool();
-        save->setEnabled(archive || draft);
+        lock->setEnabled(archive && !draft && !view["fixedLock"].toBool());
+        lock->setChecked(archive && !draft && !view["locked"].toBool(true));
+        save->setEnabled(draft || lock->isChecked());
         add->setEnabled(draft || (archive && !view["locked"].toBool(true)));
         extract->setEnabled(archive && !draft);
         test->setEnabled(archive && !draft);
         compress->setEnabled((view["localFolder"].toBool() && view["selected"].toInt() > 0) ||
                              (dual && (panes["PeerView"].toObject()["selected"].toInt() > 0 ||
                                        panes["PeerView"].toObject()["Selected"].toInt() > 0)));
-        QString text = view["previewTitle"].toString() + "\n" + view["previewInfo"].toString() + "\n\n" +
-                       view["text"].toString();
-        preview->setPlainText(text.trimmed());
+        auto titleText = view["previewTitle"].toString();
+        auto info = view["previewInfo"].toString();
+        auto selected = mainList->selectedItems();
+        QString kind = view["archive"].toBool() ? "zip" : view["locationGrid"].toBool() ? "system" : "folder";
+        if (selected.size() == 1) {
+            auto row = mainList->row(selected.first());
+            kind = row["icon"].toString();
+            if (titleText.isEmpty())
+                titleText = Listing::name(row);
+            if (info.isEmpty())
+                info = row["type"].toString() + "   ·   " + row["size"].toString();
+        }
+        if (titleText.isEmpty())
+            titleText = view["title"].toString();
+        detailsTitle->setText(detailsTitle->fontMetrics().elidedText(titleText, Qt::ElideMiddle,
+                                                                     qMax(140, inspector->width() - 32)));
+        detailsTitle->setToolTip(titleText);
+        detailsMeta->setText(info.isEmpty() ? view["summary"].toString() : info);
+        art->setPixmap(glyph(fileGlyph(kind), "secondary", 78).pixmap(78, 78));
+        preview->setPlainText(view["text"].toString().trimmed());
         auto bytes = QByteArray::fromBase64(view["image"].toString().toLatin1());
         if (!bytes.isEmpty()) {
             QImage img = QImage::fromData(bytes);
@@ -995,7 +1189,12 @@ class Desktop final : public QMainWindow {
         };
         if (!toggle() || files.first()->checkState(0) != Qt::Checked)
             return 5;
-        if (!grab().save("desktop.png"))
+        auto snapshot = [this](const QString &name) {
+            QCoreApplication::processEvents();
+            return grab().save(name + ".png");
+        };
+        applyTheme(false);
+        if (!snapshot("desktop"))
             return 6;
         auto menuCheck = [this](bool single) {
             QMenu menu;
@@ -1014,6 +1213,23 @@ class Desktop final : public QMainWindow {
             }
             return menu.grab().save(single ? "menu.png" : "multi-menu.png");
         };
+        auto checkLayout = [this] {
+            const auto origin = tabs->mapTo(this, QPoint());
+            const auto control = caption->widgetForAction(theme)->geometry();
+            auto *entry = mainList->topLevelItem(0);
+            return origin.y() >= 0 && origin.y() + tabs->height() <= caption->height() &&
+                   control.size() == QSize(46, 36) && caption->rect().contains(control) &&
+                   commands->widgetForAction(compress)->size() == QSize(104, 34) && entry &&
+                   !entry->text(1).isEmpty() && !entry->icon(0).isNull();
+        };
+        if (!checkLayout() || files.first()->text(1) != "TXT" || files.first()->text(3).isEmpty())
+            return 29;
+        const auto toolbarSize = commands->size();
+        const auto primarySize = commands->widgetForAction(compress)->size();
+        applyTheme(true);
+        if (!snapshot("dark") || !checkLayout() || toolbarSize != commands->size() ||
+            commands->widgetForAction(compress)->size() != primarySize)
+            return 26;
         if (!menuCheck(true))
             return 7;
         if (!toggle() || files.first()->checkState(0) != Qt::Unchecked)
@@ -1055,19 +1271,62 @@ class Desktop final : public QMainWindow {
         send("test");
         if (!settled())
             return 19;
+        if (!lock->isEnabled())
+            return 20;
+        if (!lock->isChecked())
+            lock->trigger();
+        if (!settled() || !add->isEnabled() || !save->isEnabled())
+            return 21;
+        QFile extra("additional.txt");
+        if (!extra.open(QIODevice::WriteOnly) || extra.write("extra") != 5)
+            return 22;
+        extra.close();
+        sendPaths("add", {QFileInfo(extra).absoluteFilePath()});
+        if (!settled() || mainList->findItems("additional.txt", Qt::MatchExactly).isEmpty())
+            return 23;
+        saveTo(QDir::current().absoluteFilePath("edited.zip"), "fast", {});
+        if (!settled() || !QFile::exists("edited.zip") || !outputs->isVisible())
+            return 24;
+        send("test");
+        if (!settled())
+            return 25;
+        send("home");
+        if (!settled() || !snapshot("home-dark"))
+            return 27;
+        applyTheme(false);
+        if (!snapshot("home"))
+            return 28;
         return 0;
     }
 #endif
     Desktop() {
         setAcceptDrops(true);
-        commands->setStyleSheet("QToolButton { padding: 7px 9px; }");
-        navigation->setStyleSheet(
-            "QLineEdit { min-height: 30px; padding: 0 6px; } QToolButton { padding: 5px; }");
-        tabs->setStyleSheet("QTabBar::tab { min-height: 29px; padding: 2px 10px; }");
-        commands->setMovable(false);
-        navigation->setMovable(false);
+        caption->setObjectName("caption");
+        navigation->setObjectName("navigation");
+        outputs->setObjectName("results");
+        for (auto *bar : {caption, commands, navigation}) {
+            bar->setMovable(false);
+            bar->setFloatable(false);
+            bar->setFixedHeight(bar == caption ? 36 : 43);
+            bar->setIconSize(bar == commands ? QSize(18, 18) : QSize(16, 16));
+            bar->layout()->setContentsMargins(0, 0, 0, 0);
+        }
+        insertToolBarBreak(commands);
         insertToolBarBreak(navigation);
+        statusBar()->setFixedHeight(28);
+        statusBar()->setSizeGripEnabled(false);
+        setMinimumSize(880, 560);
+        auto inset = [](QToolBar *bar, int width, int height) {
+            auto *spacer = new QWidget;
+            spacer->setFixedSize(width, height);
+            bar->addWidget(spacer);
+        };
+        inset(caption, 8, 36);
+        inset(commands, 8, 43);
+        inset(navigation, 8, 43);
         createActions();
+        inset(commands, 8, 43);
+        inset(navigation, 8, 43);
         divide->setCheckable(true);
         createPanels();
         for (auto *panel : {folders, inspector}) {
@@ -1080,29 +1339,65 @@ class Desktop final : public QMainWindow {
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
         setCentralWidget(body);
-        layout->addWidget(tabs);
         layout->addWidget(pages);
         auto *home = new QWidget;
+        home->setObjectName("home");
         auto *grid = new QGridLayout(home);
-        grid->setContentsMargins(36, 36, 36, 36);
-        grid->setSpacing(16);
-        auto card = [this, grid](QString text, QStyle::StandardPixmap icon, int row, int column, int span,
-                                 auto fn) {
-            auto *button = new QPushButton(style()->standardIcon(icon), text);
-            button->setIconSize(QSize(36, 36));
-            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        grid->setContentsMargins(31, 12, 31, 24);
+        grid->setSpacing(17);
+        grid->setRowStretch(0, 3);
+        grid->setRowStretch(1, 2);
+        grid->setColumnStretch(0, 1);
+        grid->setColumnStretch(1, 1);
+        using Card = foldarc::HomeCard;
+        auto card = [this, grid](Card::Kind kind, int row, int column, int span, auto fn) {
+            auto *button = new Card(kind);
             grid->addWidget(button, row, column, 1, span);
-            connect(button, &QPushButton::clicked, this, fn);
+            connect(button, &Card::clicked, this, fn);
         };
-        card("打开文件或拖放到这里", QStyle::SP_DialogOpenButton, 0, 0, 2, [this] { open(); });
-        card("新建压缩包", QStyle::SP_FileDialogNewFolder, 1, 0, 1, [this] { send("new"); });
-        card("文件管理器", QStyle::SP_ComputerIcon, 1, 1, 1, [this] { send("manager"); });
+        card(Card::Open, 0, 0, 2, [this] { open(); });
+        card(Card::New, 1, 0, 1, [this] { send("new"); });
+        card(Card::Manager, 1, 1, 1, [this] { send("manager"); });
         pages->addWidget(home);
         pages->addWidget(split);
         split->addWidget(mainList);
         split->addWidget(peer);
         split->setChildrenCollapsible(false);
-        inspector->setWidget(preview);
+        auto *box = new QFrame;
+        box->setObjectName("details");
+        auto *meta = new QVBoxLayout(box);
+        meta->setContentsMargins(0, 0, 0, 0);
+        meta->setSpacing(0);
+        art->setObjectName("previewArt");
+        art->setAlignment(Qt::AlignCenter);
+        art->setFixedHeight(124);
+        meta->addWidget(art);
+        detailsTitle->setObjectName("previewTitle");
+        detailsMeta->setObjectName("previewMeta");
+        for (auto *label : {detailsTitle, detailsMeta}) {
+            label->setTextFormat(Qt::PlainText);
+            label->setIndent(15);
+            label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            meta->addWidget(label);
+        }
+        meta->insertSpacing(1, 10);
+        meta->addSpacing(5);
+        meta->addWidget(preview, 1);
+        inspector->setMinimumWidth(195);
+        inspector->setWidget(box);
+        for (auto *dock : {folders, inspector}) {
+            auto *head = new QWidget;
+            head->setObjectName("panelHeader");
+            head->setFixedHeight(38);
+            auto *h = new QHBoxLayout(head);
+            h->setContentsMargins(12, 0, 6, 0);
+            h->addWidget(new QLabel(dock->windowTitle()), 1);
+            auto *a = new QAction("收起" + dock->windowTitle(), head);
+            bindIcon(a, "close");
+            connect(a, &QAction::triggered, dock->toggleViewAction(), &QAction::trigger);
+            h->addWidget(foldarc::tool(head, a, 28, 28));
+            dock->setTitleBarWidget(head);
+        }
         inspector->setFeatures(QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::RightDockWidgetArea, inspector);
         progress->setRange(0, 0);
@@ -1148,7 +1443,10 @@ class Desktop final : public QMainWindow {
         connect(mainList->header(), &QHeaderView::sectionClicked, this,
                 [this](int i) { send("sort", 0, QStringList{"name", "type", "size", "modified"}.at(i)); });
         connect(&input, &QSocketNotifier::activated, this, [this] { receive(); });
-        resize(1160, 720);
+        resize(1180, 726);
+        resizeDocks({folders, inspector}, {218, 300}, Qt::Horizontal);
+        applyTheme(foldarc::night);
+        mainList->setFocus();
         send("state");
     }
 };
@@ -1156,6 +1454,13 @@ class Desktop final : public QMainWindow {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("FoldArc");
+    app.setStyle(new foldarc::DesktopStyle);
+    app.setWindowIcon(QIcon(":/foldarc/mark.png"));
+    const auto systemDark = app.palette().color(QPalette::Window).lightness() < 128;
+    auto font = app.font();
+    font.setPixelSize(13);
+    app.setFont(font);
+    foldarc::setTheme(QSettings("FoldArc", "Desktop").value("dark", systemDark).toBool());
     Desktop window;
     window.show();
 #ifdef FOLDARC_UI_TEST

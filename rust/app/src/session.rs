@@ -806,9 +806,15 @@ impl Session {
                 if !parent.is_dir() {
                     return Err("所在目录已移动或不可用".into());
                 }
-                self.open(parent, "", cancel)?;
                 if cmd.paths.iter().any(|p| p.parent() != Some(parent)) {
                     return Err("请选择同一目录中的项目".into());
+                }
+                // Navigation refreshes a different location. A reveal in the current
+                // folder can precede its filesystem notification (e.g. after saving).
+                let previous = self.place.clone();
+                self.open(parent, "", cancel)?;
+                if self.place == previous {
+                    self.book()?.reload(cancel)?;
                 }
                 self.book()?
                     .focus_children(cmd.paths.iter().map(PathBuf::as_path))?;

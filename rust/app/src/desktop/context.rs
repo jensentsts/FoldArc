@@ -199,7 +199,7 @@ impl Window {
             return Ok(());
         };
         let drive = target.path.is_absolute() && target.path.parent().is_none();
-        self.ui.set(c"ctx",&json!({"paired":paired,"dock":dock,"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        self.ui.set(c"ctx",&json!({"canPaste":fileops::can_paste_files(),"paired":paired,"dock":dock,"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
         self.context_target = Some(target);
         let key = CString::new(format!("ctx_{kind}"))?;
         unsafe {

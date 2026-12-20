@@ -506,6 +506,10 @@ pub fn copy(owner: usize, paths: &[PathBuf], cut: bool) -> Result<()> {
     clipboard.put(15, &bytes)?;
     clipboard.put(effect(), &(if cut { 2u32 } else { 1u32 }).to_le_bytes())
 }
+pub(super) fn can_paste_files() -> bool {
+    unsafe { IsClipboardFormatAvailable(15) != 0 }
+}
+
 pub fn paste(owner: usize) -> Result<(Vec<PathBuf>, bool)> {
     let clipboard = Clipboard::open(owner)?;
     let cut = clipboard

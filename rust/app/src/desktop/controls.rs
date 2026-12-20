@@ -783,7 +783,8 @@ impl Window {
                             .join("\r\n"),
                     )?,
                 }
-                self.ui.set(c"notice", &"已复制")?;
+                self.view["status"] = "已复制".into();
+                self.ui.set(c"v", &self.view)?;
                 return Ok(());
             }
             "copySelectedPaths" => {

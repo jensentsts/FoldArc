@@ -59,3 +59,33 @@ pub fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Result<Vec
     }
     Err("没有可用的输出文件名".into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{Command, Session};
+    #[test]
+    fn quick_pack_reveals_new_outputs_without_waiting_for_watcher() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("example.txt");
+        std::fs::write(&file, b"ok")?;
+        let mut session = Session::default();
+        let cancel = Cancel::default();
+        session.apply(
+            Command {
+                paths: vec![file.clone()],
+                ..Command::new("locateResult")
+            },
+            &cancel,
+        )?;
+        session.apply(Command::new("packNow"), &cancel)?;
+        let zip = file.with_extension("zip");
+        assert!(zip.is_file());
+        assert_eq!(session.selected_paths()?, vec![zip.clone()]);
+        assert_eq!(
+            session.frame(&[]).view["packedFiles"],
+            serde_json::json!([zip])
+        );
+        Ok(())
+    }
+}

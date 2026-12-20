@@ -260,6 +260,15 @@ fn dispatch(
     c.id = body["id"].as_u64().unwrap_or_default() as usize;
     c.value = body["value"].as_str().unwrap_or_default().to_owned();
     c.password = body["password"].as_str().unwrap_or_default().to_owned();
+    if op == "save" {
+        use foldarc_core::pack::Level;
+        c.level = match body["level"].as_str() {
+            Some("fast") => Level::Fast,
+            Some("store") => Level::Store,
+            Some("max") => Level::Max,
+            _ => Level::Normal,
+        };
+    }
     c.multi = body["multi"] == true;
     c.range = body["range"] == true;
     let cancel = Cancel::default();
@@ -278,6 +287,13 @@ fn dispatch(
         match op {
             "state" | "quit" | "revealPacked" | "revealItems" | "openDefault" => {}
             "select" | "all" | "none" | "invert" if s.system_location().is_some() => {}
+            "archiveRemove" => {
+                let view = s.frame(roots).view;
+                if view["archive"] != true || view["locked"] != false {
+                    return Err("请先解锁压缩包".into());
+                }
+                s.apply(Command::new("remove"), &cancel)?;
+            }
             "archiveSmart" | "archiveTest" | "archiveExtract" => {
                 let paths = s.selected_paths()?;
                 if paths.len() != 1 {
@@ -383,7 +399,8 @@ fn dispatch(
             {
                 let file = dir.join(name);
                 row["archive"] = json!(
-                    foldarc_core::formats::output(&file).is_some()
+                    row["iconName"] == "archive"
+                        || foldarc_core::formats::output(&file).is_some()
                         || file
                             .extension()
                             .is_some_and(|ext| ext.eq_ignore_ascii_case("rar"))
