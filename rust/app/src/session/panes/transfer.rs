@@ -54,7 +54,9 @@ fn directory(path: &str) -> bool {
     }
     p.is_absolute()
         && !path.contains(['\0', '\r', '\n'])
-        && !path.split(['/', '\\']).any(|s| matches!(s, "." | ".."))
+        && !path
+            .split(|c| c == '/' || cfg!(windows) && c == '\\')
+            .any(|s| matches!(s, "." | ".."))
 }
 
 impl Entry {
@@ -63,7 +65,10 @@ impl Entry {
         let safe = |name: &str| {
             !name.is_empty()
                 && !name.contains(['\0', '\r', '\n'])
-                && (!folder || (!name.contains(['/', '\\', ':']) && !matches!(name, "." | "..")))
+                && (!folder
+                    || (!name.contains('/')
+                        && (!cfg!(windows) || !name.contains(['\\', ':']))
+                        && !matches!(name, "." | "..")))
         };
         if !(folder && directory(&self.path) || self.kind == "root" && self.path.is_empty())
             || !self.selected.iter().all(|name| safe(name))

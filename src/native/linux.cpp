@@ -63,3 +63,14 @@ bool platform::clipboardCut() {
     return m && (m->data("application/x-kde-cutselection") == "1" ||
                  m->data("x-special/gnome-copied-files").startsWith("cut\n"));
 }
+
+#ifdef FOLDARC_UI_TEST
+bool platform::verifyDecoration(QWidget &widget) {
+    auto frame = widget.frameGeometry();
+    if (frame.height() <= widget.height() || !widget.isVisible())
+        return false;
+    return widget.screen()
+        ->grabWindow(0, frame.x(), frame.y(), frame.width(), frame.height())
+        .save("window-frame.png");
+}
+#endif

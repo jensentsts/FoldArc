@@ -78,6 +78,24 @@ pub fn run() -> Result<()> {
         let mut body: Value = serde_json::from_str(&line?)?;
         let op = body["op"].as_str().unwrap_or("").to_owned();
         let mut error = std::mem::take(&mut initial);
+        if op == "tabWindow" {
+            if let Some(ticket) = body["value"].as_str().filter(|s| s.len() < 128) {
+                match Process::new(&exe)
+                    .env("FOLDARC_TAB_JOIN", ticket)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .spawn()
+                {
+                    Ok(mut child) => {
+                        std::thread::spawn(move || {
+                            let _ = child.wait();
+                        });
+                    }
+                    Err(e) => error = e.to_string(),
+                }
+            }
+            body = json!({"op":"state"});
+        }
         if op == "window" {
             if let Some(path) = body["value"]
                 .as_str()
@@ -256,7 +274,7 @@ fn dispatch(
     picks: &mut PanePicks,
 ) -> Result<Value> {
     let op = body["op"].as_str().ok_or("op")?;
-    let mut c = Command::new(op);
+    let mut c = Command::new(if op == "tabImport" { "paneImport" } else { op });
     c.id = body["id"].as_u64().unwrap_or_default() as usize;
     c.value = body["value"].as_str().unwrap_or_default().to_owned();
     c.password = body["password"].as_str().unwrap_or_default().to_owned();
@@ -285,7 +303,7 @@ fn dispatch(
     }
     if error.is_empty() {
         match op {
-            "state" | "quit" | "revealPacked" | "revealItems" | "openDefault" => {}
+            "tabExport" | "state" | "quit" | "revealPacked" | "revealItems" | "openDefault" => {}
             "select" | "all" | "none" | "invert" if s.system_location().is_some() => {}
             "archiveRemove" => {
                 let view = s.frame(roots).view;
@@ -313,7 +331,7 @@ fn dispatch(
             | "switch" | "close" | "refresh" | "search" | "sort" | "select" | "enter" | "all"
             | "none" | "invert" | "page" | "test" | "extract" | "smart" | "compress" | "save"
             | "lock" | "add" | "manager" | "paneNew" | "paneClose" | "paneKeep" | "paneDetach"
-            | "paneSelect" | "paneSplit" | "paneResize" | "paneMove" | "paneDock"
+            | "tabImport" | "paneSelect" | "paneSplit" | "paneResize" | "paneMove" | "paneDock"
             | "paneActivate" | "paneUp" | "panePick" | "paneOpen" | "panePrev" | "paneNext" => {
                 if matches!(op, "paneOpen" | "panePick") {
                     // Resolve the visible entry on the server, including Unix mount roots.
@@ -350,6 +368,14 @@ fn dispatch(
     }
     let frame = s.frame(roots);
     let mut view = frame.view;
+    if op == "tabExport" {
+        let hint = foldarc::session::TabView {
+            scroll: body["scroll"].as_f64().unwrap_or_default() as f32,
+            ..Default::default()
+        };
+        view["wire"] =
+            json!(s.export_tab(body["id"].as_u64().unwrap_or_default() as usize, &hint)?);
+    }
     view["panes"] = s.pane_model(roots);
     let active = view["panes"]["Active"].as_u64().unwrap_or_default();
     // Keep a separate set for each live tab. Refreshes may reorder mount points.

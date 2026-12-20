@@ -50,3 +50,29 @@ bool platform::clipboardCut() {
     return (data && data->data("application/x-foldarc-cut") == "1") ||
            QApplication::keyboardModifiers().testFlag(Qt::AltModifier);
 }
+
+#ifdef FOLDARC_UI_TEST
+bool platform::verifyDecoration(QWidget &widget) {
+    NSView *content = (__bridge NSView *)(void *)widget.winId();
+    NSWindow *window = content.window;
+    if (!window || !window.isVisible)
+        return false;
+    CGFloat previous = -1;
+    for (auto type : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
+        NSButton *button = [window standardWindowButton:type];
+        if (!button || button.isHiddenOrHasHiddenAncestor || !button.enabled)
+            return false;
+        NSRect frame = [button convertRect:button.bounds toView:nil];
+        NSLog(@"FoldArc standard button %ld %@", (long)type, NSStringFromRect(frame));
+        if (NSMinX(frame) <= previous || NSMaxX(frame) > NSWidth(window.frame) / 2 ||
+            NSMaxY(frame) < NSHeight(window.frame) - 44)
+            return false;
+        previous = NSMinX(frame);
+    }
+    NSView *frame = window.contentView.superview;
+    NSBitmapImageRep *image = [frame bitmapImageRepForCachingDisplayInRect:frame.bounds];
+    [frame cacheDisplayInRect:frame.bounds toBitmapImageRep:image];
+    return [[image representationUsingType:NSBitmapImageFileTypePNG
+                                properties:@{}] writeToFile:@"window-frame.png" atomically:YES];
+}
+#endif
