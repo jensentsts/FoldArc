@@ -37,7 +37,7 @@ with zipfile.ZipFile("edited.zip") as z:
     assert z.read("example.txt") == Path("sample/example.txt").read_bytes()
 PY
 
-# Window-manager controls are outside QWidget::grab(). Exercise real decorations separately.
+# Confirm that the window controls and tabs share one row in a real desktop session.
 if [[ "$(uname)" == Darwin ]]; then
   QT_QPA_PLATFORM=cocoa FOLDARC_VERIFY_FRAME=1 ./foldarc "$PWD/sample"
 elif command -v openbox >/dev/null && command -v xvfb-run >/dev/null; then
@@ -45,8 +45,8 @@ elif command -v openbox >/dev/null && command -v xvfb-run >/dev/null; then
     openbox --sm-disable >/dev/null 2>&1 &
     wm=$!
     sleep 1
-    ./foldarc "$PWD/sample"
-    kill "$wm" || true'
+    trap "kill $wm 2>/dev/null || true" EXIT
+    ./foldarc "$PWD/sample"'
 elif [[ -n "${CI:-}" ]]; then
   echo 'Missing window manager for decoration test' >&2
   exit 1

@@ -1,9 +1,140 @@
 #include "platform.h"
+#include "appearance.h"
 #include <QtDBus>
 #include <fcntl.h>
 #include <unistd.h>
 
 namespace {
+namespace metrics = foldarc::layout;
+
+// Client-side decorations only provide hit targets. The compositor owns
+// the interactive operation, including snapping and pointer capture.
+class ResizeHandle final : public QWidget {
+    Qt::Edges edges;
+
+    bool eventFilter(QObject *owner, QEvent *event) override {
+        if (event->type() == QEvent::Resize || event->type() == QEvent::WindowStateChange ||
+            event->type() == QEvent::Show) {
+            auto *frame = parentWidget();
+            const bool enabled = !frame->isMaximized() && !frame->isFullScreen();
+            setVisible(enabled);
+            if (enabled) {
+                const int border = qMax(3, metrics::gutter / 2);
+                int w = frame->width(), h = frame->height();
+                int x = edges & Qt::RightEdge ? w - border : (edges & Qt::LeftEdge ? 0 : border);
+                int y = edges & Qt::BottomEdge ? h - border : (edges & Qt::TopEdge ? 0 : border);
+                setGeometry(x, y, edges & (Qt::LeftEdge | Qt::RightEdge) ? border : w - border * 2,
+                            edges & (Qt::TopEdge | Qt::BottomEdge) ? border : h - border * 2);
+                raise();
+            }
+        }
+        return QWidget::eventFilter(owner, event);
+    }
+    void mousePressEvent(QMouseEvent *e) override {
+        if (e->button() == Qt::LeftButton && window()->windowHandle()->startSystemResize(edges))
+            return e->accept();
+        QWidget::mousePressEvent(e);
+    }
+
+  public:
+    ResizeHandle(QWidget &frame, Qt::Edges sides) : QWidget(&frame), edges(sides) {
+        setAttribute(Qt::WA_NoSystemBackground);
+        bool x = edges & (Qt::LeftEdge | Qt::RightEdge), y = edges & (Qt::TopEdge | Qt::BottomEdge);
+        if (x && y)
+            setCursor(edges.testFlag(Qt::LeftEdge) == edges.testFlag(Qt::TopEdge)
+                          ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+        else
+            setCursor(x ? Qt::SizeHorCursor : Qt::SizeVerCursor);
+        frame.installEventFilter(this);
+    }
+};
+
+class WindowButton final : public QToolButton {
+    const QString role;
+
+    void refresh() {
+        const bool restore = window()->isMaximized() || window()->isFullScreen();
+        QString title, icon;
+        if (role == "close") {
+            title = "关闭";
+            icon = "close";
+        } else if (role == "minimize") {
+            title = "最小化";
+            icon = "windowMin";
+        } else {
+            title = restore ? "还原" : "最大化";
+            icon = restore ? "windowRestore" : "windowMax";
+        }
+        setToolTip(title);
+        setAccessibleName(title);
+        setIcon(foldarc::glyph(icon, role == "close" && underMouse() ? "white" : "ink"));
+    }
+    bool eventFilter(QObject *owner, QEvent *event) override {
+        if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::PaletteChange)
+            refresh();
+        return QToolButton::eventFilter(owner, event);
+    }
+    void enterEvent(QEnterEvent *e) override {
+        QToolButton::enterEvent(e);
+        refresh();
+    }
+    void leaveEvent(QEvent *e) override {
+        QToolButton::leaveEvent(e);
+        refresh();
+    }
+
+  public:
+    WindowButton(QToolBar &bar, const QString &key) : QToolButton(&bar), role(key) {
+        setObjectName(key == "close" ? "windowClose" : key);
+        setProperty("windowControl", true);
+        setFocusPolicy(Qt::NoFocus);
+        setFixedSize(metrics::systemButton, metrics::caption);
+        setIconSize({metrics::icon, metrics::icon});
+        connect(this, &QToolButton::clicked, this, [this] {
+            if (role == "close")
+                window()->close();
+            else if (role == "minimize")
+                window()->showMinimized();
+            else
+                platform::doubleClickCaption(*window());
+        });
+        window()->installEventFilter(this);
+        refresh();
+    }
+};
+
+// Preserve the desktop's configured side and order, retaining the three
+// operations even on desktops which suppress a button by default.
+QString decorationLayout() {
+    const auto config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    if (qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("KDE", Qt::CaseInsensitive)) {
+        QSettings kde(config + "/kwinrc", QSettings::IniFormat);
+        auto decode = [](QString buttons) {
+            QStringList names;
+            for (auto ch : buttons) {
+                if (ch == 'I')
+                    names << "minimize";
+                else if (ch == 'A')
+                    names << "maximize";
+                else if (ch == 'X')
+                    names << "close";
+            }
+            return names.join(',');
+        };
+        const QString group = "org.kde.kdecoration2/";
+        if (kde.contains(group + "ButtonsOnLeft") || kde.contains(group + "ButtonsOnRight"))
+            return decode(kde.value(group + "ButtonsOnLeft").toString()) + ":" +
+                   decode(kde.value(group + "ButtonsOnRight", "IAX").toString());
+    }
+    for (auto path : {"/gtk-4.0/settings.ini", "/gtk-3.0/settings.ini"}) {
+        QSettings gtk(config + path, QSettings::IniFormat);
+        const auto layout = gtk.value("Settings/gtk-decoration-layout").toStringList().join(',');
+        if (layout.contains(':'))
+            return layout;
+    }
+    return ":minimize,maximize,close";
+}
+
 void openChooser(QWidget *owner, const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -23,6 +154,38 @@ void openChooser(QWidget *owner, const QString &path) {
     });
 }
 } // namespace
+
+void platform::doubleClickCaption(QWidget &window) {
+    if (window.isMaximized() || window.isFullScreen())
+        window.showNormal();
+    else
+        window.showMaximized();
+}
+
+void platform::installWindowControls(QWidget &window, QToolBar &caption) {
+    window.setWindowFlag(Qt::FramelessWindowHint);
+    const auto layout = decorationLayout();
+    const QStringList names{"minimize", "maximize", "close"};
+    auto *start = caption.actions().first();
+    QSet<QString> placed;
+    auto add = [&](const QString &name, QAction *before) {
+        if (names.contains(name) && !placed.contains(name)) {
+            caption.insertWidget(before, new WindowButton(caption, name));
+            placed.insert(name);
+        }
+    };
+    for (const auto &key : layout.section(':', 0, 0).split(','))
+        add(key.trimmed(), start);
+    for (const auto &key : layout.section(':', 1).split(','))
+        add(key.trimmed(), nullptr);
+    for (const auto &key : names)
+        add(key, nullptr);
+    for (auto side : {Qt::TopEdge, Qt::BottomEdge, Qt::LeftEdge, Qt::RightEdge})
+        new ResizeHandle(window, side);
+    for (auto x : {Qt::LeftEdge, Qt::RightEdge})
+        for (auto y : {Qt::TopEdge, Qt::BottomEdge})
+            new ResizeHandle(window, x | y);
+}
 
 void platform::addFileActions(QMenu &menu, const QStringList &files, QWidget *window) {
     if (files.size() == 1 && QFileInfo(files.first()).isFile())
@@ -66,11 +229,59 @@ bool platform::clipboardCut() {
 
 #ifdef FOLDARC_UI_TEST
 bool platform::verifyDecoration(QWidget &widget) {
-    auto frame = widget.frameGeometry();
-    if (frame.height() <= widget.height() || !widget.isVisible())
+    auto *bar = widget.findChild<QToolBar *>("caption");
+    auto *tab = widget.findChild<QTabBar *>();
+    auto *minimize = widget.findChild<QToolButton *>("minimize");
+    auto *maximize = widget.findChild<QToolButton *>("maximize");
+    auto *close = widget.findChild<QToolButton *>("windowClose");
+    if (!bar || !tab || !tab->isVisible() || !widget.isVisible() || !widget.isWindow() ||
+        !widget.windowFlags().testFlag(Qt::FramelessWindowHint))
         return false;
-    return widget.screen()
-        ->grabWindow(0, frame.x(), frame.y(), frame.width(), frame.height())
-        .save("window-frame.png");
+    auto aligned = [&] {
+        if (widget.frameGeometry().size() != widget.size() || bar->y() || tab->mapTo(&widget, QPoint()).y())
+            return false;
+        for (auto *button : {minimize, maximize, close}) {
+            if (!button || !button->isVisible() || !button->isEnabled() ||
+                button->size() != QSize(metrics::systemButton, metrics::caption) ||
+                button->mapTo(&widget, QPoint()).y() ||
+                widget.childAt(button->mapTo(&widget, button->rect().center())) != button)
+                return false;
+        }
+        return true;
+    };
+    if (!aligned())
+        return false;
+    if (QGuiApplication::platformName() == "offscreen")
+        return widget.grab().save("window-frame.png");
+    const auto frame = widget.frameGeometry();
+    if (!widget.screen()->grabWindow(0, frame.x(), frame.y(), frame.width(), frame.height())
+             .save("window-frame.png"))
+        return false;
+    auto settle = [] {
+        QEventLoop loop;
+        QTimer::singleShot(240, &loop, &QEventLoop::quit);
+        loop.exec();
+    };
+    maximize->click();
+    settle();
+    if (!widget.isMaximized() || !aligned() || widget.width() <= frame.width())
+        return false;
+    auto *mark = bar->findChild<QLabel *>("appMark");
+    if (!mark)
+        return false;
+    QMouseEvent doubleClick(QEvent::MouseButtonDblClick, mark->rect().center(),
+                            mark->mapToGlobal(mark->rect().center()), Qt::LeftButton,
+                            Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(mark, &doubleClick);
+    settle();
+    if (widget.isMaximized() || !aligned())
+        return false;
+    minimize->click();
+    settle();
+    if (!widget.isMinimized())
+        return false;
+    widget.showNormal();
+    settle();
+    return !widget.isMinimized() && aligned();
 }
 #endif
