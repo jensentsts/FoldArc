@@ -318,7 +318,7 @@ impl Window {
         self.dialog.is_some() || self.challenge.is_some() || self.editing
     }
     pub(super) fn locale(&self) -> usize {
-        self.cfg["Language"].as_u64().unwrap_or_default().min(2) as usize
+        foldarc::preferences::language_index(&self.cfg)
     }
     pub(super) fn tr<'a>(&self, text: &'a str) -> &'a str {
         let locale = self.locale();

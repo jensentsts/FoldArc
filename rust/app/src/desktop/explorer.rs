@@ -269,7 +269,7 @@ impl Window {
         self.ui
             .set(c"modernAvailable", &(modern != "此选项需要 Windows 11"))?;
         self.ui.set(c"removeModern", &ours(modern))?;
-        self.ui.set(c"zipStable", &(zip == "正式版已启用"))?;
+        self.ui.set(c"zipLegacy", &(zip == "Go 旧版已启用"))?;
         self.ui.set(c"zipStatus", &self.tr(zip))?;
         self.ui.set(c"removeZip", &ours(zip))
     }
@@ -298,10 +298,10 @@ impl Window {
             "menuOff" => ("updateMenu", false),
             "modernOn" => ("updateModern", true),
             "modernOff" => ("updateModern", false),
-            "zipOn" if preview::stable_active() => {
+            "zipOn" if preview::legacy_active() => {
                 return self.ask(
                     "switchPreview",
-                    ["改用 Rust 版预览 ZIP？", "", "移除后将恢复正式版预览。"],
+                    ["改用 Rust 版预览 ZIP？", "", "移除后将恢复 Go 旧版预览。"],
                     ["切换", "", "", ""],
                     |w, choice| {
                         if choice == 1 {

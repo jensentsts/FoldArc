@@ -1,4 +1,4 @@
-//! Store preferences separately from stable releases. Never persist secrets,
+//! Keep preferences separate from the legacy Go application. Never persist secrets,
 //! file names, application bindings, or paths from the active window.
 use foldarc_core::catalog::Result;
 use serde_json::{Value, json};
@@ -20,6 +20,10 @@ pub fn profile() -> Result<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")));
     Ok(dir.ok_or("无法定位配置目录")?.join("FoldArc-Rust"))
 }
+pub fn language_index(cfg: &Value) -> usize {
+    cfg["Language"].as_u64().unwrap_or_default().min(2) as usize
+}
+
 pub fn defaults() -> Value {
     let mut cfg = json!({"Theme":0,"Language":0,"Compact":false,"NewTabSystem":true,"HidePacked":false,"Level":0,"Format":0,
         "DeleteMode":0,"DisableDeleteKeys":false,"QuickDelete":false,"TiledTight":false,"Reveal":false,

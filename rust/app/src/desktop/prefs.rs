@@ -15,7 +15,7 @@ impl Window {
     pub(super) fn apply_preferences(&self) -> Result<()> {
         preferences::cache::configure(&self.cfg);
         let ui = &self.ui;
-        let index = self.cfg["Language"].as_u64().unwrap_or_default().min(2) as usize;
+        let index = foldarc::preferences::language_index(&self.cfg);
         let name = [c"zh-CN", c"en", c"ja"][index];
         let data = CString::new(
             [

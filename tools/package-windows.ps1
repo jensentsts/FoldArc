@@ -20,6 +20,17 @@ if (!$compiler) { throw 'Missing Inno Setup' }
 
 ./build.ps1 -CoreUiSource deps/core-ui -QuickJsSource deps/quickjs
 $payload = (Resolve-Path -LiteralPath dist/FoldArc).Path
+$historyCheck = Join-Path $env:RUNNER_TEMP 'release-history'
+$previousCheck = $env:FOLDARC_SMOKE_HISTORY_ONLY
+try {
+    $env:FOLDARC_SMOKE_HISTORY_ONLY = '1'
+    $proc = Start-Process -FilePath "$payload\FoldArc.exe" -ArgumentList "--check-ui ""$historyCheck""" -WindowStyle Hidden -Wait -PassThru
+    if ($proc.ExitCode -or (Get-Content -LiteralPath "$historyCheck\result.txt" -Raw) -ne 'ok') {
+        throw 'Could not open the embedded release history.'
+    }
+} finally {
+    $env:FOLDARC_SMOKE_HISTORY_ONLY = $previousCheck
+}
 ./tools/setup.ps1 -Compiler $compiler.FullName -Payload $payload
 $version = (Get-Item -LiteralPath "$payload\FoldArc.exe").VersionInfo.ProductVersion
 $prefix = "$env:GITHUB_WORKSPACE\dist\FoldArc-Rust-$version-windows-x64"

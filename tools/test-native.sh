@@ -16,7 +16,7 @@ import zipfile
 Path('documents').mkdir(exist_ok=True)
 with zipfile.ZipFile('documents/report.docx','w') as z:
     z.writestr("word/document.xml",'''<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
-    <w:p><w:r><w:t>FoldArc 1.7.1</w:t></w:r></w:p>
+    <w:p><w:r><w:t>FoldArc</w:t></w:r></w:p>
     <w:p><w:r><w:t>文档预览与表格</w:t></w:r></w:p>
     <w:tbl><w:tr><w:tc><w:p><w:r><w:t>名称</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>数量</w:t></w:r></w:p></w:tc></w:tr>
     <w:tr><w:tc><w:p><w:r><w:t>Sample</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
@@ -26,7 +26,7 @@ python3 "$src/tools/native_metrics.py"
 python3 - <<'PY'
 from pathlib import Path
 import zipfile
-for image in ["desktop", "volume", "quick-look", "keyboard", "commands", "caption-compact", "document", "document-page", "plugins", "transferred", "menu", "multi-menu", "split", "packed", "dark", "home", "home-dark"]:
+for image in ["desktop", "volume", "quick-look", "keyboard", "commands", "caption-compact", "document", "document-page", "plugins", "release-history", "transferred", "menu", "multi-menu", "split", "packed", "dark", "home", "home-dark"]:
     assert Path(image+".png").stat().st_size > 0
 with zipfile.ZipFile("sample/example.zip") as z:
     assert z.namelist() == ["example.txt"]

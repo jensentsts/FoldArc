@@ -515,8 +515,16 @@ class Desktop final : public QMainWindow {
         buffer.append(bytes, int(n));
         if (!buffer.endsWith('\n'))
             return;
-        view = QJsonDocument::fromJson(buffer).object();
+        auto response = QJsonDocument::fromJson(buffer).object();
         buffer.clear();
+        if (response.contains("releases")) {
+            if (preferences)
+                preferences->showHistory(response["releases"].toArray());
+            awaiting = false;
+            pump();
+            return;
+        }
+        view = std::move(response);
         if (view.isEmpty()) {
             qApp->exit(1);
             return;
@@ -540,9 +548,9 @@ class Desktop final : public QMainWindow {
             send("open", 0, file);
     }
     QPointer<foldarc::Settings> preferences;
-    void pluginAction(QString id, QString operation) {
-        if (operation == "pref") {
-            send("pref", 0, id);
+    void settingsAction(QString id, QString operation) {
+        if (operation == "pref" || operation == "releaseNotes") {
+            send(operation, 0, id);
             return;
         }
         queue.enqueue(Frame{{"op", "pluginAction"}, {"value", id}, {"level", operation}});
@@ -551,7 +559,7 @@ class Desktop final : public QMainWindow {
     void settings() {
         foldarc::Settings panel(this, view["prefs"].toObject());
         preferences = &panel;
-        panel.command = [this](QString id, QString action) { pluginAction(id, action); };
+        panel.command = [this](QString id, QString action) { settingsAction(id, action); };
         send("plugins");
         panel.exec();
         preferences = nullptr;
@@ -2065,7 +2073,7 @@ class Desktop final : public QMainWindow {
         if (!snapshot("home"))
             return 28;
         foldarc::Settings panel(this, view["prefs"].toObject());
-        panel.command = [this](QString id, QString action) { pluginAction(id, action); };
+        panel.command = [this](QString id, QString action) { settingsAction(id, action); };
         preferences = &panel;
         panel.show();
         send("plugins");
@@ -2074,10 +2082,31 @@ class Desktop final : public QMainWindow {
         auto officeID = view["plugins"].toArray().first().toObject()["id"].toString();
         if (!panel.grab().save("plugins.png"))
             return 45;
-        pluginAction(officeID, "off");
+        QToolButton *history = nullptr;
+        for (auto *button : panel.findChildren<QToolButton *>())
+            if (button->property("accessKey").toString() == "releaseNotes")
+                history = button;
+        if (!history)
+            return 80;
+        history->click();
+        if (!settled())
+            return 81;
+        auto *versions = panel.findChild<QComboBox *>("releaseVersions");
+        auto *notes = panel.findChild<QTextBrowser *>("releaseBody");
+        if (!versions || !notes || versions->findData("1.6.2") < 0)
+            return 82;
+        versions->setCurrentIndex(versions->findData("1.6.2"));
+        if (!notes->toPlainText().contains("1.6.2-rust.15") ||
+            !notes->toPlainText().contains("1.6.2-rust.1 ·") || !panel.grab().save("release-history.png"))
+            return 83;
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(&panel, &escape);
+        if (!history->isVisible())
+            return 84;
+        settingsAction(officeID, "off");
         if (!settled() || view["plugins"].toArray().first().toObject()["enabled"].toBool())
             return 46;
-        pluginAction(officeID, "on");
+        settingsAction(officeID, "on");
         if (!settled() || !view["plugins"].toArray().first().toObject()["enabled"].toBool())
             return 47;
         panel.hide();

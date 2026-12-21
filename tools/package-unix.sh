@@ -4,7 +4,7 @@ arch=$1
 version=$2
 root=$PWD
 cd source
-test "$(awk -F '"' '/^version = /{print $2; exit}' rust/app/Cargo.toml)" = "$version"
+test "$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)" = "$version"
 git rev-parse HEAD
 case "$arch" in
     arm64) cpu=aarch64; deb=arm64; apple=arm64 ;;

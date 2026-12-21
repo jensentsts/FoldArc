@@ -2,9 +2,9 @@ name: Rust checks
 
 on:
   push:
-    branches: [rust, 'qa/desktop-*-rust']
+    branches: [main, 'qa/desktop-*-rust']
   pull_request:
-    branches: [rust]
+    branches: [main]
 
 permissions:
   contents: read

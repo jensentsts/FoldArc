@@ -7,6 +7,19 @@ class Settings final : public QDialog {
     QWidget *archive = new QWidget;
     QHash<QString, QCheckBox *> checks;
     QJsonArray current;
+    QStackedLayout *pages = new QStackedLayout;
+    QToolButton *history;
+    QComboBox *versions = nullptr;
+    void backToSettings() {
+        pages->setCurrentIndex(0);
+        history->setFocus();
+    }
+    void reject() override {
+        if (pages->currentIndex() > 0)
+            backToSettings();
+        else
+            QDialog::reject();
+    }
     void filter() {
         const auto keyword = search->text().trimmed();
         bool show = false;
@@ -41,12 +54,29 @@ class Settings final : public QDialog {
         setWindowTitle("设置");
         setMinimumSize(530, 400);
         resize(680, 580);
-        auto *v = new QVBoxLayout(this);
+        setLayout(pages);
+        auto *general = new QWidget;
+        pages->addWidget(general);
+        auto *v = new QVBoxLayout(general);
         v->setContentsMargins(20, 16, 20, 16);
         v->setSpacing(10);
         search->setPlaceholderText("搜索设置");
         search->setClearButtonEnabled(true);
-        v->addWidget(new Field(search, false));
+        auto *top = new QHBoxLayout;
+        top->addWidget(new Field(search, false), 1);
+        history = action("更新记录", general);
+        history->setProperty("accessKey", "releaseNotes");
+        connect(history, &QToolButton::clicked, this, [this] {
+            if (versions) {
+                pages->setCurrentIndex(1);
+                versions->setFocus();
+            } else {
+                history->setEnabled(false);
+                command({}, "releaseNotes");
+            }
+        });
+        top->addWidget(history);
+        v->addLayout(top);
         connect(search, &QLineEdit::textChanged, this, [this] { filter(); });
         auto *options = new QVBoxLayout(archive);
         options->setContentsMargins(0, 4, 0, 4);
@@ -86,6 +116,49 @@ class Settings final : public QDialog {
         list->setAlignment(Qt::AlignTop);
         v->addWidget(scroll, 1);
     }
+    void showHistory(const QJsonArray &notes) {
+        history->setEnabled(true);
+        if (notes.isEmpty() || versions)
+            return;
+        auto *page = new QWidget;
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(20, 16, 20, 16);
+        auto *bar = new QHBoxLayout;
+        auto *back = action("返回设置", page);
+        connect(back, &QToolButton::clicked, this, &Settings::backToSettings);
+        bar->addWidget(back);
+        versions = new QComboBox;
+        versions->setObjectName("releaseVersions");
+        versions->setAccessibleName("更新记录");
+        for (auto value : notes)
+            versions->addItem(value.toObject()["Release"].toString(), value.toObject()["Version"].toString());
+        bar->addWidget(versions, 1);
+        layout->addLayout(bar);
+        auto *body = new QTextBrowser;
+        body->setObjectName("releaseBody");
+        body->setFrameShape(QFrame::NoFrame);
+        layout->addWidget(body, 1);
+        auto select = [body, notes](int index) {
+            auto entry = notes.at(index).toObject();
+            body->clear();
+            QTextCursor cursor(body->document());
+            QTextCharFormat heading;
+            heading.setFontWeight(QFont::DemiBold);
+            cursor.insertText(entry["Summary"].toString());
+            for (auto value : entry["Sections"].toArray()) {
+                auto section = value.toObject();
+                cursor.insertText("\n\n" + section["Topic"].toString() + "\n", heading);
+                cursor.insertText(section["Body"].toString(), QTextCharFormat{});
+            }
+            body->moveCursor(QTextCursor::Start);
+        };
+        connect(versions, &QComboBox::currentIndexChanged, body, select);
+        select(0);
+        pages->addWidget(page);
+        pages->setCurrentWidget(page);
+        versions->setFocus();
+    }
+
     void sync(const QJsonObject &state) {
         for (auto it = checks.begin(); it != checks.end(); ++it)
             it.value()->setChecked(state.value("prefs").toObject().value(it.key()).toBool());

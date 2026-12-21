@@ -7,7 +7,7 @@ use windows_sys::Win32::System::Time::FileTimeToSystemTime;
 pub use foldarc::preferences::defaults;
 pub fn about() -> Value {
     json!({"Version":foldarc::VERSION,"Platform":"Rust · Windows x64","Author":"jensentsts","Copyright":"© 2026 FoldArc contributors",
-        "Repository":"https://github.com/jensentsts/FoldArc",
+        "Repository":"https://github.com/jensentsts/FoldArc", "Changes":[],
         "Credits":[{"Icon":"box","Name":"FoldArc","Role":"叠卷源代码","License":"MIT License"},
         {"Icon":"display","Name":"Core UI 1.9.0","Role":"Windows 界面框架 · 果核团队","License":"MIT License"},
         {"Icon":"notice","Name":"全部第三方声明","Role":"组件、版权与许可原文","License":"THIRD_PARTY.txt"}]})

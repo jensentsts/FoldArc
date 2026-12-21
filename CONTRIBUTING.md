@@ -1,5 +1,9 @@
 # 参与 FoldArc 开发
 
+在 Rust 主分支 main 上创建开发分支，合并请求以 main 为目标。Go 最终版保留在 [legacy-go](https://github.com/jensentsts/FoldArc/tree/legacy-go) 和 legacy 标签。旧分支 rust 保留 1.7.1 的源码链接。日常修改无需同步多个工作树。
+
+先阅读[开发清单](docs/development-checklist.zh-CN.md)。版本号取自工作区 Cargo.toml，更新记录只维护 [releases.json](rust/app/src/releases.json) 一份桌面数据。
+
 ## 桌面界面约定
 
 相同的交互共用组件。输入框、分隔线和尾部按钮使用 `src/ui/text_action.uix`，设置项沿用 `.option`。用滚动容器处理可用高度不足。组件只负责布局，调用者提供内容和动作。

@@ -331,7 +331,7 @@ impl Window {
     fn set_settings(&mut self, open: bool) -> Result<()> {
         if !open {
             if self.release_detail {
-                self.show_release(0)?;
+                self.show_release("")?;
             }
             self.tool_panel.clear();
             self.ui.set(c"pluginDetail", &0)?;
@@ -458,7 +458,7 @@ impl Window {
             && self.notice.is_empty()
             && matches!(cmd.op.as_str(), "settings" | "esc" | "back")
         {
-            return self.show_release(0);
+            return self.show_release("");
         }
         if self.settings
             && self.section == 5
@@ -848,7 +848,7 @@ impl Window {
             "github" => {
                 return shell::open_external(
                     owner,
-                    Path::new("https://github.com/jensentsts/FoldArc/tree/rust"),
+                    Path::new("https://github.com/jensentsts/FoldArc"),
                 );
             }
 
@@ -859,7 +859,7 @@ impl Window {
                 return self.sync_plugins();
             }
             "pref" => return self.preference(cmd.id, &cmd.value),
-            "changes" => return self.show_release(cmd.id),
+            "changes" => return self.show_release(&cmd.value),
             "manageInstall" => {
                 return shell::open_external(owner, Path::new("ms-settings:appsfeatures"));
             }

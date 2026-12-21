@@ -1,7 +1,7 @@
 name: Rust desktop packages
 on:
   push:
-    tags: ['v*-rust']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
     branches: ['qa/desktop-package-*-rust']
   workflow_dispatch:
 
@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - id: version
         run: |
-          v=$(awk -F '"' '/^version = /{print $2; exit}' rust/app/Cargo.toml)
+          v=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)
           echo "value=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:

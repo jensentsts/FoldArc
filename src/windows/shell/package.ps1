@@ -10,7 +10,7 @@ $binding = ([xml](Get-Content -LiteralPath "$PSScriptRoot\identity.manifest" -Ra
 $app = $manifest.Package.Applications.Application
 $version = $manifest.Package.Identity.Version
 $name = "FoldArcMenu-$version"
-$expected = (Get-Content -LiteralPath "$PSScriptRoot\..\..\..\rust\app\Cargo.toml" | Select-String '^version = "([^"]+)"$').Matches.Groups[1].Value + '.0'
+$expected = (Get-Content -LiteralPath "$PSScriptRoot\..\..\..\Cargo.toml" | Select-String '^version = "([^"]+)"$').Matches.Groups[1].Value + '.0'
 if ($expected -cne $version -or $manifest.SelectSingleNode("//*[local-name()='Class']").Path -cne "$name.dll" -or
     $app.Executable -cne "$name.exe" -or $app.Id -cne $binding.applicationId -or
     $manifest.Package.Identity.Name -cne $binding.packageName -or $manifest.Package.Identity.Publisher -cne $binding.publisher) {

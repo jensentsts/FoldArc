@@ -528,7 +528,7 @@ impl Window {
             self.ui.set(c"pluginDetail", &0)?;
         }
         if index == 6 || self.release_detail {
-            self.show_release(0)?;
+            self.show_release("")?;
         }
         self.section = index;
         if matches!(index, 4 | 5) {

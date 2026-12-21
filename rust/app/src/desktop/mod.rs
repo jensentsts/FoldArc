@@ -276,7 +276,7 @@ impl Window {
         window.install_motion();
         window.hide_marquee();
         window.hide_root();
-        window.show_release(0)?;
+        window.ui.set(c"about", &layout::about())?;
         window.apply_preferences()?;
         window.sync_plugins()?;
         window.resize(1180, 726)?;

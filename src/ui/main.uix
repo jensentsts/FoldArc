@@ -17,7 +17,7 @@ export default {
    panes:{PeerView:{Locations:[],drives:[]},Open:false,Items:[],Split:false,PeerLeft:false,PeerRows:[],PeerPage:1,PeerPages:1},queryFocus:false,
    finder:{Active:false,Pane:false,MultiRoot:false,Count:0},lookupRows:[],lookupStats:{Seen:0,Skipped:0},
    editMenu:{},reading:false,readQuery:'',readCount:'',canRead:false,prevSheet:0,nextSheet:0,
-   modernAvailable:false,modernStatus:'',removeModern:false,zipStable:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
+   modernAvailable:false,modernStatus:'',removeModern:false,zipLegacy:false,zipStatus:'',removeZip:false,openWith:false,classicStatus:'',removeClassic:false,trail:[],rootDrop:{x:0,y:0,w:0,h:0,gx:0,gy:0,name:""},dragTip:{x:0,y:0,w:0,h:0,tx:0,ty:0,tw:0,text:"",bad:false},selectionBox:{x:0,y:0,w:0,h:0},
    v:{Actions:{},TabIcons:{},home:true,rows:[],tree:[],crumbs:[],start:0,drives:[]},action:null,serial:0,night:false,
    pwdText:'',cacheReveal:false,cacheRoot:'',cacheUsage:{},settings:false,historyChanged:false,pluginDetail:0,previewRows:[],pluginRows:[],pluginOptions:[],skippedPlugins:0,tab:0,hoverTab:-1,cfg:{Theme:0,Language:0,Compact:false,HidePacked:false,Level:0},about:{Changes:[],Credits:[]},
    animated:false,playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,mediaSerial:'',
@@ -1111,7 +1111,7 @@ input{caret-color:#174999;}
    </div>
    <div class="panel">
     <div class="option"><!--@zip--><label class="sub flex">资源管理器 ZIP 预览</label><label id="zipState" class="small">{{zipStatus}}</label>
-     <div class="seg" id="zipOn" @click="doIt('explorerPref',0,'zipOn')"><label class="sub">{{zipStable?'切换':'启用 / 修复'}}</label></div>
+     <div class="seg" id="zipOn" @click="doIt('explorerPref',0,'zipOn')"><label class="sub">{{zipLegacy?'切换':'启用 / 修复'}}</label></div>
      <div class="seg" v-show="removeZip" @click="doIt('explorerPref',0,'zipOff')"><label class="sub">移除</label></div>
     </div>
    </div>
@@ -1338,11 +1338,7 @@ input{caret-color:#174999;}
     </div>
     <div class="aboutHead"><label class="h2">更新记录</label><div class="flex"/><div id="aboutReleases" class="aboutLink" @click="doIt('aboutLink',1)"><label>所有版本</label><!--@external--></div></div>
     <div class="panel changeLog">
-     <div class="changeRow" :id="'previewRelease'+i" v-for="(r,i) in about.Changes" :key="r.Version" @click="doIt('changes',i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
-    </div>
-    <div class="aboutHead"><label class="h2">Go 版历史</label></div>
-    <div class="panel changeLog">
-     <div class="changeRow" :id="'stableRelease'+i" v-for="(r,i) in about.Stable" :key="r.Version" @click="doIt('changes',about.Changes.length+i+1)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
+     <div class="changeRow" :id="'releaseRow'+i" v-for="(r,i) in about.Changes" :key="r.Version" @click="doIt('changes',0,r.Version)"><label class="changeVersion">{{r.Version}}</label><label class="changeText flex" :wrap="true">{{r.Summary}}</label><!--@right--></div>
     </div>
     <div class="aboutHead"><label class="h2">许可与致谢</label></div>
     <div class="panel credits">

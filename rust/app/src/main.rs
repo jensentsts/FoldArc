@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod desktop;
 
+mod releases;
+
 #[cfg(windows)]
 fn main() {
     if let Err(error) = desktop::run() {

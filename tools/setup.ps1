@@ -17,7 +17,7 @@ $Payload = (Resolve-Path -LiteralPath $Payload).Path
 $Output = (New-Item -ItemType Directory -Path $Output -Force).FullName
 $version = (Get-Item -LiteralPath "$Payload\FoldArc.exe").VersionInfo.ProductVersion
 if ($version -notmatch '^\d+\.\d+\.\d+$' -or
-    $version -ne (Get-Content -LiteralPath "$PSScriptRoot\..\rust\app\Cargo.toml" | Select-String '^version = "([^"]+)"$').Matches.Groups[1].Value) {
+    $version -ne (Get-Content -LiteralPath "$PSScriptRoot\..\Cargo.toml" | Select-String '^version = "([^"]+)"$').Matches.Groups[1].Value) {
     throw 'Build the current FoldArc Rust application before packaging.'
 }
 & $Compiler "/DVersion=$version" "/DPayload=$Payload" "/O$Output" "$PSScriptRoot\setup.iss"

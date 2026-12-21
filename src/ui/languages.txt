@@ -956,15 +956,14 @@ Word、表格与演示文稿 · 提取正文|Extract text from documents, spread
 PCB 走线与原理图连线|PCB tracks and schematic wiring|基板配線と回路図
 运行失败，已暂停 · 刷新后重试|Paused after an error · refresh to retry|エラーにより停止。更新して再試行してください
 查看全部|Show all|すべて表示
-Go 版历史|Go release history|Go 版の履歴
 文件正在使用|File in use|ファイルは使用中です
 磁盘空间不足|Not enough disk space|ディスクの空き容量が足りません
 正在更新文件关联…|Updating file associations…|ファイルの関連付けを更新中…
 正在更新 ZIP 预览…|Updating ZIP preview…|ZIP プレビューを更新中…
-正式版已启用|Stable version active|正式版が有効
+Go 旧版已启用|Legacy Go version active|旧 Go 版が有効
 其他程序已启用|Another app is active|別のアプリが有効
 改用 Rust 版预览 ZIP？|Use the Rust version for ZIP previews?|ZIP プレビューを Rust 版に切り替えますか？
-移除后将恢复正式版预览。|Removing this handler will restore the stable version.|解除すると正式版のプレビューに戻ります。
+移除后将恢复 Go 旧版预览。|Removing this handler will restore the legacy Go preview.|解除すると旧 Go 版のプレビューに戻ります。
 切换|Switch|切り替え
 Windows 要求菜单包具有受信任的签名。可启用经典右键菜单，在「显示更多选项」中使用。|Windows requires a trusted signature for the menu package. Enable the classic menu under Show more options.|Windows で信頼された署名が必要です。従来のメニューを有効にし、「その他のオプションを表示」を使用してください。
 预览组件属于其他副本|The preview handler belongs to another copy.|プレビューは別のコピーに登録されています。

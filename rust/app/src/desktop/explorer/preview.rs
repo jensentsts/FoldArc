@@ -1,8 +1,8 @@
-//! ZIP preview switching is explicit and reversible. Only the known stable
+//! ZIP preview switching is explicit and reversible. Only the known legacy Go
 //! FoldArc handler can be temporarily replaced, never another provider.
 use super::*;
 
-const STABLE: &str = "{D80222E5-73EF-44B8-9E45-A8EFD7116043}";
+const LEGACY_GO: &str = "{D80222E5-73EF-44B8-9E45-A8EFD7116043}";
 const CLASS_ID: &str = "{BBAA0946-87EB-44D4-952B-E4F233A4A714}";
 const ASSOCIATION: &str = r"Software\Classes\.zip\shellex\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
 const HANDLERS: &str = r"Software\Microsoft\Windows\CurrentVersion\PreviewHandlers";
@@ -55,7 +55,7 @@ fn backup() -> Item {
     Item::new(
         format!(r"Software\Classes\CLSID\{CLASS_ID}"),
         "PreviousFoldArcHandler",
-        STABLE,
+        LEGACY_GO,
     )
 }
 
@@ -65,8 +65,8 @@ fn equal(value: &Option<String>, expected: &str) -> bool {
         .is_some_and(|v| v.eq_ignore_ascii_case(expected))
 }
 
-pub(super) fn stable_active() -> bool {
-    association().read().is_ok_and(|v| equal(&v, STABLE))
+pub(super) fn legacy_active() -> bool {
+    association().read().is_ok_and(|v| equal(&v, LEGACY_GO))
 }
 
 fn inspect(
@@ -93,8 +93,8 @@ pub(super) fn status(dir: &Path) -> &'static str {
         return "注册冲突或不可读";
     };
     let handler = &state.last().unwrap().1;
-    if equal(handler, STABLE) && state[0].1.is_none() {
-        return "正式版已启用";
+    if equal(handler, LEGACY_GO) && state[0].1.is_none() {
+        return "Go 旧版已启用";
     }
     if handler.is_some() && !equal(handler, CLASS_ID) && state[0].1.is_none() {
         return "其他程序已启用";
@@ -129,15 +129,18 @@ fn plan(
     let (slot, current) = state.pop().unwrap();
     let marker = backup();
     let previous = read(&marker)?;
-    if previous.is_some() && !equal(&previous, STABLE) {
+    if previous.is_some() && !equal(&previous, LEGACY_GO) {
         return Err("注册已更改，请刷新后重试".into());
     }
     let mut actions = Vec::new();
     if on {
-        if current.is_some() && !equal(&current, CLASS_ID) && !(switch && equal(&current, STABLE)) {
+        if current.is_some()
+            && !equal(&current, CLASS_ID)
+            && !(switch && equal(&current, LEGACY_GO))
+        {
             return Err("已有其他 ZIP 预览组件，保留原配置".into());
         }
-        if equal(&current, STABLE) || previous.is_some() {
+        if equal(&current, LEGACY_GO) || previous.is_some() {
             state.push((marker, previous));
         }
         state.push((slot, current));
@@ -155,7 +158,7 @@ fn plan(
         if equal(&current, CLASS_ID) {
             let target = previous.filter(|_| {
                 let server = Item::new(
-                    format!(r"Software\Classes\CLSID\{STABLE}\InprocServer32"),
+                    format!(r"Software\Classes\CLSID\{LEGACY_GO}\InprocServer32"),
                     "",
                     "",
                 );
@@ -275,7 +278,7 @@ mod tests {
             ))
             .is_err()
         );
-        let stable = |i: &Item| Ok((i.key == ASSOCIATION).then(|| STABLE.to_string()));
+        let stable = |i: &Item| Ok((i.key == ASSOCIATION).then(|| LEGACY_GO.to_string()));
         assert!(plan(dir, true, false, stable).is_err());
         let takeover = plan(dir, true, true, stable)?;
         assert_eq!(takeover.last().unwrap().item.key, ASSOCIATION);
@@ -284,13 +287,13 @@ mod tests {
             "PreviousFoldArcHandler"
         );
         let release = plan(dir, false, false, |i| {
-            Ok(Some(if i.key.contains(STABLE) {
+            Ok(Some(if i.key.contains(LEGACY_GO) {
                 std::env::current_exe()?.display().to_string()
             } else {
                 i.value.clone()
             }))
         })?;
-        assert_eq!(release[0].after.as_deref(), Some(STABLE));
+        assert_eq!(release[0].after.as_deref(), Some(LEGACY_GO));
         let other = plan(dir, false, false, |i| {
             Ok(Some(if i.key == ASSOCIATION {
                 "other".to_owned()

@@ -39,6 +39,10 @@ fn verify(out: &Path) -> Result<()> {
     )?;
     // Exercise only isolated fixtures on busy machines. Never start a drive
     // query or invoke a third-party provider in this mode.
+    if std::env::var_os("FOLDARC_SMOKE_HISTORY_ONLY").is_some() {
+        app.command(Command::new("settings"))?;
+        return app.verify_releases(out);
+    }
     if std::env::var_os("FOLDARC_SMOKE_MENU_ONLY").is_some() {
         app.command(Command::open(vec![place.clone()]))?;
         app.wait_ready()?;
@@ -1276,7 +1280,7 @@ impl Window {
         }
         self.busy = false;
         self.ui.set(c"busy", &false)?;
-        self.show_release(1)?;
+        self.show_release(foldarc::VERSION)?;
         self.caption_click("manager")?;
         if self.settings || self.view["panes"] != before || Path::new(self.get("target")) != place {
             return Err("未返回进入设置前的标签及目录".into());
@@ -2124,32 +2128,23 @@ impl Window {
     fn verify_releases(&mut self, out: &Path) -> Result<()> {
         self.click(c"tab6", false)?;
         self.shot(out, "release-list")?;
-        self.click(c"previewRelease0", false)?;
-        if !self.release_detail {
-            return Err("预览版记录没有展开".into());
-        }
-        self.shot(out, "release-preview")?;
-        self.click(c"releaseBack", false)?;
-        self.click_release(c"stableRelease0")?;
-        if !self.release_detail {
-            return Err("正式版记录没有展开".into());
-        }
-        self.shot(out, "release-stable")?;
-        self.command(Command::new("esc"))?;
-        if self.release_detail || !self.settings || self.section != 6 {
-            return Err("没有返回关于页".into());
-        }
-        for (prefix, count) in [
-            ("previewRelease", releases::count(false)),
-            ("stableRelease", releases::count(true)),
-        ] {
-            for i in 0..count {
-                let name = std::ffi::CString::new(format!("{prefix}{i}"))?;
-                self.click_release(&name)?;
-                if !self.release_detail {
-                    return Err(format!("版本记录未展开 {name:?}").into());
+        for (i, entry) in crate::releases::entries().iter().enumerate() {
+            let name = std::ffi::CString::new(format!("releaseRow{i}"))?;
+            self.click_release(&name)?;
+            if !self.release_detail {
+                return Err(format!("版本记录未展开 {name:?}").into());
+            }
+            if i == 0 {
+                self.shot(out, "release-current")?;
+                self.command(Command::new("esc"))?;
+            } else {
+                if entry.has_builds() {
+                    self.shot(out, "release-history")?;
                 }
                 self.click(c"releaseBack", false)?;
+            }
+            if self.release_detail || !self.settings || self.section != 6 {
+                return Err("没有返回关于页".into());
             }
         }
         unsafe {

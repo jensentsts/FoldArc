@@ -104,6 +104,22 @@ pub fn run() -> Result<()> {
             }
             body = json!({"op":"state"});
         }
+        if op == "releaseNotes" {
+            // This read-only request does not touch the active folder, selection or preview.
+            let lang = foldarc::preferences::language_index(&prefs);
+            let notes = crate::releases::entries()
+                .iter()
+                .map(|entry| {
+                    let mut page = entry.summary(lang);
+                    entry.add_detail(lang, &mut page);
+                    page
+                })
+                .collect::<Vec<_>>();
+            serde_json::to_writer(&mut output, &json!({"releases": notes}))?;
+            output.write_all(b"\n")?;
+            output.flush()?;
+            continue;
+        }
         if op == "window" {
             if let Some(path) = body["value"]
                 .as_str()

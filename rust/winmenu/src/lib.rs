@@ -171,14 +171,7 @@ fn validate(path: &Path) -> Result<()> {
 }
 
 const ITEMS: &[(&str, [&str; 3])] = &[
-    (
-        "",
-        [
-            "叠卷 · Rust 预览版",
-            "FoldArc · Rust Preview",
-            "FoldArc · Rust プレビュー",
-        ],
-    ),
+    ("", ["叠卷 · FoldArc", "FoldArc", "FoldArc"]),
     (
         "open",
         ["用叠卷打开", "Open with FoldArc", "FoldArc で開く"],

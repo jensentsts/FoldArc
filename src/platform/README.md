@@ -18,7 +18,7 @@
 ## 接入一类新位置
 
 1. 平台保管原始标识和权限。把显示名、可选的可见路径、类型、字节数、Unix 秒交给匹配器。显示名可以重复，选择和刷新按原始标识保存。不要用显示名、数组下标或翻译后的文字当持久标识。
-2. Go 使用 `src/foldarc/location_entry.go` 的 `locationEntry.matchName`，Rust 使用 `foldarc_core::locations::Entry::match_name`。命中返回 UTF-16 的起点和长度，空数组表示属性命中，过滤掉的条目没有结果。未知大小和日期保持未知。不要把 Android 文档 ID、临时授权 URI、iOS 书签或 Shell GUID 拼到供检索的字符串里。
+2. Rust 使用 `foldarc_core::locations::Entry::match_name`。命中返回 UTF-16 的起点和长度，空数组表示属性命中，过滤掉的条目没有结果。未知大小和日期保持未知。不要把 Android 文档 ID、临时授权 URI、iOS 书签或 Shell GUID 拼到供检索的字符串里。
 3. 宿主在后台逐项消费结果。每次换词或离开页面都让旧任务停止，接收端只接纳当前请求的结果。只对屏幕需要的名称绘制高亮。系统入口不作为全盘搜索根目录，不给它们显示写入、删除或压缩操作。
 4. `name-cases.json` 是两版共用的用例。每项依次为查询、显示名、是否为目录、预期高亮或 null。增加语言或提供方时，同时跑两版测试。
 
@@ -26,9 +26,9 @@
 
 | 平台 | 入口及权限 | 本轮覆盖 |
 | --- | --- | --- |
-| Windows | [Shell 命名空间](https://learn.microsoft.com/en-us/windows/win32/shell/nse-junction)、盘符和 WPD 便携设备。只读枚举注册项和在线设备接口，只有用户明确打开时才交给系统。 | Go 和 Rust 的 Core UI 窗口。系统注册项可能只提供启动器，不能假定其支持本地文件操作。 |
+| Windows | [Shell 命名空间](https://learn.microsoft.com/en-us/windows/win32/shell/nse-junction)、盘符和 WPD 便携设备。只读枚举注册项和在线设备接口，只有用户明确打开时才交给系统。 | Rust 的 Core UI 窗口。系统注册项可能只提供启动器，不能假定其支持本地文件操作。 |
 | Linux | [XDG 用户目录](https://www.freedesktop.org/projects/xdg-user-dirs/)和 [mountinfo](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html)。读取当前进程可见的常见媒体目录、挂载目录和 GVFS 根。 | 两版便携界面。只接入本地能够访问的挂载点，未连接的远程 URI 不做路径猜测。 |
-| macOS | 便携界面读取用户目录和 /Volumes 下可见的卷目录，保留 Movies。原生宿主可使用 [FileManager 卷列表](https://developer.apple.com/documentation/foundation/filemanager/mountedvolumeurls%28includingresourcevaluesforkeys%3Aoptions%3A%29)。 | Go 和 Rust 便携入口。原生沙盒授权要由宿主处理。 |
+| macOS | 便携界面读取用户目录和 /Volumes 下可见的卷目录，保留 Movies。原生宿主可使用 [FileManager 卷列表](https://developer.apple.com/documentation/foundation/filemanager/mountedvolumeurls%28includingresourcevaluesforkeys%3Aoptions%3A%29)。 | Rust 便携入口。原生沙盒授权要由宿主处理。 |
 | Android | [系统文档选择器](https://developer.android.com/training/data-storage/shared/documents-files)与 [DocumentsContract](https://developer.android.com/reference/android/provider/DocumentsContract)。按树 URI 读游标，支持取消。 | `android/FolderAccess.java` 提供选择、接收、枚举和释放。仅在用户要求记住且提供方允许时保留读取权限。 |
 | iOS | [UIDocumentPicker 和安全作用域 URL](https://developer.apple.com/documentation/uikit/providing-access-to-directories)。在作用域内协调读取，结束时释放。 | `apple/FolderAccess.swift` 提供选择器与单层枚举。宿主需持有 delegate，权限失效时重新选择。 |
 | HarmonyOS | [系统选择器和临时授权](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/file-persistpermission/)。先检查文件夹选择能力，不支持时只选文件。 | `harmony/FolderAccess.ets` 处理受权条目。仅用系统 FileUri 转换当前授权，不以路径字符串恢复失效权限。 |
