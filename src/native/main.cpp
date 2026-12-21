@@ -307,22 +307,23 @@ class Listing final : public QTreeWidget {
         const auto before = currentItem();
         auto *up = topLevelItem(0);
         if (up && parentRow(row(up)) && !e->modifiers()) {
-            if (e->key()==Qt::Key_Home && topLevelItemCount()>1) {
-                auto *first=topLevelItem(1);
+            if (e->key() == Qt::Key_Home && topLevelItemCount() > 1) {
+                auto *first = topLevelItem(1);
                 setCurrentItem(first);
                 scrollToItem(first);
-                pick(row(first),false);
+                pick(row(first), false);
                 return;
             }
-            if (e->key()==Qt::Key_Up && indexOfTopLevelItem(before)<=1) {
+            if (e->key() == Qt::Key_Up && indexOfTopLevelItem(before) <= 1) {
                 clearSelection();
-                setCurrentItem(up,0,QItemSelectionModel::NoUpdate);
+                setCurrentItem(up, 0, QItemSelectionModel::NoUpdate);
                 scrollToItem(up);
-                if (focusParent) focusParent();
+                if (focusParent)
+                    focusParent();
                 return;
             }
-            if (before == up && (e->key()==Qt::Key_Enter || e->key()==Qt::Key_Return)) {
-                emit itemActivated(up,0);
+            if (before == up && (e->key() == Qt::Key_Enter || e->key() == Qt::Key_Return)) {
+                emit itemActivated(up, 0);
                 return;
             }
         }
@@ -404,7 +405,7 @@ class Listing final : public QTreeWidget {
                 line->setData(0, Qt::UserRole, r);
                 line->setFlags(Qt::ItemIsEnabled);
                 if (sameWindow && parentRow(focus))
-                    setCurrentItem(line,0,QItemSelectionModel::NoUpdate);
+                    setCurrentItem(line, 0, QItemSelectionModel::NoUpdate);
                 line->setText(0, name(r));
                 line->setIcon(0, glyph("parentFolder"));
                 line->setFirstColumnSpanned(true);
@@ -665,7 +666,9 @@ class Desktop final : public QMainWindow {
         layout->addStretch(0);
         layout->addSpacing(metrics::plus);
         caption->addWidget(strip);
-        action(caption, "首页", "home", [this] { send("home"); }, QKeySequence("Alt+Home"), metrics::systemButton);
+        action(
+            caption, "首页", "home", [this] { send("home"); }, QKeySequence("Alt+Home"),
+            metrics::systemButton);
         action(caption, "文件管理器", "folder", [this] { send("manager"); }, {}, metrics::systemButton);
         theme = action(
             caption, "切换主题", "moon",
@@ -854,9 +857,10 @@ class Desktop final : public QMainWindow {
         keyboard->dispatch = [this](QWidget *widget, QKeyEvent *e) {
             const auto key = e->key();
             const auto mods = e->modifiers();
-            if (((key==Qt::Key_Return || key==Qt::Key_Enter) && mods==Qt::AltModifier) ||
-                (key==Qt::Key_I && mods==Qt::ControlModifier)) {
-                if (mainList->selectedItems().isEmpty()) return false;
+            if (((key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::AltModifier) ||
+                (key == Qt::Key_I && mods == Qt::ControlModifier)) {
+                if (mainList->selectedItems().isEmpty())
+                    return false;
                 selectedProperties();
                 return true;
             }
@@ -934,8 +938,9 @@ class Desktop final : public QMainWindow {
                 button->click();
                 return true;
             }
-            if ((expanded || widget==reader || reader->isAncestorOf(widget)) &&
-                !(tabs->isAncestorOf(widget) || widget==tabs) && reader->scrollKey(key)) return true;
+            if ((expanded || widget == reader || reader->isAncestorOf(widget)) &&
+                !(tabs->isAncestorOf(widget) || widget == tabs) && reader->scrollKey(key))
+                return true;
             if (expanded && (key == Qt::Key_Escape || !tabs->isAncestorOf(widget) && widget != tabs))
                 return lookKey(key);
             if (!expanded && key == Qt::Key_Space && (widget == mainList || widget == peer)) {
@@ -1221,37 +1226,43 @@ class Desktop final : public QMainWindow {
     }
     void properties(Frame row, const QStringList &files) {
         QMessageBox info(this);
-            info.setWindowTitle("属性");
-            info.setTextFormat(Qt::PlainText);
-            info.setText(files.size() > 1 ? QString("已选择 %1 项").arg(files.size()) : Listing::name(row));
-            info.setInformativeText(files.size() > 1
-                                        ? files.join("\n")
-                                        : QStringList{Listing::path(row), row["type"].toString(),
-                                                      row["size"].toString(), row["date"].toString()}
-                                              .join("\n")
-                                              .trimmed());
-            if (files.size()==1 && files==strings(view["paths"])) {
-                QStringList values;
-                for (const auto &value: currentFacts) {
-                    auto pair=value.toObject();
-                    values << pair["label"].toString()+"   "+pair["value"].toString();
-                }
-                if (!values.isEmpty()) info.setInformativeText(values.join("\n"));
+        info.setWindowTitle("属性");
+        info.setTextFormat(Qt::PlainText);
+        info.setText(files.size() > 1 ? QString("已选择 %1 项").arg(files.size()) : Listing::name(row));
+        info.setInformativeText(files.size() > 1 ? files.join("\n")
+                                                 : QStringList{Listing::path(row), row["type"].toString(),
+                                                               row["size"].toString(), row["date"].toString()}
+                                                       .join("\n")
+                                                       .trimmed());
+        if (files.size() == 1 && files == strings(view["paths"])) {
+            QStringList values;
+            for (const auto &value : currentFacts) {
+                auto pair = value.toObject();
+                values << pair["label"].toString() + "   " + pair["value"].toString();
             }
-            info.exec();
+            if (!values.isEmpty())
+                info.setInformativeText(values.join("\n"));
+        }
+        info.exec();
     }
     void selectedProperties() {
-        auto selected=mainList->selectedItems();
-        if (!selected.isEmpty()) properties(mainList->row(selected.first()),strings(view["paths"]));
+        auto selected = mainList->selectedItems();
+        if (!selected.isEmpty())
+            properties(mainList->row(selected.first()), strings(view["paths"]));
     }
     void refreshFacts() {
-        auto paths=strings(view["paths"]);
-        for (auto *action: propertiesActions) action->setVisible(view["selected"].toInt()>0);
-        const auto path=paths.size()==1 && view["localFolder"].toBool() && details->isVisible() ?
-            paths.first() : QString{};
+        auto paths = strings(view["paths"]);
+        for (auto *action : propertiesActions)
+            action->setVisible(view["selected"].toInt() > 0);
+        const auto path = paths.size() == 1 && view["localFolder"].toBool() && details->isVisible()
+                              ? paths.first()
+                              : QString{};
         if (facts.request(std::filesystem::path(path.toStdString()))) {
-            currentFacts={};
-            if (path.isEmpty()) factsPoll.stop(); else factsPoll.start(60);
+            currentFacts = {};
+            if (path.isEmpty())
+                factsPoll.stop();
+            else
+                factsPoll.start(60);
         }
     }
     void fileActions(QMenu &menu, const QStringList &files, const QString &destination, bool into = false) {
@@ -1330,8 +1341,7 @@ class Desktop final : public QMainWindow {
         return !transferJob && !dir.isEmpty() && clip && clip->hasUrls();
     }
     void pasteAction(QMenu &menu, const QString &dir, QString caption) {
-        menu.addAction(glyph("paste"), caption, this, [this, dir] { paste(dir); })
-            ->setEnabled(canPaste(dir));
+        menu.addAction(glyph("paste"), caption, this, [this, dir] { paste(dir); })->setEnabled(canPaste(dir));
     }
     void fillBackground(QMenu &menu) {
         if (view["localFolder"].toBool()) {
@@ -1348,10 +1358,9 @@ class Desktop final : public QMainWindow {
                 send("refresh");
             });
             copyText(menu, "复制当前路径", folder);
-            menu.addAction(glyph("explorer"),"在系统文件管理器中打开",this,[folder] {
-                QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
-            });
-            platform::addFileActions(menu,{folder},this);
+            menu.addAction(glyph("explorer"), "在系统文件管理器中打开", this,
+                           [folder] { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
+            platform::addFileActions(menu, {folder}, this);
             menu.addAction(glyph("refresh"), "刷新", this, [this] { send("refresh"); });
             menu.addSeparator();
         }
@@ -1396,7 +1405,8 @@ class Desktop final : public QMainWindow {
                            Listing::folder(row) ? "打开文件夹"
                                                 : (row["archive"].toBool() ? "打开压缩包" : "打开文件"),
                            this, [this, row] { enter(row); });
-        if (local) platform::addFileActions(menu, files, this);
+        if (local)
+            platform::addFileActions(menu, files, this);
         if (single && Listing::folder(row) && QDir::isAbsolutePath(p)) {
             menu.addAction(glyph("plus"), "在新标签页中打开", this, [this, p] { send("paneFolder", 0, p); })
                 ->setEnabled(newTab->isEnabled());
@@ -1684,8 +1694,9 @@ class Desktop final : public QMainWindow {
         art->setVisible(!image);
         if (!image && (overview || view.contains("text") || view["resetPreview"].toBool() ||
                        view["selected"].toInt() != 1))
-            showDetails(view["text"].toString(), overview ? view["pairs"].toArray() :
-                (view["text"].toString().isEmpty() ? currentFacts : QJsonArray{}));
+            showDetails(view["text"].toString(),
+                        overview ? view["pairs"].toArray()
+                                 : (view["text"].toString().isEmpty() ? currentFacts : QJsonArray{}));
         if (busy || view["previewPending"].toBool())
             poll.start(busy ? 70 : 110);
         else if (view["dialog"].isObject()) {
@@ -1840,15 +1851,18 @@ class Desktop final : public QMainWindow {
         };
         {
             QTemporaryDir sample;
-            if (!sample.isValid() || !QDir(sample.path()).mkdir("Nested")) return 81;
+            if (!sample.isValid() || !QDir(sample.path()).mkdir("Nested"))
+                return 81;
             QFile file(sample.filePath("Nested/small.txt"));
-            if (!file.open(QIODevice::WriteOnly) || file.write("FoldArc") != 7) return 82;
+            if (!file.open(QIODevice::WriteOnly) || file.write("FoldArc") != 7)
+                return 82;
             file.close();
             auto path = std::filesystem::u8path(sample.path().toUtf8().constData());
             auto active = [] { return false; };
             auto info = foldarc::facts::read(path, active);
             if (!info.known || info.partial || info.dirs != 1 || info.files != 1 || info.size != 7 ||
-                !foldarc::facts::read(path, active, 1).partial) return 83;
+                !foldarc::facts::read(path, active, 1).partial)
+                return 83;
         }
         {
             const auto html = preview->toHtml();
@@ -1856,11 +1870,14 @@ class Desktop final : public QMainWindow {
             QCoreApplication::processEvents();
             auto *scroll = preview->verticalScrollBar();
             pressKey(preview, Qt::Key_End);
-            if (!scroll->maximum() || scroll->value() != scroll->maximum()) return 84;
+            if (!scroll->maximum() || scroll->value() != scroll->maximum())
+                return 84;
             pressKey(preview, Qt::Key_Up);
-            if (scroll->value() >= scroll->maximum()) return 85;
+            if (scroll->value() >= scroll->maximum())
+                return 85;
             pressKey(preview, Qt::Key_Home);
-            if (scroll->value() != 0) return 86;
+            if (scroll->value() != 0)
+                return 86;
             preview->setHtml(html);
         }
         pressKey(mainList, Qt::Key_Space);
@@ -2217,15 +2234,16 @@ class Desktop final : public QMainWindow {
         meta->addSpacing(5);
         reader->jump = [this](int page) { send("jumpPreview", 0, QString::number(page)); };
         meta->addWidget(reader, 1);
-        connect(&factsPoll,&QTimer::timeout,this,[this] {
-            auto rows=facts.take();
-            if (!rows) return;
+        connect(&factsPoll, &QTimer::timeout, this, [this] {
+            auto rows = facts.take();
+            if (!rows)
+                return;
             factsPoll.stop();
-            for (const auto &row: *rows)
-                currentFacts.append(QJsonObject{{"label",QString::fromStdString(row.first)},
-                                                {"value",QString::fromStdString(row.second)}});
+            for (const auto &row : *rows)
+                currentFacts.append(QJsonObject{{"label", QString::fromStdString(row.first)},
+                                                {"value", QString::fromStdString(row.second)}});
             if (view["text"].toString().isEmpty() && !reader->hasImage() && !currentFacts.isEmpty())
-                showDetails({},currentFacts);
+                showDetails({}, currentFacts);
         });
         inspector->setMinimumWidth(195);
         auto holder = [](QWidget *parent) {
@@ -2306,7 +2324,8 @@ class Desktop final : public QMainWindow {
                 send(all ? "all" : "none");
             };
             list->focusParent = [this, list] {
-                if (list == peer) send("paneActivate");
+                if (list == peer)
+                    send("paneActivate");
                 send("none");
             };
             list->pick = [this, list](Frame row, bool toggle) {

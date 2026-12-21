@@ -551,8 +551,13 @@ func nativeMenus() string {
 			conditional = ` v-if="hasOpener"`
 		}
 		if n.Toolbar {
-			conditional = "" // Keep every action in its slot, including disabled actions.
-			fmt.Fprintf(&out, `<menuitem id="%d"%s data-toolbar="true" title="%s" :enabled="menuEnabled.%s" @click="doIt('%s')"><div class="menuActionCell">%s</div></menuitem>`+"\n", n.ID, conditional, n.Label, n.Op, n.Op, icon)
+			// A disabled action keeps its slot. Dynamic hints use bound attributes,
+			// since menu attributes are not interpolated text nodes.
+			title := "title"
+			if n.Op == "deleteLocal" {
+				title, n.Label = ":title", "deleteLabel"
+			}
+			fmt.Fprintf(&out, `<menuitem id="%d" data-toolbar="true" %s="%s" :enabled="menuEnabled.%s" @click="doIt('%s')"><div class="menuActionCell">%s</div></menuitem>`+"\n", n.ID, title, n.Label, n.Op, n.Op, icon)
 			return
 		}
 		shortcut := `shortcut="` + n.Key + `"`

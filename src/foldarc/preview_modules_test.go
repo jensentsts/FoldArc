@@ -14,6 +14,10 @@ import (
 // Mirror the production helper dispatch so tests exercise process creation,
 // cancellation, both byte streams and the guest, without mocking the VM.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "--foldarc-extension-host" && os.Getenv("FOLDARC_TEST_PROVIDERS") == "1" {
+		main()
+		return
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "--plugin-check" || os.Args[1] == "--plugin-preview") {
 		if !previewWorker(os.Args[1] == "--plugin-check") {
 			os.Exit(3)

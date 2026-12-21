@@ -54,6 +54,7 @@ func TestDesktopKeyboard(t *testing.T) {
 	a.explore(sample, "", "start")
 	awaitOpen(t, a)
 	stage := -2
+	var waitProvidersUntil time.Time
 	const timer = 0x5af3
 	var fail error
 	err := runDesktop(a, func(m *listMouse) {
@@ -166,14 +167,31 @@ func TestDesktopKeyboard(t *testing.T) {
 				count := int32(m.ui("debug_menu_item_count", m.win))
 				rc := int32(m.ui("debug_screenshot_menu", m.win, uintptr(unsafe.Pointer(path))))
 				check(count > 6 && rc == 0, fmt.Sprintf("menu items=%d shot=%d open=%d", count, rc, isOpen))
+				if os.Getenv("FOLDARC_TEST_PROVIDERS") == "1" {
+					index := count - 1
+					check(int32(m.ui("debug_menu_open_submenu_path", m.win, uintptr(unsafe.Pointer(&index)), 1)) == 0, "provider menu did not expand")
+					waitProvidersUntil = time.Now().Add(5 * time.Second)
+				}
+			case 28:
+				if !waitProvidersUntil.IsZero() {
+					index := int32(m.ui("debug_menu_item_count", m.win)) - 1
+					child := uintptr(unsafe.Pointer(&index))
+					items := int32(m.ui("debug_menu_item_count_at", m.win, child, 1))
+					if items == 1 && time.Now().Before(waitProvidersUntil) {
+						return 0
+					}
+					check(items > 1, fmt.Sprintf("provider menu still empty (%d rows)", items))
+					path := wide(filepath.Join(shots, "go-extensions.png"))
+					check(int32(m.ui("debug_screenshot_submenu_path", m.win, child, 1, uintptr(unsafe.Pointer(path)))) == 0, "provider menu screenshot")
+				}
 				m.ui("menu_close", m.win)
 				m.ui("debug_set_menu_autoclose", 1)
 				check(m.shortcut(36, false, false, true), "Alt+Home not handled")
-			case 29:
+			case 30:
 				check(a.v.Screen == "home", "Alt+Home did not return home")
 			}
 			stage++
-			if fail != nil || stage > 29 {
+			if fail != nil || stage > 30 {
 				if fail != nil {
 					t.Log(fail)
 				}
@@ -193,7 +211,7 @@ func TestDesktopKeyboard(t *testing.T) {
 	if fail != nil {
 		t.Fatal(fail)
 	}
-	if stage != 30 {
+	if stage != 31 {
 		t.Fatal("window closed during keyboard test")
 	}
 }
