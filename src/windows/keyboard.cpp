@@ -96,8 +96,8 @@ struct Controls {
         if (available(w)) {
             if (id == "addressBlank" || id == "address" && input) groups[Address].push_back(ptr);
             else if (id == "query" || id == "settingsQuery" && input) groups[Search].push_back(ptr);
-            else if (zone==Preview && (has(w,"plainPreview") || id=="previewScroll"))
-                groups[Preview].insert(groups[Preview].begin(),ptr);
+            else if (zone == Preview && (has(w, "plainPreview") || id == "previewScroll"))
+                groups[Preview].insert(groups[Preview].begin(), ptr);
             else if (tab || treeNode || (zone != Other && zone != Tree && command(w)))
                 groups[zone].push_back(ptr);
             else if (zone == Other && (command(w) || input || w.focusable))
@@ -122,39 +122,55 @@ void reveal(Widget& w) {
             break;
         }
 }
-bool inPreview(Widget* w) {
-    for (; w; w=w->Parent()) if (w->id=="inspector") return true;
+bool inPreview(Widget *w) {
+    for (; w; w = w->Parent())
+        if (w->id == "inspector")
+            return true;
     return false;
 }
 bool scrollKey(int key) {
-    return key==VK_UP || key==VK_DOWN || key==VK_PRIOR || key==VK_NEXT ||
-           key==VK_HOME || key==VK_END;
+    return key == VK_UP || key == VK_DOWN || key == VK_PRIOR || key == VK_NEXT || key == VK_HOME ||
+           key == VK_END;
 }
-template<class Surface>
-void scrollBody(Surface& body, float line, int key) {
-    float page=(std::max)(line,body.rect.bottom-body.rect.top-line);
-    float y=body.ScrollY();
+template <class Surface> void scrollBody(Surface &body, float line, int key) {
+    float page = (std::max)(line, body.rect.bottom - body.rect.top - line);
+    float y = body.ScrollY();
     switch (key) {
-    case VK_UP: y-=line; break;
-    case VK_DOWN: y+=line; break;
-    case VK_PRIOR: y-=page; break;
-    case VK_NEXT: y+=page; break;
-    case VK_HOME: y=0; break;
-    case VK_END: y=FLT_MAX; break;
+    case VK_UP:
+        y -= line;
+        break;
+    case VK_DOWN:
+        y += line;
+        break;
+    case VK_PRIOR:
+        y -= page;
+        break;
+    case VK_NEXT:
+        y += page;
+        break;
+    case VK_HOME:
+        y = 0;
+        break;
+    case VK_END:
+        y = FLT_MAX;
+        break;
     }
     body.SetScrollY(y);
 }
 bool scroll(Widget& w, int key) {
-    if (!available(w)) return false;
-    if (auto *area=dynamic_cast<TextAreaWidget*>(&w); area && area->readOnly) {
-        scrollBody(*area,area->ScrollStep(),key);
+    if (!available(w))
+        return false;
+    if (auto *area = dynamic_cast<TextAreaWidget *>(&w); area && area->readOnly) {
+        scrollBody(*area, area->ScrollStep(), key);
         return true;
     }
-    if (auto *s=dynamic_cast<ScrollViewWidget*>(&w); s && s->MaxScrollY()>0) {
-        scrollBody(*s,20.f,key);
+    if (auto *s = dynamic_cast<ScrollViewWidget *>(&w); s && s->MaxScrollY() > 0) {
+        scrollBody(*s, 20.f, key);
         return true;
     }
-    for (auto& child : w.Children()) if (scroll(*child,key)) return true;
+    for (auto &child : w.Children())
+        if (scroll(*child, key))
+            return true;
     return false;
 }
 std::wstring lower(std::wstring s) {
@@ -164,34 +180,40 @@ std::wstring lower(std::wstring s) {
 
 // Project a popup's tab order from its live children. Arrow movement uses
 // the same rectangles as pointer hit testing, including conditional rows.
-void popupControls(const WidgetPtr& w, Group& items) {
-    if (!w->visible || !w->enabled || w->opacity <= 0) return;
+void popupControls(const WidgetPtr &w, Group &items) {
+    if (!w->visible || !w->enabled || w->opacity <= 0)
+        return;
     if (w->onClick && available(*w)) {
         items.push_back(w);
         return;
     }
-    for (auto& child : w->Children()) popupControls(child,items);
+    for (auto &child : w->Children())
+        popupControls(child, items);
 }
 
-int popupStep(const Group& items, int index, int key, bool reverse) {
+int popupStep(const Group &items, int index, int key, bool reverse) {
     int count = int(items.size());
-    if (key == VK_TAB) return (index + (reverse ? -1 : 1) + count) % count;
-    if (key == VK_HOME) return 0;
-    if (key == VK_END) return count-1;
+    if (key == VK_TAB)
+        return (index + (reverse ? -1 : 1) + count) % count;
+    if (key == VK_HOME)
+        return 0;
+    if (key == VK_END)
+        return count - 1;
     auto from = items[index]->rect;
     bool vertical = key == VK_UP || key == VK_DOWN;
     int direction = key == VK_RIGHT || key == VK_DOWN ? 1 : -1;
     int best = index;
     float row = 1e9f, distance = 1e9f;
-    for (int i=0; i<count; ++i) {
+    for (int i = 0; i < count; ++i) {
         auto to = items[i]->rect;
         float dx = (to.left + to.right - from.left - from.right) / 2;
         float dy = (to.top + to.bottom - from.top - from.bottom) / 2;
         bool sameRow = to.top < from.bottom && to.bottom > from.top;
-        if (vertical == sameRow || direction * (vertical ? dy : dx) <= 0) continue;
-        float gap = vertical ? (direction > 0 ? to.top-from.bottom : from.top-to.bottom) : 0;
+        if (vertical == sameRow || direction * (vertical ? dy : dx) <= 0)
+            continue;
+        float gap = vertical ? (direction > 0 ? to.top - from.bottom : from.top - to.bottom) : 0;
         float delta = std::abs(dx);
-        if (gap < row-1 || (std::abs(gap-row) <= 1 && delta < distance)) {
+        if (gap < row - 1 || (std::abs(gap - row) <= 1 && delta < distance)) {
             row = gap;
             distance = delta;
             best = i;
@@ -299,8 +321,9 @@ struct Keyboard {
         }
         if (key == VK_TAB) {
             // Plain forms use conventional control-by-control tab stops.
-            if ((z == Form || z == Preview) && pos >= 0 && pos+step>=0 && pos+step<int(controls.groups[z].size()))
-                return focus(win,Zone(z),controls.groups[z][pos+step]);
+            if ((z == Form || z == Preview) && pos >= 0 && pos + step >= 0 &&
+                pos + step < int(controls.groups[z].size()))
+                return focus(win, Zone(z), controls.groups[z][pos + step]);
             if (z == Files && pos >= 0 && pos+step>=0 && pos+step<int(controls.groups[z].size()))
                 return focus(win,Files,controls.groups[z][pos+step]);
             for (int i=0; i<Count; ++i) {
@@ -331,31 +354,36 @@ struct Keyboard {
         return focus(win,Zone(z),group[i]);
     }
     Weak popupCursor;
-    int popupKey(UiWindowImpl& win, Widget& panel, int key, bool shift, bool repeat) {
-        if (key == VK_SHIFT) return 1;
+    int popupKey(UiWindowImpl &win, Widget &panel, int key, bool shift, bool repeat) {
+        if (key == VK_SHIFT)
+            return 1;
         if (key == VK_ESCAPE) {
             popupCursor.reset();
-            if (auto *opener=win.Root()->FindById("viewMode"); mounted(win,opener))
+            if (auto *opener = win.Root()->FindById("viewMode"); mounted(win, opener))
                 focus(win, Tools, opener->shared_from_this());
             return 0; // The owner closes its panel.
         }
-        if (key!=VK_TAB && key!=VK_SPACE && key!=VK_RETURN && key!=VK_HOME && key!=VK_END &&
-            (key<VK_LEFT || key>VK_DOWN)) return 0;
+        if (key != VK_TAB && key != VK_SPACE && key != VK_RETURN && key != VK_HOME && key != VK_END &&
+            (key < VK_LEFT || key > VK_DOWN))
+            return 0;
         Group items;
         popupControls(panel.shared_from_this(), items);
-        if (items.empty()) return 1;
+        if (items.empty())
+            return 1;
         auto current = popupCursor.lock();
-        auto pos = std::find(items.begin(),items.end(),current);
-        if (pos==items.end())
-            pos=std::find_if(items.begin(),items.end(),[](const WidgetPtr& w){return has(*w,"viewChosen");});
-        int i = pos==items.end() ? 0 : int(pos-items.begin());
-        const bool press = key==VK_RETURN || key==VK_SPACE;
-        if (!press) i=popupStep(items,i,key,shift);
-        popupCursor=items[i];
+        auto pos = std::find(items.begin(), items.end(), current);
+        if (pos == items.end())
+            pos = std::find_if(items.begin(), items.end(),
+                               [](const WidgetPtr &w) { return has(*w, "viewChosen"); });
+        int i = pos == items.end() ? 0 : int(pos - items.begin());
+        const bool press = key == VK_RETURN || key == VK_SPACE;
+        if (!press)
+            i = popupStep(items, i, key, shift);
+        popupCursor = items[i];
         reveal(*items[i]);
         win.Invalidate();
         if (press && !repeat) {
-            auto run=items[i]->onClick;
+            auto run = items[i]->onClick;
             run();
         }
         return 1;
@@ -364,11 +392,12 @@ struct Keyboard {
     int event(UiWindowImpl& win, UiPage page, UINT msg, WPARAM k, LPARAM lp, int flags) {
         const bool ctrl=flags&1, shift=flags&2, modified=flags&4;
         const bool repeat=(lp & (1LL<<30))!=0;
-        const bool popup = flags&32;
-        if (!popup || msg==WM_LBUTTONDOWN || msg==WM_KILLFOCUS) popupCursor.reset();
-        if (popup && msg==WM_KEYDOWN && !ctrl && !modified) {
-            if (auto *panel=win.Root()->FindById("viewBox"); mounted(win,panel))
-                return popupKey(win,*panel,int(k),shift,repeat);
+        const bool popup = flags & 32;
+        if (!popup || msg == WM_LBUTTONDOWN || msg == WM_KILLFOCUS)
+            popupCursor.reset();
+        if (popup && msg == WM_KEYDOWN && !ctrl && !modified) {
+            if (auto *panel = win.Root()->FindById("viewBox"); mounted(win, panel))
+                return popupKey(win, *panel, int(k), shift, repeat);
         }
         if (msg==WM_KILLFOCUS || msg==WM_CANCELMODE || msg==WM_ACTIVATEAPP && !k || (flags & 8)) {
             close(win,page,false);
@@ -392,11 +421,11 @@ struct Keyboard {
                     }
                 }
             }
-            if (!palette && msg==WM_LBUTTONDOWN) {
-                auto *panel=win.Root()->FindById("inspector");
-                if (mounted(win,panel) && panel->Contains(short(LOWORD(lp))/win.DpiScale(),
-                                                         short(HIWORD(lp))/win.DpiScale()))
-                    zone=Preview;
+            if (!palette && msg == WM_LBUTTONDOWN) {
+                auto *panel = win.Root()->FindById("inspector");
+                if (mounted(win, panel) &&
+                    panel->Contains(short(LOWORD(lp)) / win.DpiScale(), short(HIWORD(lp)) / win.DpiScale()))
+                    zone = Preview;
             }
             bool eat=palette;
             close(win,page);
@@ -477,21 +506,23 @@ struct Keyboard {
             return 0;
         }
         if (k==VK_TAB) return move(win,VK_TAB,shift);
-        auto *focused=win.FocusedWidget();
-        const bool expanded=flags&16;
-        if (!shift && !dynamic_cast<TextInputWidget*>(focused) &&
-            (expanded || zone==Preview || inPreview(focused))) {
-            auto *panel=win.Root()->FindById("inspector");
-            if (mounted(win,panel)) {
-                if (scrollKey(int(k)) && (scroll(*panel,int(k)) || !expanded || k==VK_UP || k==VK_DOWN)) {
+        auto *focused = win.FocusedWidget();
+        const bool expanded = flags & 16;
+        if (!shift && !dynamic_cast<TextInputWidget *>(focused) &&
+            (expanded || zone == Preview || inPreview(focused))) {
+            auto *panel = win.Root()->FindById("inspector");
+            if (mounted(win, panel)) {
+                if (scrollKey(int(k)) &&
+                    (scroll(*panel, int(k)) || !expanded || k == VK_UP || k == VK_DOWN)) {
                     win.Invalidate();
                     return 1;
                 }
-                if (k==VK_ESCAPE || (expanded && (k==VK_LEFT || k==VK_RIGHT || k==VK_RETURN || k==VK_SPACE))) {
-                    if (auto *area=dynamic_cast<TextAreaWidget*>(focused); area && area->readOnly)
+                if (k == VK_ESCAPE ||
+                    (expanded && (k == VK_LEFT || k == VK_RIGHT || k == VK_RETURN || k == VK_SPACE))) {
+                    if (auto *area = dynamic_cast<TextAreaWidget *>(focused); area && area->readOnly)
                         win.FocusWidget(nullptr);
                     if (!expanded) {
-                        zone=Files;
+                        zone = Files;
                         cursor.reset();
                         win.Invalidate();
                         return 1;
@@ -547,8 +578,9 @@ struct Keyboard {
             return;
         }
         auto w = popupCursor.lock();
-        if (!mounted(win,w.get())) w=cursor.lock();
-        if (mounted(win,w.get()) && !editing(win)) {
+        if (!mounted(win, w.get()))
+            w = cursor.lock();
+        if (mounted(win, w.get()) && !editing(win)) {
             auto b=w->rect;
             b.top++; b.left++; b.right--; b.bottom--;
             r.DrawRoundedRect(b,4,4,blue,1.5f);

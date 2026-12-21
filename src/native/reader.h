@@ -128,20 +128,35 @@ class Reader final : public QWidget {
   public:
     std::function<void(int)> jump;
     QAbstractScrollArea *body() const {
-        if (page->isVisible()) return page;
+        if (page->isVisible())
+            return page;
         return text;
     }
     bool scrollKey(int key) {
         auto *bar = body()->verticalScrollBar();
-        if (!bar->maximum() && body()==page) return false;
+        if (!bar->maximum() && body() == page)
+            return false;
         switch (key) {
-        case Qt::Key_Up: bar->triggerAction(QAbstractSlider::SliderSingleStepSub); break;
-        case Qt::Key_Down: bar->triggerAction(QAbstractSlider::SliderSingleStepAdd); break;
-        case Qt::Key_PageUp: bar->triggerAction(QAbstractSlider::SliderPageStepSub); break;
-        case Qt::Key_PageDown: bar->triggerAction(QAbstractSlider::SliderPageStepAdd); break;
-        case Qt::Key_Home: bar->setValue(bar->minimum()); break;
-        case Qt::Key_End: bar->setValue(bar->maximum()); break;
-        default: return false;
+        case Qt::Key_Up:
+            bar->triggerAction(QAbstractSlider::SliderSingleStepSub);
+            break;
+        case Qt::Key_Down:
+            bar->triggerAction(QAbstractSlider::SliderSingleStepAdd);
+            break;
+        case Qt::Key_PageUp:
+            bar->triggerAction(QAbstractSlider::SliderPageStepSub);
+            break;
+        case Qt::Key_PageDown:
+            bar->triggerAction(QAbstractSlider::SliderPageStepAdd);
+            break;
+        case Qt::Key_Home:
+            bar->setValue(bar->minimum());
+            break;
+        case Qt::Key_End:
+            bar->setValue(bar->maximum());
+            break;
+        default:
+            return false;
         }
         return true;
     }
