@@ -1,4 +1,4 @@
-# 叠卷桌面功能清单 · 1.7.1 开发版
+# 叠卷桌面功能清单 · 1.7.1
 
 适用 Go `main` 和 Rust `rust`。本表按用户操作记录能力和验证范围。每次新增入口或平台后，一起更新[开发清单](development-checklist.zh-CN.md)和[原生验收说明](native-desktop.zh-CN.md)。
 

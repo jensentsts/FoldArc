@@ -29,6 +29,10 @@ function(foldarc_theme)
     target_include_directories(core-ui BEFORE PRIVATE "${out}/src/ui" "${fa}")
     target_sources(core-ui PRIVATE "${fa}/theme.cpp" "${fa}/text_context.cpp" "${fa}/locations.cpp" "${fa}/tab_link.cpp" "${fa}/tab_visual.cpp" "${fa}/keyboard.cpp" "${fa}/shell_actions.cpp" "${fa}/file_details.cpp")
 
+    if(MSVC)
+        set_property(SOURCE "${fa}/shell_actions.cpp" APPEND PROPERTY COMPILE_OPTIONS /we4090)
+    endif()
+
     # Compare indexed and unindexed CSS with the actual application rules.
     # This executable is a build-time check, never part of the distribution.
     add_executable(foldarc-style-test EXCLUDE_FROM_ALL

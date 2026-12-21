@@ -1,6 +1,6 @@
 # 原生桌面开发与验收
 
-本页描述 1.7.1 开发分支。已发布的 1.7.0 安装包不会随源码变化。请先看[功能清单](features.zh-CN.md)和[开发清单](development-checklist.zh-CN.md)。
+本页描述 1.7.1 的原生桌面构建。1.7.1 是 Go 版的最后一个版本。请先看[功能清单](features.zh-CN.md)和[开发清单](development-checklist.zh-CN.md)。
 
 ## 在 macOS 或 Linux 启动
 

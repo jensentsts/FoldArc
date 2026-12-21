@@ -1,18 +1,20 @@
-# 叠卷 · FoldArc Rust 1.7.0
+# 叠卷 · FoldArc Rust 1.7.1
 
 | 平台 | 安装版 | 便携版 |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-windows-x64.zip) |
-| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-arm64.zip) |
-| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-macOS-x64.zip) |
-| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-x64.tar.gz) |
-| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0-rust/FoldArc-Rust-1.7.0-linux-arm64.tar.gz) |
+| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64.zip) |
+| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-arm64.zip) |
+| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-x64.tar.gz) |
+| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-arm64.tar.gz) |
 
-- **macOS 12 及以上**　PKG 安装到「应用程序」，ZIP 解压后打开「FoldArc Rust」。应用采用本地签名，未经 Apple 公证。
-- **Linux**　开发版的 DEB 按 Ubuntu 24.04 环境构建。安装后从应用菜单启动或运行 `foldarc-rust`。TAR.GZ 解压后运行 `./FoldArc-Rust/foldarc`。开发版需要 Qt 6 Widgets 和桌面平台插件。
-- **桌面界面**　当前分支的 macOS 和 Linux 开发版使用 Qt 6 Widgets，详见[桌面构建](docs/native-desktop.zh-CN.md)。已有发布包保持原样。
+- **macOS 14 及以上**　PKG 安装到「应用程序」，ZIP 解压后打开「FoldArc Rust」。应用采用本地签名，未经 Apple 公证。
+- **Linux**　DEB 按 Ubuntu 24.04 环境构建。安装后从应用菜单启动或运行 `foldarc-rust`。TAR.GZ 解压后运行 `./FoldArc-Rust/foldarc`。便携版也需要系统的 Qt 6 Widgets、SVG、Network 和桌面平台插件。
+- **桌面界面**　macOS 和 Linux 版使用 Qt 6 Widgets，详见[桌面构建](docs/native-desktop.zh-CN.md)。
 
-[全部附件与校验清单](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0-rust) · [Go 版](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0)
+**1.7.1 是 Go 与 Rust 同步发布的最后一版。Go 版至此停止开发，源码和历史下载保留。从 1.7.2 起只更新 Rust 版。**
+
+[全部附件与校验清单](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust) · [Go 版](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1)
 
 从 [v1.6.2](https://github.com/jensentsts/FoldArc/releases/tag/v1.6.2) 开始迁移。应用入口、界面控制、文件操作和命令行由 Rust 实现，沿用 Core UI 和原有 UIX 资源。构建和运行均无需 Go。
 
@@ -161,17 +163,17 @@ Windows 安装版使用独立的 FoldArc Rust 文件夹和开始菜单项，可�
 - 内置文档预览最多读取 32 MiB，工作簿按非空区域分页，最多读取 10 万个单元格、4,096 个区域或 4 MiB 单元格文字。查找只覆盖已提取的内容。Word 支持手动分页和多个本地内嵌工作簿。Excel 优先显示已有结果，缺少缓存时可计算部分常用公式。PowerPoint 支持基础折线图和分组柱形图。预览不会执行宏。旧格式、复杂样式、图表和工程图可能只能显示部分内容。第三方预览插件仍只能读文件开头的 256 KiB。
 - 可在插件设置中授权本机已有的 LibreOffice 或 KiCad 转换支持的文件。外部程序会读取临时副本，以当前用户权限运行。
 
-## 1.7.1 开发版
+## 1.7.1 的新功能
 
-macOS、Linux 使用 Qt 6 原生桌面窗口。首页、标签、分栏、路径和搜索框、浅色与深色主题使用叠卷的图标与布局。右键菜单支持快速压缩、定位文件和管理标签，保存后可直接复制文件或路径。构建步骤、平台差异及回归检查见[原生桌面开发与验收](docs/native-desktop.zh-CN.md)。现有下载链接仍指向已发布版本。
+macOS、Linux 使用 Qt 6 原生桌面窗口。首页、标签、分栏、路径和搜索框、浅色与深色主题使用叠卷的图标与布局。右键菜单支持快速压缩、定位文件和管理标签，保存后可直接复制文件或路径。构建步骤、平台差异及回归检查见[原生桌面开发与验收](docs/native-desktop.zh-CN.md)。
 
-## 1.7.0 的桌面交互
+## 标签与分栏
 
 - 在 Windows 上把目录标签拖出窗口，看到目录缩略图时松开，新窗口会落在鼠标所在的屏幕上。移入另一个叠卷窗口时，缩略图收起，松开即可合并。接收方确认打开后才移除原标签。按 Esc 取消拖动。
 - 拖到文件区边缘可上下或左右分栏。分组只用浅底和细线连接，选中标签有底部强调线。点任意窗格会同步切换标签、路径和预览。
 - 拖动两栏之间的分隔线，调整左右宽度或上下高度。每组标签在本次分栏期间保留各自的比例，双击分隔线恢复均分。
-- 开发版可从本地条目的右键菜单请求访达或 Linux 文件管理器定位。实际选中效果由文件管理器决定。
-- Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，其他页面保留状态栏。
+- 可从本地条目的右键菜单请求访达或 Linux 文件管理器定位。实际选中效果由文件管理器决定。
+- Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，首页同样隐藏状态栏。
 
 ## 构建与测试
 

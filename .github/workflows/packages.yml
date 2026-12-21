@@ -2,12 +2,45 @@ name: Rust desktop packages
 on:
   push:
     tags: ['v*-rust']
+    branches: ['qa/desktop-package-*-rust']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ghboke/core-ui
+          ref: 1840d689b51a32d392dbf06b8d594aef96696a80
+          path: deps/core-ui
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: quickjs-ng/quickjs
+          ref: 3c051980ab7e783dfbfb1c70c014ce5e05ecf24c
+          path: deps/quickjs
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Package and test the installer in the hosted Windows account
+        shell: pwsh
+        env:
+          FOLDARC_RUNNER: ${{ runner.environment }}
+        run: ./tools/package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-Windows-x64
+          path: dist/FoldArc-Rust-*
+          if-no-files-found: error
+          retention-days: 7
+
   package:
     strategy:
       fail-fast: false
