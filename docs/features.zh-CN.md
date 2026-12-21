@@ -22,8 +22,8 @@
 | 平台 | 桌面与系统控制 | 发布计划，Go 与 Rust 各一套 |
 | --- | --- | --- |
 | Windows | 原生 Core UI，应用标题操作与系统窗口行为保留 | x64 安装 EXE、便携 ZIP |
-| macOS | Qt Widgets 与 AppKit，左上角系统关闭、最小化、缩放，保留系统快捷键习惯 | x64、arm64 各有 PKG 和便携应用 ZIP |
-| Linux | Qt Widgets，窗口管理器绘制系统按键并决定位置。Openbox 测试环境位于右上角 | x64、arm64 各有 DEB 和便携 TAR.GZ。使用系统 Qt 运行库 |
+| macOS | Qt Widgets 与 AppKit，原生关闭、最小化和缩放在左上角，和标签同排。按实测按钮位置给应用图标留位 | x64、arm64 各有 PKG 和便携应用 ZIP |
+| Linux | Qt Widgets，顶栏内置最小化、最大化或还原、关闭。按桌面布局排列，默认右侧。拖动、缩放交给窗口系统 | x64、arm64 各有 DEB 和便携 TAR.GZ。使用系统 Qt 运行库 |
 
 ## 还需单独验收
 

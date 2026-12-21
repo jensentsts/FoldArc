@@ -61,6 +61,7 @@ def outputs(root, design):
 
 def shared():
     yield from [DESIGN, TEMPLATE, Path("src/ui/icons.json"), Path("tools/desktop.py"),
+                Path("src/platform/README.md"),
                 Path("docs/features.zh-CN.md"), Path("docs/development-checklist.zh-CN.md"), Path("tools/test-native.sh"),
                 Path("tools/verify-native.sh"), Path("tools/native_metrics.py"), Path("tools/setup-qt-macos.sh")]
     for file in sorted((ROOT / NATIVE).iterdir()):
