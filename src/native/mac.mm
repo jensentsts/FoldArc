@@ -18,6 +18,9 @@ class TrafficLights final : public QWidget {
         case QEvent::Show:
         case QEvent::Resize:
         case QEvent::WindowStateChange:
+        case QEvent::WindowActivate:
+        case QEvent::LayoutRequest:
+        case QEvent::WindowTitleChange:
         case QEvent::WinIdChange:
         case QEvent::PaletteChange:
             if (!pending) {
@@ -41,6 +44,7 @@ class TrafficLights final : public QWidget {
         bar.insertWidget(bar.actions().first(), this);
         sync();
         host.installEventFilter(this);
+        bar.installEventFilter(this);
     }
 
     void sync() {
@@ -50,10 +54,16 @@ class TrafficLights final : public QWidget {
             return;
         if (!(window.styleMask & NSWindowStyleMaskFullSizeContentView))
             window.styleMask |= NSWindowStyleMaskFullSizeContentView;
-        window.titleVisibility = NSWindowTitleHidden;
-        window.titlebarAppearsTransparent = YES;
-        if (@available(macOS 11.0, *))
-            window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+        // Qt can clear transparency while applying toolbar content borders.
+        // Reconcile after layout, changing only properties that drifted.
+        if (window.titleVisibility != NSWindowTitleHidden)
+            window.titleVisibility = NSWindowTitleHidden;
+        if (!window.titlebarAppearsTransparent)
+            window.titlebarAppearsTransparent = YES;
+        if (@available(macOS 11.0, *)) {
+            if (window.titlebarSeparatorStyle != NSTitlebarSeparatorStyleNone)
+                window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+        }
         [content.superview layoutSubtreeIfNeeded];
 
         CGFloat right = 0;
@@ -77,8 +87,16 @@ class TrafficLights final : public QWidget {
 } // namespace
 
 void platform::installWindowControls(QWidget &window, QToolBar &caption) {
-    if (QGuiApplication::platformName() == "cocoa")
-        new TrafficLights(window, caption);
+    if (QGuiApplication::platformName() != "cocoa")
+        return;
+    // AppKit still reports its titlebar as a top safe-area inset. The caption
+    // owns that space and reserves the actual buttons horizontally. Leave
+    // other panes, overlays and dialogs on Qt's normal safe-area handling.
+    window.setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    caption.setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    for (auto *child : caption.findChildren<QWidget *>())
+        child->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    new TrafficLights(window, caption);
 }
 
 void platform::doubleClickCaption(QWidget &widget) {
@@ -148,6 +166,11 @@ bool platform::verifyDecoration(QWidget &widget) {
     NSWindow *window = content.window;
     auto *tabs = widget.findChild<QTabBar *>();
     auto *mark = widget.findChild<QLabel *>("appMark");
+    qInfo() << "Cocoa frame" << bool(window) << bool(window.isVisible)
+               << bool(window.styleMask & NSWindowStyleMaskFullSizeContentView)
+               << bool(window.titleVisibility == NSWindowTitleHidden)
+               << bool(window.titlebarAppearsTransparent) << (tabs && tabs->isVisible()) << bool(mark)
+               << widget.size() << NSHeight(content.bounds) << NSHeight(window.frame);
     if (!window || !window.isVisible || !tabs || !mark || !tabs->isVisible() ||
         !(window.styleMask & NSWindowStyleMaskFullSizeContentView) ||
         window.titleVisibility != NSWindowTitleHidden || !window.titlebarAppearsTransparent)
@@ -155,9 +178,7 @@ bool platform::verifyDecoration(QWidget &widget) {
     const auto tabOrigin = tabs->mapTo(&widget, QPoint());
     const auto markOrigin = mark->mapTo(&widget, QPoint());
     const CGFloat height = NSHeight(window.frame);
-    NSLog(@"FoldArc frame %@ content %@ first tab (%d,%d) app mark (%d,%d)",
-          NSStringFromRect(window.frame), NSStringFromRect(content.bounds),
-          tabOrigin.x(), tabOrigin.y(), markOrigin.x(), markOrigin.y());
+    qInfo() << "Tab and app origins" << tabOrigin << markOrigin << mark->size();
     if (qAbs(height - NSHeight(content.bounds)) > 1 || tabOrigin.y() || markOrigin.y() ||
         tabOrigin.x() < markOrigin.x() + mark->width())
         return false;
@@ -167,21 +188,15 @@ bool platform::verifyDecoration(QWidget &widget) {
         if (!button || button.isHiddenOrHasHiddenAncestor || !button.enabled)
             return false;
         NSRect frame = [button convertRect:button.bounds toView:nil];
-        NSLog(@"FoldArc standard button %ld %@", (long)type, NSStringFromRect(frame));
+        qInfo() << "Button geometry" << NSMinX(frame) << NSMaxX(frame) << height - NSMidY(frame);
         if (NSMinX(frame) <= previous || NSMaxX(frame) + foldarc::layout::gutter > markOrigin.x() ||
             NSMaxY(frame) > height || NSMinY(frame) < height - tabs->height())
             return false;
         previous = NSMaxX(frame);
     }
 
-    // Capture the actual on-screen window including AppKit controls in one pass.
-    QProcess capture;
-    capture.start("/usr/sbin/screencapture", {"-x", "-o", "-l" + QString::number(window.windowNumber),
-                                               "window-frame.png"});
-    if (capture.waitForFinished(3500) && capture.exitCode() == 0 &&
-        QImageReader("window-frame.png").size().width() >= widget.width())
-        return true;
-    qWarning() << "screencapture:" << capture.readAllStandardError();
-    return widget.screen()->grabWindow(widget.winId()).save("window-frame.png");
+    // One window-server capture includes both the Qt client and the AppKit controls.
+    const auto image = widget.screen()->grabWindow(widget.winId());
+    return !image.isNull() && image.save("window-frame.png");
 }
 #endif

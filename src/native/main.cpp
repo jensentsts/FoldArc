@@ -120,10 +120,18 @@ class FolderTabs final : public QTabBar {
         pressed = -1;
         QTabBar::mouseReleaseEvent(e);
     }
-    QSize tabSizeHint(int) const override {
-        return {qBound(62, width() / qMax(1, count()), metrics::tabWidth), metrics::caption};
+    QSize tabSizeHint(int) const override { return {metrics::tabWidth, metrics::caption}; }
+    QSize minimumTabSizeHint(int) const override {
+        return {metrics::icon + metrics::close + metrics::gutter, metrics::caption};
     }
-    QSize minimumTabSizeHint(int i) const override { return tabSizeHint(i); }
+    void tabLayoutChange() override {
+        QTabBar::tabLayoutChange();
+        for (int i = 0; i < count(); ++i)
+            if (auto *button = tabButton(i, RightSide)) {
+                const auto r = tabRect(i);
+                button->move(r.right() + 1 - button->width() - 2, (height() - button->height()) / 2);
+            }
+    }
     void insertPage() {
         int i = addTab("");
         auto *button = new QToolButton;
@@ -174,15 +182,17 @@ class FolderTabs final : public QTabBar {
             }
             if (part == 2)
                 p.fillRect(rect.x() - 2, 10, 1, 16, colors["joinMark"]);
-            int x = rect.left() + metrics::tabInset;
-            if (rect.width() >= 84) {
-                tabIcon(i).paint(&p, x, (height() - metrics::icon) / 2, metrics::icon, metrics::icon);
-                x += metrics::icon + metrics::tabGap;
+            const int room = rect.width() - (count() > 1 ? metrics::close : 0);
+            const int inset = qBound(0, (room - metrics::icon) / 2, metrics::tabInset);
+            int x = rect.left() + inset;
+            tabIcon(i).paint(&p, x, (height() - metrics::icon) / 2, metrics::icon, metrics::icon);
+            x += metrics::icon + metrics::tabGap;
+            QRect label(x, 0, qMax(0, rect.left() + room - x), height());
+            auto text = fontMetrics().elidedText(tabText(i), Qt::ElideRight, label.width());
+            if (text != QString(QChar(0x2026))) {
+                p.setPen(colors[current ? "chosen" : "secondary"]);
+                p.drawText(label, Qt::AlignLeft | Qt::AlignVCenter, text);
             }
-            p.setPen(colors[current ? "chosen" : "secondary"]);
-            QRect label(x, 0, qMax(0, rect.right() - x - (count() > 1 ? metrics::close + 8 : 6)), height());
-            p.drawText(label, Qt::AlignLeft | Qt::AlignVCenter,
-                       fontMetrics().elidedText(tabText(i), Qt::ElideRight, label.width()));
             if (current)
                 p.fillRect(rect.x() + 3, height() - 4, rect.width() - 6, 3, colors["accent"]);
         }
@@ -193,6 +203,7 @@ class FolderTabs final : public QTabBar {
         setIconSize({16, 16});
         setFixedHeight(metrics::caption);
         setExpanding(false);
+        setUsesScrollButtons(false);
         setElideMode(Qt::ElideMiddle);
         setMovable(false);
         setDocumentMode(true);
@@ -1311,7 +1322,8 @@ class Desktop final : public QMainWindow {
                 tabs->insertPage();
             tabs->setTabText(i, t["Title"].toString());
             tabs->setTabData(i, t);
-            tabs->setTabToolTip(i, t["Path"].toString());
+            const auto path = t["Path"].toString();
+            tabs->setTabToolTip(i, path.isEmpty() ? tabs->tabText(i) : path);
             if (t["Active"].toBool()) {
                 tabs->setCurrentIndex(i);
                 active = t["ID"].toInt();
@@ -1617,6 +1629,38 @@ class Desktop final : public QMainWindow {
             return 32;
         if (!checkLayout() || files.first()->text(1) != "TXT" || files.first()->text(3).isEmpty())
             return 29;
+        // Stress the caption at the minimum supported width. Use view-only
+        // tabs to exercise overflow without browsing more locations.
+        {
+            QSignalBlocker guard(tabs);
+            const QSize normal = size();
+            resize(minimumSize());
+            while (tabs->count() < 8) {
+                tabs->insertPage();
+                tabs->setTabText(tabs->count() - 1, "Sample");
+            }
+            tabs->setMaximumWidth(tabs->count() * metrics::tabWidth);
+            tabs->refreshArt();
+            if (!snapshot("caption-compact") || !checkLayout())
+                return 54;
+            for (int i = 0; i < tabs->count(); ++i) {
+                const auto r = tabs->tabRect(i);
+                auto *close = tabs->tabButton(i, QTabBar::RightSide);
+                if (!tabs->rect().contains(r) || !close || !r.contains(close->geometry()) ||
+                    childAt(close->mapTo(this, close->rect().center())) != close ||
+                    close->x() - r.x() < metrics::icon + metrics::gutter / 2)
+                    return 56;
+            }
+            for (auto *action : caption->actions()) {
+                auto *button = qobject_cast<QToolButton *>(caption->widgetForAction(action));
+                if (button && (!button->isVisible() || button->height() != metrics::caption ||
+                               childAt(button->mapTo(this, button->rect().center())) != button))
+                    return 55;
+            }
+            populateTabs();
+            resize(normal);
+            QCoreApplication::processEvents();
+        }
         const auto toolbarSize = commands->size();
         const auto primarySize = commands->widgetForAction(compress)->size();
         applyTheme(true);
