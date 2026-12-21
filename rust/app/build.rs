@@ -82,7 +82,20 @@ fn main() {
         .replace("<!--PREVIEW_BODY-->", body);
     markup = markup.replace("<!--MARKDOWN_PREVIEW-->", &asset("markdown.uix"));
     markup = markup.replace("<!--MEDIA_PREVIEW-->", &asset("media.uix"));
-    markup = markup.replace("<!--CONTEXT_MENUS-->", &asset("menus.uix"));
+    let actions = asset("file_actions.uix");
+    let background = actions
+        .lines()
+        .enumerate()
+        .map(|(i, line)| {
+            let (_, tail) = line.split_once("\" ").expect("action id");
+            format!(" <menuitem id=\"{}\" {tail}", 8100 + i)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let menus = asset("menus.uix")
+        .replace("<!--FILE_ACTIONS-->", &actions)
+        .replace("<!--BACKGROUND_ACTIONS-->", &background);
+    markup = markup.replace("<!--CONTEXT_MENUS-->", &menus);
     while let Some(start) = markup.find("<!--@") {
         let end = markup[start..].find("-->").unwrap() + start;
         let token = &markup[start + 5..end];

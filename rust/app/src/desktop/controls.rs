@@ -771,7 +771,7 @@ impl Window {
                     return Ok(());
                 }
                 match cmd.op.as_str() {
-                    "sharePacked" => return fileops::share(owner as usize, &paths),
+                    "sharePacked" => return self.share_files(&paths),
                     "revealPacked" => return self.show_outputs(&paths, false),
                     "copyPacked" => fileops::copy(owner as usize, &paths, false)?,
                     _ => shell::copy_text(

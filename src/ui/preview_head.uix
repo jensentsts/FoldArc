@@ -4,10 +4,13 @@
      <div v-show="v.locationGrid&&!v.fileIcon&&!drivePicked"><!--@systemRootArt--></div>
      <div v-show="v.locationGrid&&!v.fileIcon&&drivePicked"><!--@volumeArt--></div>
     </div>
-    <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified">{{'修改时间'}}　{{v.modified}}</label></div>
+    <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="side-32" :wrap="true">{{v.previewTitle}}</label><label class="detail">{{v.previewInfo}}</label><label class="detail" v-show="!!v.modified&&(preview||!fileFacts||!fileFacts.length)">{{'修改时间'}}　{{v.modified}}</label></div>
 <!--SPLIT_BODY-->
     <ScrollView class="scroll" id="previewScroll" v-show="!preview">
      <div class="pBody">
+      <div class="pLine" v-for="(fact,i) in (fileFacts||[])" :key="i" :width="Math.min(450,side-40)">
+       <div class="pRow"><label class="key" :width="64">{{fact.label}}</label><label class="value" :wrap="true" :width="Math.max(64,Math.min(370,side-120))">{{fact.value}}</label></div>
+      </div>
       <div class="pLine pvsection" v-show="!!v.previewHeading"><label>{{v.previewHeading||''}}</label></div>
       <div style="gap:5px" v-show="v.pairs&&v.pairs.length"><div class="pLine pvpair" :width="side-48" v-for="(pair,i) in v.pairs" :key="i">
        <div class="pRow"><label class="key flex">{{pair.label}}</label><label class="value">{{pair.value}}</label></div>

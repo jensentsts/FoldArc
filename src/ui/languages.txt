@@ -44,7 +44,7 @@ Ctrl+Z 撤销上一次回收|Ctrl+Z to undo deletion|Ctrl+Z で削除を元に�
 撤销删除|Undo delete|削除を元に戻す
 操作完成  ·  |Completed  ·  |完了  ·
 放入文件或文件夹…|Add files or folders…|ファイルかフォルダーを追加…
-整理|Organize|整理
+复制路径或文件名|Copy path or name|パスまたはファイル名をコピー
 文件已变动，请刷新后重试|The selection changed. Refresh and try again.|項目が変更されました。更新して再試行してください
 新建…|New…|新規作成…
 无法移入回收站，已停止删除|Cannot recycle. Deletion stopped.|ごみ箱に移動できないため削除を停止しました

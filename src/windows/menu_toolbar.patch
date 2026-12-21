@@ -1,6 +1,74 @@
 --- a/src/ui/context_menu.cpp
 +++ b/src/ui/context_menu.cpp
-@@ -1350,6 +1350,26 @@
+@@ -1,4 +1,5 @@
+ #include "context_menu.h"
++#include "menu_hover.h"
+ #include "resource_store.h"
+ #include "debug_trace.h"
+ #include "exit_safe_com.h"
+@@ -307,6 +308,8 @@
+         int overlapPx = (int)(kSubmenuOverlap * subScale);
+         int subX = rc.right - marginPx - overlapPx;
+         int subY = rc.top + (int)(ir.top * subScale);
++        if (!sub->items_.empty() && foldarc::popup::attr(sub->items_[0],"data-providers") &&
++            sub->items_.size()==1) foldarc::popup::fetch.begin(popupHwnd_,index);
+         sub->ShowPopup(parentHwnd_ ? parentHwnd_ : popupHwnd_, subX, subY);
+     } else {
+         D2D1_RECT_F ir = ItemRect(index);
+@@ -691,6 +694,8 @@
+     OverlayService::Instance().InvokeSync([&, hwnd]() {
+         if (!IsWindow(hwnd)) return;
+         MenuStopwatch swStage;
++        foldarc::popup::hint.close();
++        foldarc::popup::fetch.cancel(hwnd);
+         KillTimer(hwnd, kAutoCloseTimerId);
+         KillTimer(hwnd, kSubmenuHoverTimerId);
+         timerMs = swStage.Ms();
+@@ -1174,6 +1179,10 @@
+         double hitMs = swMove.Ms();
+         bool hoverChanged = self->hoveredIndex_ != oldHovered;
+         bool submenuChanged = self->openSubmenuIndex_ != oldOpenSubmenu;
++        if (hoverChanged) {
++            const int i=self->hoveredIndex_;
++            foldarc::popup::hint.show(hwnd,i>=0 ? &self->items_[i] : nullptr);
++        }
+         if (hoverChanged || submenuChanged) {
+             self->RenderPopupFrame();
+         }
+@@ -1189,6 +1198,7 @@
+         return 0;
+     }
+     case WM_MOUSELEAVE:
++        foldarc::popup::hint.close();
+         if (self->hoveredIndex_ != -1) {
+             self->hoveredIndex_ = -1;
+             self->RenderPopupFrame();
+@@ -1251,6 +1261,24 @@
+         }
+         break;
+     case WM_TIMER:
++        if (wParam==foldarc::popup::fetchTimer) {
++            auto& fetch=foldarc::popup::fetch;
++            const auto i=fetch.index;
++            if (i!=self->openSubmenuIndex_ || i<0 || i>=int(self->items_.size())) {
++                fetch.cancel(hwnd);
++            } else if (fetch.ready(hwnd)) {
++                auto session=fetch.session;
++                fetch.cancel(hwnd);
++                if (session->data->count>0) {
++                    auto sub=self->items_[i].submenu;
++                    self->CloseOpenSubmenu();
++                    sub->AddSeparator();
++                    foldarc::popup::populate(*sub,session);
++                    self->OpenSubmenuPopup(i);
++                }
++            }
++            return 0;
++        }
+         /* timer 2 = submenu hover 延时到点. */
+         if (wParam == kSubmenuHoverTimerId) {
+             KillTimer(hwnd, kSubmenuHoverTimerId);
+@@ -1350,6 +1378,25 @@
      return maxShortcut > 0 ? maxShortcut + 16.0f : 0.0f;
  }
 
@@ -19,15 +87,14 @@
 +}
 +
 +static constexpr float kActionHeight = 38.0f, kActionWidth = 52.0f;
-+static D2D1_RECT_F ActionRect(float x, float y, float width, int i, int count) {
-+    x += (width - count * kActionWidth) * 0.5f;
++static D2D1_RECT_F ActionRect(float x, float y, int i) {
 +    return {x + i * kActionWidth, y, x + (i + 1) * kActionWidth, y + kActionHeight};
 +}
 +
  float ContextMenu::MenuWidth() const {
      /* BREAKING (build 75): 老的 text/shortcut 文字宽度估算改成: 用 customContent
       * widget tree 的 SizeHint() 取 max. customContent 还没 DoLayout 过, SizeHint
-@@ -1390,12 +1410,14 @@
+@@ -1390,12 +1437,14 @@
       * 算整树最大 MenuWidth 后回写到每个 ContextMenu. */
      if (minPropagatedWidth_ > w) w = minPropagatedWidth_;
      if (minWidth_ > w) w = minWidth_;
@@ -45,7 +112,7 @@
          h += item.isSeparator ? kSepHeight : kItemHeight;
      }
      return h;
-@@ -1414,8 +1436,18 @@
+@@ -1414,8 +1463,18 @@
      itemRects_.assign(items_.size(), D2D1_RECT_F{});
 
      const float shortcutCol = ShortcutColumnWidth();
@@ -53,7 +120,7 @@
      float iy = y_ + kPadding;
 -    for (int i = 0; i < (int)items_.size(); i++) {
 +    for (int i = 0; i < count; ++i) {
-+        const auto cell = ActionRect(x_ + kPadding, iy, layoutWidth_ - 2 * kPadding, i, count);
++        const auto cell = ActionRect(x_ + kPadding, iy, i);
 +        itemRects_[i] = cell;
 +        if (auto& content = items_[i].customContent) {
 +            content->rect = cell;
@@ -65,19 +132,19 @@
          auto& item = items_[i];
          float rowH = item.isSeparator ? kSepHeight : kItemHeight;
          D2D1_RECT_F row = {x_, iy, x_ + layoutWidth_, iy + rowH};
-@@ -1452,7 +1484,10 @@
+@@ -1452,7 +1511,10 @@
          return itemRects_[index];
      }
      float y = y_ + kPadding;
 -    for (int i = 0; i < index && i < (int)items_.size(); i++) {
 +    const int count = ToolbarSize(items_);
-+    if (index < count) return ActionRect(x_ + kPadding, y, MenuWidth() - 2 * kPadding, index, count);
++    if (index < count) return ActionRect(x_ + kPadding, y, index);
 +    if (count) y += kActionHeight;
 +    for (int i = count; i < index && i < (int)items_.size(); i++) {
          y += items_[i].isSeparator ? kSepHeight : kItemHeight;
      }
      float h = items_[index].isSeparator ? kSepHeight : kItemHeight;
-@@ -1461,18 +1496,9 @@
+@@ -1461,18 +1523,9 @@
 
  int ContextMenu::HitTest(float x, float y) const {
      if (!Contains(x, y)) return -1;
@@ -99,7 +166,7 @@
      }
      return -1;
  }
-@@ -1560,6 +1586,8 @@
+@@ -1560,6 +1613,8 @@
          if (i == hoveredIndex_ && item.enabled) {
              D2D1_RECT_F hlRect = {x_ + kPadding, row.top,
                                     x_ + w - kPadding, row.bottom};

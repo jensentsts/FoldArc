@@ -60,12 +60,10 @@ impl Session {
                         v["pairs"] = json!([]);
                     } else {
                         v["previewInfo"] = json!("文件夹");
-                        v["previewFooter"] = json!("双击打开文件夹");
                     }
                     return;
                 }
                 v["previewInfo"] = json!("文件夹");
-                v["previewFooter"] = json!("双击打开文件夹");
                 v["pairs"] = json!([]);
                 return;
             }
@@ -108,9 +106,6 @@ impl Session {
         }
         let dir = book.selected_one().unwrap_or(book.dir);
         v["previewInfo"] = json!("文件夹");
-        if !book.selected.is_empty() {
-            v["previewFooter"] = json!("双击打开文件夹");
-        }
         // Reuse indexed subtrees, including implicit ZIP folders. Bound work on
         // huge archives and retain the precomputed size if counting is costly.
         let mut folders = 0usize;

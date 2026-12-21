@@ -558,6 +558,21 @@ impl Window {
     }
 
     fn request_preview(&mut self) -> Result<()> {
+        let path = if (self.peek || self.expanded)
+            && !self.settings
+            && self.is("local")
+            && !self.is("locationGrid")
+            && self.view["selected"] == 1
+            && self.view["Shelf"].as_u64().unwrap_or_default() == 0
+        {
+            self.view["paths"][0].as_str().unwrap_or_default()
+        } else {
+            ""
+        };
+        let path = api::wide(path);
+        unsafe {
+            (self.ui.api.foldarc_details)(self.ui.win, self.ui.page, path.as_ptr());
+        }
         self.close_reading()?;
         self.last_text.clear();
         self.ui.set(c"canRead", &false)?;
@@ -1282,6 +1297,16 @@ pub fn run() -> Result<()> {
     }
     let _com = fileops::Apartment::new()?;
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let [flag, key] = args.as_slice()
+        && flag == "--foldarc-extension-host"
+    {
+        let handle = key.to_string_lossy().parse::<usize>()?;
+        let api = api::Api::load()?;
+        std::process::exit(unsafe { (api.foldarc_extension_host)(handle) });
+    }
+    if args.first().is_some_and(|a| a == "--windows-shell-ui") {
+        return fileops::menu_host();
+    }
     if args.first().is_some_and(|a| a == "--check-ui") {
         let out = PathBuf::from(args.get(1).ok_or("需要空白测试目录")?);
         return smoke::check(&out);

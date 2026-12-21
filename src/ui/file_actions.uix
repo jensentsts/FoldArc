@@ -1,0 +1,6 @@
+ <menuitem id="1105" :enabled="ctx.items" data-toolbar="true" title="剪切" @click="doIt('context',0,'cutFiles')"><div class="menuActionCell"><!--@cut--></div></menuitem>
+ <menuitem id="1106" :enabled="ctx.items" data-toolbar="true" title="复制" @click="doIt('context',0,'copyFiles')"><div class="menuActionCell"><!--@copy--></div></menuitem>
+ <menuitem id="1121" :enabled="ctx.canPaste" data-toolbar="true" title="{{ctx.folder&&ctx.single?'粘贴到此文件夹':'粘贴'}}" @click="doIt('context',0,'paste')"><div class="menuActionCell"><!--@paste--></div></menuitem>
+ <menuitem id="1107" :enabled="ctx.items&&ctx.single" data-toolbar="true" title="重命名" @click="doIt('context',0,'renameItem')"><div class="menuActionCell"><!--@rename--></div></menuitem>
+ <menuitem id="1997" :enabled="ctx.items" data-toolbar="true" title="分享" @click="doIt('context',0,'shareFiles')"><div class="menuActionCell"><!--@external--></div></menuitem>
+ <menuitem id="1108" :enabled="ctx.items" data-toolbar="true" title="{{cfg.DeleteMode==2?'永久删除…':cfg.DeleteMode==1?'移入回收站':'删除'}}" @click="doIt('context',0,'deleteLocal')"><div class="menuActionCell"><!--@trash--></div></menuitem>

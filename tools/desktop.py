@@ -61,7 +61,7 @@ def outputs(root, design):
 
 def shared():
     yield from [DESIGN, TEMPLATE, Path("src/ui/icons.json"), Path("tools/desktop.py"),
-                Path("src/windows/theme.cmake"), Path("src/windows/keyboard.cpp"), Path("src/windows/keyboard.patch"),
+                Path("src/windows/theme.cmake"), Path("src/windows/shell_actions.cpp"), Path("src/windows/file_details.cpp"), Path("src/windows/menu_toolbar.patch"), Path("src/windows/extension_menu.h"), Path("src/windows/menu_hover.h"), Path("src/windows/keyboard.cpp"), Path("src/windows/keyboard.patch"),
                 Path("src/ui/preview_actions.uix"), Path("src/platform/README.md"),
                 Path("docs/features.zh-CN.md"), Path("docs/development-checklist.zh-CN.md"), Path("tools/test-native.sh"),
                 Path("tools/verify-native.sh"), Path("tools/native_metrics.py"), Path("tools/setup-qt-macos.sh")]

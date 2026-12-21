@@ -584,7 +584,7 @@ pub(super) fn choose_app(owner: usize, path: &Path) -> Result<()> {
     let text = windows::core::HSTRING::from(path.as_os_str());
     let opts = OPENASINFO {
         pcszFile: PCWSTR(text.as_ptr()),
-        oaifInFlags: OAIF_EXEC | OAIF_ALLOW_REGISTRATION,
+        oaifInFlags: OAIF_EXEC,
         ..Default::default()
     };
     if let Err(e) = unsafe { SHOpenWithDialog(Some(HWND(owner as _)), &opts) }
@@ -593,45 +593,6 @@ pub(super) fn choose_app(owner: usize, path: &Path) -> Result<()> {
         return Err(e.into());
     }
     Ok(())
-}
-
-// Forward lazy submenus and owner-drawn items only during TrackPopupMenu.
-// The subclass owns a COM reference until detached or the owner closes.
-unsafe extern "system" fn menu_proc(
-    hwnd: HWND,
-    msg: u32,
-    wp: windows::Win32::Foundation::WPARAM,
-    lp: windows::Win32::Foundation::LPARAM,
-    id: usize,
-    data: usize,
-) -> windows::Win32::Foundation::LRESULT {
-    use windows::{
-        Win32::{Foundation::LRESULT, UI::WindowsAndMessaging::*},
-        core::Interface,
-    };
-    unsafe {
-        if msg == WM_NCDESTROY {
-            if RemoveWindowSubclass(hwnd, Some(menu_proc), id).as_bool() {
-                drop(IContextMenu::from_raw(data as _));
-            }
-        } else if matches!(msg, WM_INITMENUPOPUP | WM_MENUCHAR)
-            || (wp.0 == 0 && matches!(msg, WM_DRAWITEM | WM_MEASUREITEM))
-        {
-            let menu = std::mem::ManuallyDrop::new(IContextMenu::from_raw(data as _));
-            if let Ok(m) = menu.cast::<IContextMenu3>() {
-                let mut result = LRESULT(0);
-                if m.HandleMenuMsg2(msg, wp, lp, Some(&mut result)).is_ok() {
-                    return result;
-                }
-            } else if msg != WM_MENUCHAR
-                && let Ok(m) = menu.cast::<IContextMenu2>()
-                && m.HandleMenuMsg(msg, wp, lp).is_ok()
-            {
-                return LRESULT(1);
-            }
-        }
-        DefSubclassProc(hwnd, msg, wp, lp)
-    }
 }
 
 fn bind_menu(hwnd: HWND, paths: &[PathBuf], background: bool) -> Result<IContextMenu> {
@@ -669,88 +630,62 @@ fn bind_menu(hwnd: HWND, paths: &[PathBuf], background: bool) -> Result<IContext
     }
 }
 
-pub(super) fn shell_menu(owner: usize, paths: &[PathBuf], background: bool) -> Result<()> {
-    selection_menu(owner, paths, background, false)
-}
-pub(super) fn share(owner: usize, paths: &[PathBuf]) -> Result<()> {
-    selection_menu(owner, paths, false, true)
-}
-fn selection_menu(owner: usize, paths: &[PathBuf], background: bool, share: bool) -> Result<()> {
-    use windows::{
-        Win32::{Foundation::POINT, UI::WindowsAndMessaging::*},
-        core::Interface,
-    };
-    let hwnd = HWND(owner as _);
-    let menu = bind_menu(hwnd, paths, background)?;
+// The same private STA helper and popup contract serve both desktop engines.
+// Capture the exact paths and location now, before focus moves to another tab.
+pub(super) fn shell_menu(paths: &[PathBuf], background: bool) -> Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetCursorPos};
+    let mut point = windows_sys::Win32::Foundation::POINT::default();
     unsafe {
-        let mut pt = POINT::default();
-        GetCursorPos(&mut pt)?;
-        let popup = CreatePopupMenu()?;
-        let populated = menu.QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
-        if populated.is_err() {
-            let _ = DestroyMenu(popup);
-            populated.ok()?;
+        GetCursorPos(&mut point);
+    }
+    let payload = serde_json::to_vec(&(paths, background, point.x, point.y))?;
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg("--windows-shell-ui")
+        .stdin(Stdio::piped())
+        .spawn()?;
+    unsafe {
+        AllowSetForegroundWindow(child.id());
+    }
+    std::thread::spawn(move || {
+        if let Some(mut pipe) = child.stdin.take() {
+            let _ = pipe.write_all(&payload);
         }
-        // Query only canonical verbs offered by the selected Shell items.
-        // On older systems the regular extension menu remains available.
-        if share {
-            for ordinal in 0..(populated.0 as u16) as usize {
-                let mut name = [0_u8; 128];
-                if menu
-                    .GetCommandString(
-                        ordinal,
-                        GCS_VERBA,
-                        None,
-                        windows::core::PSTR(name.as_mut_ptr()),
-                        name.len() as u32,
-                    )
-                    .is_ok()
-                {
-                    let verb = name.split(|&b| b == 0).next().unwrap_or_default();
-                    if verb.eq_ignore_ascii_case(b"modernshare")
-                        || verb.eq_ignore_ascii_case(b"Windows.ModernShare")
-                    {
-                        let result = menu.InvokeCommand(&CMINVOKECOMMANDINFO {
-                            cbSize: std::mem::size_of::<CMINVOKECOMMANDINFO>() as u32,
-                            hwnd,
-                            lpVerb: PCSTR(ordinal as _),
-                            nShow: 1,
-                            ..Default::default()
-                        });
-                        let _ = DestroyMenu(popup);
-                        result?;
-                        return Ok(());
-                    }
-                }
-            }
-        }
-        let data = menu.clone().into_raw() as usize;
-        let hooked = SetWindowSubclass(hwnd, Some(menu_proc), data, data).as_bool();
-        let cmd = TrackPopupMenu(
-            popup,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            pt.x,
-            pt.y,
-            None,
-            hwnd,
-            None,
-        )
-        .0;
-        if !hooked || RemoveWindowSubclass(hwnd, Some(menu_proc), data).as_bool() {
-            drop(IContextMenu::from_raw(data as _));
-        }
-        let _ = DestroyMenu(popup);
-        if (1..=0x7fff).contains(&cmd) {
-            menu.InvokeCommand(&CMINVOKECOMMANDINFO {
-                cbSize: std::mem::size_of::<CMINVOKECOMMANDINFO>() as u32,
-                hwnd,
-                lpVerb: PCSTR((cmd - 1) as usize as _),
-                nShow: 1,
-                ..Default::default()
-            })?;
-        }
+        let _ = child.wait();
+    });
+    Ok(())
+}
+pub(super) fn menu_host() -> Result<()> {
+    use std::io::Read;
+    use windows::core::Interface;
+    let (paths, background, x, y): (Vec<PathBuf>, bool, i32, i32) =
+        serde_json::from_reader(std::io::stdin().take(32 << 20))?;
+    let api = super::api::Api::load()?;
+    let menu = bind_menu(HWND::default(), &paths, background)?;
+    unsafe {
+        HRESULT((api.foldarc_popup)(menu.as_raw(), x, y)).ok()?;
     }
     Ok(())
+}
+impl super::Window {
+    pub(super) fn share_files(&self, paths: &[PathBuf]) -> Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        let wide: Vec<Vec<u16>> = paths
+            .iter()
+            .map(|p| p.as_os_str().encode_wide().chain([0]).collect())
+            .collect();
+        let refs: Vec<_> = wide.iter().map(|w| w.as_ptr()).collect();
+        unsafe {
+            HRESULT((self.ui.api.foldarc_share)(
+                self.ui.hwnd,
+                refs.as_ptr(),
+                refs.len() as u32,
+            ))
+            .ok()?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -151,7 +151,12 @@ table! {
     gh_img_view_get_pan(H,*mut f32,*mut f32);
     gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
+    foldarc_details(H,H,Wide);
     foldarc_keyboard(H,H,u32,usize,isize,i32)->i32;
+    foldarc_extension_host(usize)->i32;
+    foldarc_scope(*const Wide,u32,i32);
+    foldarc_share(HWND,*const Wide,u32)->i32;
+    foldarc_popup(*mut c_void,i32,i32)->i32;
     foldarc_tab_attach(H,i32)->i32;
     foldarc_tab_preview(H,isize,usize,*const Rect,*const Rect);
     foldarc_tab_remember(H,usize,*const Rect);

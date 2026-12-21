@@ -11,11 +11,13 @@ pub(super) struct Target {
     path: PathBuf,
     op: String,
     name: String,
+    paste_into: bool,
     selection: Vec<PathBuf>,
 }
 impl Target {
     fn from(v: &Value) -> Self {
         Self {
+            paste_into: false,
             selection: Vec::new(),
             id: v["id"].as_u64().unwrap_or_default() as usize,
             path: v["path"].as_str().unwrap_or_default().into(),
@@ -199,7 +201,27 @@ impl Window {
             return Ok(());
         };
         let drive = target.path.is_absolute() && target.path.parent().is_none();
-        self.ui.set(c"ctx",&json!({"canPaste":fileops::can_paste_files(),"paired":paired,"dock":dock,"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        self.ui.set(c"ctx",&json!({"items":kind=="items","canPaste":fileops::can_paste_files(),"paired":paired,"dock":dock,"tabs":self.tab_strip_visible(),"drive":drive,"single":single,"folder":folder,"archive":archive,"real":target.path.is_absolute()}))?;
+        target.paste_into = kind == "items" && single && folder;
+        if matches!(kind, "items" | "background") {
+            let paths = if kind == "background" {
+                std::slice::from_ref(&target.path)
+            } else {
+                target.selection.as_slice()
+            };
+            let wide: Vec<_> = paths
+                .iter()
+                .map(|p| api::wide(&p.to_string_lossy()))
+                .collect();
+            let refs: Vec<_> = wide.iter().map(|p| p.as_ptr()).collect();
+            unsafe {
+                (self.ui.api.foldarc_scope)(
+                    refs.as_ptr(),
+                    refs.len() as u32,
+                    i32::from(kind == "background"),
+                );
+            }
+        }
         self.context_target = Some(target);
         let key = CString::new(format!("ctx_{kind}"))?;
         unsafe {
@@ -309,10 +331,10 @@ impl Window {
             }
             "chooseApp" => return fileops::choose_app(owner as usize, &t.path),
             "revealItems" => return fileops::reveal(&t.selection),
-            "shareFiles" => return fileops::share(owner as usize, &t.selection),
-            "shellItems" => return fileops::shell_menu(owner as usize, &t.selection, false),
+            "shareFiles" => return self.share_files(&t.selection),
+            "shellItems" => return fileops::shell_menu(&t.selection, false),
             "shellTarget" | "shellBackground" => {
-                return fileops::shell_menu(owner as usize, &[t.path], action == "shellBackground");
+                return fileops::shell_menu(&[t.path], action == "shellBackground");
             }
             "exploreTarget" => return shell::open_external(owner, &t.path),
             "folderProps" => return fileops::properties(&[self.get("target").into()]),
@@ -333,7 +355,7 @@ impl Window {
                 }
                 command = Command::new("expandPeek");
             }
-            "pasteInto" => {
+            "paste" | "pasteInto" if t.paste_into || action == "pasteInto" => {
                 let (paths, cut) = fileops::paste(owner as usize)?;
                 return self.transfer_files(paths, t.path, Some(cut));
             }

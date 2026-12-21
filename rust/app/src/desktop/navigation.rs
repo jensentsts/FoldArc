@@ -226,7 +226,8 @@ impl Window {
             | (i32::from(down(VK_SHIFT)) << 1)
             | (i32::from(down(VK_MENU)) << 2)
             | (i32::from(blocked) << 3)
-            | (i32::from(self.expanded) << 4);
+            | (i32::from(self.expanded) << 4)
+            | (i32::from(self.panel == "view") << 5);
         match unsafe {
             (self.ui.api.foldarc_keyboard)(
                 self.ui.win,
@@ -237,6 +238,15 @@ impl Window {
                 flags,
             )
         } {
+            0 if !blocked
+                && msg.message == WM_SYSKEYDOWN
+                && msg.wParam as u16 == VK_HOME
+                && down(VK_MENU)
+                && !down(VK_SHIFT)
+                && !down(VK_CONTROL) =>
+            {
+                self.command(Command::new("home"))?
+            }
             0 => return Ok(false),
             2 => unsafe {
                 TranslateMessage(msg);
@@ -628,21 +638,32 @@ impl Window {
         if self.is("locationGrid") || self.is("desk") {
             return Ok(false);
         }
-        if self.view["count"].as_u64().unwrap_or_default() == 0
-            || down(VK_CONTROL)
-            || down(VK_MENU)
-            || self.expanded
-        {
+        if down(VK_CONTROL) || down(VK_MENU) || self.expanded {
             return Ok(false);
         }
         let files = self.bounds(c"files");
         let (cols, height) = self.virtual_geometry();
+        let empty = self.index("count") == 0;
+        let focus = self.index("focus");
+        if self.is("canUp")
+            && !down(VK_SHIFT)
+            && ((key == VK_UP && focus < cols)
+                || (key == VK_LEFT && self.mode >= 2 && focus == 0)
+                || (empty && matches!(key, VK_HOME | VK_END | VK_DOWN)))
+        {
+            self.command(Command::new("selectParent"))?;
+            return Ok(true);
+        }
+        if empty {
+            return Ok(false);
+        }
         let page = (((files.b - files.t) / height) as usize)
             .saturating_sub(1)
             .max(1)
             * cols;
         let step = match key {
             VK_HOME | VK_END => usize::MAX,
+            VK_DOWN if self.view["focus"].is_null() && !self.is("parentPicked") => 1,
             VK_UP | VK_DOWN => cols,
             VK_LEFT | VK_RIGHT if self.mode >= 2 => 1,
             VK_NEXT | VK_PRIOR => page,

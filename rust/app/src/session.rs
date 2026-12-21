@@ -1035,6 +1035,9 @@ impl Session {
             "boxEnd" | "boxCancel" => self.book()?.finish_box(cmd.op == "boxCancel"),
             "none" | "selectParent" | "invert" => {
                 let b = self.book()?;
+                if cmd.op == "selectParent" {
+                    b.start = 0;
+                }
                 b.selected = if cmd.op != "invert" {
                     Arc::default()
                 } else {

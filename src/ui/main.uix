@@ -1601,7 +1601,7 @@ input{caret-color:#174999;}
       <label class="lookDetail" id="lookDetail" v-show="!!v.previewInfo&&side>=660">{{v.previewInfo}}</label>
      </div>
      <div class="lookTools" :class="peekExpanded&&!gallery?'lookWing':''">
-      <div id="itemProperties" class="tool" v-show="!gallery&&peekExpanded&&v.selected" @click="doIt('properties')"><!--@info--></div>
+      <div id="itemProperties" class="tool" v-show="!gallery&&v.selected&&(!v.locationGrid||drivePicked)" @click="doIt('properties')"><!--@info--></div>
       <div id="openPreview" class="tool" v-show="!gallery&&v.canOpenFile" @click="doIt('openPreview')"><!--@external--></div>
       <div id="markdownSource" class="tool" :class="mdSource?'active':''" v-show="preview=='text'&&!!mdLines" @click="mdSource=!mdSource"><!--@text--></div>
       <div id="findPreview" class="tool" :class="reading?'active':''" v-show="canRead" @click="doIt('readPreview')"><!--@pageFind--></div>

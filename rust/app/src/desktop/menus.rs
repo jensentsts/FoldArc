@@ -195,13 +195,17 @@ impl Window {
         Ok(())
     }
     fn activate_choice(&mut self, focus: i32) -> Result<()> {
-        let Some(cmd) = choice(
-            self.panel == "new",
-            self.panel_readonly(),
-            self.root_first(),
-            focus,
-        ) else {
-            return Ok(());
+        let cmd = if self.panel == "new" {
+            let Some(cmd) = choice(self.panel_readonly(), self.root_first(), focus) else {
+                return Ok(());
+            };
+            cmd
+        } else {
+            Command {
+                id: focus as usize,
+                value: "mode".into(),
+                ..Command::new("pref")
+            }
         };
         self.close_panel()?;
         self.command(cmd)
@@ -238,6 +242,12 @@ impl Window {
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 let key = msg.wParam as u16;
+                // View controls are routed by the shared popup navigator.
+                // Only the creation menu has its own row selection.
+                if !new {
+                    self.close_panel()?;
+                    return Ok(key == VK_ESCAPE);
+                }
                 match key {
                     VK_ESCAPE => self.close_panel()?,
                     VK_RETURN | VK_SPACE => {
@@ -247,14 +257,9 @@ impl Window {
                     }
                     _ => {
                         let shifted = key == VK_TAB && unsafe { GetKeyState(VK_SHIFT as i32) < 0 };
-                        if let Some(next) = move_focus(
-                            new,
-                            self.panel_readonly(),
-                            self.panel_focus,
-                            self.mode,
-                            key,
-                            shifted,
-                        ) {
+                        if let Some(next) =
+                            move_focus(self.panel_readonly(), self.panel_focus, key, shifted)
+                        {
                             self.set_panel_focus(next)?;
                         } else {
                             // Shift can be the first half of Shift+Tab.
@@ -309,8 +314,8 @@ impl Window {
 
 use std::ffi::CStr;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_RSHIFT, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_RSHIFT,
+    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 
 const CREATE: [&CStr; 13] = [
@@ -330,42 +335,19 @@ const CREATE: [&CStr; 13] = [
 ];
 const VIEWS: [&CStr; 4] = [c"viewCard0", c"viewCard1", c"viewCard2", c"viewCard3"];
 
-fn move_focus(
-    new: bool,
-    locked: bool,
-    focus: i32,
-    mode: usize,
-    key: u16,
-    shift: bool,
-) -> Option<i32> {
-    if new {
-        if !matches!(key, VK_UP | VK_DOWN | VK_TAB) {
-            return None;
-        }
-        if locked {
-            return Some(1);
-        }
-        let back = key == VK_UP || key == VK_TAB && shift;
-        let next = if back { focus.max(0) - 1 } else { focus + 1 };
-        return Some(next.rem_euclid(CREATE.len() as i32));
+fn move_focus(locked: bool, focus: i32, key: u16, shift: bool) -> Option<i32> {
+    if !matches!(key, VK_UP | VK_DOWN | VK_TAB) {
+        return None;
     }
-    let start = if focus < 0 { mode.min(3) as i32 } else { focus };
-    match key {
-        VK_LEFT | VK_RIGHT => Some(start ^ 1),
-        VK_UP | VK_DOWN => Some(start ^ 2),
-        VK_TAB => Some((start + if shift { 3 } else { 1 }) % 4),
-        _ => None,
+    if locked {
+        return Some(1);
     }
+    let back = key == VK_UP || key == VK_TAB && shift;
+    let next = if back { focus.max(0) - 1 } else { focus + 1 };
+    Some(next.rem_euclid(CREATE.len() as i32))
 }
 
-fn choice(new: bool, locked: bool, root_first: bool, focus: i32) -> Option<Command> {
-    if !new {
-        return (0..4).contains(&focus).then(|| Command {
-            id: focus as usize,
-            value: "mode".into(),
-            ..Command::new("pref")
-        });
-    }
+fn choice(locked: bool, root_first: bool, focus: i32) -> Option<Command> {
     if locked {
         return (focus == 1).then(|| Command::new("new"));
     }
@@ -395,7 +377,7 @@ impl Window {
                 wParam: vk as usize,
                 ..MSG::default()
             };
-            if !app.panel_input(&msg)? {
+            if !app.keyboard_input(&msg)? && !app.panel_input(&msg)? {
                 return Err("菜单未接收键盘操作".into());
             }
             Ok(())
@@ -420,9 +402,9 @@ impl Window {
         self.menu(false)?;
         self.sync_motion()?;
         key(self, VK_RIGHT)?;
-        if self.panel_focus != ((mode as i32) ^ 1) {
-            return Err("视图菜单左右键定位失败".into());
-        }
+        key(self, VK_END)?;
+        key(self, VK_HOME)?;
+        key(self, VK_TAB)?;
         std::thread::sleep(std::time::Duration::from_millis(555));
         self.shot(out, "view-picker")?;
         let click = point(self, c"viewSketch2", WM_LBUTTONDOWN)?;
@@ -462,23 +444,14 @@ impl Window {
 mod tests {
     use super::*;
     #[test]
-    fn view_keys_use_the_visual_two_by_two_layout() {
-        assert_eq!(move_focus(false, false, -1, 1, VK_DOWN, false), Some(3));
-        assert_eq!(move_focus(false, false, 3, 0, VK_RIGHT, false), Some(2));
-        assert_eq!(move_focus(false, false, 0, 0, VK_TAB, true), Some(3));
-        assert_eq!(move_focus(false, false, 3, 0, VK_TAB, false), Some(0));
-        assert!(choice(false, false, false, -1).is_none());
-        assert_eq!(choice(false, false, false, 2).unwrap().id, 2);
-    }
-    #[test]
     fn create_respects_focus_and_read_only_state() {
-        assert_eq!(choice(true, false, false, 1).unwrap().op, "newFile");
-        assert_eq!(choice(true, false, true, 1).unwrap().op, "new");
-        assert_eq!(choice(true, false, true, 2).unwrap().op, "newFile");
-        assert_eq!(move_focus(true, false, -1, 0, VK_UP, false), Some(12));
-        assert_eq!(choice(true, false, false, 12).unwrap().id, 10);
-        assert_eq!(move_focus(true, true, 1, 0, VK_TAB, true), Some(1));
-        assert_eq!(choice(true, true, false, 1).unwrap().op, "new");
-        assert!(choice(true, true, true, 2).is_none());
+        assert_eq!(choice(false, false, 1).unwrap().op, "newFile");
+        assert_eq!(choice(false, true, 1).unwrap().op, "new");
+        assert_eq!(choice(false, true, 2).unwrap().op, "newFile");
+        assert_eq!(move_focus(false, -1, VK_UP, false), Some(12));
+        assert_eq!(choice(false, false, 12).unwrap().id, 10);
+        assert_eq!(move_focus(true, 1, VK_TAB, true), Some(1));
+        assert_eq!(choice(true, false, 1).unwrap().op, "new");
+        assert!(choice(true, true, 2).is_none());
     }
 }

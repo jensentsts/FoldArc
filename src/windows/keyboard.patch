@@ -8,3 +8,16 @@
 +            DrawKeyboard(*this);
          }
      }
+--- a/src/ui/controls.h
++++ b/src/ui/controls.h
+@@ -482,6 +482,10 @@
+     int maxLength = -1;
+
+     bool NeedsScrollbar() const;
++    float ScrollY() const { return scrollY_; }
++    float ScrollStep() const { return layoutLineHeight_ > 0 ? layoutLineHeight_ : 20.f; }
++    // Scrolling read-only content never moves the caret or changes a selection.
++    void SetScrollY(float y) { scrollY_ = y; ClampScroll(); }
+
+     /* 宿主驱动的选区 (build 278) —— 让"外部数据源 ↔ 文本"双向联动可做:
+      * 例如 OCR 场景里图上划词后, 宿主把对应文本区间选中并滚到可见。
