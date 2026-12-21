@@ -88,7 +88,7 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
-		case "--windows-shell-ui":
+		case "--windows-shell-ui", "--foldarc-extension-host":
 			if err := runShellDialog(); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)

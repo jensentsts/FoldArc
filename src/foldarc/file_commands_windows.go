@@ -76,6 +76,8 @@ func (m *listMouse) contextAvailable(op string) bool {
 		return len(a.selection) > 0
 	case "peek":
 		return v.Selected == 1
+	case "shareFiles", "cutFiles", "copyFiles":
+		return len(a.actionSelection()) != 0
 	case "rename":
 		return v.Selected == 1 && !v.ReadOnly
 	case "folderTab", "tabNew", "tabDuplicate":

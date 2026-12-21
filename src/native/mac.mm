@@ -143,8 +143,35 @@ void platform::addFileActions(QMenu &menu, const QStringList &files, QWidget *wi
                                     completionHandler:nil];
             });
         }
-        apps->setEnabled(!apps->isEmpty());
+        if (!apps->isEmpty()) apps->addSeparator();
+        apps->addAction("其他应用…",window,[files,window] {
+            NSOpenPanel *picker=[NSOpenPanel openPanel];
+            picker.directoryURL=[NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
+            picker.canChooseDirectories=NO;
+            picker.allowsMultipleSelection=NO;
+            picker.allowedFileTypes=@[@"app"];
+            [picker beginSheetModalForWindow:nativeContent(*window).window completionHandler:^(NSModalResponse response) {
+                if (response==NSModalResponseOK && picker.URL)
+                    [NSWorkspace.sharedWorkspace openURLs:localURLs(files) withApplicationAtURL:picker.URL
+                        configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
+            }];
+        });
     }
+    if (files.isEmpty()) return;
+    auto *extensions=menu.addMenu("应用扩展");
+    auto *placeholder=extensions->addAction("没有可用的服务");
+    placeholder->setEnabled(false);
+    QObject::connect(extensions,&QMenu::aboutToShow,extensions,[extensions,files,window,placeholder] {
+        if (extensions->actions().size()>1) return;
+        auto *items=localURLs(files);
+        for (NSSharingService *service in [NSSharingService sharingServicesForItems:items]) {
+            if (![service canPerformWithItems:items]) continue;
+            extensions->addAction(QString::fromNSString(service.title),window,[service,items] {
+                [service performWithItems:items];
+            });
+            placeholder->setVisible(false);
+        }
+    });
 }
 QString platform::shareLabel(const QStringList &) {
     return "共享…";

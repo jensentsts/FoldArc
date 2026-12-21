@@ -1520,7 +1520,7 @@ input{caret-color:#174999;}
       <label class="lookDetail" id="lookDetail" v-show="!!v.Preview.Info&&peekWidth>=660">{{v.Preview.Info}}</label>
      </div>
      <div class="lookTools" :class="peekExpanded?'lookWing':''">
-      <div id="itemProperties" class="tool" v-show="(v.Collection&&v.LocationPicked&&v.LocationCount==1&&!v.Locations[v.LocationPicked-1].Virtual)||(peekExpanded&&v.Selected)" @click="doIt('properties')"><!--@info--></div>
+      <div id="itemProperties" class="tool" v-show="(v.Collection&&v.LocationPicked&&v.LocationCount==1&&!v.Locations[v.LocationPicked-1].Virtual)||(!v.Collection&&v.Selected)" @click="doIt('properties')"><!--@info--></div>
       <div id="copyDrive" class="tool" v-show="v.Collection&&v.LocationPicked" @click="doIt('copyDrive')"><!--@copy--></div>
       <div id="enterDrive" class="tool" v-show="v.Collection&&v.LocationPicked&&v.LocationCount==1" @click="doIt('dir',v.LocationPicked-1)"><!--@right--></div>
       <div id="findPreview" class="tool" :class="reading?'active':''" v-show="canRead" @click="doIt('readPreview')"><!--@pageFind--></div>
@@ -1537,7 +1537,7 @@ input{caret-color:#174999;}
      <div v-show="v.Collection&&!v.Preview.FileIcon&&!v.LocationPicked"><!--@computerArt--></div>
      <div v-show="v.Collection&&!v.Preview.FileIcon&&v.LocationPicked"><!--@volumeArt--></div>
     </div>
-    <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
+    <div class="pInfo" v-show="!peekExpanded"><label class="pTitle" :width="peekWidth-32" :wrap="true">{{v.Preview.Title}}</label><label class="detail">{{v.Preview.Info}}</label><label class="detail" v-show="!!v.Preview.Modified&&(!fileFacts||!fileFacts.length||v.Preview.Selectable)">{{'修改时间'}}　{{v.Preview.Modified}}</label></div>
     <div class="readFind" v-show="reading">
      <input id="readQuery" class="navInput" v-model="readQuery" placeholder="查找文字" @submit="doIt('readFind',1,readQuery)"/>
      <label class="sub" v-show="!!readCount">{{readCount}}</label>
@@ -1613,6 +1613,9 @@ input{caret-color:#174999;}
     <textarea id="plainPreview" class="plainPreview" :width="peekWidth-16" :class="'textStep'+(3+textStep)" wrap="soft" v-show="!reading&&(v.Preview.Selectable)" />
     <ScrollView id="previewScroll" class="scroll" v-show="!reading&&(!v.Preview.Selectable && v.Preview.Kind!='archive' && v.Preview.Kind!='image' && v.Preview.Kind!='video' && v.Preview.Kind!='audio')">
      <div class="pBody" :class="'textStep'+(3+textStep)">
+      <div class="pLine" v-for="(fact,i) in (fileFacts||[])" :key="i" :width="Math.min(450,peekWidth-40)">
+       <div class="pRow"><label class="key" :width="64">{{fact.label}}</label><label class="value" :wrap="true" :width="Math.max(64,Math.min(370,peekWidth-120))">{{fact.value}}</label></div>
+      </div>
       <div class="pLine" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" v-for="(l,i) in previewLines" :key="i" :class="'pv'+l.Kind">
        <label class="pText" :width="peekExpanded&&(v.Preview.Kind=='summary'||v.Preview.Kind=='info')?Math.min(426,peekWidth-48):peekWidth-48" :wrap="true" v-show="l.Kind!='pair' && l.Kind!='cell' && l.Kind!='head'">{{l.Text}}</label>
        <div class="pRow" v-show="l.Kind=='pair' || l.Kind=='cell' || l.Kind=='head'">

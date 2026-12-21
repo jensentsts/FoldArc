@@ -266,9 +266,6 @@ func (a *app) refreshPreview() {
 				p.pair("节省空间", fmt.Sprintf("%.1f%%", 100-100*float64(d.packed)/float64(d.bytes)))
 			}
 		}
-		if id != rootID && len(a.selection) == 1 {
-			p.Note = "双击打开文件夹"
-		}
 		if (b.local || b.sources) && id >= 0 && (a.query == "" || len(a.selection) != 0) {
 			p.Lines = nil
 			if b.shelf != nil {

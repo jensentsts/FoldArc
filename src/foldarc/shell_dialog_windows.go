@@ -12,7 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -24,14 +24,30 @@ import (
 // Host them in a short-lived STA process, so modal loops or a fault cannot
 // block the archive worker, the UI thread or an in-progress save.
 type shellDialog struct {
-	Files                           []string
-	Menu, Share, Reveal, Background bool
-	X, Y                            int32
+	Files                    []string
+	Menu, Reveal, Background bool
+	X, Y                     int32
 }
 
 func (m *listMouse) startShellDialog(files []string, op string) {
 	a := m.a
-	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell" || op == "shareFiles", Share: op == "shareFiles", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
+	if op == "shareFiles" {
+		if len(files) == 0 {
+			a.status("请选择要分享的文件", true)
+			return
+		}
+		paths := make([]*uint16, len(files))
+		for i, file := range files {
+			paths[i] = wide(file)
+		}
+		hr := m.ui("foldarc_share", owner, uintptr(unsafe.Pointer(&paths[0])), uintptr(len(paths)))
+		runtime.KeepAlive(paths)
+		if int32(hr) < 0 {
+			a.status(fmt.Sprintf("无法打开 Windows 分享面板 (0x%08X)", uint32(hr)), true)
+		}
+		return
+	}
+	req := shellDialog{Files: files, Menu: op == "moreShell" || op == "targetShell", Reveal: op == "reveal", X: m.menuX, Y: m.menuY}
 	req.Background = op == "moreShell" && a.v.Local && !a.v.Collection && a.v.Shelf == 0 && len(a.actionSelection()) == 0
 	msg := "无法打开属性"
 	if req.Menu {
@@ -75,10 +91,27 @@ func (d shellDialog) run() error {
 	}
 	cmd := exec.Command(exe, "--windows-shell-ui")
 	cmd.Stdin = bytes.NewReader(data)
-	return cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	user.NewProc("AllowSetForegroundWindow").Call(uintptr(cmd.Process.Pid))
+	return cmd.Wait()
 }
 
 func runShellDialog() error {
+	if len(os.Args) == 3 && os.Args[1] == "--foldarc-extension-host" {
+		handle, err := strconv.ParseUint(os.Args[2], 10, 64)
+		if err != nil {
+			return err
+		}
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		if hr, _, _ := ole.NewProc("OleInitialize").Call(0); int32(hr) < 0 {
+			return fmt.Errorf("OleInitialize: %08X", uint32(hr))
+		}
+		defer ole.NewProc("OleUninitialize").Call()
+		return shellHelper("ui_foldarc_extension_host", uintptr(handle))
+	}
 	var d shellDialog
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 32<<20)).Decode(&d); err != nil {
 		return err
@@ -326,86 +359,28 @@ type menuInvocation struct {
 	x, y                                                int32
 }
 
+// The shared popup adapter owns the window and forwards IContextMenu2/3
+// notifications on this process's STA. No extension runs on the main UI loop.
 func (d shellDialog) popup(menu *com) error {
-	// A private popup owner receives menu messages on this STA. Forward
-	// dynamic submenus, owner drawing, and mnemonic keys to IContextMenu3/2.
-	h, _, err := user.NewProc("CreateWindowExW").Call(0x80, uintptr(unsafe.Pointer(wide("STATIC"))), 0, 0x80000000, uintptr(d.X), uintptr(d.Y), 1, 1, 0, 0, 0, 0)
-	if h == 0 {
+	return shellHelper("ui_foldarc_popup", uintptr(unsafe.Pointer(menu)), uintptr(d.X), uintptr(d.Y))
+}
+func shellHelper(name string, args ...uintptr) error {
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
-	defer user.NewProc("DestroyWindow").Call(h)
-	var extra *com
-	iid := guid{0xbcfce0a0, 0xec17, 0x11d0, [8]byte{0x8d, 0x10, 0x00, 0xa0, 0xc9, 0x0f, 0x27, 0x19}}
-	v3 := int32(menu.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&extra)))) >= 0
-	if !v3 {
-		iid = guid{0x214f4, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
-		menu.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&extra)))
-	}
-	if extra != nil {
-		defer extra.call(2)
-		var original uintptr
-		next := user.NewProc("CallWindowProcW")
-		callback := syscall.NewCallback(func(w, msg, wp, lp uintptr) uintptr {
-			if msg == 0x117 || msg == 0x120 || ((msg == 0x2b || msg == 0x2c) && wp == 0) {
-				if v3 {
-					var result uintptr
-					if extra.call(7, msg, wp, lp, uintptr(unsafe.Pointer(&result))) == 0 {
-						return result
-					}
-				} else if msg != 0x120 && extra.call(6, msg, wp, lp) == 0 {
-					return 0
-				}
-			}
-			ret, _, _ := next.Call(original, w, msg, wp, lp)
-			return ret
-		})
-		setProc := user.NewProc("SetWindowLongPtrW")
-		if unsafe.Sizeof(uintptr(0)) == 4 {
-			setProc = user.NewProc("SetWindowLongW")
-		}
-		original, _, err = setProc.Call(h, ^uintptr(3), callback)
-		if original == 0 {
-			return err
-		}
-		defer setProc.Call(h, ^uintptr(3), original)
-	}
-	popup, _, err := user.NewProc("CreatePopupMenu").Call()
-	if popup == 0 {
+	dll, err := syscall.LoadDLL(filepath.Join(filepath.Dir(exe), "core-ui.dll"))
+	if err != nil {
 		return err
 	}
-	defer user.NewProc("DestroyMenu").Call(popup)
-	hr := menu.call(3, popup, 0, 1, 0x7fff, 0)
-	if int32(hr) < 0 || uint16(hr) == 0 {
-		return fmt.Errorf("QueryContextMenu: %08X", uint32(hr))
+	defer dll.Release()
+	show, err := dll.FindProc(name)
+	if err != nil {
+		return err
 	}
-	user.NewProc("SetForegroundWindow").Call(h)
-	var id uintptr
-	// Only use a canonical verb reported by this exact selection. If no
-	// native share handler exists, leave the choice to the Shell menu.
-	if d.Share {
-		for n := uintptr(0); n < uintptr(uint16(hr)); n++ {
-			var buf [128]byte
-			if menu.call(5, n, 0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))) == 0 {
-				verb := windows.ByteSliceToString(buf[:])
-				if strings.EqualFold(verb, "modernshare") || strings.EqualFold(verb, "Windows.ModernShare") {
-					id = n + 1
-					break
-				}
-			}
-		}
-	}
-	if id == 0 {
-		id, _, _ = user.NewProc("TrackPopupMenuEx").Call(popup, 0x102, uintptr(d.X), uintptr(d.Y), h, 0) // TPM_RETURNCMD | TPM_RIGHTBUTTON
-	}
-	if id == 0 || id > uintptr(uint16(hr)) {
-		return nil
-	}
-	// The ordinal belongs to this populated menu.
-	call := menuInvocation{mask: 0x20000000 | 0x4000 | 0x100, window: h, verb: id - 1, verbW: id - 1, show: 1, x: d.X, y: d.Y}
-	call.size = uint32(unsafe.Sizeof(call))
-	hr = menu.call(4, uintptr(unsafe.Pointer(&call)))
-	if int32(hr) < 0 && uint32(hr) != 0x800704c7 {
-		return fmt.Errorf("InvokeCommand: %08X", uint32(hr))
+	hr, _, _ := show.Call(args...)
+	if int32(hr) < 0 {
+		return fmt.Errorf("Shell menu: %08X", uint32(hr))
 	}
 	return nil
 }

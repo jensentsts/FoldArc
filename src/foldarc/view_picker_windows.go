@@ -310,34 +310,12 @@ func (m *listMouse) pickerKey(k uintptr) bool {
 		}
 		return true
 	}
-	switch k {
-	case 27:
+	// The control tree owns focus and activation in the view popup.
+	if k == 27 {
 		m.closeViewPicker()
-	case 13, 32:
-		if p.focus >= 0 {
-			m.enqueue(command{Op: "pref", Index: p.focus, Text: "mode"})
-		}
-	case 37, 38, 39, 40, 9:
-		if p.focus < 0 {
-			p.focus = m.a.cfg.Table.Mode
-		}
-		switch k {
-		case 38, 40:
-			p.focus ^= 2
-		case 37, 39:
-			p.focus ^= 1
-		case 9:
-			if keyDown(16) {
-				p.focus = (p.focus + 3) % 4
-			} else {
-				p.focus = (p.focus + 1) % 4
-			}
-		}
-		m.setField("viewFocus", p.focus)
-	default:
-		return false
+		return true
 	}
-	return true
+	return false
 }
 
 func (m *listMouse) closeVolume() {

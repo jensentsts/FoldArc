@@ -576,6 +576,10 @@ func keyDown(k uintptr) bool {
 }
 
 func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
+	if k == 0x24 && alt && !ctrl && !shift && m.a.v.Dialog == nil && !m.a.v.Busy {
+		m.enqueue(command{Op: "home"})
+		return true
+	}
 	if m.finder.Active && m.enabled() && !m.pathBar.focused && !m.expanded {
 		if k == 27 {
 			m.enqueue(command{Op: "search"})
@@ -1011,6 +1015,9 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				if m.expanded {
 					flags |= 16
 				}
+				if m.picker.open && !m.picker.creating {
+					flags |= 32
+				}
 				switch m.ui("foldarc_keyboard", m.win, m.page, msg, wp, lp, flags) {
 				case 3:
 					m.enqueue(command{Op: "paneActivate"})
@@ -1434,13 +1441,26 @@ func (m *listMouse) updateWindow() {
 }
 func (m *listMouse) moveFocus(k uintptr, shift bool) {
 	a := m.a
-	if len(a.order) == 0 {
-		return
-	}
 	clip := m.rect(m.scroll)
 	h := m.rowHeight()
 	idx := slices.Index(a.order, a.anchor)
 	cols := m.across()
+	// The cell before the first member is a navigation target. Route
+	// through the same command as a click, never add it to selection.
+	if !shift && a.v.leadingSlots() != 0 && (k == 38 && idx < cols || k == 37 && idx <= 0 || len(a.order) == 0) {
+		if a.v.Offset != 0 {
+			a.act(command{Op: "scroll", Index: 0})
+		}
+		m.ui("debug_scroll_set", m.scroll, 0)
+		a.act(command{Op: "focusParent"})
+		return
+	}
+	if len(a.order) == 0 {
+		return
+	}
+	if idx < 0 && !a.v.ParentFocus && k == 40 {
+		idx = -cols
+	}
 	step := max(1, int((clip.b-clip.t)/h)-1) * cols
 	switch k {
 	case 36:

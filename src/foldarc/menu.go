@@ -68,8 +68,8 @@ var menuActions = map[string]menuAction{
 	"memberCopy":       {"memberCopy", "复制包内路径", "path", ""},
 	"quickLook":        {"peek", "快速查看", "expand", "Space"},
 	"properties":       {"properties", "属性", "info", "Alt+Enter"},
-	"shareFiles":       {"shareFiles", "共享…", "external", ""},
-	"moreShell":        {"moreShell", "系统菜单", "more", "Shift+F10"},
+	"shareFiles":       {"shareFiles", "分享", "external", ""},
+	"moreShell":        {"moreShell", "显示完整系统菜单…", "more", "Shift+F10"},
 	"openTarget":       {"openTarget", "打开", "folder", "Enter"},
 	"openSystemRoot":   {"openTarget", "打开", systemRoot().icon, "Enter"},
 	"exploreTarget":    {"exploreTarget", "在文件资源管理器中打开", "explorer", ""},
@@ -97,7 +97,7 @@ var menuActions = map[string]menuAction{
 	"openAsArchive": {"openAsArchive", "以压缩包打开", "zip", ""},
 	"cutFiles":      {"cutFiles", "剪切", "cut", "Ctrl+X"},
 	"openLocalFile": {"openLocalFile", "用默认程序打开", "external", "Enter"},
-	"chooseLocal":   {"chooseLocal", "选择其他应用…", "app", ""},
+	"chooseLocal":   {"chooseLocal", "打开方式…", "app", ""},
 	"openLocal":     {"enter", "打开文件夹", "folder", "Enter"},
 	"packSelection": {"packSelection", "压缩所选…", "box", ""},
 	"showTarget":    {"showTarget", "在文件资源管理器中显示", "explorer", ""},
@@ -197,8 +197,12 @@ func menuTree(kind string, portable bool) []menuNode {
 	}
 	// Keep frequent commands in stable positions. Put destination choices,
 	// less common open verbs and system extensions one level down.
-	toolbar := func(keys ...string) {
-		for _, key := range keys {
+	toolbar := func() {
+		paste := "folderPaste"
+		if kind == "diskFolderMenu" {
+			paste = "pasteInto"
+		}
+		for _, key := range []string{"cutFiles", "localCopy", paste, "rename", "shareFiles", "deleteLocal"} {
 			command := entry(key)
 			command.Toolbar = true
 			items = append(items, command)
@@ -206,7 +210,8 @@ func menuTree(kind string, portable bool) []menuNode {
 		add("")
 	}
 	localFiles := func(many bool) {
-		sub("整理", "list", "pathsShortcut", "copyNames", "sendStation")
+		sub("复制路径或文件名", "path", "pathsShortcut", "copyNames")
+		add("sendStation")
 		if many {
 			sub("压缩", "box", "packSelection", "packNow", "packSeven", "packEach", "joinDraft")
 		} else {
@@ -219,11 +224,10 @@ func menuTree(kind string, portable bool) []menuNode {
 			other = []string{"windowTarget", "pinTarget"}
 		case "diskArchiveMenu":
 			other = []string{"windowTarget"}
-		case "localPhotoMenu", "localFileMenu", "localPackageMenu":
-			other = []string{"chooseLocal"}
 		}
-		other = append(other, "revealItems", "deleteForever", "", "moreShell")
+		other = append(other, "revealItems", "deleteForever")
 		sub("更多", "more", other...)
+		sub("应用扩展", "more", "moreShell")
 	}
 	if kind == "parentMenu" {
 		add("up")
@@ -244,12 +248,14 @@ func menuTree(kind string, portable bool) []menuNode {
 			add("openTarget", "folderTab", "windowTarget", "pinTarget", "", "copyBranch", "copyTarget", "pasteInto", "", "targetProps")
 			sub("更多", "more", "exploreTarget", "targetShell")
 		case "localEmptyMenu":
-			add("newMenu", "folderPaste", "undoBin", "", "viewMenu")
+			toolbar()
+			add("newMenu", "undoBin", "", "viewMenu")
 			sortMenu()
 			add("refreshDir")
 			selectMenu()
 			add("", "properties")
-			sub("更多", "more", "copyHere", "pinFolder", "systemFolder", "", "moreShell")
+			add("copyHere", "pinFolder", "systemFolder", "")
+			sub("应用扩展", "more", "moreShell")
 		case "clipEmptyMenu", "stationEmptyMenu":
 			if kind == "stationEmptyMenu" {
 				add("addShelf", "folderPaste", "")
@@ -267,7 +273,8 @@ func menuTree(kind string, portable bool) []menuNode {
 				add("lookSource", "peek", "rename")
 			}
 			add("localCopy")
-			sub("整理", "list", "pathsShortcut", "copyNames", "revealItems", "sendStation")
+			sub("复制路径或文件名", "path", "pathsShortcut", "copyNames")
+			add("revealItems", "sendStation")
 			sub("压缩", "box", "packSelection", "joinDraft")
 			if kind != "shelfChildMenu" && kind != "shelfChildManyMenu" {
 				add("", "removeRecord")
@@ -275,10 +282,13 @@ func menuTree(kind string, portable bool) []menuNode {
 			add("properties")
 		case "localPhotoMenu", "localFileMenu", "localPackageMenu", "localMenu", "diskFolderMenu", "localManyMenu", "mixedFilesMenu", "diskArchiveMenu", "diskLinkMenu", "diskProgramMenu", "diskOtherMenu":
 			many := kind == "localManyMenu" || kind == "mixedFilesMenu"
-			toolbar("cutFiles", "localCopy", "rename", "shareFiles", "deleteLocal")
+			toolbar()
+			if !many && kind != "diskFolderMenu" {
+				add("chooseLocal")
+			}
 			switch kind {
 			case "diskFolderMenu":
-				add("openLocal", "folderTab", "pasteInto", "")
+				add("openLocal", "folderTab", "")
 			case "diskArchiveMenu":
 				add("openArchive", "archiveSmart", "archiveQuick", "archiveTest", "")
 			case "localPhotoMenu", "localFileMenu", "localPackageMenu":
@@ -530,12 +540,14 @@ func nativeMenus() string {
 			conditional = ` v-if="v.CanRecordPaths"`
 		case "sendStation":
 			conditional = ` v-if="v.CanStoreFiles&&!(v.Shelf>=2)"`
+		case "moreShell":
+			conditional = ` data-providers="true"`
 		case "undoBin":
 			conditional = ` v-if="canUndoRemoval"`
 		case "deleteLocal":
 			n.Label = "{{deleteLabel}}"
 		}
-		if n.Op == "chooseEditor" || n.Op == "chooseViewer" || n.Op == "chooseLocal" {
+		if n.Op == "chooseEditor" || n.Op == "chooseViewer" {
 			conditional = ` v-if="hasOpener"`
 		}
 		if n.Toolbar {

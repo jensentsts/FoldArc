@@ -127,6 +127,24 @@ class Reader final : public QWidget {
 
   public:
     std::function<void(int)> jump;
+    QAbstractScrollArea *body() const {
+        if (page->isVisible()) return page;
+        return text;
+    }
+    bool scrollKey(int key) {
+        auto *bar = body()->verticalScrollBar();
+        if (!bar->maximum() && body()==page) return false;
+        switch (key) {
+        case Qt::Key_Up: bar->triggerAction(QAbstractSlider::SliderSingleStepSub); break;
+        case Qt::Key_Down: bar->triggerAction(QAbstractSlider::SliderSingleStepAdd); break;
+        case Qt::Key_PageUp: bar->triggerAction(QAbstractSlider::SliderPageStepSub); break;
+        case Qt::Key_PageDown: bar->triggerAction(QAbstractSlider::SliderPageStepAdd); break;
+        case Qt::Key_Home: bar->setValue(bar->minimum()); break;
+        case Qt::Key_End: bar->setValue(bar->maximum()); break;
+        default: return false;
+        }
+        return true;
+    }
     bool hasImage() const { return !page->image.isNull(); }
 #ifdef FOLDARC_UI_TEST
     bool verifyText(const QString &sample) const {

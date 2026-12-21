@@ -196,8 +196,57 @@ void platform::installWindowControls(QWidget &window, QToolBar &caption) {
 }
 
 void platform::addFileActions(QMenu &menu, const QStringList &files, QWidget *window) {
+    if (files.isEmpty()) return;
     if (files.size() == 1 && QFileInfo(files.first()).isFile())
         menu.addAction("打开方式…", window, [window, path = files.first()] { openChooser(window, path); });
+
+    // Ask the desktop's MIME database only after expansion. Keep the portal
+    // chooser available even on desktops without a GIO command-line tool.
+    const auto gio=QStandardPaths::findExecutable("gio");
+    if (gio.isEmpty()) return;
+    auto *apps=menu.addMenu("应用扩展");
+    auto *loading=apps->addAction("正在读取可用应用…");
+    loading->setEnabled(false);
+    QObject::connect(apps,&QMenu::aboutToShow,apps,[apps,window,files,gio,loading] {
+        if (apps->property("requested").toBool()) return;
+        apps->setProperty("requested",true);
+        const auto mime = QFileInfo(files.first()).isDir() ? QStringLiteral("inode/directory")
+            : QMimeDatabase().mimeTypeForFile(files.first(), QMimeDatabase::MatchExtension).name();
+        auto *query=new QProcess(apps);
+        auto env=QProcessEnvironment::systemEnvironment();
+        env.insert("LC_ALL","C");
+        query->setProcessEnvironment(env);
+        QObject::connect(query,&QProcess::finished,apps,[apps,window,files,gio,query,loading] {
+            QSet<QString> seen;
+            auto output=QString::fromUtf8(query->readAllStandardOutput());
+            for (const auto &line: output.split('\n')) {
+                const auto id=line.trimmed();
+                if (!id.endsWith(".desktop") || id.contains('/') || seen.contains(id)) continue;
+                auto path=QStandardPaths::locate(QStandardPaths::ApplicationsLocation,id);
+                if (path.isEmpty()) continue;
+                QSettings entry(path,QSettings::IniFormat);
+                entry.beginGroup("Desktop Entry");
+                auto name=entry.value("Name["+QLocale().name()+"]",entry.value("Name")).toString();
+                if (name.isEmpty() || entry.value("Hidden").toBool() || entry.value("NoDisplay").toBool()) continue;
+                seen.insert(id);
+                auto *a=apps->addAction(QIcon::fromTheme(entry.value("Icon").toString()),name,window,
+                    [gio,path,files,window] {
+                        if (!QProcess::startDetached(gio,QStringList{"launch",path}+files))
+                            QMessageBox::warning(window,"应用扩展","无法启动所选应用");
+                    });
+                a->setToolTip(id);
+            }
+            loading->setText("没有可用的应用扩展");
+            loading->setVisible(seen.isEmpty());
+        });
+        QObject::connect(query, &QProcess::errorOccurred, apps, [loading](QProcess::ProcessError) {
+            loading->setText("无法读取可用应用");
+        });
+        QTimer::singleShot(2500, query, [query] {
+            if (query->state() != QProcess::NotRunning) query->kill();
+        });
+        query->start(gio, {"mime", mime});
+    });
 }
 
 QString platform::shareLabel(const QStringList &files) {

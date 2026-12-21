@@ -128,6 +128,19 @@ func (m *listMouse) popup(kind string, x, y float32) bool {
 		}
 	}
 	m.setField("menuEnabled", enabled)
+	if enabled["moreShell"] {
+		files := a.shellPaths()
+		paths := make([]*uint16, len(files))
+		for i, file := range files {
+			paths[i] = wide(file)
+		}
+		var background uintptr
+		if kind == "localEmptyMenu" {
+			background = 1
+		}
+		m.ui("foldarc_scope", uintptr(unsafe.Pointer(unsafe.SliceData(paths))), uintptr(len(paths)), background)
+		runtime.KeepAlive(paths)
+	}
 	m.ui("menu_show", m.win, h, uintptr(math.Float32bits(x)), uintptr(math.Float32bits(y)))
 	return true
 }

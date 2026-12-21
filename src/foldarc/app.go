@@ -1406,7 +1406,7 @@ func (a *app) act(c command) {
 			if b.local && len(a.selection) == 1 {
 				for id := range a.selection {
 					e := b.items[id]
-					if !e.dir && (canChooseEditor(e.name) || a.b.local && localProgram(e.name)) {
+					if !e.dir {
 						p := a.checkedLocal(e.name)
 						if p == "" {
 							return

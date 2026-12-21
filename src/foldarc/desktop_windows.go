@@ -55,7 +55,7 @@ func runDesktop(a *app, ready func(*listMouse), hidden bool) error {
 	// Older / incomplete portable installs may still have an incompatible DLL.
 	// Report that at startup before binding any new text or controls.
 	for _, name := range []string{"page_load_language_string", "page_set_locale", "text_area_set_text", "text_area_set_selection",
-		"foldarc_keyboard", "foldarc_tab_attach", "foldarc_tab_preview", "foldarc_tab_remember", "foldarc_tab_offer", "foldarc_tab_take", "foldarc_tab_child", "foldarc_tab_reply", "foldarc_tab_confirm"} {
+		"foldarc_keyboard", "foldarc_scope", "foldarc_share", "foldarc_details", "foldarc_tab_attach", "foldarc_tab_preview", "foldarc_tab_remember", "foldarc_tab_offer", "foldarc_tab_take", "foldarc_tab_child", "foldarc_tab_reply", "foldarc_tab_confirm"} {
 		p, e := lib.FindProc("ui_" + name)
 		if e != nil {
 			return fmt.Errorf("core-ui.dll 与当前叠卷版本不匹配，请完整解压或重新安装：%w", e)
@@ -325,6 +325,8 @@ func runDesktop(a *app, ready func(*listMouse), hidden bool) error {
 	var fileRows fileWindow
 	var treeRows repeatedRegion[nodeView]
 	var previewLines repeatedRegion[previewLine]
+	inSettings := false
+	detailsPath := "\x00"
 	var lastPanes paneView
 	var resetPeer bool
 	push := func() {
@@ -410,6 +412,18 @@ func runDesktop(a *app, ready func(*listMouse), hidden bool) error {
 			lastPanes = model
 		}
 		set("v", v)
+		var target string
+		if v.listing() && !inSettings && !a.previewHidden() && v.Local && !v.Collection && v.Shelf == 0 && v.Selected == 1 {
+			if files := a.shellPaths(); len(files) == 1 {
+				target = files[0]
+			}
+		}
+		if target != detailsPath {
+			ptr := wide(target)
+			ui("foldarc_details", win, page, uintptr(unsafe.Pointer(ptr)))
+			runtime.KeepAlive(ptr)
+			detailsPath = target
+		}
 		if noticeControl != 0 && notice != lastNotice {
 			ptr := wide(notice)
 			ui("text_area_set_text", noticeControl, uintptr(unsafe.Pointer(ptr)))
@@ -504,7 +518,7 @@ func runDesktop(a *app, ready func(*listMouse), hidden bool) error {
 			a.wake()
 		}
 	}
-	inSettings := false
+
 	refreshMenus := false
 	bar := find("caption")
 	// Core UI defaults to the large EXE artwork even on a 20 DIP title bar.

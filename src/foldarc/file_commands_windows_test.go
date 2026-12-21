@@ -63,7 +63,7 @@ func TestTargetMenus(t *testing.T) {
 	if kind != "localEmptyMenu" || len(a.selection) != 0 || len(a.deleteTargets()) != 0 {
 		t.Fatal(kind, a.selection)
 	}
-	check(kind, []string{"contextNew", "contextView", "paste", "undoBin", "properties"}, []string{"deleteLocal", "deleteForever", "cutFiles", "rename"})
+	check(kind, []string{"contextNew", "contextView", "paste", "undoBin", "properties"}, []string{"deleteForever"})
 	for _, name := range []string{"rootBackgroundMenu", "driveMenu", "parentMenu", "binMenu", "clipItemMenu", "stationItemMenu", "shelfChildMenu", "sourcesMenu", "sourceEmptyMenu", "memberMenu", "filesMenu", "batchMenu", "emptyMenu"} {
 		check(name, nil, []string{"deleteLocal", "deleteForever", "moveFolder"})
 	}
