@@ -603,11 +603,13 @@ class Desktop final : public QMainWindow {
             stretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
             bar->addWidget(stretch);
         };
-        auto *mark = new QLabel;
-        mark->setObjectName("appMark");
-        mark->setFixedSize(metrics::plus, metrics::caption);
-        mark->setPixmap(QIcon(":/foldarc/caption.png").pixmap(20, 20));
-        caption->addWidget(mark);
+        if (const auto icon = platform::captionIcon(); !icon.isNull()) {
+            auto *mark = new QLabel;
+            mark->setObjectName("appMark");
+            mark->setFixedSize(metrics::plus, metrics::caption);
+            mark->setPixmap(icon.pixmap(20, 20));
+            caption->addWidget(mark);
+        }
         auto *strip = new QWidget;
         auto *layout = new QHBoxLayout(strip);
         strip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
