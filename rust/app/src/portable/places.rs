@@ -5,7 +5,28 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-pub type Roots = Vec<(String, PathBuf)>;
+
+#[derive(Default)]
+pub struct Roots {
+    pub entries: Vec<(String, PathBuf)>,
+    pub names: HashMap<PathBuf, String>,
+}
+
+impl Roots {
+    pub fn refresh(&mut self) {
+        self.entries = roots();
+        self.apply_names();
+    }
+
+    pub fn apply_names(&mut self) {
+        for (label, path) in &mut self.entries {
+            if let Some(name) = self.names.get(path).filter(|s| !s.is_empty()) {
+                label.clone_from(name);
+            }
+        }
+    }
+}
+
 fn bounded(path: &Path, limit: u64) -> String {
     let mut bytes = Vec::new();
     if std::fs::File::open(path)
@@ -149,7 +170,7 @@ fn linux_mounts(data: &str) -> Vec<String> {
 }
 // Only rebuilt on navigation to This PC or refresh. Do not stat network
 // mounts while drawing a row, switching tabs, or typing in the search field.
-pub fn roots() -> Roots {
+fn roots() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     if let Some(home) = home() {
         let mut overrides = HashMap::new();

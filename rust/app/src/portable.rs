@@ -55,7 +55,8 @@ pub fn run() -> Result<()> {
         .spawn()?;
     let mut output = ui.stdin.take().ok_or("desktop input")?;
     let mut session = Session::default();
-    let mut roots = places::roots();
+    let mut roots = places::Roots::default();
+    roots.refresh();
     let mut picks = PanePicks::default();
     let profile = foldarc::preferences::profile()?;
     let mut prefs = foldarc::preferences::read(&profile);
@@ -345,15 +346,24 @@ fn dispatch(
     } else if matches!(op, "address" | "open") {
         error = "路径无效".into();
     }
+    if op == "state"
+        && let Some(names) = body["locationNames"].as_object()
+    {
+        roots.names = names
+            .iter()
+            .filter_map(|(path, name)| Some((path.into(), name.as_str()?.to_owned())))
+            .collect();
+        roots.apply_names();
+    }
     if op == "refresh" || op == "systemLocation" {
-        *roots = places::roots()
+        roots.refresh();
     }
     if error.is_empty() {
         match op {
             "tabExport" | "state" | "quit" | "revealPacked" | "revealItems" | "openDefault" => {}
             "select" | "all" | "none" | "invert" if s.system_location().is_some() => {}
             "archiveRemove" => {
-                let view = s.frame(roots).view;
+                let view = s.frame(&roots.entries).view;
                 if view["archive"] != true || view["locked"] != false {
                     return Err("请先解锁压缩包".into());
                 }
@@ -382,7 +392,7 @@ fn dispatch(
             | "paneActivate" | "paneUp" | "panePick" | "paneOpen" | "panePrev" | "paneNext" => {
                 if matches!(op, "paneOpen" | "panePick") {
                     // Resolve the visible entry on the server, including Unix mount roots.
-                    let model = s.pane_model(roots);
+                    let model = s.pane_model(&roots.entries);
                     let row = model["PeerRows"]
                         .as_array()
                         .and_then(|rows| rows.iter().find(|row| row["ID"] == c.id))
@@ -413,7 +423,7 @@ fn dispatch(
             _ => return Err("operation".into()),
         }
     }
-    let frame = s.frame(roots);
+    let frame = s.frame(&roots.entries);
     let mut view = frame.view;
     if op == "tabExport" {
         let hint = foldarc::session::TabView {
@@ -423,7 +433,7 @@ fn dispatch(
         view["wire"] =
             json!(s.export_tab(body["id"].as_u64().unwrap_or_default() as usize, &hint)?);
     }
-    view["panes"] = s.pane_model(roots);
+    view["panes"] = s.pane_model(&roots.entries);
     let active = view["panes"]["Active"].as_u64().unwrap_or_default();
     // Keep a separate set for each live tab. Refreshes may reorder mount points.
     if let Some(tabs) = view["panes"]["Items"].as_array() {
@@ -523,12 +533,34 @@ fn dispatch(
 mod tests {
     use super::*;
     #[test]
+    fn volume_label_survives_refresh_and_search() {
+        let mut s = Session::default();
+        let mut roots = places::Roots::default();
+        let mut picks = PanePicks::default();
+        let mut call = |body: Value| dispatch(body, &mut s, &mut roots, &mut picks).unwrap();
+        call(json!({"op":"state","locationNames":{"/":"Sample Disk"}}));
+        call(json!({"op":"systemLocation"}));
+        let results = call(json!({"op":"search", "value":"sample"}));
+        let row = results["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["path"] == "/")
+            .expect("root volume");
+        assert_eq!(row["name"], "Sample Disk");
+        assert_eq!(row["Hits"], json!([0, 6]));
+    }
+
+    #[test]
     fn authenticated_session() {
         let mut s = Session::default();
         let mut picks = PanePicks::default();
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("sample.txt"), "hello").unwrap();
-        let mut roots = vec![("年度计划".to_owned(), tmp.path().to_owned())];
+        let mut roots = places::Roots {
+            entries: vec![("年度计划".to_owned(), tmp.path().to_owned())],
+            ..Default::default()
+        };
         let mut call = |key: &str, b: Value| {
             let req = format!(
                 "POST /api HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\nX-FoldArc: {key}\r\nContent-Length: {}\r\n\r\n{b}",

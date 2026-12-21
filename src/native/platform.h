@@ -3,6 +3,7 @@
 #include <QtWidgets>
 
 namespace platform {
+QString rootVolumeName();
 QIcon captionIcon();
 void installWindowControls(QWidget &window, QToolBar &caption);
 void doubleClickCaption(QWidget &window);

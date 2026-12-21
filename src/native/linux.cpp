@@ -162,6 +162,10 @@ void platform::doubleClickCaption(QWidget &window) {
         window.showMaximized();
 }
 
+QString platform::rootVolumeName() {
+    return QCoreApplication::translate("Locations", "文件系统");
+}
+
 QIcon platform::captionIcon() {
     return QIcon(":/foldarc/caption.png");
 }

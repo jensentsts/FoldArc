@@ -743,7 +743,7 @@ class Desktop final : public QMainWindow {
     }
     QDockWidget *folders = new QDockWidget("目录", this);
     QTreeView *tree = new QTreeView;
-    QFileSystemModel *directories = new QFileSystemModel(this);
+    foldarc::DirectoryModel *directories = new foldarc::DirectoryModel(this);
     QToolBar *outputs = new QToolBar(this);
     OutputButton *published = new OutputButton;
     bool pendingMenu = false;
@@ -1322,9 +1322,9 @@ class Desktop final : public QMainWindow {
             auto t = items.at(i).toObject();
             if (i >= tabs->count())
                 tabs->insertPage();
-            tabs->setTabText(i, t["Title"].toString());
-            tabs->setTabData(i, t);
             const auto path = t["Path"].toString();
+            tabs->setTabText(i, foldarc::locationName(path, t["Title"].toString()));
+            tabs->setTabData(i, t);
             tabs->setTabToolTip(i, path.isEmpty() ? tabs->tabText(i) : path);
             if (t["Active"].toBool()) {
                 tabs->setCurrentIndex(i);
@@ -1350,7 +1350,9 @@ class Desktop final : public QMainWindow {
         populateTabs();
         bool home = view["home"].toBool(), busy = view["busy"].toBool(), dual = panes["Split"].toBool();
         pages->setCurrentIndex(home ? 0 : 1);
-        setWindowTitle(view["title"].toString() + "  ·  FoldArc");
+        const auto directory = view["folderPath"].toString();
+        const auto location = foldarc::locationName(directory, view["title"].toString());
+        setWindowTitle(location + "  ·  FoldArc");
         statusBar()->setVisible(!home);
         commands->setVisible(!home);
         updateFileActions();
@@ -1365,7 +1367,7 @@ class Desktop final : public QMainWindow {
         progress->setVisible(busy);
         if (!search->hasFocus())
             search->setText(view["query"].toString());
-        addressField->setAddress(view["address"].toString(), view["folderPath"].toString());
+        addressField->setAddress(view["address"].toString(), directory);
         auto number = view["page"].toInt(), count = qMax(1, view["pages"].toInt());
         previous->setVisible(count > 1);
         previous->setEnabled(number > 0);
@@ -1418,7 +1420,9 @@ class Desktop final : public QMainWindow {
         auto titleText = view["previewTitle"].toString();
         auto info = view["previewInfo"].toString();
         auto selected = mainList->selectedItems();
-        QString kind = view["archive"].toBool() ? "zip" : view["locationGrid"].toBool() ? "system" : "folder";
+        QString kind = view["archive"].toBool() ? "zip"
+                       : view["locationGrid"].toBool() ? "system"
+                                                       : foldarc::directoryKind(directory);
         if (selected.size() == 1) {
             auto row = mainList->row(selected.first());
             kind = row["icon"].toString();
@@ -1427,14 +1431,16 @@ class Desktop final : public QMainWindow {
             if (info.isEmpty())
                 info = row["type"].toString() + "   ·   " + row["size"].toString();
         }
+        const bool overview = view["selected"].toInt() == 0;
+        if (overview && view["localFolder"].toBool()) {
+            titleText = foldarc::locationName(directory, titleText);
+            info = "本地文件  ·  " + view["summary"].toString();
+        }
         if (titleText.isEmpty())
-            titleText = view["title"].toString();
+            titleText = location;
         detailsTitle->setText(detailsTitle->fontMetrics().elidedText(titleText, Qt::ElideMiddle,
                                                                      qMax(140, inspector->width() - 32)));
         detailsTitle->setToolTip(titleText);
-        const bool overview = view["selected"].toInt() == 0;
-        if (overview && view["localFolder"].toBool())
-            info = "本地文件  ·  " + view["summary"].toString();
         detailsMeta->setText(info.isEmpty() ? view["summary"].toString() : info);
         art->setPixmap(glyph(fileGlyph(kind), "secondary", 78).pixmap(78, 78));
         const bool image = reader->updateContent(view, view["address"].toString() + "|" + titleText + "|" +
@@ -1783,7 +1789,41 @@ class Desktop final : public QMainWindow {
                 hold.exec();
             }
         }
-        return 0;
+        if (view["home"].toBool()) {
+            send("open", 0, QFileInfo("sample").absoluteFilePath());
+            if (!settled())
+                return 49;
+        }
+        // Drive the same tree action as a user. Display names stay out of the
+        // path field, including when the real volume has a localized name.
+        const auto root = QDir::rootPath();
+        const auto index = directories->index(root);
+        const auto label = index.data(Qt::DisplayRole).toString();
+        if (!index.isValid() || label.isEmpty() || label == root ||
+            index.data(Qt::DecorationRole).value<QIcon>().isNull() || directories->filePath(index) != root)
+            return 53;
+        emit tree->clicked(index);
+        if (!settled() || view["folderPath"].toString() != root || path->text() != root ||
+            tabs->tabText(tabs->currentIndex()) != label || detailsTitle->toolTip() != label ||
+            !windowTitle().startsWith(label) || !snapshot("volume")) {
+            qWarning() << "Volume" << label << path->text() << tabs->tabText(tabs->currentIndex())
+                       << detailsTitle->toolTip() << windowTitle();
+            return 54;
+        }
+        addressField->beginEditing();
+        QCoreApplication::processEvents();
+        if (path->text() != root || path->selectedText() != root)
+            return 55;
+        mainList->setFocus();
+        upAction->trigger();
+        if (!settled() || !view["locationGrid"].toBool())
+            return 56;
+        for (int i = 0; i < mainList->topLevelItemCount(); ++i) {
+            auto *item = mainList->topLevelItem(i);
+            if (Listing::path(mainList->row(item)) == root)
+                return item->text(0) == label ? 0 : 57;
+        }
+        return 58;
     }
 #endif
     Desktop() {
@@ -1951,7 +1991,8 @@ class Desktop final : public QMainWindow {
         platform::installWindowControls(*this, *caption);
         applyTheme(foldarc::night);
         mainList->setFocus();
-        send("state");
+        queue.enqueue(Frame{{"op", "state"}, {"locationNames", foldarc::locationNames()}});
+        pump();
     }
 };
 
