@@ -3,6 +3,7 @@
 #include <QtWidgets>
 
 namespace platform {
+QIcon captionIcon();
 void installWindowControls(QWidget &window, QToolBar &caption);
 void doubleClickCaption(QWidget &window);
 #ifdef FOLDARC_UI_TEST

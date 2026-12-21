@@ -162,6 +162,10 @@ void platform::doubleClickCaption(QWidget &window) {
         window.showMaximized();
 }
 
+QIcon platform::captionIcon() {
+    return QIcon(":/foldarc/caption.png");
+}
+
 void platform::installWindowControls(QWidget &window, QToolBar &caption) {
     window.setWindowFlag(Qt::FramelessWindowHint);
     const auto layout = decorationLayout();

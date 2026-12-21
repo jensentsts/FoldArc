@@ -8,7 +8,7 @@ NSView *nativeContent(QWidget &widget) {
 }
 
 // The real AppKit buttons remain in their titlebar, with content extending
-// underneath. Reserve their measured span before the app mark and tabs.
+// underneath. Reserve only their measured span before the shared gutter.
 class TrafficLights final : public QWidget {
     QWidget &host;
     bool pending = false;
@@ -85,6 +85,10 @@ class TrafficLights final : public QWidget {
     }
 };
 } // namespace
+
+QIcon platform::captionIcon() {
+    return {};
+}
 
 void platform::installWindowControls(QWidget &window, QToolBar &caption) {
     if (QGuiApplication::platformName() != "cocoa")
@@ -165,22 +169,20 @@ bool platform::verifyDecoration(QWidget &widget) {
     NSView *content = nativeContent(widget);
     NSWindow *window = content.window;
     auto *tabs = widget.findChild<QTabBar *>();
-    auto *mark = widget.findChild<QLabel *>("appMark");
     qInfo() << "Cocoa frame" << bool(window) << bool(window.isVisible)
                << bool(window.styleMask & NSWindowStyleMaskFullSizeContentView)
                << bool(window.titleVisibility == NSWindowTitleHidden)
-               << bool(window.titlebarAppearsTransparent) << (tabs && tabs->isVisible()) << bool(mark)
+               << bool(window.titlebarAppearsTransparent) << (tabs && tabs->isVisible())
                << widget.size() << NSHeight(content.bounds) << NSHeight(window.frame);
-    if (!window || !window.isVisible || !tabs || !mark || !tabs->isVisible() ||
+    if (!window || !window.isVisible || !tabs || !tabs->isVisible() ||
+        !tabs->count() || tabs->tabIcon(0).isNull() || widget.findChild<QLabel *>("appMark") ||
         !(window.styleMask & NSWindowStyleMaskFullSizeContentView) ||
         window.titleVisibility != NSWindowTitleHidden || !window.titlebarAppearsTransparent)
         return false;
     const auto tabOrigin = tabs->mapTo(&widget, QPoint());
-    const auto markOrigin = mark->mapTo(&widget, QPoint());
     const CGFloat height = NSHeight(window.frame);
-    qInfo() << "Tab and app origins" << tabOrigin << markOrigin << mark->size();
-    if (qAbs(height - NSHeight(content.bounds)) > 1 || tabOrigin.y() || markOrigin.y() ||
-        tabOrigin.x() < markOrigin.x() + mark->width())
+    qInfo() << "Tab origin" << tabOrigin;
+    if (qAbs(height - NSHeight(content.bounds)) > 1 || tabOrigin.y())
         return false;
     CGFloat previous = -1;
     for (auto type : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
@@ -189,11 +191,15 @@ bool platform::verifyDecoration(QWidget &widget) {
             return false;
         NSRect frame = [button convertRect:button.bounds toView:nil];
         qInfo() << "Button geometry" << NSMinX(frame) << NSMaxX(frame) << height - NSMidY(frame);
-        if (NSMinX(frame) <= previous || NSMaxX(frame) + foldarc::layout::gutter > markOrigin.x() ||
-            NSMaxY(frame) > height || NSMinY(frame) < height - tabs->height())
+        if (NSMinX(frame) <= previous || NSMaxY(frame) > height ||
+            NSMinY(frame) < height - tabs->height())
             return false;
         previous = NSMaxX(frame);
     }
+
+    // The standard gutter must be the only space between the controls and the tabs.
+    if (tabOrigin.x() != qCeil(previous) + foldarc::layout::gutter)
+        return false;
 
     // One window-server capture includes both the Qt client and the AppKit controls.
     const auto image = widget.screen()->grabWindow(widget.winId());
