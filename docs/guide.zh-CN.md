@@ -2,7 +2,7 @@
 
 [项目首页](../README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
 
-本手册适用于叠卷 1.7.0。点击「设置 → 关于叠卷」中的版本行，可离线阅读该版的改动。也可以查看[完整更新记录](../CHANGELOG.md)。
+本手册适用于叠卷 Go 1.7.1。点击「设置 → 关于叠卷」中的版本行，可离线阅读该版的改动。也可以查看[完整更新记录](../CHANGELOG.md)。
 
 ## 标签页和分栏
 
@@ -30,16 +30,16 @@
 | Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-windows-x64.zip) |
 | macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-arm64.zip) |
 | macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.6.1-linux-arm64.tar.gz) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.7.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.7.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.7.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.6.1/FoldArc-1.7.1-linux-arm64.tar.gz) |
 
 - **Windows 10 1709 及以上、Windows 11**　安装向导支持简体中文、English 和日本語，默认跟随 Windows 显示语言。升级时也可重新选择，卸载程序沿用安装时的语言。仅为当前用户安装。便携版请完整解压，保留 `FoldArc.exe`、`core-ui.dll` 和三个带版本号的 `FoldArcShell-*` 文件。原生窗口支持将多个文件或文件夹拖到资源管理器。
-- **macOS**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
-- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.6.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面需要浏览器、`xdg-open` 和 `zenity` 或 `kdialog`。复制文件需要 Wayland 的 `wl-copy` 或 X11 的 `xclip`。
+- **macOS 14 及以上**　按处理器选择安装包，安装到「应用程序」。也可解开 ZIP 启动 `FoldArc.app`。命令行入口在 `FoldArc.app/Contents/MacOS/foldarc`。
+- **Linux**　在下载目录执行 `sudo apt install ./FoldArc-1.7.1-linux-x64.deb`，ARM64 换用对应文件。其他发行版可解开 TAR.GZ，执行 `./FoldArc/foldarc`。图形界面依赖系统的 Qt 6 Widgets、SVG、Network 和桌面平台插件。两种包均在 Ubuntu 24.04 上构建，需要 glibc 2.39 或更新版本。
 
 Windows 安装程序未签名。macOS 安装包未使用 Developer ID 签名，应用未经 Apple 公证，系统可能显示警告或阻止启动。
 
-Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 的随机端口。文件在本机处理，请勿分享含会话密钥的地址。支持 DownloadURL 的 Chromium 浏览器可拖出单个文件。完成编辑后请使用界面里的「退出」，直接关闭标签页只能显示浏览器的离开提示，空闲约 4 分钟后服务自动退出。
+Linux 与 macOS 使用 Qt 6 原生窗口。移动便携版时请保留整个目录，确保主程序能找到窗口宿主。
 
 ### 卸载 Windows 版
 
@@ -63,7 +63,7 @@ Linux 与 macOS 在默认浏览器中打开本地界面，仅监听 `127.0.0.1` 
 | 插件 | 管理工作台和预览插件，添加本地 JSON 清单或 `.faplug` 预览包，调整存放方式和保留期限 |
 | 关于叠卷 | 当前版本、项目仓库、更新记录、软件和第三方组件的许可原文 |
 
-按钮、输入框和面板采用系统普通窗口的圆角或直角风格。最大化和还原时，内部控件保持原来的形状。Linux 浏览器界面按桌面环境推断，无法识别时采用直角。
+按钮、输入框和面板采用系统普通窗口的圆角或直角风格。最大化和还原时，内部控件保持原来的形状。Linux 版按桌面环境推断，无法识别时采用直角。
 
 太阳和月亮图标用于固定切换浅色或深色。在外观页选第一张预览卡可恢复跟随系统。切换主题时颜色平滑过渡，开启系统的“减少动画”后会直接切换。右上角回转箭头可恢复默认设置。偏好即时保存，密码、看图程序路径和文件清单不写入设置。
 
@@ -503,7 +503,7 @@ go vet ./...
 go build -trimpath ./src/foldarc
 ```
 
-Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native Tools 环境，首次构建需 Git、CMake、Ninja 和 MSVC。通过 PowerShell 执行下列命令。
+Linux 和 macOS 还需按[原生窗口构建步骤](native-desktop.zh-CN.md)生成同目录的 `foldarc-desktop`。Windows 使用 x64 Native Tools 环境，首次构建需 Git、CMake、Ninja 和 MSVC。通过 PowerShell 执行下列命令。
 
 ```powershell
 ./build.ps1
@@ -514,7 +514,7 @@ Linux 和 macOS 可以直接运行生成的程序。Windows 使用 x64 Native To
 
 [矢量图标](../src/ui/assets/mark.svg)和[小尺寸版](../src/ui/assets/mark-small.svg)可用 `python -m pip install resvg-py==0.5.0 pyoxipng==9.1.1`、`python tools/icons.py --optimize` 导出 PNG、ICO、ICNS。更新 src/ui/assets/winres.json 或图标后，可用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in src/ui/assets/winres.json --arch amd64 --out src/foldarc/foldarc` 重新生成。开发时可用 `go test -tags portable ./...` 验证便携版。跨平台持续集成见 [verify.yml](../.github/workflows/verify.yml)。
 
-[正式版构建流程](../.github/workflows/preview.yml) 在 Windows 上使用 [Inno Setup 脚本](../tools/setup.iss) 生成安装程序，并验证安装和卸载。macOS 使用 `pkgbuild` 制作 PKG，Linux 检查 DEB 内容并用 x64 程序压缩和测试示例文件。发布流程可在 main 手动运行，也可由包含 `tools/release.py` 变更且标题为 `Release v版本号` 的提交触发。
+[正式版构建流程](../.github/workflows/preview.yml) 在 Windows 上使用 [Inno Setup 脚本](../tools/setup.iss) 生成安装程序，并验证安装和卸载。macOS 使用 `pkgbuild` 制作 PKG，Linux 检查 DEB 内容并用 x64 程序压缩和测试示例文件。可手动重建最终 Go 版。流程只生成并检查附件，公开发布前须另行核对版本和文件清单。
 
 ## 致谢与许可
 

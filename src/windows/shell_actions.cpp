@@ -200,7 +200,12 @@ EXPORT void ui_foldarc_scope(const wchar_t *const *paths, unsigned count, int ba
 }
 
 namespace {
-using unique_shell_pidl = std::unique_ptr<ITEMIDLIST, decltype(&CoTaskMemFree)>;
+struct ShellPidlDeleter {
+    // Keep the SDK's pointer type, including __unaligned on 64-bit non-strict builds.
+    using pointer = PIDLIST_ABSOLUTE;
+    void operator()(pointer id) const noexcept { ILFree(id); }
+};
+using unique_shell_pidl = std::unique_ptr<ITEMIDLIST_ABSOLUTE, ShellPidlDeleter>;
 com_ptr<IContextMenu> bindShell(const ext::Exchange &payload) {
     com_ptr<IContextMenu> menu;
     auto last = payload.paths + ext::capacity;
@@ -223,11 +228,13 @@ com_ptr<IContextMenu> bindShell(const ext::Exchange &payload) {
     } else {
         std::vector<unique_shell_pidl> ids;
         std::vector<PCIDLIST_ABSOLUTE> raw;
+        ids.reserve(items.size());
+        raw.reserve(items.size());
         for (const auto &item : items) {
             PIDLIST_ABSOLUTE id = nullptr;
             check_hresult(SHGetIDListFromObject(item.get(), &id));
-            ids.emplace_back(id, &CoTaskMemFree);
-            raw.push_back(id);
+            ids.emplace_back(id);
+            raw.push_back(ids.back().get());
         }
         com_ptr<IShellItemArray> array;
         check_hresult(

@@ -11,8 +11,7 @@ on:
           - macos-latest
           - macos-15-intel
   push:
-    branches: [main]
-    paths: [tools/release.py]
+    branches: ['qa/desktop-package-*-go']
 
 permissions:
   contents: read
@@ -27,7 +26,6 @@ env:
 
 jobs:
   portable:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +80,6 @@ jobs:
           go test -count=1 -v -run '^TestSystemDisc$' ./src/foldarc
 
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
     runs-on: windows-2022
     timeout-minutes: 35
     outputs:
@@ -323,21 +320,17 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
-  publish:
+  validate:
     needs: [portable, build, native, disc, menu]
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == format('Release v{0}', needs.build.outputs.version)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Check packages and publish stable release
+      - name: Verify all ten packages before staging the final Go release
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
@@ -354,6 +347,11 @@ jobs:
           ./x64/usr/bin/foldarc test sample.zip
           files=(dist/FoldArc-"$VERSION"-*)
           test "${#files[@]}" -eq 10
-          gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "叠卷 · FoldArc $VERSION" \
-            --notes-file dist/RELEASE.md
+          cd dist
+          sha256sum FoldArc-"$VERSION"-* > "FoldArc-$VERSION-SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-go
+          path: dist/FoldArc-*
+          if-no-files-found: error
+          retention-days: 7

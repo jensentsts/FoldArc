@@ -24,33 +24,33 @@
 
 ## 下载与安装
 
-[Go 正式版 1.7.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0) · 文件在本机处理。完整包大小请看发布页。
+[Go 正式版 1.7.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1) · 文件在本机处理。完整包大小请看发布页。
 
-Windows x64 还可下载 [Rust 版 1.7.0](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.0-rust)，有独立安装包和便携包，可与下方的 Go 版并装。
+**1.7.1 是 Go 与 Rust 同步发布的最后一版。Go 版至此停止开发，源码和历史下载保留。从 1.7.2 起只更新 Rust 版。** Windows、macOS 和 Linux 均可下载 [Rust 1.7.1](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust)。下表为 Go 版。
 
 | 系统 | 处理器 | 安装包 | 便携版 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-arm64.tar.gz) |
 
 Windows 10 1709 及以上和 Windows 11 使用原生界面。便携版请完整解压后启动 `FoldArc.exe`。Windows 安装程序未签名。
 
-当前分支的 macOS 和 Linux 版使用 Qt 6 Widgets 原生窗口，详见[桌面构建](docs/native-desktop.zh-CN.md)。macOS 版未使用 Developer ID 签名，也未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
+macOS 14 及以上和 Linux 版使用 Qt 6 Widgets 原生窗口，详见[桌面构建](docs/native-desktop.zh-CN.md)。macOS 版未使用 Developer ID 签名，也未经 Apple 公证。[安装说明与依赖](docs/guide.zh-CN.md#下载与安装)
 
-## 1.7.1 开发版
+## 1.7.1 的新功能
 
-macOS、Linux 使用 Qt 6 原生桌面窗口。首页、标签、分栏、路径和搜索框、浅色与深色主题使用叠卷的图标与布局。右键菜单支持快速压缩、定位文件和管理标签，保存后可直接复制文件或路径。构建步骤、平台差异及回归检查见[原生桌面开发与验收](docs/native-desktop.zh-CN.md)。现有下载链接仍指向已发布版本。
+macOS、Linux 使用 Qt 6 原生桌面窗口。首页、标签、分栏、路径和搜索框、浅色与深色主题使用叠卷的图标与布局。右键菜单支持快速压缩、定位文件和管理标签，保存后可直接复制文件或路径。构建步骤、平台差异及回归检查见[原生桌面开发与验收](docs/native-desktop.zh-CN.md)。
 
-## 1.7.0 的桌面交互
+## 标签与分栏
 
 - 在 Windows 上把目录标签拖出窗口，看到目录缩略图时松开，新窗口会落在鼠标所在的屏幕上。移入另一个叠卷窗口时，缩略图收起，松开即可合并。接收方确认打开后才移除原标签。按 Esc 取消拖动。
 - 拖到文件区边缘可上下或左右分栏。分组只用浅底和细线连接，选中标签有底部强调线。点任意窗格会同步切换标签、路径和预览。
 - 拖动两栏之间的分隔线，调整左右宽度或上下高度。每组标签在本次分栏期间保留各自的比例，双击分隔线恢复均分。
-- 开发版可从本地条目的右键菜单请求访达或 Linux 文件管理器定位。实际选中效果由文件管理器决定。
-- Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，其他页面保留状态栏。
+- 可从本地条目的右键菜单请求访达或 Linux 文件管理器定位。实际选中效果由文件管理器决定。
+- Windows 设置页将底部空间用于正文。有进度的任务沿窗口底边绘制进度线，首页同样隐藏状态栏。
 
 ## Windows 文件搜索
 
@@ -142,7 +142,7 @@ Windows 优先使用系统 PDF 渲染器，其他平台可安装 Poppler。SVG�
 
 ## 构建与贡献
 
-从仓库根目录执行 `go test ./...` 和 `go vet ./...`。Windows 使用 `./build.ps1`，Linux 和 macOS 使用 `go build -trimpath ./src/foldarc`。工具链、项目结构和发布验证见[贡献指南](CONTRIBUTING.md)。
+从仓库根目录执行 `go test ./...` 和 `go vet ./...`。Windows 使用 `./build.ps1`，Linux 和 macOS 还要[编译 Qt 窗口](docs/native-desktop.zh-CN.md)。工具链、项目结构和发布验证见[贡献指南](CONTRIBUTING.md)。
 
 [问题反馈](https://github.com/jensentsts/FoldArc/issues)　·　[性能测试](docs/performance.md)　·　[安全反馈](SECURITY.md)　·　[版本记录](https://github.com/jensentsts/FoldArc/releases)
 

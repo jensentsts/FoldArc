@@ -10,7 +10,7 @@
 
 **Find the largest folder.** Select an archive and choose [Usage](archive-usage.png) in the preview pane. The percentages reflect unpacked sizes and update as you open each folder.
 
-The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, the interface runs locally in your browser.
+The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) by Guohe (果核). On macOS and Linux, FoldArc uses native Qt 6 Widgets windows.
 
 **[File workspace](guide.zh-CN.md#文件工作台)** · Choose **File workspace** in the title bar to use folders and plugins even when no archive is open. Open several archives with `Ctrl+O` and start a draft with `Ctrl+N`. Use the folder button beside the directory tree to keep local folders alongside archives. Press `Ctrl+L` and enter an archive path to open it. The New panel creates text files and blank Word, Excel and PowerPoint documents. Existing archives open read-only. Unlock a supported archive to edit it and press `Ctrl+S` to save. When you lock an edited archive, you can save your changes, discard them or cancel. A draft can stay locked in memory until you exit.
 
@@ -18,23 +18,23 @@ The native Windows interface uses [Core UI](https://github.com/ghboke/core-ui) b
 
 **Version history** · Open **Settings → About** and choose a version for offline release notes in English, Chinese or Japanese. [Full changelog in Chinese](../CHANGELOG.md)
 
-## Download 1.7.0
+## Download 1.7.1
 
 | Platform | CPU | Installer | Portable |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-windows-x64.zip) |
-| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-arm64.zip) |
-| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-macOS-x64.zip) |
-| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-x64.tar.gz) |
-| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.0/FoldArc-1.7.0-linux-arm64.tar.gz) |
+| Windows 10 / 11 | x64 | [SETUP.EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-windows-x64.zip) |
+| macOS | Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-arm64.zip) |
+| macOS | Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-macOS-x64.zip) |
+| Debian / Ubuntu | x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-x64.tar.gz) |
+| Debian / Ubuntu | ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1/FoldArc-1.7.1-linux-arm64.tar.gz) |
 
 - **Windows 10 (1709+) and 11** · The installer offers Simplified Chinese, English and Japanese on every run, with the Windows display language preselected when available. The uninstaller uses the chosen language. Run the per-user installer or unpack the entire ZIP and keep `core-ui.dll` and all three versioned `FoldArcShell-*` files next to `FoldArc.exe`. The native window supports dragging multiple files and folders into Explorer.
-- **macOS** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
-- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.7.0-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. The desktop interface uses a browser, `xdg-open` and either `zenity` or `kdialog`. File copy requires `wl-copy` on Wayland or `xclip` on X11.
+- **macOS 14 or later** · Pick Apple Silicon or Intel. The PKG installs to Applications. For the ZIP, unpack and launch `FoldArc.app`. The command-line tool lives in `FoldArc.app/Contents/MacOS/foldarc`.
+- **Linux** · On Debian or Ubuntu run `sudo apt install ./FoldArc-1.7.1-linux-x64.deb` with the file for your CPU. Otherwise unpack the TAR.GZ and run `./FoldArc/foldarc`. Both builds require Qt 6 Widgets, SVG, Network, desktop platform plugins and glibc 2.39 or later.
 
 The Windows installer is unsigned. The macOS package has no Developer ID signature or Apple notarization. Your system may warn you or block startup.
 
-On macOS and Linux the interface runs in your browser at a random local port on `127.0.0.1`. Files stay on your computer. Keep the session URL private and use **Quit** to review edits before closing. Closing the tab can only trigger the browser’s standard warning. The service exits after about four minutes of inactivity.
+1.7.1 is the final Go release. The source and past downloads remain available. Development continues in [Rust](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust) for Windows, macOS and Linux.
 
 ## Getting started
 
@@ -46,7 +46,7 @@ Select the gear → first tab (外观) → **English**, then restart FoldArc. Yo
 
 Select a folder to go back to it. The ellipsis and down arrow reveal all parent folders. Click the current folder or the blank space in the address bar to edit. Press `Enter` to navigate or `Esc` to cancel. The copy button saves the full location, such as `D:\books.zip!/2026/images.7z!/covers`. Paste it back into FoldArc to revisit nested archives. Each encrypted level prompts separately.
 
-Windows shortcuts include `Ctrl+L`, `Alt+D` or `F4` to edit and `Ctrl+Shift+C` to copy. Browser shortcuts may take precedence on macOS and Linux.
+Windows shortcuts include `Ctrl+L`, `Alt+D` or `F4` to edit and `Ctrl+Shift+C` to copy.
 
 ### File manager and nested archives
 
@@ -56,7 +56,7 @@ Passwords apply to one level. Choose **Use parent password** to reuse it, or can
 
 ### Preview and temporary files
 
-Drag the divider to resize the preview. Use the expand icon to fill the file area and `Esc` to restore your layout. Zoom images with the wheel, drag to pan or choose Fit or 1∶1. For audio and video up to 96 MiB, use Space to play or pause, drag the timeline to seek and adjust volume or mute. Codec support depends on the system or browser.
+Drag the divider to resize the preview. Use the expand icon to fill the file area and `Esc` to restore your layout. Zoom images with the wheel, drag to pan or choose Fit or 1∶1. For audio and video up to 96 MiB, use Space to play or pause, drag the timeline to seek and adjust volume or mute. Codec support depends on the operating system.
 
 In **Settings → Privacy**, choose a folder for temporary extraction. FoldArc creates `FoldArc-Temp` there for new tasks, including nested archives, editing, transfers and albums. It can contain decrypted files. Changing this setting leaves current files and normal extraction destinations in place. The eye icon reveals a password until you hide it, switch windows or retry.
 
