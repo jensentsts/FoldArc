@@ -205,7 +205,7 @@ impl super::Window {
         self.click(c"expandPeek", false)?;
         verify(self, false)?;
         self.shot(out, "markdown-expanded")?;
-        self.click(c"lookClose", false)?;
+        self.click(c"dockPeek", false)?;
         if !original {
             self.command(Command::new("preview"))?;
             self.wait_ready()?;

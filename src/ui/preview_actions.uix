@@ -1,0 +1,3 @@
+<div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
+<div id="dockPeek" class="tool" v-show="peekExpanded" @click="doIt('dockPeek')"><!--@shrink--></div>
+<div id="hidePreview" class="tool" @click="doIt('hidePreview')"><!--@close--></div>

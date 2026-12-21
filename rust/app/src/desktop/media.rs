@@ -459,7 +459,7 @@ impl Window {
         if cmd.op == "playMedia"
             && cmd.value.is_empty()
             && self.media.source.is_none()
-            && (self.expanded || self.view["selected"] == 1)
+            && (self.expanded || (!self.is("desk") && !self.finder.pane))
         {
             return self.command(Command::new(if self.expanded {
                 "collapsePeek"
@@ -584,7 +584,7 @@ impl Window {
             self.click(c"expandPeek", false)?;
             self.ui.paint();
             self.wait_for_media(|m| m.active.as_ref().is_some_and(|p| p.rect[2] > width))?;
-            self.click(c"lookClose", false)?;
+            self.click(c"dockPeek", false)?;
             self.ui.paint();
             self.wait_for_media(|m| m.active.as_ref().is_some_and(|p| p.rect[2] == width))?;
         }

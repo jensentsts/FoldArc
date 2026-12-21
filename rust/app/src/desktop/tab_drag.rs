@@ -159,7 +159,11 @@ impl Window {
                     self.tab_drag = Some(TabDrag {
                         id: id as usize,
                         tab: self.child(c"folderTabs", &format!("tabBody{slot}")),
-                        body: if tab["Active"] == true {
+                        body: if self.expanded && tab["Active"] == true {
+                            self.bounds(c"inspector")
+                        } else if self.expanded {
+                            Rect::default()
+                        } else if tab["Active"] == true {
                             self.bounds(c"grid")
                         } else if tab["Peer"] == true {
                             let side = self.view["panes"]["PeerSide"].as_str().unwrap_or_default();
@@ -209,7 +213,11 @@ impl Window {
         }
         let (x, y) = self.pointer_xy(msg);
         let area = self.bounds(c"paneArea");
-        let dock = target(area, x, y);
+        let dock = if self.expanded {
+            None
+        } else {
+            target(area, x, y)
+        };
         let gap = self.tab_gap(x, y);
         let Some(drag) = self.tab_drag.as_mut() else {
             return Ok(false);

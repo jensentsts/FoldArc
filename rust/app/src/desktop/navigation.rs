@@ -204,6 +204,49 @@ fn down(vk: u16) -> bool {
     unsafe { GetKeyState(vk as i32) < 0 }
 }
 impl Window {
+    pub(super) fn keyboard_input(&mut self, msg: &MSG) -> Result<bool> {
+        if !matches!(
+            msg.message,
+            WM_KEYDOWN
+                | WM_KEYUP
+                | WM_SYSKEYDOWN
+                | WM_SYSKEYUP
+                | WM_LBUTTONDOWN
+                | WM_RBUTTONDOWN
+                | WM_NCLBUTTONDOWN
+                | WM_MOUSEWHEEL
+                | WM_ACTIVATEAPP
+                | WM_KILLFOCUS
+                | WM_CANCELMODE
+        ) {
+            return Ok(false);
+        }
+        let blocked = self.busy || self.modal_open() || !self.panel.is_empty();
+        let flags = i32::from(down(VK_CONTROL))
+            | (i32::from(down(VK_SHIFT)) << 1)
+            | (i32::from(down(VK_MENU)) << 2)
+            | (i32::from(blocked) << 3)
+            | (i32::from(self.expanded) << 4);
+        match unsafe {
+            (self.ui.api.foldarc_keyboard)(
+                self.ui.win,
+                self.ui.page,
+                msg.message,
+                msg.wParam,
+                msg.lParam,
+                flags,
+            )
+        } {
+            0 => return Ok(false),
+            2 => unsafe {
+                TranslateMessage(msg);
+            },
+            3 => self.command(Command::new("paneActivate"))?,
+            _ => {}
+        }
+        Ok(true)
+    }
+
     // Use the same column count as marquee hit testing. A resize can
     // change it between key presses and a final row can be incomplete.
     pub(super) fn location_key(&mut self, key: u16, range: bool) -> Result<bool> {
@@ -473,6 +516,42 @@ impl Window {
                 self.end_path()?;
             }
         }
+        if msg.message == WM_KEYDOWN
+            && msg.wParam as u16 == VK_TAB
+            && down(VK_CONTROL)
+            && !down(VK_MENU)
+            && !self.busy
+            && self.tab_strip_visible()
+        {
+            self.command(Command::new(if down(VK_SHIFT) {
+                "paneReverse"
+            } else {
+                "paneCycle"
+            }))?;
+            return Ok(true);
+        }
+        if msg.message == WM_KEYDOWN
+            && down(VK_CONTROL)
+            && !down(VK_SHIFT)
+            && !down(VK_MENU)
+            && !self.busy
+            && self.tab_strip_visible()
+            && (0x31..=0x39).contains(&msg.wParam)
+        {
+            let tabs = &self.view["panes"]["Items"];
+            let i = if msg.wParam == 0x39 {
+                tabs.as_array().map_or(0, |v| v.len().saturating_sub(1))
+            } else {
+                msg.wParam - 0x31
+            };
+            if let Some(id) = tabs[i]["ID"].as_u64() {
+                self.command(Command {
+                    id: id as usize,
+                    ..Command::new("paneSelect")
+                })?;
+            }
+            return Ok(true);
+        }
         if msg.message == WM_SYSKEYDOWN && msg.wParam as u16 == VK_D && down(VK_MENU) {
             self.command(Command::new("location"))?;
             return Ok(true);
@@ -528,6 +607,8 @@ impl Window {
         }
         if self.expanded && !down(VK_CONTROL) && !down(VK_MENU) {
             let to = match key {
+                VK_DELETE | VK_F2 => return Ok(true),
+                VK_SPACE | VK_RETURN if msg.lParam & (1 << 30) != 0 => return Ok(true),
                 VK_LEFT | VK_UP | VK_PRIOR => 0,
                 VK_RIGHT | VK_DOWN | VK_NEXT => 1,
                 VK_HOME => 2,

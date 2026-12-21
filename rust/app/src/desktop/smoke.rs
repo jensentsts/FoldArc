@@ -1065,7 +1065,31 @@ impl Window {
             )
             .into());
         }
-        self.click(c"paneNew", false)?;
+        let key = |app: &Self, msg, vk, flags| unsafe {
+            (app.ui.api.foldarc_keyboard)(app.ui.win, app.ui.page, msg, vk, 0, flags)
+        };
+        key(self, WM_SYSKEYDOWN, 18, 4);
+        key(self, WM_SYSKEYUP, 18, 0);
+        self.shot(out, "keyboard")?;
+        key(self, WM_KEYDOWN, 27, 0);
+        key(self, WM_KEYDOWN, 80, 3);
+        self.shot(out, "commands")?;
+        for ch in "快速".chars() {
+            unsafe {
+                SendMessageW(self.ui.hwnd, WM_CHAR, ch as usize, 0);
+            }
+        }
+        self.shot(out, "filter")?;
+        key(self, WM_KEYDOWN, 13, 0);
+        self.wait_ready()?;
+        if !self.expanded {
+            return Err("命令面板没有执行快速查看".into());
+        }
+        self.click(c"dockPeek", false)?;
+        key(self, WM_SYSKEYDOWN, 18, 4);
+        key(self, WM_SYSKEYUP, 18, 0);
+        key(self, WM_KEYDOWN, 84, 0);
+        self.wait_ready()?;
         if !self.is("locationGrid") {
             return Err("新标签未打开此电脑".into());
         }
@@ -1073,6 +1097,39 @@ impl Window {
         let original = self.view["panes"]["Items"][0]["ID"]
             .as_u64()
             .ok_or("标签缺失")? as usize;
+        self.click(c"expandPeek", false)?;
+        self.shot(out, "quick-look")?;
+        if !self.expanded
+            || !self.tab_strip_visible()
+            || unsafe { (self.ui.api.debug_widget_is_visible)(self.ui.find(c"tabViewport")) } == 0
+        {
+            return Err("快速查看隐藏了标签栏".into());
+        }
+        self.command(Command::new("paneReverse"))?;
+        self.wait_ready()?;
+        if self.expanded || self.view["panes"]["Active"] != original {
+            return Err("快速查看串到了前一个标签".into());
+        }
+        self.command(Command::new("paneCycle"))?;
+        self.wait_ready()?;
+        if !self.expanded {
+            return Err("返回标签后丢失快速查看".into());
+        }
+        self.click(c"dockPeek", false)?;
+        if self.expanded || !self.peek {
+            return Err("收起后未保留预览栏".into());
+        }
+        self.click(c"expandPeek", false)?;
+        self.click(c"hidePreview", false)?;
+        if self.expanded || self.peek {
+            return Err("关闭后仍显示预览栏".into());
+        }
+        self.command(Command::new("expandPeek"))?;
+        self.command(Command::new("collapsePeek"))?;
+        if self.peek {
+            return Err("临时快速查看改变了预览栏偏好".into());
+        }
+        self.command(Command::new("preview"))?;
         // Same two models across both orientations. Pick only a mounted disk,
         // never launch a Shell provider during a smoke check.
         self.command(Command {

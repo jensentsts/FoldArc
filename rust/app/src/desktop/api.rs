@@ -124,6 +124,7 @@ table! {
     titlebar_add_caption_button(H,Wide)->H;
     titlebar_caption_button_set_svg(H,Text);
     widget_find_by_id(H,Text)->H;
+    widget_set_id(H,Text);
     widget_set_tooltip(H,Wide);
     widget_on_click(H,Callback,Data);
     widget_on_focus(H,Callback,Data);
@@ -150,6 +151,7 @@ table! {
     gh_img_view_get_pan(H,*mut f32,*mut f32);
     gh_img_view_set_pan(H,f32,f32);
     foldarc_theme_switch(H,H,i32);
+    foldarc_keyboard(H,H,u32,usize,isize,i32)->i32;
     foldarc_tab_attach(H,i32)->i32;
     foldarc_tab_preview(H,isize,usize,*const Rect,*const Rect);
     foldarc_tab_remember(H,usize,*const Rect);
@@ -268,6 +270,7 @@ impl Ui {
     pub fn title(&self, title: &str, tabs: bool) {
         let title = wide(title);
         unsafe {
+            (self.api.widget_set_visible)(self.find(c"tabViewport"), i32::from(tabs));
             (self.api.window_set_title)(self.win, title.as_ptr());
             (self.api.titlebar_set_title)(
                 self.find(c"caption"),

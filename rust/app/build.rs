@@ -19,7 +19,9 @@ fn main() {
         embed_icon(&out);
     }
     let icons: Value = serde_json::from_str(&asset("icons.json")).unwrap();
-    let mut markup = asset("main.uix").replace("<!--SHELF_FILTERS-->", &asset("shelf_filters.uix"));
+    let mut markup = asset("main.uix")
+        .replace("<!--SHELF_FILTERS-->", &asset("shelf_filters.uix"))
+        .replace("<!--PREVIEW_ACTIONS-->", &asset("preview_actions.uix"));
     let field = asset("text_action.uix");
     const FIELD: &str = "<!--FIELD:";
     while let Some(start) = markup.find(FIELD) {

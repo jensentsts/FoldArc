@@ -317,12 +317,6 @@ impl Window {
         } = frame;
         self.workers.icons.tile_source(&self.ui, tiles);
         self.viewport.set_source(glide);
-        if self.gallery.is_some() || self.expanded && !matches!(op, "focusPrev" | "focusNext") {
-            self.gallery = None;
-            self.expanded = false;
-            self.ui.set(c"peekExpanded", &false)?;
-            self.ui.set(c"gallery", &false)?;
-        }
         let changed =
             self.view["tab"] != view["tab"] || self.view["saved"] != view["saved"] || op == "save";
         self.remember_tab(&view["panes"]);
@@ -370,6 +364,21 @@ impl Window {
             view["ShelfBar"] = serde_json::to_value(self.shelf_bar(id))?;
         }
         let pane_scroll = self.prepare_panes(&mut view, op)?;
+        let owner = view["panes"]["Active"].as_u64().unwrap_or_default();
+        let same = self.view["panes"]["Active"] == view["panes"]["Active"];
+        if same && (location_changed || matches!(op, "paneOpen" | "paneUp" | "search")) {
+            self.browsers.looks.remove(&owner);
+        }
+        let look = view["panes"]["Open"] == true && self.browsers.looks.contains_key(&owner)
+            || self.expanded
+                && self.gallery.is_none()
+                && same
+                && matches!(op, "focusPrev" | "focusNext");
+        if self.gallery.take().is_some() || self.expanded != look {
+            self.expanded = look;
+            self.ui.set(c"peekExpanded", &look)?;
+            self.ui.set(c"gallery", &false)?;
+        }
         self.view = view;
         self.view["parentPicked"] = Value::Bool(op == "selectParent");
         if self.view["options"] == true && (changed || !previous) {
@@ -961,7 +970,7 @@ impl Window {
         {
             self.caption_point(-1., -1.)?;
         }
-        if self.tab_event(msg)? || self.text_context(msg)? {
+        if self.keyboard_input(msg)? || self.tab_event(msg)? || self.text_context(msg)? {
             return Ok(true);
         }
         if matches!(

@@ -982,16 +982,9 @@ impl Window {
                 let name = layout::output_name(Path::new(&file), self.format);
                 return self.ui.set(c"destination", &name.to_string_lossy());
             }
-            "preview" => {
-                self.peek = !self.peek;
-                self.cfg["HidePreview"] = Value::Bool(!self.peek);
-                self.persist()?;
-                self.layout()?;
-                self.ui.set(c"showPreview", &self.peek)?;
-                self.request_preview()?;
-                self.read_preview();
-                return Ok(());
-            }
+            "preview" => return self.preview_pane(!self.peek),
+            "hidePreview" => return self.preview_pane(false),
+            "dockPeek" => return self.preview_pane(true),
             "reveal" => {
                 self.revealed = !self.revealed;
                 unsafe {

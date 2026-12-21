@@ -294,6 +294,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
         );
         for (i, (op, name, tip)) in BUTTONS.iter().copied().enumerate() {
             let h = (api.titlebar_add_caption_button)(bar, null());
+            let id = CString::new(format!("caption.{op}"))?;
+            (api.widget_set_id)(h, id.as_ptr());
             if op == "theme" {
                 theme = h;
             }
@@ -303,6 +305,13 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (api.widget_on_click)(h, clicked, i as *mut c_void);
         }
         for (id, tip) in [
+            (c"systemFolder", "在系统文件管理器中打开"),
+            (c"copyFiles", "复制为文件  Ctrl+C"),
+            (c"pasteLocal", "粘贴文件  Ctrl+V"),
+            (c"cut", "剪切  Ctrl+X"),
+            (c"delete", "删除  Del"),
+            (c"invert", "反选  Ctrl+I"),
+            (c"viewMode", "视图与列设置"),
             (c"togglePattern", "正则表达式 · 匹配文件名"),
             (c"find", "搜索  Enter"),
             (c"paneNew", "新建标签页  Ctrl+T"),
@@ -317,7 +326,9 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (c"itemProperties", "属性  Alt+Enter"),
             (c"peekFit", "适应窗口"),
             (c"peekActual", "预览原始比例"),
-            (c"lookClose", "关闭快速查看  Esc"),
+            (c"expandPeek", "快速查看  Space"),
+            (c"dockPeek", "收起快速查看"),
+            (c"hidePreview", "关闭预览栏"),
             (c"lookPrev", "上一项  ←"),
             (c"lookNext", "下一项  →"),
             (c"findPreview", "查找与复制文字"),

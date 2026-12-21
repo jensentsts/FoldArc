@@ -32,6 +32,7 @@ impl Window {
         let (scroll, selection) = self.tab_snapshot(id);
         let mut hint = foldarc::session::TabView {
             scroll: scroll.max(0.),
+            quick_look: self.browsers.looks.contains_key(&(id as u64)),
             ..Default::default()
         };
         if let Some(rows) = selection["drives"].as_array() {

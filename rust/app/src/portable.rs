@@ -428,6 +428,7 @@ fn dispatch(
     if op == "tabExport" {
         let hint = foldarc::session::TabView {
             scroll: body["scroll"].as_f64().unwrap_or_default() as f32,
+            quick_look: body["quickLook"].as_bool().unwrap_or_default(),
             ..Default::default()
         };
         view["wire"] =

@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Serialize)]
 pub struct TabView {
     pub scroll: f32,
+    #[serde(rename = "quickLook")]
+    pub quick_look: bool,
     pub selected: Vec<String>,
     pub anchor: String,
 }
@@ -20,6 +22,8 @@ struct Entry {
     anchor: String,
     top: usize,
     scroll: f32,
+    #[serde(rename = "quickLook", skip_serializing_if = "std::ops::Not::not")]
+    quick_look: bool,
     query: String,
     sort: String,
     desc: bool,
@@ -90,6 +94,7 @@ impl Entry {
     fn capture(place: &Place, rows: Option<&Rows>, query: &str, hint: &TabView) -> Result<Self> {
         let mut e = Self {
             scroll: hint.scroll,
+            quick_look: hint.quick_look,
             sort: "name".into(),
             ..Self::default()
         };
@@ -137,6 +142,7 @@ impl Entry {
         let root = self.kind == "root";
         let mut hint = TabView {
             scroll: self.scroll,
+            quick_look: self.quick_look,
             ..Default::default()
         };
         let mut visit = Visit {
@@ -382,11 +388,13 @@ mod tests {
         assert_eq!(snapshot.current.path, tmp.path().to_str().unwrap());
         let hint = TabView {
             scroll: 9.,
+            quick_look: true,
             selected: vec!["provider:item".into()],
             anchor: "provider:item".into(),
         };
         let mut target = Session::default();
         receive(&mut target, state.export_tab(2, &hint)?)?;
+        assert!(target.restored_tab_view().unwrap().quick_look);
         assert_eq!(target.restored_tab_view().unwrap().selected, hint.selected);
         Ok(())
     }

@@ -5,11 +5,16 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub(super) struct Views {
     saved: HashMap<u64, (f32, Value)>,
+    // Only coordinates survive a tab change. Decoders belong to the active view.
+    pub(super) looks: HashMap<u64, f32>,
 }
 
 impl Window {
     pub(super) fn tab_strip_visible(&self) -> bool {
-        !self.settings && !self.finder.pane && !self.expanded && self.view["panes"]["Open"] == true
+        !self.settings
+            && !self.finder.pane
+            && self.gallery.is_none()
+            && self.view["panes"]["Open"] == true
     }
 
     pub(super) fn split_visible(&self) -> bool {
@@ -20,7 +25,7 @@ impl Window {
     }
 
     pub(super) fn route_pane_key(&self, cmd: &mut Command) {
-        let browser = !self.settings && !self.expanded && self.view["panes"]["Open"] == true;
+        let browser = self.tab_strip_visible();
         match cmd.op.as_str() {
             "paneCloseKey" => cmd.op = if browser { "paneClose" } else { "close" }.into(),
             "paneFocusKey" => {
@@ -40,7 +45,7 @@ impl Window {
         if cmd.tab_id != 0 && (panes["PeerID"] != cmd.tab_id || !self.split_visible()) {
             return Ok(());
         }
-        if self.settings || self.expanded || panes["Open"] != true {
+        if !self.tab_strip_visible() {
             return Ok(());
         }
         if cmd.op == "paneNext" && panes["PeerPage"] == panes["PeerPages"]
@@ -49,15 +54,8 @@ impl Window {
         {
             return Ok(());
         }
-        if let Some(id) = peer_id(panes)
-            && let Some((clip, body, base)) = self.peer_viewport()
-        {
-            let rect = self.bounds(&clip);
-            if rect.b > rect.t {
-                self.browsers.saved.entry(id).or_default().0 =
-                    base + (rect.t - self.bounds(&body).t).max(0.);
-            }
-        }
+        self.save_peer_scroll();
+        let panes = &self.view["panes"];
         if cmd.op == "paneNew" && self.cfg["NewTabSystem"] == false {
             cmd.value = "current".into();
         }
@@ -97,6 +95,27 @@ impl Window {
         self.dispatch(cmd)
     }
 
+    pub(super) fn save_peer_scroll(&mut self) {
+        if self.split_visible()
+            && let Some(id) = peer_id(&self.view["panes"])
+            && let Some((clip, body, base)) = self.peer_viewport()
+        {
+            let rect = self.bounds(&clip);
+            if rect.b > rect.t {
+                self.browsers.saved.entry(id).or_default().0 =
+                    base + (rect.t - self.bounds(&body).t).max(0.);
+            }
+        }
+    }
+
+    fn list_offset(&self, id: usize, current: f32) -> f32 {
+        self.browsers
+            .looks
+            .get(&(id as u64))
+            .copied()
+            .unwrap_or(current)
+    }
+
     pub(super) fn tab_snapshot(&self, id: usize) -> (f32, Value) {
         if self.view["panes"]["Active"] != id {
             return self
@@ -107,11 +126,11 @@ impl Window {
                 .unwrap_or_default();
         }
         if !self.is("locationGrid") {
-            return (self.scroll_top(), Value::Null);
+            return (self.list_offset(id, self.scroll_top()), Value::Null);
         }
         let y = (self.bounds(c"driveScroll").t - self.bounds(c"driveArea").t).max(0.);
         (
-            y,
+            self.list_offset(id, y),
             json!({"locationGrid":true,"systemId":self.view["systemId"],"drives":self.view["drives"],
             "driveCount":self.view["driveCount"],"locationFocus":self.view["locationFocus"],"driveAnchor":self.view["driveAnchor"]}),
         )
@@ -127,11 +146,13 @@ impl Window {
             self.browsers.saved.insert(previous, (y, state));
         }
         let new = &view["panes"];
-        self.browsers.saved.retain(|id, _| {
+        let live = |id: &u64| {
             new["Items"]
                 .as_array()
                 .is_some_and(|items| items.iter().any(|v| v["ID"] == *id))
-        });
+        };
+        self.browsers.saved.retain(|id, _| live(id));
+        self.browsers.looks.retain(|id, _| live(id));
         let mut restore = None;
         if switching {
             self.pointer.clear();
@@ -149,7 +170,11 @@ impl Window {
         }
         if view["Imported"].is_object() {
             let incoming = view["Imported"].take();
-            restore = Some(incoming["scroll"].as_f64().unwrap_or_default() as f32);
+            let y = incoming["scroll"].as_f64().unwrap_or_default() as f32;
+            restore = Some(y);
+            if incoming["quickLook"] == true {
+                self.browsers.looks.insert(active, y);
+            }
             if view["locationGrid"] == true {
                 let rows = incoming["selected"]
                     .as_array()

@@ -222,11 +222,40 @@ impl Window {
         }
         Ok(())
     }
+    pub(super) fn preview_pane(&mut self, show: bool) -> Result<()> {
+        let changed = self.peek != show;
+        if changed {
+            self.cfg["HidePreview"] = Value::Bool(!show);
+            self.persist()?;
+            self.peek = show;
+            self.ui.set(c"showPreview", &show)?;
+        }
+        if self.expanded {
+            return self.set_expanded(false);
+        }
+        if changed {
+            self.layout()?;
+            self.request_preview()?;
+            self.read_preview();
+        }
+        Ok(())
+    }
+
     pub(super) fn set_expanded(&mut self, open: bool) -> Result<()> {
         if self.expanded == open {
             return Ok(());
         }
         let gallery = self.gallery.take().is_some();
+        let mut restore = None;
+        if !gallery && let Some(id) = self.view["panes"]["Active"].as_u64().filter(|id| *id != 0) {
+            if open {
+                self.save_peer_scroll();
+                let y = self.tab_snapshot(id as usize).0;
+                self.browsers.looks.insert(id, y);
+            } else {
+                restore = self.browsers.looks.remove(&id);
+            }
+        }
         self.expanded = open;
         self.sync_caption();
         self.ui.set(c"gallery", &false)?;
@@ -241,8 +270,19 @@ impl Window {
         }
         self.fit_after_layout();
         self.ui.paint();
-        if !open && !gallery && self.view["focus"].is_number() {
-            self.restore_viewport("focusNext", false, self.scroll_top());
+        if !open && !gallery {
+            if self.is("locationGrid") {
+                if let Some(y) = restore {
+                    unsafe { (self.ui.api.debug_scroll_set)(self.ui.find(c"driveScroll"), y) };
+                }
+            } else {
+                self.restore_viewport(
+                    "focusNext",
+                    false,
+                    restore.unwrap_or_else(|| self.scroll_top()),
+                );
+            }
+            self.reset_peer_scroll();
         }
         Ok(())
     }
