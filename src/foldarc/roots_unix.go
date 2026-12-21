@@ -128,8 +128,13 @@ func folderIcon(path string) string {
 	}
 	return "folder"
 }
-func volumeSuffix(string) string                { return "" }
-func (a *app) driveTitle(d locationTile) string { return d.Name }
+func volumeSuffix(string) string { return "" }
+func (a *app) driveTitle(d locationTile) string {
+	if label := a.locationNames[d.Name]; label != "" {
+		return label
+	}
+	return d.Name
+}
 
 func platformLocations(ctx context.Context) ([]locationTile, []locationTile) {
 	return scanDrives(ctx), nil

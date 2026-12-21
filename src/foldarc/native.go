@@ -41,6 +41,7 @@ func desktop(a *app) error {
 
 type widgetAction struct {
 	Op, Value, Password, Level string
+	LocationNames              map[string]string
 	Scroll                     float64
 	Paths                      []string
 	ID                         int
@@ -114,6 +115,13 @@ func (a *app) widgetAction(q widgetAction) {
 	}
 	if q.Range {
 		c.Mode = "range"
+	}
+	if q.Op == "state" && q.LocationNames != nil {
+		a.locationNames = q.LocationNames
+		if a.v.Collection && a.b != nil {
+			describeLocation(a.b.file).presentCollection(a)
+			a.updateSelection()
+		}
 	}
 	if q.Op == "state" || q.Op == "quit" {
 		return

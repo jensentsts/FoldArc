@@ -1,6 +1,8 @@
 #pragma once
 #include "layout.h"
+#include "locations.h"
 #include <QSvgRenderer>
+#include <utility>
 #include <QtWidgets>
 
 namespace foldarc {
@@ -97,17 +99,65 @@ inline QToolButton *tool(QWidget *owner, QAction *action, int w, int h, int icon
 // Segments are derived from the address that the session actually opened.
 class Breadcrumbs final : public QWidget {
     struct Part {
-        QString label, path;
+        QString label, path, icon;
         QRect bounds;
     };
     QVector<Part> parts;
     QString current;
     QLineEdit *edit;
-    int first = 0;
+    QRect more;
+    static constexpr int leading = 25, gap = 18, padding = 12, menuWidth = 26;
+
+    // Keep the volume and current folder visible when there is room. Only the
+    // intervening ancestors go in the menu. Drawing and hit testing share bounds.
+    void arrange() {
+        more = {};
+        const int room = qMax(0, width() - leading);
+        const auto fm = fontMetrics();
+        int total = -gap;
+        for (auto &part : parts) {
+            part.bounds = QRect(0, 3, fm.horizontalAdvance(part.label) + padding, height() - 6);
+            total += part.bounds.width() + gap;
+        }
+        if (parts.size() > 1 && total > room) {
+            int free = room - menuWidth - gap - parts.last().bounds.width();
+            int start = 0, end = int(parts.size()) - 1;
+            if (end > 1 && free >= parts.first().bounds.width() + gap) {
+                free -= parts.first().bounds.width() + gap;
+                start = 1;
+            }
+            while (end > start + 1 && free >= parts[end - 1].bounds.width() + gap) {
+                --end;
+                free -= parts[end].bounds.width() + gap;
+            }
+            for (int i = start; i < end; ++i)
+                parts[i].bounds = {};
+        }
+        int left = leading;
+        for (auto &part : parts) {
+            auto &rect = part.bounds;
+            if (rect.isNull()) {
+                if (more.isNull()) {
+                    more = QRect(left, 3, menuWidth, height() - 6);
+                    left += menuWidth + gap;
+                }
+                continue;
+            }
+            rect.moveLeft(left);
+            rect.setWidth(qMin(rect.width(), qMax(0, width() - left)));
+            left += rect.width() + gap;
+        }
+    }
+    void resizeEvent(QResizeEvent *) override { arrange(); }
+    void changeEvent(QEvent *event) override {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange)
+            arrange();
+    }
     void mousePressEvent(QMouseEvent *e) override {
         if (e->button() != Qt::LeftButton)
             return;
-        for (int i = first; i < parts.size(); ++i)
+        for (int i = 0; i < parts.size(); ++i)
             if (parts[i].bounds.contains(e->pos())) {
                 if (i + 1 == parts.size())
                     break;
@@ -115,16 +165,18 @@ class Breadcrumbs final : public QWidget {
                 emit edit->returnPressed();
                 return;
             }
-        if (first && e->position().x() < 54) {
+        if (more.contains(e->pos())) {
             QMenu menu;
-            for (int i = first - 1; i >= 0; --i) {
-                const auto dest = parts[i].path;
-                menu.addAction(glyph("folder"), dest, this, [this, dest] {
+            for (int i = int(parts.size()) - 2; i >= 0; --i) {
+                const auto &part = parts[i];
+                if (!part.bounds.isNull())
+                    continue;
+                menu.addAction(glyph(part.icon), part.label, this, [this, dest = part.path] {
                     edit->setText(dest);
                     emit edit->returnPressed();
-                });
+                })->setToolTip(part.path);
             }
-            menu.exec(mapToGlobal(QPoint(0, height())));
+            menu.exec(mapToGlobal(more.bottomLeft()));
             return;
         }
         edit->setVisible(true);
@@ -136,39 +188,31 @@ class Breadcrumbs final : public QWidget {
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         const auto cursor = mapFromGlobal(QCursor::pos());
-        int available = width() - 28;
-        first = parts.size();
-        while (first > 0) {
-            int w = fontMetrics().horizontalAdvance(parts[first - 1].label) + 30;
-            if (first < parts.size() && available < w + (first > 1 ? 32 : 0))
-                break;
-            --first;
-            available -= w;
-        }
-        glyph(parts.size() == 1 ? "volumeArt" : "folder").paint(&painter, 4, (height() - 16) / 2, 16, 16);
-        int left = 25;
-        if (first) {
-            glyph("more").paint(&painter, 26, (height() - 16) / 2, 16, 16);
-            left += 26;
-        }
-        for (int i = first; i < parts.size(); ++i) {
-            if (i > first || first) {
-                glyph("right").paint(&painter, left, (height() - 12) / 2, 12, 12);
-                left += 16;
-            }
-            auto &part = parts[i];
-            auto fm = fontMetrics();
-            part.bounds = QRect(left, 3, qMax(0, qMin(width() - left, fm.horizontalAdvance(part.label) + 12)),
-                                height() - 6);
-            if (underMouse() && part.bounds.contains(cursor)) {
+        if (parts.isEmpty())
+            return;
+        glyph(parts.first().bounds.isNull() ? "folder" : parts.first().icon)
+            .paint(&painter, 4, (height() - 16) / 2, 16, 16);
+        auto background = [&](QRect rect) {
+            if (rect.left() > leading)
+                glyph("right").paint(&painter, rect.left() - gap + 2, (height() - 12) / 2, 12, 12);
+            if (underMouse() && rect.contains(cursor)) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(foldarc::palette["hover"]);
-                painter.drawRoundedRect(part.bounds, 4, 4);
+                painter.drawRoundedRect(rect, 4, 4);
             }
-            painter.setPen(foldarc::palette[i + 1 == parts.size() ? "chosen" : "secondary"]);
+        };
+        if (!more.isEmpty()) {
+            background(more);
+            glyph("more").paint(&painter, more.left() + (menuWidth - 16) / 2, (height() - 16) / 2, 16, 16);
+        }
+        for (const auto &part : std::as_const(parts)) {
+            if (part.bounds.isEmpty())
+                continue;
+            background(part.bounds);
+            painter.setPen(foldarc::palette[part.path == current ? "chosen" : "secondary"]);
             painter.drawText(part.bounds, Qt::AlignCenter,
-                             fm.elidedText(part.label, Qt::ElideMiddle, qMax(0, part.bounds.width() - 10)));
-            left += part.bounds.width() + 2;
+                             fontMetrics().elidedText(part.label, Qt::ElideMiddle,
+                                                      qMax(0, part.bounds.width() - padding + 2)));
         }
     }
 
@@ -179,15 +223,16 @@ class Breadcrumbs final : public QWidget {
             return;
         current = path;
         parts.clear();
-        if (path.isEmpty())
-            return;
-        parts.append({"/", "/", {}});
-        QString dest;
-        for (auto &label : path.split('/', Qt::SkipEmptyParts)) {
-            dest += "/" + label;
-            parts.append({label, dest, {}});
+        if (!path.isEmpty()) {
+            auto dest = QDir::rootPath();
+            parts.append({locationName(dest, dest), dest, "volumeArt", {}});
+            for (const auto &label : path.split('/', Qt::SkipEmptyParts)) {
+                dest = QDir(dest).filePath(label);
+                parts.append({locationName(dest, label), dest, "folder", {}});
+            }
         }
         setToolTip(path);
+        arrange();
         update();
     }
     bool available() const { return !parts.isEmpty(); }

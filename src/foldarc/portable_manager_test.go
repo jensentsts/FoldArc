@@ -14,6 +14,27 @@ import (
 	"testing"
 )
 
+func TestPortableLocationNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows supplies shell names through its own provider")
+	}
+	a := newApp()
+	defer a.shutdown()
+	a.cfg.HideTree = true
+	a.b = &book{file: systemRoot().address, local: true, kind: "folder", drives: []locationTile{{Name: "/"}}}
+	a.list()
+	a.widgetAction(widgetAction{Op: "state", LocationNames: map[string]string{"/": "Sample Disk"}})
+	if len(a.v.Locations) != 1 || a.v.Locations[0].Title != "Sample Disk" {
+		t.Fatalf("missing volume label: %+v", a.v.Locations)
+	}
+	a.widgetAction(widgetAction{Op: "state"})
+	a.query = "sample"
+	rows := a.displayDrives(a.b.drives)
+	if len(rows) != 1 || rows[0].target().address != "/" || rows[0].Hits == "" {
+		t.Fatalf("expected a named volume with its original path: %+v", rows)
+	}
+}
+
 func TestPortableReveal(t *testing.T) {
 	file := "/tmp/a b/文'件 #?%$;[]"
 	var calls [][]string

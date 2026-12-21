@@ -185,7 +185,7 @@ func (a *app) describeDrives(p *preview) {
 			if d.total > 0 {
 				desc = fmt.Sprintf(a.translate("%s 可用"), driveSize(d.free))
 			}
-			if d.Virtual {
+			if d.Virtual || a.locationNames[d.Name] != "" {
 				p.pair(d.Title, desc)
 			} else {
 				p.pair(d.Name, desc)

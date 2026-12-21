@@ -108,6 +108,7 @@ type app struct {
 	pluginDetail    int
 	pluginPanelOpen bool
 	drawPages       bool
+	locationNames   map[string]string // Host display names keyed by canonical location, never by label.
 	device          clipboardDevice
 	plugins         pluginRuntime
 	workspace

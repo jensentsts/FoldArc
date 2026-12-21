@@ -86,6 +86,15 @@ class TrafficLights final : public QWidget {
 };
 } // namespace
 
+QString platform::rootVolumeName() {
+    NSURL *root = [NSURL fileURLWithPath:QDir::rootPath().toNSString() isDirectory:YES];
+    NSString *name = nil;
+    if ([root getResourceValue:&name forKey:NSURLVolumeLocalizedNameKey error:nil] && name.length &&
+        ![name isEqualToString:root.path])
+        return QString::fromNSString(name);
+    return QCoreApplication::translate("Locations", "启动磁盘");
+}
+
 QIcon platform::captionIcon() {
     return {};
 }
