@@ -95,7 +95,13 @@ func expandFields(page string) string {
 //go:embed shelf_filters.uix
 var shelfFilters string
 
-var Desktop = composeBrowsers(expandFields(strings.ReplaceAll(desktop, "<!--SHELF_FILTERS-->", shelfFilters)))
+//go:embed preview_actions.uix
+var previewActions string
+
+var Desktop = composeBrowsers(expandFields(strings.NewReplacer(
+	"<!--SHELF_FILTERS-->", shelfFilters,
+	"<!--PREVIEW_ACTIONS-->", previewActions,
+).Replace(desktop)))
 
 //go:embed assets/foldarc.png
 var Icon []byte

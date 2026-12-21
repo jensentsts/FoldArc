@@ -30,6 +30,24 @@ func (m *listMouse) sizeInput(id string) {
 	}
 }
 
+// Esc restores the original sidebar preference. The two visible buttons
+// choose a specific destination, even when a temporary peek began hidden.
+func (m *listMouse) previewCommand(op string) {
+	switch op {
+	case "dockPeek", "hidePreview":
+		show := op == "dockPeek"
+		if show && m.a.cfg.HidePreview {
+			m.a.configure("preview", 0)
+		}
+		m.setExpanded(false)
+		if !show && !m.a.cfg.HidePreview {
+			m.a.configure("preview", 0)
+		}
+	default:
+		m.setExpanded(op == "expandPeek")
+	}
+}
+
 func (m *listMouse) setExpanded(on bool) {
 	if m.expanded == on {
 		return
@@ -37,8 +55,15 @@ func (m *listMouse) setExpanded(on bool) {
 	m.finish(true)
 	if on {
 		m.beginLook()
+		if m.a.managerVisible() && m.a.panes.active != nil {
+			m.look.tab = m.a.panes.active
+			m.look.tab.quickLook = true
+		}
 	} else {
-		m.look.returning = true
+		if m.look.tab != nil && m.look.tab == m.a.panes.active && !m.a.v.Opening {
+			m.look.tab.quickLook = false
+		}
+		m.look.returning = m.look.tab == nil || m.look.tab == m.a.panes.active
 	}
 	m.expanded = on
 	a := m.a

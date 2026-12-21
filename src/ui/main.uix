@@ -17,7 +17,7 @@ export default {
    panes:{PeerView:{Locations:[],drives:[]},Open:false,Items:[],Split:false,PeerLeft:false,PeerRows:[],PeerPage:1,PeerPages:1},queryFocus:false,
    finder:{Active:false,Pane:false,Collection:false,Count:0},lookupRows:[],lookupStats:{Seen:0,Skipped:0},
    editMenu:{},reading:false,readQuery:'',readCount:'',canRead:false,prevSheet:0,nextSheet:0,
-   fileRows:[],treeRows:[],previewLines:[],about:{Changes:[],Credits:[],Name:"",Release:"",Sections:[]},demoZoom:"",pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,hoverTab:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,windowWidth:1180,windowHeight:726,cellWidth0:300,cellWidth1:0,cellWidth2:0,cellWidth3:0,cellWidth4:0,cellWidth5:0,cellLayout:{Mode:0,Height:38,Gap:4,Slots:[{Field:'Display',Key:'name'},{},{},{},{},{}]},peerSpan:220,peerGrid:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],menuEnabled:{},canUndoRemoval:false,deleteLabel:'删除',hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Actions:{},TabIcons:{},Preview:{Title:'',Info:'',Note:'',Kind:''},Crumbs:[],Screen:'',Settings:0,Title:'',Status:'就绪',Result:''},
+   fileRows:[],treeRows:[],previewLines:[],about:{Changes:[],Credits:[],Name:"",Release:"",Sections:[]},demoZoom:"",pageDraft:"",usingHandler:false,viewPanel:false,newPanel:false,newRootFirst:false,viewLeft:12,viewTop:74,viewFocus:-1,shownCols:[true,true,true,true,true,false],hoverFile:-2,hoverTab:-1,destination:"",volumePanel:false,volumeLeft:12,volumeTop:76,barSize:{Search:289,Password:308,Format:104,Level:108,Volume:110,SaveLabel:true},textStep:0,tileRows:0,tileMode:false,dropColumn:-1,railInset:8,keyboardOpen:false,windowWidth:1180,windowHeight:726,cellWidth0:300,cellWidth1:0,cellWidth2:0,cellWidth3:0,cellWidth4:0,cellWidth5:0,cellLayout:{Mode:0,Height:38,Gap:4,Slots:[{Field:'Display',Key:'name'},{},{},{},{},{}]},peerSpan:220,peerGrid:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},gridLayout:{Drive:{Columns:1,Tile:262,Bar:184,Icon:48,Height:72},First:0,HintInset:0,Gap:4,Width:550,Height:38,Count:1,Tile:120,Zoom:100,Mode:0,Slots:[{Field:'Display',Width:300,Key:'name',Title:'名称'},{},{},{},{},{}]},zipMenu:'',classicMenu:'',modernMenu:'',editingPath:false,draft:"",trail:[],menuEnabled:{},canUndoRemoval:false,deleteLabel:'删除',hasOpener:false,openerLabel:'选择应用打开…',openerIcon:'',modalW:1180,modalH:690,volume:0,rarMode:0,zipStyle:0,volumeSize:"100",newName:"",treeWidth:212,peekWidth:420,peekExpanded:false,lookIndex:-1,lookCount:0,revealed:'',playing:false,mediaTime:'00:00  /  --:--',mediaStep:0,canSeek:false,soundLevel:75,muted:false,v:{Actions:{},TabIcons:{},Preview:{Title:'',Info:'',Note:'',Kind:''},Crumbs:[],Screen:'',Settings:0,Title:'',Status:'就绪',Result:''},
    player:'',action:null,serial:0,q:'',password:'',secret:'',defaultFmt:0,fmt:0,level:0,streamLevel:0,installed:false,tab:0,night:false,cfg:{Theme:0,Compact:false,HidePacked:false,Loop:true,Prefetch:true}
  }},
  computed:{
@@ -930,7 +930,7 @@ input{caret-color:#174999;}
 <template>
 <div class="shell" :class="night?'night':'day'">
  <TitleBar class="windowCaption" id="caption" title="叠卷"/>
- <div id="tabViewport" class="tabViewport" v-show="panes.Open&&!peekExpanded&&!finder.Pane&&v.Settings==0" :width="Math.min(tabWidth*panes.Items.length+28,Math.max(0,windowWidth-36-(captionOpen?8:5)*46))">
+ <div id="tabViewport" class="tabViewport" :width="Math.min(tabWidth*panes.Items.length+28,Math.max(0,windowWidth-36-(captionOpen?8:5)*46))">
  <div id="folderTabs" class="tabsBar" :width="tabWidth*panes.Items.length+28">
   <div class="tabSlot" v-for="(t,slot) in (panes.Items||[])" :key="t.ID" :width="tabWidth">
    <div class="tabPair" :id="'tabPair'+slot" hit-transparent="true" v-show="t.Part==1" :width="Math.max(0,tabWidth*2-4)"/>
@@ -1430,7 +1430,7 @@ input{caret-color:#174999;}
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList" :class="cfg.Compact?'compactTree':''">
       <div id="treeNode" v-for="n in treeRows" :key="n.ID" class="branch" :class="n.Indent+(n.Active?' current':'')">
-       <div class="triangle" @click="doIt(n.TabID&&!n.Focused?'switchRoot':'expand',n.TabID&&!n.Focused?n.TabID:n.ID)">
+       <div class="triangle" :class="n.Open?'expanded':''" @click="doIt(n.TabID&&!n.Focused?'switchRoot':'expand',n.TabID&&!n.Focused?n.TabID:n.ID)">
         <div style="width:14px;height:14px;" v-if="n.Branch && !n.Open"><!--@right--></div><div style="width:14px;height:14px;" v-if="n.Branch && n.Open"><!--@down--></div>
        </div>
        <div class="nodeName" @click="doIt(n.TabID&&!n.Focused?'switchRoot':'dir',n.TabID&&!n.Focused?n.TabID:n.ID)">
@@ -1528,9 +1528,7 @@ input{caret-color:#174999;}
       <div id="openPreview" class="tool" v-show="v.Current&&v.Current.CanOpen&&!v.Current.Archive" @click="doIt(v.Current.Picture?(v.Local?'openLocalFile':'external'):'enter',v.Current.ID)"><!--@external--></div>
       <div id="peekFit" class="tool" v-show="!reading&&(!usingHandler&&v.Preview.Kind=='image')" @click="doIt('peekFit')"><!--@fit--></div>
       <div id="peekActual" class="tool" v-show="!reading&&(!usingHandler&&v.Preview.Kind=='image')" @click="doIt('peekActual')"><!--@actual--></div>
-      <div id="expandPeek" class="tool" v-show="!peekExpanded" @click="doIt('expandPeek')"><!--@expand--></div>
-      <div id="hidePreview" v-show="!peekExpanded" class="tool" @click="doIt('pref',0,'preview')"><!--@close--></div>
-      <div class="tool" id="lookClose" v-show="peekExpanded" @click="doIt('collapsePeek')"><!--@close--></div>
+      <!--PREVIEW_ACTIONS-->
      </div>
     </div>
     <div class="appArt" v-show="!!v.Preview.FileIcon||v.Collection||(peekExpanded&&v.Current&&v.Current.Icon=='dir')">
@@ -1845,6 +1843,9 @@ input{caret-color:#174999;}
  <custom id="dragGhost" class="dragGhost" hit-transparent="true"/>
  <div class="taskRail" hit-transparent="true">
   <div hit-transparent="true" :width="railInset"/><div id="taskFill" class="taskFill" hit-transparent="true" v-show="v.Busy&&v.Progress>0" :width="(windowWidth-2*railInset)*v.Progress/100"/>
+ </div>
+ <div id="keyPanel" style="position:absolute;top:30px;width:464px;height:36px;z-index:9999;" :left="(windowWidth-464)/2" v-show="keyboardOpen">
+  <input id="keyFilter" class="navInput flex" style="height:36px;width:464px;" placeholder="搜索命令"/>
  </div>
 </div>
 </template>

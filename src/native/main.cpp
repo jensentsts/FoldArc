@@ -3,9 +3,11 @@
 #include <QtWidgets>
 #include <cerrno>
 #include <cstdio>
+#include <optional>
 #include <unistd.h>
 
 #include "appearance.h"
+#include "keyboard.h"
 #include "caption.h"
 #include "platform.h"
 #include "reader.h"
@@ -295,12 +297,16 @@ class Listing final : public QTreeWidget {
         QTreeWidget::mousePressEvent(e);
     }
     void keyPressEvent(QKeyEvent *e) override {
-        if (e->key() == Qt::Key_Space && currentItem()) {
+        if (e->key() == Qt::Key_Space && e->modifiers() == Qt::ControlModifier && currentItem()) {
             if (!parentRow(row(currentItem())))
                 pick(row(currentItem()), true);
             return;
         }
+        const auto before = currentItem();
         QTreeWidget::keyPressEvent(e);
+        if (before != currentItem() && currentItem() && !Listing::parentRow(row(currentItem())) &&
+            !(e->modifiers() & Qt::ControlModifier))
+            pick(row(currentItem()), false);
     }
     ListHeader *columns = new ListHeader;
     Listing() {
@@ -693,6 +699,7 @@ class Desktop final : public QMainWindow {
             },
             {}, 90, "edge");
         compress = action(commands, "压缩所选", "box", [this] { send("compress"); }, {}, 104, "primary");
+        compress->setProperty("accessKey", "packSelection");
 
         auto toggle = [this, button](QDockWidget *dock, QString icon) {
             auto *a = dock->toggleViewAction();
@@ -751,7 +758,165 @@ class Desktop final : public QMainWindow {
     QString menuName;
     QPoint menuPos;
     QPointer<QThread> transferJob;
-    bool browsing = false;
+    QSet<int> looks;
+    QFrame *details = new QFrame;
+    QWidget *lookPage = new QWidget;
+    QVBoxLayout *dockLayout = nullptr, *lookLayout = nullptr;
+    bool expanded = false, restoreLook = false;
+    QString lastAddress;
+    void showContent() {
+        const bool home = view["home"].toBool();
+        const bool open = !home && looks.contains(active);
+        if (expanded != open) {
+            expanded = open;
+            (open ? lookLayout : dockLayout)->addWidget(details);
+            details->show();
+        }
+        pages->setCurrentWidget(home ? pages->widget(0) : open ? lookPage : split);
+        for (auto *bar : {commands, navigation})
+            bar->setVisible(!home && !open);
+        for (auto *dock : {folders, inspector})
+            dock->setVisible(!home && !open && !dock->property("hiddenByUser").toBool());
+    }
+    void quickLook(bool open, std::optional<bool> dock = {}) {
+        if (view["home"].toBool()) return;
+        if (dock) inspector->setProperty("hiddenByUser", !*dock);
+        if (open) looks.insert(active);
+        else looks.remove(active);
+        showContent();
+        (open ? static_cast<QWidget *>(preview) : mainList)->setFocus();
+    }
+    bool lookKey(int key) {
+        if (!expanded) return false;
+        switch (key) {
+        case Qt::Key_Escape:
+        case Qt::Key_Space:
+            quickLook(false);
+            break;
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            preview->verticalScrollBar()->triggerAction(key == Qt::Key_Up ?
+                QAbstractSlider::SliderSingleStepSub : QAbstractSlider::SliderSingleStepAdd);
+            break;
+        case Qt::Key_Left:
+        case Qt::Key_Right: {
+            const auto chosen = mainList->selectedItems();
+            const int delta = key == Qt::Key_Left ? -1 : 1;
+            int i = chosen.isEmpty() ? (delta == 1 ? -1 : mainList->topLevelItemCount())
+                                     : mainList->indexOfTopLevelItem(chosen.first());
+            while (auto *next = mainList->topLevelItem(i += delta)) {
+                auto row = mainList->row(next);
+                if (!Listing::parentRow(row)) {
+                    mainList->pick(row, false);
+                    mainList->scrollToItem(next);
+                    break;
+                }
+            }
+            break;
+        }
+        case Qt::Key_Enter:
+        case Qt::Key_Return: {
+            auto selected = mainList->selectedItems();
+            if (selected.size() == 1) enter(mainList->row(selected.first()));
+            break;
+        }
+        default: return false;
+        }
+        return true;
+    }
+
+    foldarc::Keyboard *keyboard = nullptr;
+    void installKeyboard() {
+        keyboard = new foldarc::Keyboard(this);
+        keyboard->dispatch = [this](QWidget *widget, QKeyEvent *e) {
+            const auto key = e->key();
+            const auto mods = e->modifiers();
+            const bool reverse = mods & Qt::ShiftModifier || key == Qt::Key_Backtab;
+            const bool tab = key == Qt::Key_Tab || key == Qt::Key_Backtab;
+            bool cycle = (mods & ~Qt::ShiftModifier) == Qt::ControlModifier;
+#ifdef Q_OS_MACOS
+            // Qt maps Command to Control and physical Control to Meta.
+            cycle |= (mods & ~Qt::ShiftModifier) == Qt::MetaModifier;
+#endif
+            if (tabs->isVisible() && tabs->count() && !view["busy"].toBool()) {
+                if (cycle && tab) {
+                    tabs->setCurrentIndex((tabs->currentIndex() + tabs->count() + (reverse ? -1 : 1)) %
+                                          tabs->count());
+                    return true;
+                }
+                if (mods == Qt::ControlModifier && key >= '1' && key <= '9') {
+                    auto index = foldarc::tabNumber(key - '0', tabs->count());
+                    if (index >= 0) tabs->setCurrentIndex(index);
+                    return true;
+                }
+                if (!mods && key == Qt::Key_F6 && !expanded && peer->isVisible()) {
+                    send("paneActivate");
+                    mainList->setFocus(Qt::ShortcutFocusReason);
+                    return true;
+                }
+                if (mods == Qt::ControlModifier && key == Qt::Key_W && tabs->count() > 1) {
+                    send("paneClose", active);
+                    return true;
+                }
+            }
+            if (view["home"].toBool()) return false;
+            if (tab && !(mods & ~Qt::ShiftModifier)) {
+                QList<QWidget *> stops;
+                auto stop = [&stops](QWidget *w) {
+                    if (w && w->isVisible() && w->isEnabled()) stops << w;
+                };
+                stop(tabs);
+                for (auto *a : commands->actions())
+                    if (commands->isVisible() && a->isVisible() && a->isEnabled() &&
+                        qobject_cast<QToolButton *>(commands->widgetForAction(a))) {
+                        stop(commands->widgetForAction(a));
+                        break;
+                    }
+                stop(addressField);
+                stop(search);
+                stop(tree);
+                for (int i = 0; i < split->count(); ++i) stop(split->widget(i));
+                stop(preview->isVisible() ? static_cast<QWidget *>(preview) : reader);
+                if (stops.isEmpty()) return false;
+                int i = -1;
+                for (int j = 0; j < stops.size(); ++j) {
+                    auto *w = stops[j];
+                    if (w == widget || w->isAncestorOf(widget) ||
+                        (commands->isAncestorOf(w) && commands->isAncestorOf(widget))) i = j;
+                }
+                if (i < 0 && reverse) i = 0;
+                auto *next = stops.at((i + stops.size() + (reverse ? -1 : 1)) % stops.size());
+                if (next == addressField) addressField->beginEditing();
+                else next->setFocus(reverse ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+                return true;
+            }
+            if (mods || qobject_cast<QLineEdit *>(widget)) return false;
+            if (commands->isAncestorOf(widget) && (key == Qt::Key_Left || key == Qt::Key_Right)) {
+                QList<QWidget *> tools;
+                for (auto *a : commands->actions())
+                    if (a->isVisible() && a->isEnabled() && qobject_cast<QToolButton *>(commands->widgetForAction(a)))
+                        tools << commands->widgetForAction(a);
+                if (!tools.isEmpty()) tools[(tools.indexOf(widget)+tools.size()+
+                    (key == Qt::Key_Right ? 1 : -1)) % tools.size()]->setFocus(Qt::TabFocusReason);
+                return true;
+            }
+            if (auto *button = qobject_cast<QToolButton *>(widget);
+                button && (key == Qt::Key_Enter || key == Qt::Key_Return)) {
+                button->click();
+                return true;
+            }
+            if (expanded && (key == Qt::Key_Escape || !tabs->isAncestorOf(widget) && widget != tabs))
+                return lookKey(key);
+            if (!expanded && key == Qt::Key_Space && (widget == mainList || widget == peer)) {
+                if (widget == peer) {
+                    send("paneActivate");
+                    looks.insert(panes["PeerID"].toInt());
+                } else quickLook(true);
+                return true;
+            }
+            return false;
+        };
+    }
     void createPanels() {
         folders->setWidget(tree);
         folders->setMinimumWidth(150);
@@ -821,11 +986,6 @@ class Desktop final : public QMainWindow {
         statusBar()->addPermanentWidget(outputs);
     }
     void syncPanels(bool home, bool busy) {
-        if (browsing == home) {
-            browsing = !home;
-            inspector->setVisible(!home && !inspector->property("hiddenByUser").toBool());
-            folders->setVisible(!home && !folders->property("hiddenByUser").toBool());
-        }
         if (!home && folders->isVisible() && view["localFolder"].toBool()) {
             const auto dir = view["folderPath"].toString();
             if (!dir.isEmpty() && tree->property("path").toString() != dir) {
@@ -866,6 +1026,7 @@ class Desktop final : public QMainWindow {
                   current["Path"].toString() == expected;
         if (ok) {
             mainList->verticalScrollBar()->setValue(restoreScroll);
+            if (restoreLook) quickLook(true);
             if (importSlot >= 0 && importSlot < tabs->count() - 1)
                 send("paneMove", active, QString::number(importSlot));
         }
@@ -900,6 +1061,7 @@ class Desktop final : public QMainWindow {
             }
             expected = at["path"].toString();
             restoreScroll = int(at["scroll"].toDouble());
+            restoreLook = at["quickLook"].toBool();
             send("tabImport", 0, wire);
         };
         tabs->startMove = [this](int i) { moveTab(tabs->tabData(i).toJsonObject()["ID"].toInt(), i); };
@@ -923,7 +1085,7 @@ class Desktop final : public QMainWindow {
         int scroll = id == active ? mainList->verticalScrollBar()->value() : scrolls.value(id);
         if (panes["PeerID"].toInt() == id)
             scroll = peer->verticalScrollBar()->value();
-        queue.enqueue(Frame{{"op", "tabExport"}, {"id", id}, {"scroll", scroll}});
+        queue.enqueue(Frame{{"op", "tabExport"}, {"id", id}, {"scroll", scroll}, {"quickLook", looks.contains(id)}});
         pump();
         if (index >= 0) {
             auto *data = new QMimeData;
@@ -1316,6 +1478,8 @@ class Desktop final : public QMainWindow {
     void populateTabs() {
         QSignalBlocker guard(tabs);
         auto items = panes["Items"].toArray();
+        QSet<int> live;
+        active = 0;
         while (tabs->count() > items.size())
             tabs->removeTab(tabs->count() - 1);
         for (int i = 0; i < items.size(); ++i) {
@@ -1325,6 +1489,7 @@ class Desktop final : public QMainWindow {
             const auto path = t["Path"].toString();
             tabs->setTabText(i, foldarc::locationName(path, t["Title"].toString()));
             tabs->setTabData(i, t);
+            live.insert(t["ID"].toInt());
             tabs->setTabToolTip(i, path.isEmpty() ? tabs->tabText(i) : path);
             if (t["Active"].toBool()) {
                 tabs->setCurrentIndex(i);
@@ -1332,6 +1497,9 @@ class Desktop final : public QMainWindow {
             }
         }
         bool visible = panes["Open"].toBool();
+        if (!visible) active = 0;
+        live.insert(0);
+        looks.intersect(live);
         tabs->setVisible(visible);
         tabs->setMaximumWidth(qMax(1, tabs->count()) * metrics::tabWidth);
         tabs->refreshArt();
@@ -1349,14 +1517,16 @@ class Desktop final : public QMainWindow {
             scrolls[active] = mainList->verticalScrollBar()->value();
         populateTabs();
         bool home = view["home"].toBool(), busy = view["busy"].toBool(), dual = panes["Split"].toBool();
-        pages->setCurrentIndex(home ? 0 : 1);
+        const auto address = view["address"].toString();
+        if (home || (!busy && active == lastActive && lastAddress != address))
+            looks.remove(active);
+        lastAddress = address;
+        showContent();
         const auto directory = view["folderPath"].toString();
         const auto location = foldarc::locationName(directory, view["title"].toString());
         setWindowTitle(location + "  ·  FoldArc");
         statusBar()->setVisible(!home);
-        commands->setVisible(!home);
         updateFileActions();
-        navigation->setVisible(!home);
         backAction->setEnabled(view["canBack"].toBool());
         nextAction->setEnabled(view["canForward"].toBool());
         upAction->setEnabled(view["canUp"].toBool());
@@ -1439,7 +1609,7 @@ class Desktop final : public QMainWindow {
         if (titleText.isEmpty())
             titleText = location;
         detailsTitle->setText(detailsTitle->fontMetrics().elidedText(titleText, Qt::ElideMiddle,
-                                                                     qMax(140, inspector->width() - 32)));
+                                                                     qMax(140, details->width() - 32)));
         detailsTitle->setToolTip(titleText);
         detailsMeta->setText(info.isEmpty() ? view["summary"].toString() : info);
         art->setPixmap(glyph(fileGlyph(kind), "secondary", 78).pixmap(78, 78));
@@ -1560,7 +1730,7 @@ class Desktop final : public QMainWindow {
             if (!joined || !settled())
                 return 41;
             const auto found = mainList->findItems("example.txt", Qt::MatchExactly);
-            return found.size() == 1 && found.first()->checkState(0) == Qt::Checked &&
+            return expanded && tabs->isVisible() && found.size() == 1 && found.first()->checkState(0) == Qt::Checked &&
                            grab().save("transferred.png")
                        ? 0
                        : 42;
@@ -1572,7 +1742,7 @@ class Desktop final : public QMainWindow {
             return 4;
         auto toggle = [&] {
             mainList->setCurrentItem(files.first());
-            QKeyEvent key(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+            QKeyEvent key(QEvent::KeyPress, Qt::Key_Space, Qt::ControlModifier);
             QApplication::sendEvent(mainList, &key);
             return settled();
         };
@@ -1596,6 +1766,31 @@ class Desktop final : public QMainWindow {
         }
         if (!snapshot("desktop"))
             return 6;
+        auto pressKey = [](QWidget *w, int key, Qt::KeyboardModifiers mods = {}) {
+            QKeyEvent press(QEvent::KeyPress, key, mods), release(QEvent::KeyRelease, key, mods);
+            QApplication::sendEvent(w, &press);
+            QApplication::sendEvent(w, &release);
+        };
+        pressKey(mainList, Qt::Key_Space);
+        if (!expanded || !tabs->isVisible() || inspector->isVisible() ||
+            !details->isVisible() || !snapshot("quick-look")) return 53;
+        pressKey(preview, Qt::Key_Escape);
+        if (expanded || !inspector->isVisible() || !mainList->isVisible()) return 54;
+        pressKey(mainList, Qt::Key_Alt);
+        if (!snapshot("keyboard")) return 55;
+        pressKey(mainList, Qt::Key_Escape);
+        // Run the real popup event loop and select a command by name.
+        QTimer::singleShot(0, this, [this] {
+            auto *popup = findChild<QDialog *>("commands");
+            if (!popup) return;
+            auto *filter = popup->findChild<QLineEdit *>();
+            filter->setText("快速查看");
+            popup->grab().save("commands.png");
+            emit filter->returnPressed();
+            if (popup->isVisible()) popup->reject();
+        });
+        keyboard->palette();
+        if (!expanded || !tabs->isVisible()) return 56;
         qputenv("FOLDARC_TRANSFER_TEST", "1");
         moveTab(active);
         QElapsedTimer waitForTab;
@@ -1605,6 +1800,7 @@ class Desktop final : public QMainWindow {
             QThread::msleep(10);
         }
         qunsetenv("FOLDARC_TRANSFER_TEST");
+        quickLook(false);
         if (!sent || !QFile::exists("transferred.png"))
             return 43;
         auto menuCheck = [this](bool single) {
@@ -1689,6 +1885,21 @@ class Desktop final : public QMainWindow {
         if (!settled() || !peer->isVisible() || tabs->count() != 2)
             return 11;
         auto id = panes["PeerID"].toInt();
+        const auto owner = active;
+        pressKey(mainList, Qt::Key_F6);
+        if (!settled() || active != id) return 61;
+        pressKey(mainList, Qt::Key_F6);
+        if (!settled() || active != owner) return 62;
+        quickLook(true);
+        pressKey(preview, Qt::Key_Tab, Qt::ControlModifier);
+        if (!settled() || expanded || active != id) return 57;
+        pressKey(mainList, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+        if (!settled() || !expanded || active != owner) return 58;
+        quickLook(false, false);
+        if (inspector->isVisible()) return 59;
+        quickLook(true);
+        quickLook(false, true);
+        if (!inspector->isVisible()) return 60;
         send("paneDock", id, "top");
         if (!settled() || split->orientation() != Qt::Vertical)
             return 12;
@@ -1893,7 +2104,7 @@ class Desktop final : public QMainWindow {
         split->addWidget(mainList);
         split->addWidget(peer);
         split->setChildrenCollapsible(false);
-        auto *box = new QFrame;
+        auto *box = details;
         box->setObjectName("details");
         auto *meta = new QVBoxLayout(box);
         meta->setContentsMargins(0, 0, 0, 0);
@@ -1915,20 +2126,42 @@ class Desktop final : public QMainWindow {
         reader->jump = [this](int page) { send("jumpPreview", 0, QString::number(page)); };
         meta->addWidget(reader, 1);
         inspector->setMinimumWidth(195);
-        inspector->setWidget(box);
-        for (auto *dock : {folders, inspector}) {
+        auto holder = [](QWidget *parent) {
+            auto *layout = new QVBoxLayout(parent);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(0);
+            return layout;
+        };
+        inspector->setWidget(new QWidget);
+        dockLayout = holder(inspector->widget());
+        dockLayout->addWidget(box);
+        lookLayout = holder(lookPage);
+        pages->addWidget(lookPage);
+        auto header = [this](QDockWidget *dock, bool full) {
             auto *head = new QWidget;
             head->setObjectName("panelHeader");
             head->setFixedHeight(metrics::header);
             auto *h = new QHBoxLayout(head);
             h->setContentsMargins(12, 0, 6, 0);
-            h->addWidget(new QLabel(dock->windowTitle()), 1);
-            auto *a = new QAction("收起" + dock->windowTitle(), head);
-            bindIcon(a, "close");
-            connect(a, &QAction::triggered, dock->toggleViewAction(), &QAction::trigger);
-            h->addWidget(foldarc::tool(head, a, 28, 28));
-            dock->setTitleBarWidget(head);
-        }
+            h->addWidget(new QLabel(full ? "快速查看" : dock->windowTitle()), 1);
+            auto action = [head, h](QString name, QString icon, auto run) {
+                auto *a = new QAction(name, head);
+                bindIcon(a, icon);
+                connect(a, &QAction::triggered, head, run);
+                h->addWidget(foldarc::tool(head, a, 28, 28));
+            };
+            if (dock == inspector) {
+                action(full ? "收起快速查看" : "快速查看", full ? "shrink" : "expand",
+                       [this, full] { quickLook(!full, true); });
+                action("关闭预览栏", "close", [this] { quickLook(false, false); });
+            } else {
+                action("关闭目录栏", "close", [dock] { dock->toggleViewAction()->trigger(); });
+            }
+            return head;
+        };
+        for (auto *dock : {folders, inspector})
+            dock->setTitleBarWidget(header(dock, false));
+        lookLayout->addWidget(header(inspector, true));
         inspector->setFeatures(QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::RightDockWidgetArea, inspector);
         progress->setRange(0, 0);
@@ -1989,6 +2222,7 @@ class Desktop final : public QMainWindow {
         resize(1180, 726);
         resizeDocks({folders, inspector}, {metrics::tree, metrics::details}, Qt::Horizontal);
         platform::installWindowControls(*this, *caption);
+        installKeyboard();
         applyTheme(foldarc::night);
         mainList->setFocus();
         queue.enqueue(Frame{{"op", "state"}, {"locationNames", foldarc::locationNames()}});

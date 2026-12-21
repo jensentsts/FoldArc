@@ -12,7 +12,7 @@ type uiCall func(name string, args ...uintptr) uintptr
 
 // Use Core UI's real caption buttons so sizing, hover, drag and system buttons
 // keep their native hit testing. The window's taskbar title follows the book.
-func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*app, bool, bool, bool, bool) {
+func installCaption(ui uiCall, win, bar, strip uintptr, enqueue func(command)) func(*app, bool, bool, bool, bool) {
 	ui("titlebar_set_title_weight", bar, 600)
 	setIcon := func(w uintptr, name string) {
 		svg := cstr(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="` + paths[name] + `" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
@@ -108,6 +108,11 @@ func installCaption(ui uiCall, win, bar uintptr, enqueue func(command)) func(*ap
 		if tabs {
 			text = wide("")
 		}
+		visible := uintptr(0)
+		if tabs {
+			visible = 1
+		}
+		ui("widget_set_visible", strip, visible)
 		ui("titlebar_set_title", bar, uintptr(unsafe.Pointer(text)))
 		runtime.KeepAlive(text)
 		ui("window_set_title", win, uintptr(unsafe.Pointer(t)))

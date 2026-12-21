@@ -19,9 +19,9 @@ func TestTabTransferV2(t *testing.T) {
 	}
 	root := location{file: systemRoot().address, local: true, screen: "list", places: locationSelection{paths: map[string]bool{"device:id": true}, focus: "device:id"}}
 	at := location{file: path, local: true, screen: "list", query: "txt", sort: "date", descending: true, scroll: 83.25, anchor: "二.txt", selected: map[string]bool{"one.txt": true, "二.txt": true}}
-	payload := encodeTab(managerTab{at: at, past: []location{root, at}, future: []location{root}})
+	payload := encodeTab(managerTab{quickLook: true, at: at, past: []location{root, at}, future: []location{root}})
 	tab, ok := decodeTab(payload)
-	if !ok || !strings.Contains(payload, `"sort":"modified"`) || !strings.Contains(payload, `"kind":"root","path":""`) || len(tab.past) != 2 || !tab.past[0].places.paths["device:id"] || len(tab.future) != 1 {
+	if !ok || !tab.quickLook || !strings.Contains(payload, `"sort":"modified"`) || !strings.Contains(payload, `"kind":"root","path":""`) || len(tab.past) != 2 || !tab.past[0].places.paths["device:id"] || len(tab.future) != 1 {
 		t.Fatal(payload)
 	}
 	a := newApp()
@@ -29,7 +29,7 @@ func TestTabTransferV2(t *testing.T) {
 	a.cfg.HideTree = true
 	a.explore(path, "", "start")
 	awaitOpen(t, a)
-	if !a.importTabState(tab) || len(a.selection) != 2 || a.anchor < 0 || a.itemKey(a.anchor) != "二.txt" || a.sortBy != "date" || !a.descending || a.query != "txt" || a.v.ScrollDIP != 83.25 || !a.v.CanBack || !a.v.CanForward {
+	if !a.importTabState(tab) || !a.panes.active.quickLook || len(a.selection) != 2 || a.anchor < 0 || a.itemKey(a.anchor) != "二.txt" || a.sortBy != "date" || !a.descending || a.query != "txt" || a.v.ScrollDIP != 83.25 || !a.v.CanBack || !a.v.CanForward {
 		t.Fatal("state not restored", payload, a.v.Status)
 	}
 }

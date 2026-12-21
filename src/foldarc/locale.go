@@ -797,9 +797,11 @@ HTML 网页|HTML page|HTML ページ
 草稿根目录|Draft root|下書きのルート
 请选择目标文件夹|Select a destination folder|保存先フォルダーを選択
 空压缩包|Empty archive|空のアーカイブ
+搜索命令|Search commands|コマンドを検索
 快速查看|Quick Look|クイックルック
 打开驱动器|Open drive|ドライブを開く
-关闭快速查看|Close Quick Look|クイックルックを閉じる
+收起快速查看|Collapse Quick Look|クイックルックを縮小
+关闭预览栏|Close preview pane|プレビューパネルを閉じる
 上一项|Previous item|前の項目
 下一项|Next item|次の項目
 预览|Preview|プレビュー

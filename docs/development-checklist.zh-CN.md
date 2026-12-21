@@ -31,6 +31,14 @@ git diff --check
 2. 检查首页、单标签、多标签、窄窗口、深浅主题、缩放和全屏进出。检查图标、标签、窗口操作的点击区。拖动空白处、拖动标签、边缘调整大小应互不干扰。窗口关闭须经过忙碌和未保存检查。
 3. Android 与 HarmonyOS 接入时，分别验收手机竖横屏、分屏、平板自由窗口、系统状态栏与挖孔、手势导航和软键盘。切换窗口模式后重新测量可用区域。移动端目前仅有接入示例。
 
+## 接入键盘操作与预览
+
+- 新增命令时，先让鼠标、菜单和快捷键共用同一个动作及可用条件。Windows 在 UIX 使用现有按钮角色，定制按钮用 `class="command"`、可读标题和点击动作。Qt 使用带名称的 QAction 绑定 QToolButton。插件通过宿主提供的按钮接入。不要给按键提示另写一套业务回调。
+- `src/native/access_keys.h` 按稳定标识分配按键，Qt 可通过 `accessKey` 属性指定标识。保留 Y 前缀处理冲突。Windows 的 `src/windows/keyboard.cpp` 和 Qt 的 `src/native/keyboard.h` 从当时可见、可用的按钮构建提示与命令面板，执行前再次检查目标。新增区域要明确 Tab 顺序、方向键边界、Esc 返回点和文字输入优先级。
+- 快速查看属于标签，侧栏可见性属于窗口配置。用标签 ID 关联，避免同目录、重排和分栏时串状态。跨窗口传递只携带必要的会话字段。旧数据缺少快速查看字段时按收起处理。收起、关闭侧栏和取消临时查看分别验收。
+- Windows 先重新构建 core-ui.dll。Go 用 `go test -c ./src/foldarc`，将测试程序和 DLL 放在一起，设置 `FOLDARC_KEYBOARD_CHECK` 为截图目录后运行 `-test.run ^TestDesktopKeyboard$`。Rust 在独立测试目录设置 `FOLDARC_SMOKE_LAYOUT_ONLY=1`，执行 `foldarc --check-ui <截图目录>`。测试结束后清除测试用环境变量。
+- Linux 和 macOS 使用 `tools/test-native.sh <后端程序> <空测试目录>`，检查 quick-look、keyboard、commands 和 transferred 截图。验收标签切换、F6 切栏、跨窗口接收、侧栏收起和关闭。补做人机交互检查，覆盖中文输入法候选、Option 组合字符、AltGr、系统窗口快捷键、弹窗、长文滚动与插件控件。
+
 ## 合并前
 
 - [ ] 更新功能清单、操作定义和状态边界。两端 `python tools/desktop.py --check`，双工作树再做一次 `--sync --check`。检查 Git 差异，避免提交样本、产物和本机路径。

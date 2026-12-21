@@ -183,7 +183,7 @@ class Reader final : public QWidget {
         });
         read = controls->addAction("正文", this, [this] { refresh(); });
         read->setCheckable(true);
-        field = new Field(query, false);
+        field = new Field(query, false, "readFind");
         query->setPlaceholderText("查找正文");
         query->setClearButtonEnabled(true);
         connect(query, &QLineEdit::returnPressed, this, [this] {

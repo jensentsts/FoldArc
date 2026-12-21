@@ -53,6 +53,7 @@ type paneEntry struct {
 	modified time.Time
 }
 type managerTab struct {
+	quickLook    bool
 	id           int
 	at           location
 	past, future []location
@@ -189,7 +190,7 @@ func (a *app) tabSnapshot(id int) (managerTab, bool) {
 
 func (a *app) liveTab() managerTab {
 	h := &a.history
-	t := managerTab{id: a.panes.active.id, at: a.location(), past: h.past, future: h.future, position: h.position}
+	t := managerTab{id: a.panes.active.id, quickLook: a.panes.active.quickLook, at: a.location(), past: h.past, future: h.future, position: h.position}
 	// The history stack bounds selections, but a live tab must retain all.
 	if len(a.selection) > 512 {
 		t.at.selected = make(map[string]bool, len(a.selection))
@@ -529,7 +530,7 @@ func (a *app) changePane(c command, after func()) {
 				at.anchor = ""
 			}
 		}
-		*target = managerTab{id: target.id}
+		*target = managerTab{id: target.id, quickLook: target.quickLook}
 		a.restoreRows(at, nil)
 		h.manager = at
 		a.historyFlags()

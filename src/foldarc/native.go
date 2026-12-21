@@ -43,6 +43,7 @@ type widgetAction struct {
 	Op, Value, Password, Level string
 	LocationNames              map[string]string
 	Scroll                     float64
+	QuickLook                  bool
 	Paths                      []string
 	ID                         int
 	Multi, Range               bool
@@ -67,6 +68,7 @@ func (a *app) widgetSession(in io.Reader, out io.Writer) error {
 		if req.Op == "tabExport" {
 			if t, ok := a.tabSnapshot(req.ID); ok && !a.v.Busy {
 				t.at.scroll = req.Scroll
+				t.quickLook = req.QuickLook
 				wire = encodeTab(t)
 			}
 		} else {

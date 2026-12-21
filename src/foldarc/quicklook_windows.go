@@ -7,6 +7,7 @@ import "slices"
 // A quick look follows the sorted/filtered order without creating any file
 // entries or history visits. Only retain the index and viewport, not a book.
 type quickLook struct {
+	tab                *managerTab
 	visit              uint64
 	dir, index, count  int
 	y                  float32

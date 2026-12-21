@@ -54,7 +54,7 @@ func dockAt(r bounds, x, y float32) (string, bounds) {
 }
 
 func (m *listMouse) tabsReady() bool {
-	return m.enabled() && m.a.managerVisible() && !m.expanded && !m.finder.Pane && !m.picker.open && !m.volumeOpen
+	return m.enabled() && m.a.managerVisible() && !m.finder.Pane && !m.picker.open && !m.volumeOpen
 }
 
 // The tab and its preview are sampled from the same rendered controls.
@@ -80,6 +80,12 @@ func (m *listMouse) rememberTab(previous, next *paneView) {
 }
 
 func (m *listMouse) tabPane(tab *managerTab) bounds {
+	if m.expanded {
+		if tab == m.a.panes.active {
+			return m.rect(m.find("inspector"))
+		}
+		return bounds{}
+	}
 	switch tab {
 	case m.a.panes.active:
 		return m.rect(m.find("grid"))
@@ -180,7 +186,11 @@ func (m *listMouse) tabEvent(msg, wp, lp uintptr) bool {
 		return false
 	}
 	d.moved = d.moved || abs32(x-d.x) >= 5 || abs32(y-d.y) >= 5
-	side, rect := dockAt(m.rect(m.find("paneArea")), x, y)
+	var side string
+	var rect bounds
+	if !m.expanded {
+		side, rect = dockAt(m.rect(m.find("paneArea")), x, y)
+	}
 	gap, line := m.tabGap(x, y)
 	if msg == 0x202 {
 		m.endTabDrag()

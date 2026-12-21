@@ -1,0 +1,10 @@
+--- a/src/ui/ui_window.cpp
++++ b/src/ui/ui_window.cpp
+@@ -2788,5 +2788,7 @@
+         {
+             TraceScope scope("core_window", "draw_overlays_duration");
+             root_->DrawOverlays(renderer_);
++            extern void DrawKeyboard(UiWindowImpl&);
++            DrawKeyboard(*this);
+         }
+     }

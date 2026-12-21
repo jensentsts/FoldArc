@@ -18,6 +18,28 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func enterTestDesktop(t *testing.T) {
+	t.Helper()
+	runtime.LockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
+	thread := uintptr(windows.GetCurrentThreadId())
+	original, _, err := user.NewProc("GetThreadDesktop").Call(thread)
+	if original == 0 {
+		t.Fatal(err)
+	}
+	name := wide(fmt.Sprintf("FoldArcBench-%d-%d", os.Getpid(), time.Now().UnixNano()))
+	desk, _, err := user.NewProc("CreateDesktopW").Call(uintptr(unsafe.Pointer(name)), 0, 0, 0, 0x01ff, 0)
+	if desk == 0 {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { user.NewProc("CloseDesktop").Call(desk) })
+	set := user.NewProc("SetThreadDesktop")
+	if ok, _, err := set.Call(desk); ok == 0 {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { set.Call(original) })
+}
+
 // Run in a dedicated test process with tools/performance.py --dll.
 // No SwitchDesktop, global input, clipboard capture or saved preferences.
 func TestDesktopPerformance(t *testing.T) {
@@ -29,24 +51,7 @@ func TestDesktopPerformance(t *testing.T) {
 	t.Setenv("FOLDARC_SMOKE", "")
 	path := filepath.Join(tmp, "sample.zip")
 	writeDesktopFixture(t, path)
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	thread := uintptr(windows.GetCurrentThreadId())
-	original, _, err := user.NewProc("GetThreadDesktop").Call(thread)
-	if original == 0 {
-		t.Fatal(err)
-	}
-	name := wide(fmt.Sprintf("FoldArcBench-%d-%d", os.Getpid(), time.Now().UnixNano()))
-	desk, _, err := user.NewProc("CreateDesktopW").Call(uintptr(unsafe.Pointer(name)), 0, 0, 0, 0x01ff, 0)
-	if desk == 0 {
-		t.Fatal(err)
-	}
-	defer user.NewProc("CloseDesktop").Call(desk)
-	set := user.NewProc("SetThreadDesktop")
-	if ok, _, err := set.Call(desk); ok == 0 {
-		t.Fatal(err)
-	}
-	defer set.Call(original)
+	enterTestDesktop(t)
 
 	a := newApp()
 	defer a.shutdown()
@@ -54,7 +59,7 @@ func TestDesktopPerformance(t *testing.T) {
 	a.history.launching = true
 	a.drop([]string{path})
 	var bench desktopRun
-	if err := runDesktop(a, bench.start); err != nil {
+	if err := runDesktop(a, bench.start, false); err != nil {
 		t.Fatal(err)
 	}
 	if bench.err != nil {

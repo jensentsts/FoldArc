@@ -265,7 +265,7 @@ class Field final : public QFrame {
     }
 
   public:
-    Field(QLineEdit *input, bool address)
+    Field(QLineEdit *input, bool address, const char *accessKey = "find")
         : edit(input), trailing(new QAction("搜索", this)), location(address) {
         setObjectName("field");
         auto *layout = new QHBoxLayout(this);
@@ -286,6 +286,7 @@ class Field final : public QFrame {
         line->setFixedSize(1, 16);
         layout->addWidget(line);
         bindIcon(trailing, "search");
+        trailing->setProperty("accessKey", location ? "copyAddress" : accessKey);
         auto *button = tool(this, trailing, 27, 28);
         button->setFocusPolicy(Qt::NoFocus);
         layout->addWidget(button);

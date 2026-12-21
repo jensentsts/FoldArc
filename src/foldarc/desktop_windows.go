@@ -39,12 +39,12 @@ func readC(p *byte) []byte {
 	return unsafe.Slice(p, n)
 }
 func desktop(a *app) error {
-	return runDesktop(a, nil)
+	return runDesktop(a, nil, false)
 }
 
 // ready runs once on the owning thread after initial layout. This keeps
 // desktop benchmarks on the actual input, binding and paint paths.
-func runDesktop(a *app, ready func(*listMouse)) error {
+func runDesktop(a *app, ready func(*listMouse), hidden bool) error {
 	dir, _ := os.Executable()
 	lib, err := syscall.LoadDLL(filepath.Join(filepath.Dir(dir), "core-ui.dll"))
 	if err != nil {
@@ -55,7 +55,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	// Older / incomplete portable installs may still have an incompatible DLL.
 	// Report that at startup before binding any new text or controls.
 	for _, name := range []string{"page_load_language_string", "page_set_locale", "text_area_set_text", "text_area_set_selection",
-		"foldarc_tab_attach", "foldarc_tab_preview", "foldarc_tab_remember", "foldarc_tab_offer", "foldarc_tab_take", "foldarc_tab_child", "foldarc_tab_reply", "foldarc_tab_confirm"} {
+		"foldarc_keyboard", "foldarc_tab_attach", "foldarc_tab_preview", "foldarc_tab_remember", "foldarc_tab_offer", "foldarc_tab_take", "foldarc_tab_child", "foldarc_tab_reply", "foldarc_tab_confirm"} {
 		p, e := lib.FindProc("ui_" + name)
 		if e != nil {
 			return fmt.Errorf("core-ui.dll 与当前叠卷版本不匹配，请完整解压或重新安装：%w", e)
@@ -513,17 +513,20 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		ui("titlebar_set_icon_pixels", bar, uintptr(unsafe.Pointer(&f.pixels[0])), uintptr(f.w), uintptr(f.h))
 		runtime.KeepAlive(f)
 	}
-	syncCaption := installCaption(ui, win, bar, enqueue)
-	syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && (mouse == nil || !mouse.expanded && !mouse.finder.Pane), mouse != nil && mouse.captionOpen)
+	// The browser owns the caption. An inspector only changes the content below it.
+	renderCaption := installCaption(ui, win, bar, find("tabViewport"), enqueue)
+	syncCaption := func() {
+		renderCaption(a, dark, inSettings, lastPanes.Open && !inSettings && (mouse == nil || !mouse.finder.Pane), mouse != nil && mouse.captionOpen)
+	}
+	syncCaption()
 	mouse, mouseErr := installListMouse(a, ui, win, find, func() bool { return !inSettings && !a.v.Busy && a.v.Dialog == nil && a.v.listing() }, enqueue)
 	if mouseErr != nil {
 		return mouseErr
 	}
 	defer mouse.input.release()
+	mouse.page = page
 	mouse.setField = set
-	mouse.captionChanged = func() {
-		syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && !mouse.expanded && !mouse.finder.Pane, mouse.captionOpen)
-	}
+	mouse.captionChanged = syncCaption
 	defer mouse.finder.halt()
 	mouse.installViewPicker()
 	mouse.installHomeGlow(rounded)
@@ -1193,9 +1196,9 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 				if mouse.enabled() && mouse.expanded && (c.Index == -1 || c.Index == 1) {
 					mouse.stepLook(c.Index)
 				}
-			case "expandPeek", "collapsePeek":
-				if mouse.enabled() {
-					mouse.setExpanded(c.Op == "expandPeek" && !mouse.expanded)
+			case "expandPeek", "collapsePeek", "dockPeek", "hidePreview":
+				if mouse.enabled() && !mouse.finder.Pane {
+					mouse.previewCommand(c.Op)
 				}
 			case "demoZoom", "demoReset", "demoFit", "demoActual":
 				mouse.demoControl(c)
@@ -1473,7 +1476,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 			}
 		}
 		mouse.publishFinder()
-		syncCaption(a, dark, inSettings, lastPanes.Open && !inSettings && (mouse == nil || !mouse.expanded && !mouse.finder.Pane), mouse != nil && mouse.captionOpen)
+		syncCaption()
 		mouse.syncDemo()
 		if inSettings {
 			if a.v.Settings == 4 {
@@ -1519,6 +1522,9 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 		}
 		if !inSettings && a.v.listing() {
 			mouse.sizeTable()
+			if tab := a.panes.active; tab != nil && tab.quickLook && !mouse.expanded && a.managerVisible() && mouse.enabled() && !mouse.finder.Pane {
+				mouse.setExpanded(true)
+			}
 			mouse.restoreList()
 			if !a.cfg.HideTree && !mouse.expanded {
 				treeFocus.sync(mouse)
@@ -2093,7 +2099,7 @@ func runDesktop(a *app, ready func(*listMouse)) error {
 	}
 	// Drive hidden UI checks only after the initial layout is complete.
 	smoke = os.Getenv("FOLDARC_SMOKE")
-	if smoke == "" {
+	if smoke == "" && !hidden {
 		showMainWindow(ui, win, owner, modernSupported())
 	} else {
 		if coldOpen {

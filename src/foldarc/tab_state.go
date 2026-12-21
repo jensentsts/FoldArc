@@ -16,15 +16,16 @@ import (
 const maxTabUnits = 1 << 20
 
 type tabPage struct {
-	Kind     string   `json:"kind"`
-	Path     string   `json:"path"`
-	Selected []string `json:"selected"`
-	Anchor   string   `json:"anchor"`
-	Top      int      `json:"top"`
-	Scroll   float64  `json:"scroll"`
-	Query    string   `json:"query"`
-	Sort     string   `json:"sort"`
-	Desc     bool     `json:"desc"`
+	QuickLook bool     `json:"quickLook,omitempty"`
+	Kind      string   `json:"kind"`
+	Path      string   `json:"path"`
+	Selected  []string `json:"selected"`
+	Anchor    string   `json:"anchor"`
+	Top       int      `json:"top"`
+	Scroll    float64  `json:"scroll"`
+	Query     string   `json:"query"`
+	Sort      string   `json:"sort"`
+	Desc      bool     `json:"desc"`
 }
 type tabState struct {
 	Version int       `json:"version"`
@@ -41,6 +42,7 @@ func (d *tabPage) UnmarshalJSON(b []byte) error {
 		Top                             *int
 		Scroll                          *float64
 		Desc                            *bool
+		QuickLook                       bool
 	}
 	if err := json.Unmarshal(b, &required); err != nil {
 		return err
@@ -48,7 +50,7 @@ func (d *tabPage) UnmarshalJSON(b []byte) error {
 	if required.Kind == nil || required.Path == nil || required.Anchor == nil || required.Query == nil || required.Sort == nil || required.Selected == nil || required.Top == nil || required.Scroll == nil || required.Desc == nil {
 		return os.ErrInvalid
 	}
-	*d = tabPage{Kind: *required.Kind, Path: *required.Path, Anchor: *required.Anchor, Query: *required.Query, Sort: *required.Sort, Selected: required.Selected, Top: *required.Top, Scroll: *required.Scroll, Desc: *required.Desc}
+	*d = tabPage{QuickLook: required.QuickLook, Kind: *required.Kind, Path: *required.Path, Anchor: *required.Anchor, Query: *required.Query, Sort: *required.Sort, Selected: required.Selected, Top: *required.Top, Scroll: *required.Scroll, Desc: *required.Desc}
 	return nil
 }
 
@@ -139,6 +141,7 @@ func encodeTab(t managerTab) string {
 		}
 		return out
 	}
+	current.QuickLook = t.quickLook
 	state := tabState{2, current, stack(t.past), stack(t.future)}
 	if len(state.Back) > 128 || len(state.Forward) > 128 {
 		return ""
@@ -158,7 +161,7 @@ func decodeTab(data string) (managerTab, bool) {
 	if !ok {
 		return managerTab{}, false
 	}
-	t := managerTab{at: at, position: len(s.Back)}
+	t := managerTab{quickLook: s.Current.QuickLook, at: at, position: len(s.Back)}
 	for i, stack := range [][]tabPage{s.Back, s.Forward} {
 		for _, d := range stack {
 			p, ok := d.location()
@@ -178,6 +181,8 @@ func (a *app) importTabState(t managerTab) bool {
 	if a.b == nil || !a.b.local || a.b.shelf != nil || fileKey(a.b.file) != fileKey(t.at.file) || !a.managerVisible() {
 		return false
 	}
+	a.panes.init()
+	a.panes.active.quickLook = t.quickLook
 	a.restoreRows(t.at, nil)
 	h := &a.history
 	h.manager, h.past, h.future, h.position = t.at, t.past, t.future, t.position

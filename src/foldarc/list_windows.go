@@ -31,73 +31,73 @@ type gesture struct {
 const wakeInput = 0x8000 + 0x5af // WM_APP
 
 type listMouse struct {
-	finder                         fileFinder
-	reading                        *readPane
-	input                          inputHint
-	captionDrag                    captionDrag
-	pendingDrag                    func()
-	dragOrigin                     *dragSource
-	dragConsumed                   bool
-	demo                           demoState
-	hoverDir                       folderHover
-	dropFolder                     string
-	ghost                          uintptr
-	dragCard                       *dragCard
-	flushInput                     func()
-	undoBin                        []binReceipt
-	menuMember                     int
-	menuLeft, menuTop              int
-	menuVisit                      uint64
-	menuPane                       int
-	menuPath                       string
-	menuX, menuY                   int32
-	accentChanged, scanningDevices bool
-	look                           quickLook
-	devicesChanged                 time.Time
-	dropTree, dropPeer, dropTab    bool
-	dropShelf                      int
-	treeHint                       string
-	treeFocused                    bool
-	glow                           homeGlow
-	glide                          scrollLayer
-	picker                         viewPicker
-	assets                         *desktopAssets
-	hoverFile                      int
-	fastRows                       bool
-	toolbar                        toolbarMetrics
-	lastTurn                       time.Time
-	textStep                       int
-	geometry, peerGeometry         tableGeometry
-	peerSpan                       int
-	resizeTrace                    *resizeTrace
-	sizingWindow                   bool
-	resizeWake                     time.Time
-	tabDrag                        *tabDrag
-	tabInbox                       tabEnvelope
-	tabSent                        tabSnapshot
-	column                         *columnDrag
-	pathBar                        pathBar
-	treeGrip, peekGrip             uintptr
-	gallery, creating              func() bool
-	sourceInput                    uintptr
-	volumeOpen                     bool
-	menus                          map[string]uintptr
-	textTarget                     uintptr
-	setField                       func(string, any)
-	lastTree, lastPeek             int
-	expanded, minimized            bool
-	splitter                       *splitterDrag
-	hotGrip                        int
-	captionOpen                    bool
-	captionChanged                 func()
-	a                              *app
-	ui                             uiCall
-	win, overlay, scroll, query    uintptr
-	find                           func(string) uintptr
-	enqueue                        func(command)
-	enabled                        func() bool
-	gesture                        *gesture
-	typing, queryFocused           bool
+	finder                            fileFinder
+	reading                           *readPane
+	input                             inputHint
+	captionDrag                       captionDrag
+	pendingDrag                       func()
+	dragOrigin                        *dragSource
+	dragConsumed                      bool
+	demo                              demoState
+	hoverDir                          folderHover
+	dropFolder                        string
+	ghost                             uintptr
+	dragCard                          *dragCard
+	flushInput                        func()
+	undoBin                           []binReceipt
+	menuMember                        int
+	menuLeft, menuTop                 int
+	menuVisit                         uint64
+	menuPane                          int
+	menuPath                          string
+	menuX, menuY                      int32
+	accentChanged, scanningDevices    bool
+	look                              quickLook
+	devicesChanged                    time.Time
+	dropTree, dropPeer, dropTab       bool
+	dropShelf                         int
+	treeHint                          string
+	treeFocused                       bool
+	glow                              homeGlow
+	glide                             scrollLayer
+	picker                            viewPicker
+	assets                            *desktopAssets
+	hoverFile                         int
+	fastRows                          bool
+	toolbar                           toolbarMetrics
+	lastTurn                          time.Time
+	textStep                          int
+	geometry, peerGeometry            tableGeometry
+	peerSpan                          int
+	resizeTrace                       *resizeTrace
+	sizingWindow                      bool
+	resizeWake                        time.Time
+	tabDrag                           *tabDrag
+	tabInbox                          tabEnvelope
+	tabSent                           tabSnapshot
+	column                            *columnDrag
+	pathBar                           pathBar
+	treeGrip, peekGrip                uintptr
+	gallery, creating                 func() bool
+	sourceInput                       uintptr
+	volumeOpen                        bool
+	menus                             map[string]uintptr
+	textTarget                        uintptr
+	setField                          func(string, any)
+	lastTree, lastPeek                int
+	expanded, minimized               bool
+	splitter                          *splitterDrag
+	hotGrip                           int
+	captionOpen                       bool
+	captionChanged                    func()
+	a                                 *app
+	ui                                uiCall
+	win, page, overlay, scroll, query uintptr
+	find                              func(string) uintptr
+	enqueue                           func(command)
+	enabled                           func() bool
+	gesture                           *gesture
+	typing, queryFocused              bool
 }
 
 func (m *listMouse) rect(w uintptr) bounds {
@@ -608,6 +608,36 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 			return true
 		}
 	}
+	if !alt && m.tabsReady() {
+		p := &m.a.panes
+		switch {
+		case ctrl && !shift && k >= '1' && k <= '9':
+			i := int(k - '1')
+			if k == '9' && len(p.tabs) > 0 {
+				i = len(p.tabs) - 1
+			}
+			if i < len(p.tabs) {
+				m.enqueue(command{Op: "paneSelect", Index: p.tabs[i].id})
+			}
+			return true
+		case ctrl && k == 'T' && !shift:
+			m.enqueue(command{Op: "paneNew"})
+			return true
+		case ctrl && k == 'W' && !shift && len(p.tabs) > 1:
+			m.enqueue(command{Op: "paneClose", Index: p.active.id})
+			return true
+		case ctrl && k == 9 && len(p.tabs) > 1:
+			step := 1
+			if shift {
+				step = -1
+			}
+			m.enqueue(command{Op: "paneCycle", Index: step})
+			return true
+		case !ctrl && !shift && k == 0x75 && !m.expanded && p.peerTab() != nil:
+			m.enqueue(command{Op: "paneActivate"})
+			return true
+		}
+	}
 	if m.expanded && m.enabled() {
 		if k == 27 || alt && k == 'P' {
 			m.enqueue(command{Op: "collapsePeek"})
@@ -628,27 +658,6 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 		// A hidden list must not receive destructive operations or focus.
 		if !(ctrl && k == 'C' || !ctrl && !alt && (k == 13 || k == 32)) {
 			return false
-		}
-	}
-	if !alt && !m.typing && !m.pathBar.focused && !m.expanded && !m.finder.Pane && m.enabled() && m.a.managerVisible() {
-		p := &m.a.panes
-		switch {
-		case ctrl && k == 'T' && !shift:
-			m.enqueue(command{Op: "paneNew"})
-			return true
-		case ctrl && k == 'W' && !shift && len(p.tabs) > 1:
-			m.enqueue(command{Op: "paneClose", Index: p.active.id})
-			return true
-		case ctrl && k == 9 && len(p.tabs) > 1:
-			step := 1
-			if shift {
-				step = -1
-			}
-			m.enqueue(command{Op: "paneCycle", Index: step})
-			return true
-		case !ctrl && !shift && k == 0x75 && p.peerTab() != nil:
-			m.enqueue(command{Op: "paneActivate"})
-			return true
 		}
 	}
 	if ctrl && !alt && m.enabled() {
@@ -809,7 +818,7 @@ func (m *listMouse) shortcut(k uintptr, ctrl, shift, alt bool) bool {
 				op = "playMedia"
 			} else if m.expanded {
 				op = "collapsePeek"
-			} else if m.a.v.Selected > 0 || m.a.v.LocationPicked > 0 {
+			} else if !m.a.v.Vacant && !m.finder.Pane {
 				op = "expandPeek"
 			}
 		case 0x74:
@@ -947,8 +956,20 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 		}
 		return ""
 	}
-	var proc uintptr
+	var proc, consumedScan uintptr
 	proc = syscall.NewCallback(func(hwnd, msg, wp, lp, id, _ uintptr) uintptr {
+		// Core UI calls TranslateMessage before this subclass. Keep the
+		// corresponding WM_CHAR out of the editor when a tip moves focus.
+		const scanMask = 0x1ff0000
+		switch msg {
+		case 0x100, 0x104, 8:
+			consumedScan = 0
+		case 0x102, 0x106:
+			if consumedScan != 0 && consumedScan == lp&scanMask {
+				consumedScan = 0
+				return 0
+			}
+		}
 		if m.resizeTrace != nil {
 			if done := m.resizeTrace.message(msg); done != nil {
 				defer done()
@@ -968,6 +989,41 @@ func installListMouse(a *app, ui uiCall, win uintptr, find func(string) uintptr,
 				m.tabInbox = tabEnvelope{msg, wp, lp}
 			}
 			return 0
+		}
+		// Give the active overlay first refusal. IME character messages
+		// still flow through Core UI's text editor.
+		switch msg {
+		case 0x100, 0x101, 0x104, 0x105, 0x201, 0x204, 0xA1, 0x20A, 8, 0x1c, 0x1f:
+			if m.page != 0 {
+				var flags uintptr
+				if keyDown(17) {
+					flags |= 1
+				}
+				if keyDown(16) {
+					flags |= 2
+				}
+				if keyDown(18) {
+					flags |= 4
+				}
+				if m.a.v.Dialog != nil || m.picker.open || m.volumeOpen || m.a.v.Busy {
+					flags |= 8
+				}
+				if m.expanded {
+					flags |= 16
+				}
+				switch m.ui("foldarc_keyboard", m.win, m.page, msg, wp, lp, flags) {
+				case 3:
+					m.enqueue(command{Op: "paneActivate"})
+					return 0
+				case 1:
+					if msg == 0x100 || msg == 0x104 {
+						consumedScan = lp & scanMask
+					}
+					return 0
+				case 2:
+					return 0
+				}
+			}
 		}
 		if m.tabEvent(msg, wp, lp) {
 			return 0
