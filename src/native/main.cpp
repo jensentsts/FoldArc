@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "appearance.h"
+#include "caption.h"
 #include "platform.h"
 #include "reader.h"
 #include "settings.h"
@@ -418,7 +419,7 @@ class Desktop final : public QMainWindow {
     QTextBrowser *preview = new QTextBrowser;
     foldarc::Reader *reader = new foldarc::Reader(preview);
     QDockWidget *inspector = new QDockWidget("预览", this);
-    QToolBar *caption = addToolBar("标题"), *commands = addToolBar("操作"), *navigation = addToolBar("位置");
+    QToolBar *caption = new foldarc::WindowCaption(this), *commands = addToolBar("操作"), *navigation = addToolBar("位置");
     QTimer poll, resizeDelay;
     QLabel *title = new QLabel("叠卷   ·   FoldArc");
     QLabel *art = new QLabel, *detailsTitle = new QLabel, *detailsMeta = new QLabel;
@@ -592,7 +593,8 @@ class Desktop final : public QMainWindow {
             bar->addWidget(stretch);
         };
         auto *mark = new QLabel;
-        mark->setFixedSize(28, metrics::caption);
+        mark->setObjectName("appMark");
+        mark->setFixedSize(metrics::plus, metrics::caption);
         mark->setPixmap(QIcon(":/foldarc/caption.png").pixmap(20, 20));
         caption->addWidget(mark);
         auto *strip = new QWidget;
@@ -614,6 +616,7 @@ class Desktop final : public QMainWindow {
         connect(newTab, &QAction::visibleChanged, plus,
                 [this, plus] { plus->setVisible(newTab->isVisible()); });
         layout->addStretch(0);
+        layout->addSpacing(metrics::plus);
         caption->addWidget(strip);
         action(caption, "首页", "home", [this] { send("home"); }, {}, metrics::systemButton);
         action(caption, "文件管理器", "folder", [this] { send("manager"); }, {}, metrics::systemButton);
@@ -1605,14 +1608,12 @@ class Desktop final : public QMainWindow {
             const auto origin = tabs->mapTo(this, QPoint());
             const auto control = caption->widgetForAction(theme)->geometry();
             auto *entry = mainList->topLevelItem(1);
-            return origin.y() >= 0 && origin.y() + tabs->height() <= caption->height() &&
+            return caption->y() == 0 && origin.y() == 0 && tabs->height() == metrics::caption &&
                    control.size() == QSize(46, 36) && caption->rect().contains(control) &&
                    commands->widgetForAction(compress)->size() == QSize(104, 34) && entry &&
                    !entry->text(1).isEmpty() && !entry->icon(0).isNull();
         };
-        if (!Listing::parentRow(mainList->row(mainList->topLevelItem(0))) ||
-            !(windowFlags() & Qt::WindowMinimizeButtonHint) ||
-            !(windowFlags() & Qt::WindowMaximizeButtonHint) || !(windowFlags() & Qt::WindowCloseButtonHint))
+        if (!Listing::parentRow(mainList->row(mainList->topLevelItem(0))))
             return 32;
         if (!checkLayout() || files.first()->text(1) != "TXT" || files.first()->text(3).isEmpty())
             return 29;
@@ -1743,7 +1744,6 @@ class Desktop final : public QMainWindow {
         setAcceptDrops(true);
         metrics::configureWindow(*this);
         configureTransfer();
-        caption->setObjectName("caption");
         navigation->setObjectName("navigation");
         outputs->setObjectName("results");
         for (auto *bar : {caption, commands, navigation}) {
@@ -1902,6 +1902,7 @@ class Desktop final : public QMainWindow {
         connect(&input, &QSocketNotifier::activated, this, [this] { receive(); });
         resize(1180, 726);
         resizeDocks({folders, inspector}, {metrics::tree, metrics::details}, Qt::Horizontal);
+        platform::installWindowControls(*this, *caption);
         applyTheme(foldarc::night);
         mainList->setFocus();
         send("state");

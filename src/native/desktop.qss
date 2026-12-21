@@ -19,6 +19,9 @@ QToolButton#edge:disabled { color: @disabled; }
 QToolButton#panelToggle { border-radius: 4px; }
 QToolButton#tabClose { border-radius: 5px; }
 QToolButton#tabClose:hover { background: @line; }
+QToolButton[windowControl="true"] { border: none; border-radius: 0; }
+QToolButton#windowClose:hover { background: #c42b1c; }
+QToolButton#windowClose:pressed { background: #a32418; }
 QFrame#field { border-radius: 7px; border: 1px solid @line; background: @field; }
 QFrame#field:hover { border-color: #5085e6; }
 QFrame#field[focus="true"] { border-color: @accent; }
