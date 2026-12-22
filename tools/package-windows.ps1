@@ -20,6 +20,12 @@ if (!$compiler) { throw 'Missing Inno Setup' }
 
 ./build.ps1 -CoreUiSource deps/core-ui -QuickJsSource deps/quickjs
 $payload = (Resolve-Path -LiteralPath dist/FoldArc).Path
+foreach ($notice in 'LICENSE', 'THIRD_PARTY.txt') {
+    $copy = Join-Path $payload $notice
+    if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $notice).Hash) {
+        throw "License mismatch in $copy"
+    }
+}
 $historyCheck = Join-Path $env:RUNNER_TEMP 'release-history'
 $previousCheck = $env:FOLDARC_SMOKE_HISTORY_ONLY
 try {

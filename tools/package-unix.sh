@@ -38,6 +38,10 @@ bash tools/test-native.sh "$bin" "$root/native-test"
 mkdir -p "$root/dist" "$root/stage"
 dest=$root/dist/FoldArc-Rust-$version-$os-$arch
 docs() { cp README.md LICENSE THIRD_PARTY.txt "$1/"; }
+verify_licenses() {
+    cmp LICENSE "$1/LICENSE"
+    cmp THIRD_PARTY.txt "$1/THIRD_PARTY.txt"
+}
 if [[ $os == linux ]]; then
     pkg=$root/stage/deb
     portable=$root/stage/FoldArc-Rust
@@ -78,6 +82,9 @@ EOF
     exe=$root/check/FoldArc-Rust/foldarc
     cmp "$exe" "$root/check/usr/bin/foldarc-rust"
     cmp "$root/check/FoldArc-Rust/foldarc-desktop" "$root/check/usr/bin/foldarc-rust-desktop"
+    verify_licenses "$root/check/FoldArc-Rust"
+    verify_licenses "$root/check/usr/share/doc/foldarc-rust"
+    cmp LICENSE "$root/check/usr/share/doc/foldarc-rust/copyright"
 else
     app="$root/stage/FoldArc Rust.app"
     mac="$app/Contents/MacOS"
@@ -113,6 +120,8 @@ PY
     pkgutil --expand-full "$dest.pkg" "$root/check"
     exe="$root/unpacked/FoldArc Rust.app/Contents/MacOS/foldarc"
     cmp "$exe" "$root/check/Payload/FoldArc Rust.app/Contents/MacOS/foldarc"
+    verify_licenses "$root/unpacked/FoldArc Rust.app/Contents/Resources"
+    verify_licenses "$root/check/Payload/FoldArc Rust.app/Contents/Resources"
     codesign --verify --strict "$root/unpacked/FoldArc Rust.app"
     if [[ $apple != "$(uname -m)" ]]; then exit 0; fi
 fi

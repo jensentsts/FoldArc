@@ -53,6 +53,18 @@
     "sections": [
       {
         "topic": [
+          "许可变更",
+          "License change",
+          "ライセンスの変更"
+        ],
+        "body": [
+          "1.7.1 增补了 MIT + NO CLAUDE（MITNC-1.0）许可修订版。Go 与 Rust 新包的文件名都带有 MITNC。原发行包和第三方组件沿用各自的许可。",
+          "1.7.1 adds MIT + NO CLAUDE (MITNC-1.0) builds for both Go and Rust. Look for MITNC in the filenames. The original packages and third-party components retain their own licenses.",
+          "1.7.1 に MIT + NO CLAUDE（MITNC-1.0）適用版を追加しました。Go 版と Rust 版の新しいファイル名には MITNC が付きます。従来の配布物と第三者のコンポーネントには従来のライセンスが適用されます。"
+        ]
+      },
+      {
+        "topic": [
           "文件管理器",
           "File manager",
           "ファイル管理"

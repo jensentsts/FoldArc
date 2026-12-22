@@ -2,27 +2,27 @@
 
 像打开文件夹一样浏览、编辑压缩包。Windows、macOS 和 Linux 都使用原生桌面窗口。
 
-**开发版 1.7.2**　·　[更新记录](CHANGELOG.md)　·　[参与开发](CONTRIBUTING.md)
+**开发版 1.7.2**　·　[更新记录](CHANGELOG.md)　·　[参与开发](CONTRIBUTING.md)　·　[MITNC-1.0](LICENSE)
 
-## 下载正式版 1.7.1
+## 下载 1.7.1 许可修订版
 
 | 平台 | 安装版 | 便携版 |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64.zip) |
-| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-arm64.zip) |
-| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-macOS-x64.zip) |
-| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-x64.tar.gz) |
-| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-linux-arm64.tar.gz) |
+| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-windows-x64.zip) |
+| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-arm64.zip) |
+| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-x64.tar.gz) |
+| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-arm64.tar.gz) |
 
 - **macOS 14 及以上**　PKG 安装到「应用程序」，ZIP 解压后打开「FoldArc Rust」。应用采用本地签名，未经 Apple 公证。
 - **Linux**　DEB 按 Ubuntu 24.04 环境构建。安装后从应用菜单启动或运行 `foldarc-rust`。TAR.GZ 解压后运行 `./FoldArc-Rust/foldarc`。便携版也需要系统的 Qt 6 Widgets、SVG、Network 和桌面平台插件。
 - **桌面界面**　macOS 和 Linux 版使用 Qt 6 Widgets，详见[桌面构建](docs/native-desktop.zh-CN.md)。
 
-[正式版附件与校验清单](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust)
+[Rust 许可修订版源码](https://github.com/jensentsts/FoldArc/tree/v1.7.1-rust-mitnc) · [SHA-256 校验清单](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-SHA256.txt) · [全部附件与原版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust)
 
 ## 从 Go 版迁移
 
-从 1.7.2 起，`main` 只维护 Rust 版。**Go 1.7.1（Legacy）** 为最终版，保留[源码归档](https://github.com/jensentsts/FoldArc/tree/legacy-go)、[原版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1)和[旧版使用手册](https://github.com/jensentsts/FoldArc/blob/legacy-go/docs/guide.zh-CN.md)。使用 Git 检出 `legacy` 标签可复现 Go 最终版。
+从 1.7.2 起，`main` 只维护 Rust 版。**Go 1.7.1（Legacy）** 为最终版，保留[源码归档](https://github.com/jensentsts/FoldArc/tree/legacy-go)、[许可修订版源码](https://github.com/jensentsts/FoldArc/tree/v1.7.1-go-mitnc)、[两种许可的下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1)和[旧版使用手册](https://github.com/jensentsts/FoldArc/blob/legacy-go/docs/guide.zh-CN.md)。使用 Git 检出 `legacy` 标签可复现 Go 最终版。
 
 Windows 安装版使用独立的 FoldArc Rust 文件夹和开始菜单项，可与 Go 版并装。在 Windows「已安装的应用」里选择 FoldArc Rust 卸载。便携版请完整解压到独立目录。两版的用户数据分开保存，卸载时保留。资源管理器集成按需启用，同一时间只能选一个 ZIP 预览处理程序。安装程序未签名。
 
@@ -128,10 +128,16 @@ cargo run --locked --bin foldarc-cli -- list rust --json
 - [rust/app](rust/app) 包含桌面入口、会话、后台任务和命令行。
 - [src/ui](src/ui) 包含 Core UI 布局和图标资源。
 
-[MIT License](LICENSE) · [第三方许可](THIRD_PARTY.txt)
-
 ### 构建有签名的 Windows 11 菜单
 
 向 `build.ps1` 传入 `-MenuSigningThumbprint`，值为当前用户个人证书库中代码签名证书的 40 位指纹。构建脚本用该证书的主题同步包与激活程序的发布者，依次签名并验证扩展 DLL、激活程序和 MSIX。脚本不会导入证书。分发时应使用目标电脑信任的发布证书，不要分发本地测试密钥。省略该参数时生成未签名的开发包。
 
 在解压目录运行 `FoldArc.exe --register-modern-menu` 注册，`FoldArc.exe --unregister-modern-menu` 移除。也可在「设置 → 压缩与解压」操作。注册后运行 `rust/winmenu/src/registered.rs` 开头说明的测试，验证系统代理、六种选区和实际压缩输出。
+
+## 许可
+
+从 1.7.1 许可修订版起，FoldArc 自有代码和文档采用源码可用许可 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，标识为 `LicenseRef-MITNC-1.0`。
+
+第 2 条不向 Anthropic 及该条列明的其他主体授权。独立用户可为自身的非 Anthropic 用途选择工具。再分发时须保留版权声明、许可声明及第 2 条，衍生作品同样受该条约束。完整条款以随包的 `LICENSE` 为准。
+
+1.7.1 的 Go 与 Rust 许可修订包均在文件名中标明 MITNC。原发布包和原标签下的源码仍沿用随附的 MIT 许可。第三方组件适用[各自的许可](THIRD_PARTY.txt)。

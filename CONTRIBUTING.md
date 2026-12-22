@@ -4,6 +4,8 @@
 
 先阅读[开发清单](docs/development-checklist.zh-CN.md)。版本号取自工作区 Cargo.toml，更新记录只维护 [releases.json](rust/app/src/releases.json) 一份桌面数据。
 
+提交前请确认你有权按项目的 [MIT + NO CLAUDE（MITNC-1.0）许可](LICENSE)提供改动。新增 Rust 工作区成员用 `license-file.workspace = true` 继承根目录的许可。引入第三方代码时保留原许可与版权声明，并更新 [THIRD_PARTY.txt](THIRD_PARTY.txt)。
+
 ## 桌面界面约定
 
 相同的交互共用组件。输入框、分隔线和尾部按钮使用 `src/ui/text_action.uix`，设置项沿用 `.option`。用滚动容器处理可用高度不足。组件只负责布局，调用者提供内容和动作。
