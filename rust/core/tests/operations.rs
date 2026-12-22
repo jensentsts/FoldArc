@@ -386,3 +386,78 @@ fn ordinary_zip_update_preserves_payloads_but_repack_and_password_do_not() -> Re
     locked.verify("test", &cancel)?;
     Ok(())
 }
+
+#[test]
+fn encrypted_archives_roundtrip_across_levels() -> Result<()> {
+    let dir = tempdir()?;
+    let base = dir.path();
+    let mut draft = make_tree(base)?;
+    let cancel = Cancel::default();
+    let large = base.join("large.txt");
+    fs::write(&large, vec![65; 1_300_001])?;
+    draft.add("", std::slice::from_ref(&large), &cancel)?;
+    let password = "测试-172";
+    for (ext, level) in [
+        ("zip", Level::Normal),
+        ("7z", Level::Fast),
+        ("7z", Level::Max),
+    ] {
+        let path = base.join(format!("encrypted-{level:?}.{ext}"));
+        draft.save(
+            &path,
+            Save {
+                level,
+                password,
+                ..Save::default()
+            },
+            &cancel,
+        )?;
+        let archive = Catalog::open(&path, password, &cancel)?;
+        assert!(archive.verify("incorrect", &cancel).is_err());
+        let out = path.with_extension(format!("{ext}-extracted"));
+        archive.extract(&out, &[], password, &cancel)?;
+        for name in ["项目/.empty", "项目/页2.txt", "项目/页10.txt", "large.txt"] {
+            assert_eq!(fs::read(out.join(name))?, fs::read(base.join(name))?);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn seven_zip_empty_files_do_not_consume_blocks() -> Result<()> {
+    use sevenz_rust2::{ArchiveReader, Password};
+    let dir = tempdir()?;
+    let cancel = Cancel::default();
+    let mut draft = Draft::default();
+    let paths = ["before", "empty", "after"].map(|name| dir.path().join(name));
+    fs::write(&paths[0], b"first")?;
+    fs::write(&paths[1], [])?;
+    fs::write(&paths[2], b"last")?;
+    draft.add("", &paths, &cancel)?;
+    for level in [Level::Store, Level::Normal] {
+        let path = dir.path().join(format!("{level:?}.7z"));
+        draft.save(
+            &path,
+            Save {
+                level,
+                ..Save::default()
+            },
+            &cancel,
+        )?;
+        let raw = ArchiveReader::new(fs::File::open(&path)?, Password::empty())?;
+        let files = &raw.archive().files;
+        assert_eq!(files.len(), 3);
+        assert!(files[0].has_stream && files[2].has_stream);
+        assert!(!files[1].is_directory && !files[1].has_stream);
+        let catalog = Catalog::open(&path, "", &cancel)?;
+        let out = path.with_extension("extracted");
+        catalog.extract(&out, &[], "", &cancel)?;
+        for source in &paths {
+            assert_eq!(
+                fs::read(out.join(source.file_name().unwrap()))?,
+                fs::read(source)?
+            );
+        }
+    }
+    Ok(())
+}

@@ -4,6 +4,7 @@ Windows 打开「设置 → 关于叠卷」，macOS 和 Linux 在「设置」中
 
 ## 叠卷 1.7.2 · 开发中
 
+- 新建 ZIP 时按可用处理器分批压缩，快速和均衡模式对难以再压缩的大文件先试压。7z 按文件大小和压缩级别选择字典，修正部分系统解压器读取空文件后报截断的问题。
 - 从本版起只开发 Rust 版。主分支为 `main`，Go 1.7.1 已归档到 [legacy-go](https://github.com/jensentsts/FoldArc/tree/legacy-go)，[最终版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1)保持可用。
 - 更新记录按版本排列。最初的 15 次 Rust 构建归入 1.6.2，保留中、英、日三语详情。独立安装的 1.6.3 仍单列。
 - 修正 Windows 右键菜单的预览版名称。ZIP 预览切换时标明旧版 Go 处理程序，保留用户现有选择。

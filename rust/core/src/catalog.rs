@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -51,44 +51,6 @@ impl Cancel {
     }
 }
 
-static SPARE: LazyLock<AtomicUsize> = LazyLock::new(|| {
-    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
-    AtomicUsize::new(((cpus - 1) / 2).min(3))
-});
-
-struct Helpers(usize);
-
-impl Helpers {
-    fn claim(n: usize) -> Self {
-        let wanted = (n / 16384).saturating_sub(1).min(3);
-        if wanted == 0 {
-            return Self(0);
-        }
-        let mut available = SPARE.load(Ordering::Acquire);
-        while available != 0 {
-            let take = available.min(wanted);
-            match SPARE.compare_exchange_weak(
-                available,
-                available - take,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => return Self(take),
-                Err(current) => available = current,
-            }
-        }
-        Self(0)
-    }
-}
-
-impl Drop for Helpers {
-    fn drop(&mut self) {
-        if self.0 != 0 {
-            SPARE.fetch_add(self.0, Ordering::Release);
-        }
-    }
-}
-
 pub use crate::formats::Format;
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -99,11 +61,14 @@ pub struct Stamp {
 
 impl Stamp {
     pub fn read(path: &Path) -> io::Result<Self> {
-        let meta = fs::metadata(path)?;
-        Ok(Self {
+        Ok(Self::from_metadata(&fs::metadata(path)?))
+    }
+
+    pub(crate) fn from_metadata(meta: &fs::Metadata) -> Self {
+        Self {
             size: meta.len(),
             modified: meta.modified().ok(),
-        })
+        }
     }
 }
 
@@ -411,7 +376,7 @@ impl Catalog {
             direct = &descendants;
             filter = "";
         }
-        let helpers = Helpers::claim(direct.len());
+        let helpers = crate::parallel::Helpers::claim((direct.len() / 16384).saturating_sub(1));
         let mut ids = if filter.is_empty() {
             vec![0; direct.len()]
         } else {
@@ -425,7 +390,7 @@ impl Catalog {
                     descending,
                     filter,
                     &mut ids,
-                    helpers.0 + 1,
+                    helpers.count() + 1,
                 )
                 .map_err(|_| "目录索引无效")?;
             if count <= ids.len() {

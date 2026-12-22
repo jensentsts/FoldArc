@@ -4,11 +4,13 @@ mod iso;
 #[path = "rar_external.rs"]
 mod rar_external;
 mod zip_update;
+mod zip_write;
 use crate::archive::{component, copy_checked, member_path};
 use crate::catalog::{Builder, Cancel, Catalog, Format, Info, MAX_ITEMS, ROOT, Result, Stamp};
 use crate::{formats, rar, stream::Stream};
 use sevenz_rust2::{
-    ArchiveEntry, ArchiveWriter, EncoderMethod, Password, encoder_options::AesEncoderOptions,
+    ArchiveEntry, ArchiveWriter, EncoderMethod, Password,
+    encoder_options::{AesEncoderOptions, Lzma2Options},
 };
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -31,6 +33,33 @@ struct Item {
     dir: bool,
     size: u64,
     source: Source,
+}
+
+trait SourceReader: io::BufRead + io::Seek {}
+impl<T: io::BufRead + io::Seek> SourceReader for T {}
+
+impl Item {
+    fn with_input(&self, write: impl FnOnce(&mut dyn SourceReader) -> Result<()>) -> Result<()> {
+        match &self.source {
+            Source::Disk(path, stamp) if !self.dir => {
+                let check = || -> Result<()> {
+                    let meta = fs::symlink_metadata(path)?;
+                    if !meta.is_file() || Stamp::from_metadata(&meta) != *stamp {
+                        return Err(format!("源文件已更改 {}", path.display()).into());
+                    }
+                    Ok(())
+                };
+                check()?;
+                let capacity = self.size.clamp(1, 64 << 10) as usize;
+                let mut reader = BufReader::with_capacity(capacity, File::open(path)?);
+                write(&mut reader)?;
+                check()
+            }
+            Source::Template(data) => write(&mut io::Cursor::new(*data)),
+            Source::Member(_) => Err("缺少原包".into()),
+            Source::Empty | Source::Disk(..) => write(&mut io::empty()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -264,10 +293,7 @@ impl Draft {
                 }
                 stack[start..].sort_unstable_by(|a, b| b.1.cmp(&a.1));
             }
-            let stamp = Stamp {
-                size: attrs.len(),
-                modified: attrs.modified().ok(),
-            };
+            let stamp = Stamp::from_metadata(&attrs);
             batch.push(Item {
                 name,
                 dir,
@@ -404,31 +430,18 @@ impl Draft {
             let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
             let mut originals = HashMap::new();
             let total = self.items.len() + 1;
-            for (index, item) in self.items.iter().enumerate() {
-                cancel.check()?;
-                cancel.report(index - originals.len(), total);
-                match &item.source {
-                    Source::Member(id) => {
-                        originals.insert(*id, item);
-                    }
-                    Source::Template(data) => {
-                        writer.append(item, &mut &data[..], &options, cancel)?
-                    }
-                    Source::Empty => writer.append(item, &mut io::empty(), &options, cancel)?,
-                    Source::Disk(path, stamp) => {
-                        if item.dir {
-                            writer.append(item, &mut io::empty(), &options, cancel)?;
-                            continue;
-                        }
-                        if fs::symlink_metadata(path)?.is_symlink() || Stamp::read(path)? != *stamp
-                        {
-                            return Err(format!("源文件已更改 {}", path.display()).into());
-                        }
-                        let mut file = BufReader::new(File::open(path)?);
-                        writer.append(item, &mut file, &options, cancel)?;
-                        if Stamp::read(path)? != *stamp {
-                            return Err("保存时源文件已更改".into());
-                        }
+            if self.original.is_none()
+                && let Output::Zip(out) = &mut writer
+            {
+                zip_write::write_new(out, &self.items, &options, cancel)?;
+            } else {
+                for (index, item) in self.items.iter().enumerate() {
+                    cancel.check()?;
+                    cancel.report(index - originals.len(), total);
+                    if let Source::Member(id) = item.source {
+                        originals.insert(id, item);
+                    } else {
+                        item.with_input(|input| writer.append(item, input, &options, cancel))?;
                     }
                 }
             }
@@ -487,6 +500,19 @@ impl Draft {
     }
 }
 
+// A 7z entry here is an independent stream, so back-references can never
+// reach beyond its own data. Keep dictionary sizes exactly representable
+// in the LZMA2 properties, including empty files and sizes above 4 GiB.
+fn seven_plan(level: Level, size: u64) -> Option<(u32, u32)> {
+    let (preset, limit) = match level {
+        Level::Store => return None,
+        Level::Fast => (1, 1 << 20),
+        Level::Normal => (6, 8 << 20),
+        Level::Max => (7, 16 << 20),
+    };
+    Some((preset, (size.clamp(4096, limit) as u32).next_power_of_two()))
+}
+
 type Sink<'a> = BufWriter<&'a mut File>;
 enum Output<'a> {
     Zip(Box<ZipWriter<Sink<'a>>>),
@@ -502,23 +528,7 @@ impl<'a> Output<'a> {
         let out = BufWriter::with_capacity(128 * 1024, file);
         Ok(match format {
             Format::Zip => Self::Zip(Box::new(ZipWriter::new(out))),
-            Format::SevenZip => {
-                let mut w = ArchiveWriter::new(out)?;
-                let mut methods = Vec::new();
-                if !opts.password.is_empty() {
-                    methods.push(AesEncoderOptions::new(Password::from(opts.password)).into());
-                }
-                methods.push(
-                    if opts.level == Level::Store {
-                        EncoderMethod::COPY
-                    } else {
-                        EncoderMethod::LZMA2
-                    }
-                    .into(),
-                );
-                w.set_content_methods(methods);
-                Self::Seven(Box::new(w))
-            }
+            Format::SevenZip => Self::Seven(Box::new(ArchiveWriter::new(out)?)),
             _ if !opts.password.is_empty() => return Err("此格式不支持密码".into()),
             Format::Tar(codec) => Self::Tar(Box::new(tar::Builder::new(Stream::new(
                 out, codec, opts.level,
@@ -555,39 +565,33 @@ impl<'a> Output<'a> {
         };
         match self {
             Self::Zip(w) => {
-                let mut opts =
-                    SimpleFileOptions::default().large_file(item.size >= u32::MAX.into());
-                if item.dir {
-                    w.add_directory(&item.name, opts)?;
-                    return Ok(());
-                }
-                if options.level == Level::Store {
-                    opts = opts.compression_method(CompressionMethod::Stored);
-                } else {
-                    let level = match options.level {
-                        Level::Fast => 1,
-                        Level::Max => 9,
-                        _ => 6,
-                    };
-                    opts = opts
-                        .compression_method(CompressionMethod::Deflated)
-                        .compression_level(Some(level));
-                }
-                let opts = if options.password.is_empty() {
-                    opts
-                } else {
-                    opts.with_aes_encryption(AesMode::Aes256, options.password)
-                };
-                w.start_file(&item.name, opts)?;
-                return copy_checked(data, w, item.size, cancel);
+                return zip_write::append(w, item, data, options.level, options.password, cancel);
             }
             Self::Seven(w) => {
-                if item.dir {
-                    w.push_archive_entry::<io::Empty>(
-                        ArchiveEntry::new_directory(&item.name),
-                        None,
-                    )?;
+                // 7z uses EmptyStream and EmptyFile for zero-length files.
+                // A zero-byte block can shift the next stream in libarchive.
+                if item.dir || item.size == 0 {
+                    let entry = if item.dir {
+                        ArchiveEntry::new_directory(&item.name)
+                    } else {
+                        ArchiveEntry::new_file(&item.name)
+                    };
+                    w.push_archive_entry::<io::Empty>(entry, None)?;
                 } else {
+                    let mut methods = Vec::with_capacity(2);
+                    if !options.password.is_empty() {
+                        methods
+                            .push(AesEncoderOptions::new(Password::from(options.password)).into());
+                    }
+                    methods.push(match seven_plan(options.level, item.size) {
+                        Some((preset, dictionary)) => {
+                            let mut codec = Lzma2Options::from_level(preset);
+                            codec.set_dictionary_size(dictionary);
+                            codec.into()
+                        }
+                        None => EncoderMethod::COPY.into(),
+                    });
+                    w.set_content_methods(methods);
                     w.push_archive_entry(ArchiveEntry::new_file(&item.name), Some(&mut input))?;
                 }
             }
@@ -642,4 +646,19 @@ fn tar_item<W: Write>(w: &mut tar::Builder<W>, item: &Item, data: &mut dyn Read)
     }
     w.append_data(&mut header, &item.name, data)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seven_dictionary_is_bounded_by_the_entry_and_preset() {
+        assert_eq!(seven_plan(Level::Store, u64::MAX), None);
+        assert_eq!(seven_plan(Level::Fast, 0), Some((1, 4096)));
+        assert_eq!(seven_plan(Level::Normal, 4097), Some((6, 8192)));
+        assert_eq!(seven_plan(Level::Fast, 1 << 31), Some((1, 1 << 20)));
+        assert_eq!(seven_plan(Level::Normal, 1 << 35), Some((6, 8 << 20)));
+        assert_eq!(seven_plan(Level::Max, u64::MAX), Some((7, 16 << 20)));
+    }
 }

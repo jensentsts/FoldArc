@@ -9,6 +9,7 @@ pub mod formats;
 pub mod locations;
 mod name;
 pub mod pack;
+mod parallel;
 mod phonetic;
 mod rar;
 pub mod search;
