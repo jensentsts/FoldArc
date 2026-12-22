@@ -1,5 +1,7 @@
 # 叠卷 · FoldArc Rust 1.7.1
 
+**[1.7.1 许可修订版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust)**　带 MITNC 标识的安装包、便携包和本次修订的源码采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。原始发行包、原标签下的源码和第三方组件仍沿用各自随附的许可。
+
 | 平台 | 安装版 | 便携版 |
 | --- | --- | --- |
 | Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-windows-x64.zip) |
@@ -202,7 +204,7 @@ cargo run --locked --bin foldarc-cli -- list rust --json
 - [rust/app](rust/app) 包含桌面入口、会话、后台任务和命令行。
 - [src/ui](src/ui) 包含 Core UI 布局和图标资源。
 
-[MIT License](LICENSE) · [第三方许可](THIRD_PARTY.txt)
+[MIT + NO CLAUDE（MITNC-1.0）](LICENSE) · [第三方许可](THIRD_PARTY.txt)
 
 ### 构建有签名的 Windows 11 菜单
 

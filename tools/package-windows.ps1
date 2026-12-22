@@ -20,6 +20,12 @@ if (!$compiler) { throw 'Missing Inno Setup' }
 
 ./build.ps1 -CoreUiSource deps/core-ui -QuickJsSource deps/quickjs
 $payload = (Resolve-Path -LiteralPath dist/FoldArc).Path
+foreach ($notice in 'LICENSE', 'THIRD_PARTY.txt') {
+    $copy = Join-Path $payload $notice
+    if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $notice).Hash) {
+        throw "License mismatch in $copy"
+    }
+}
 ./tools/setup.ps1 -Compiler $compiler.FullName -Payload $payload
 $version = (Get-Item -LiteralPath "$payload\FoldArc.exe").VersionInfo.ProductVersion
 $prefix = "$env:GITHUB_WORKSPACE\dist\FoldArc-Rust-$version-windows-x64"
