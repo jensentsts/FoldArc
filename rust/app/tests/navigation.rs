@@ -393,6 +393,8 @@ fn system_navigation_uses_provider_identity_and_permissions() -> Result<()> {
     let view = s.frame(&[]).view;
     assert_eq!(view["systemId"], root.id());
     assert_eq!(view["title"], root.title());
+    assert_eq!(view["kind"], foldarc_core::catalog::Format::Folder.label());
+    assert_eq!(view["estimate"], root.title());
     assert_eq!(view["systemIcon"], root.icon());
     assert_eq!(view["Actions"]["Create"], false);
     assert_eq!(view["Actions"]["Select"], true);
@@ -402,7 +404,13 @@ fn system_navigation_uses_provider_identity_and_permissions() -> Result<()> {
     let folder = tempfile::tempdir()?;
     path(&mut s, folder.path())?;
     assert_eq!(s.system_location(), None);
+    assert_eq!(s.frame(&[]).view["kind"], view["kind"]);
     go(&mut s, "back", "")?;
     assert_eq!(s.system_location(), Some(root));
+    assert_eq!(s.frame(&[]).view["kind"], view["kind"]);
+    go(&mut s, "bench", "")?;
+    let desk = s.frame(&[]).view;
+    assert_eq!(desk["kind"], "文件工作台");
+    assert_eq!(desk["estimate"], "");
     Ok(())
 }

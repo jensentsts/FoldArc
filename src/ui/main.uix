@@ -12,7 +12,7 @@ export default {
     [5,'插件 管理 安装 工作台 剪切板 剪贴板 历史记录 中转站 存放方式 保留时间 Office Word Excel KiCad 工程图 预览插件 plugin extension clipboard station プラグイン クリップボード'],
     [6,'关于叠卷 更新记录 版本 许可 致谢 卸载 FoldArc GitHub about version release license 更新 バージョン ライセンス']
    ],
-   captionOpen:false, gripHot:0, refreshPulse:false,
+   captionOpen:false, commands:{root:0,cut:false,copyFiles:false,rename:false,delete:false,station:false,compress:false}, gripHot:0, refreshPulse:false,
    tabDrag:{Mark:false,Side:"",L:0,T:0,W:0,H:0},
    panes:{PeerView:{Locations:[],drives:[]},Open:false,Items:[],Split:false,PeerLeft:false,PeerRows:[],PeerPage:1,PeerPages:1},queryFocus:false,
    finder:{Active:false,Pane:false,MultiRoot:false,Count:0},lookupRows:[],lookupStats:{Seen:0,Skipped:0},
@@ -37,18 +37,6 @@ export default {
     const available=this.windowWidth-icon-plus-gap-pinned;
     return Math.max(1,Math.min(196,available/Math.max(1,this.panes.Items.length)))
     /* /desktop:geometry */
-   },
-   commands(){
-    const v=this.v;
-    if(!v.Actions)return {};
-    return {
-     cut: v.Actions.Files&&(v.local&&v.selected>0),
-     copyFiles: (v.Actions.Files&&v.selected>0)||(v.locationGrid&&v.driveCount>0),
-     rename: v.Actions.Files&&(v.selected==1&&!v.locked),
-     delete: v.Actions.Files&&(v.selected>0&&!v.locked),
-     station: v.Actions.Files&&(v.selected>0||v.archive&&v.saved),
-     compress: (v.Actions.Files&&v.selected>0)||(this.panes.Split&&this.panes.PeerView.selected>0)
-    }
    },
    matchedSections(){
     const words=this.settingsQuery.trim().toLowerCase().split(/\s+/);
@@ -1414,11 +1402,11 @@ input{caret-color:#174999;}
    <div id="systemFolder" class="tool" v-show="v.local&&!v.ShelfTop" @click="doIt('systemFolder')"><!--@explorer--></div>
    <div class="rule" v-show="v.local||v.options"/>
    <div class="tool" id="cut" v-show="!v.desk&&!v.options&&!v.Shelf" :enabled="commands.cut" :class="!commands.cut?'locked':''" @click="doIt('cutFiles')"><!--@cut--></div>
-   <div id="copyFiles" class="tool" v-show="!v.desk" :enabled="commands.copyFiles" :class="!commands.copyFiles?'locked':''" @click="doIt('copyFiles')"><!--@copy--></div>
-   <div id="rename" class="tool" v-show="!v.desk&&(!v.options||windowWidth>=1120)" :enabled="commands.rename" :class="!commands.rename?'locked':''" @click="doIt('edit',0,'rename')"><!--@rename--></div>
+   <div id="copyFiles" class="tool" :tooltip="(commands.root&&!v.pinned?'复制压缩包':'复制为文件')+'  Ctrl+C'" v-show="!v.desk" :enabled="commands.copyFiles" :class="!commands.copyFiles?'locked':''" @click="doIt('copyFiles')"><!--@copy--></div>
+   <div id="rename" class="tool" :tooltip="(commands.root?(v.draft?'重命名压缩包':'重命名标签'):'重命名')+'  F2'" v-show="!v.desk&&(!v.options||windowWidth>=1120)" :enabled="commands.rename" :class="!commands.rename?'locked':''" @click="doIt('edit',0,'rename')"><!--@rename--></div>
    <div id="pasteLocal" :enabled="v.Actions.Create" class="tool" v-show="v.local&&v.Shelf!=1" :class="!v.Actions.Create?'locked':''" @click="doIt('paste')"><!--@paste--></div>
-   <div class="tool" id="delete" v-show="!v.desk&&!v.options&&!v.Shelf" :enabled="commands.delete" :class="!commands.delete?'locked':''" @click="doIt(v.local?'deleteLocal':'delete')"><!--@trash--></div>
-   <div id="remove" class="tool" v-show="v.options||v.ShelfTop" @click="doIt('remove')"><!--@trash--></div>
+   <div class="tool" id="delete" :tooltip="(commands.root?'移出工作台':'删除')+'  Del'" v-show="!v.desk&&!v.options&&!v.Shelf" :enabled="commands.delete" :class="!commands.delete?'locked':''" @click="doIt(v.local?'deleteLocal':'delete')"><!--@trash--></div>
+   <div id="remove" class="tool" :tooltip="(commands.root?(v.draft?'放弃草稿':'移出工作台'):v.ShelfTop?'删除':'从压缩包移除')+'  Del'" v-show="v.options||v.ShelfTop" :enabled="commands.delete" :class="!commands.delete?'locked':''" @click="doIt('remove')"><!--@trash--></div>
    <div class="rule" v-show="!v.desk"/>
    <div id="invert" :enabled="v.Actions.Select" v-show="!v.desk&&windowWidth>=960" class="tool" :class="!v.Actions.Select?'locked':''" @click="doIt('invert')"><!--@invert--></div>
    <div id="viewMode" :enabled="v.Actions.Layout" v-show="!v.desk" class="tool viewPicker" :class="!v.Actions.Layout?'locked':viewPanel&&!newPanel?'active':''" @click="doIt('viewMenu')"><!--@grid--><!--@down--></div>
@@ -1503,7 +1491,7 @@ input{caret-color:#174999;}
      <div id="collapse" class="tool" @click="doIt('collapse')"><!--@fold--></div></div>
     <ScrollView id="treeScroll" class="scroll">
      <div class="treeList" :class="cfg.Compact?'compactTree':''">
-      <div :id="'nodeHit'+i" v-show="!collapsed||!n.child&&n.icon!='drive'" v-for="(n,i) in v.tree" :key="i" class="branch" :class="n.indent+(n.active?' current':'')">
+      <div :id="'nodeHit'+i" v-show="!collapsed||!n.child&&n.icon!='drive'" v-for="(n,i) in v.tree" :key="i" class="branch" :class="n.indent+((commands.root?n.tab&&n.id==commands.root:n.active)?' current':'')">
        <div :id="'foldHit'+i" class="triangle" :class="n.open?'expanded':''" @click="doIt('expand',i)">
         <div style="width:14px;height:14px;" v-if="n.branch && !n.open"><!--@right--></div><div style="width:14px;height:14px;" v-if="n.branch && n.open"><!--@down--></div>
        </div>
@@ -1649,8 +1637,8 @@ input{caret-color:#174999;}
    <label class="small" v-show="peekExpanded&&!settings&&!busy" style="white-space:nowrap;text-overflow:ellipsis;" :width="windowWidth*0.45">{{v.previewTitle}}</label>
    <label class="green" v-show="!v.home&&!settings&&!peekExpanded&&finder.Pane&&!busy">搜索</label>
    <label class="small" v-show="!v.home&&!settings&&!peekExpanded&&finder.Pane&&!busy">{{finder.Count}}</label><label class="small" v-show="!v.home&&!settings&&!peekExpanded&&finder.Pane&&!busy">项结果</label>
-   <label class="green" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy">{{v.kind}}</label><div class="rule" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy&&!!v.kind"/>
-   <label class="small" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy">{{v.summary}}</label>
+   <label id="statusKind" class="green" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy&&!!v.kind">{{v.kind}}</label><div class="rule" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy&&!!v.kind"/>
+   <label id="statusSummary" class="small" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy">{{v.summary}}</label>
    <div id="clearSel" class="tool" v-show="!v.home&&!settings&&!peekExpanded&&!finder.Pane&&!busy&&v.selected" @click="doIt('none')"><!--@close--></div>
    <div class="shelfBar" v-show="v.ShelfTop&&!peekExpanded&&!finder.Pane&&v.ShelfBar=='status'&&!busy&&!notice"><!--SHELF_FILTERS--></div>
    <label class="note">{{busy?busyLabel:notice||v.status=='就绪'||v.status=='已保存'?'':v.status}}</label>

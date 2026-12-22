@@ -37,6 +37,9 @@ fn verify(out: &Path) -> Result<()> {
         place.join("图标.png"),
         include_bytes!("../../../../src/ui/assets/foldarc.png"),
     )?;
+    if std::env::var_os("FOLDARC_SMOKE_FOCUS_ONLY").is_some() {
+        return app.verify_workspace_focus(out, &place);
+    }
     // Exercise only isolated fixtures on busy machines. Never start a drive
     // query or invoke a third-party provider in this mode.
     if std::env::var_os("FOLDARC_SMOKE_HISTORY_ONLY").is_some() {
@@ -2121,6 +2124,138 @@ impl Window {
         self.click(c"dismissFailure", false)?;
         if self.dialog.is_some() || !self.notice.is_empty() {
             return Err("错误提示无法关闭".into());
+        }
+        Ok(())
+    }
+
+    fn copied_paths(&mut self) -> Result<Vec<PathBuf>> {
+        // Read the worker result before the Windows clipboard is replaced.
+        let files = loop {
+            match self.workers.answers.recv_timeout(Duration::from_secs(10))? {
+                Answer::Preview(..) => continue,
+                Answer::Outbound(paths) => break paths,
+                Answer::Error(e) => return Err(e.into()),
+                _ => return Err("复制草稿意外改变了会话".into()),
+            }
+        };
+        unsafe {
+            KillTimer(self.ui.hwnd, TIMER);
+        }
+        self.pending = None;
+        let decoded = fileops::round_trip_drop(&files)?;
+        if decoded != files {
+            return Err("Windows 剪贴板文件列表与复制结果不符".into());
+        }
+        Ok(decoded)
+    }
+
+    fn verify_workspace_focus(&mut self, out: &Path, place: &Path) -> Result<()> {
+        self.click(c"explore", false)?;
+        self.shot(out, "system-root")?;
+        let prefix = self.bounds(c"statusKind");
+        if self.get("kind").is_empty()
+            || prefix.r <= prefix.l
+            || self.bounds(c"statusSummary").l <= prefix.r
+        {
+            return Err("状态栏来源和计数未正确排布".into());
+        }
+        self.command(Command::new("bench"))?;
+        self.shot(out, "workspace")?;
+        self.command(Command::new("new"))?;
+        self.shot(out, "empty-draft")?;
+        self.click(c"rename", false)?;
+        if !self.editing || self.ui.input(c"editName") != self.get("rootName") {
+            return Err("工具栏未定位到新草稿".into());
+        }
+        self.ui.set(c"newName", &"交付")?;
+        self.click(c"confirmEdit", false)?;
+        self.command(Command {
+            paths: vec![place.join("Notes.txt"), place.join("图标.png")],
+            ..Command::new("add")
+        })?;
+        self.wait_ready()?;
+        self.command(Command::new("select"))?;
+        self.wait_ready()?;
+        self.click(c"rename", false)?;
+        if !self.editing || self.ui.input(c"editName") != self.get("name") {
+            return Err("焦点回到文件后仍在重命名草稿".into());
+        }
+        self.command(Command::new("cancelEdit"))?;
+        let id = self.view["tab"].as_u64().unwrap_or_default() as usize;
+        let i = self.view["tree"]
+            .as_array()
+            .and_then(|nodes| nodes.iter().position(|n| n["tab"] == true && n["id"] == id))
+            .ok_or("未找到草稿节点")?;
+        self.click(&std::ffi::CString::new(format!("nameHit{i}"))?, false)?;
+        self.shot(out, "selected-root")?;
+        if self.view["selected"] != 1 || self.file_focus != FileFocus::Root(id) {
+            return Err("左侧焦点与列表选区未分离".into());
+        }
+
+        unsafe {
+            (self.ui.api.debug_click)(self.ui.win, self.ui.find(c"copyFiles"));
+        }
+        let Some(Event::Action(copy)) = events::pop() else {
+            return Err("草稿复制按钮未启用".into());
+        };
+        self.command(*copy)?;
+        let files = self.copied_paths()?;
+        if files.len() != 1
+            || !files[0].ends_with("交付.zip")
+            || foldarc_core::catalog::Catalog::open(&files[0], "", &Cancel::default())?.len() != 2
+            || !self.is("draft")
+            || !self.is("dirty")
+        {
+            return Err(format!("草稿复制目标不正确 {files:?}").into());
+        }
+        let pasted = place.join("交付.zip");
+        fs::copy(&files[0], &pasted)?;
+        foldarc_core::catalog::Catalog::open(&pasted, "", &Cancel::default())?
+            .verify("", &Cancel::default())?;
+
+        // Right-clicking another root must not borrow the active draft's settings.
+        self.ui.set(c"secret", &"draft-one")?;
+        self.command(Command::new("new"))?;
+        self.wait_ready()?;
+        self.ui.set(c"secret", &"draft-two")?;
+        self.command(Command {
+            id,
+            ..Command::new("copyWorkspaceRoot")
+        })?;
+        let background = self.copied_paths()?;
+        let cancel = Cancel::default();
+        if background.len() != 1
+            || !background[0].ends_with("交付.zip")
+            || self.view["tab"] == id
+            || self.ui.input(c"secret") != "draft-two"
+        {
+            return Err("复制后台草稿影响了当前草稿".into());
+        }
+        let copy = foldarc_core::catalog::Catalog::open(&background[0], "draft-one", &cancel)?;
+        if !copy.info(0).encrypted || copy.verify("draft-one", &cancel).is_err() {
+            return Err("复制后台草稿未保留加密设置".into());
+        }
+        self.command(Command::new("remove"))?;
+        self.wait_ready()?;
+        self.command(Command {
+            id,
+            ..Command::new("switch")
+        })?;
+        self.wait_ready()?;
+        self.click(c"remove", false)?;
+        if !self.dialog.as_ref().is_some_and(|d| d.destructive) {
+            return Err("放弃草稿没有提示".into());
+        }
+        self.shot(out, "discard-root")?;
+        self.command(Command::new("esc"))?;
+        self.command(Command::new("remove"))?;
+        self.command(Command {
+            id: 1,
+            ..Command::new("answer")
+        })?;
+        self.wait_ready()?;
+        if !self.is("desk") || !place.join("Notes.txt").exists() {
+            return Err("移出工作台误操作了包内文件或源文件".into());
         }
         Ok(())
     }

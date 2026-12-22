@@ -317,7 +317,6 @@ impl Window {
             }
             return Ok(edge);
         }
-        self.tree_focused = false;
         if edge && msg.message == WM_LBUTTONDBLCLK {
             self.write_width(id, 0)?;
             return Ok(true);

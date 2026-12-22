@@ -164,25 +164,7 @@ impl Window {
         self.is("locked") || !places::Capabilities::for_view(&self.view).create
     }
     fn root_first(&self) -> bool {
-        (self.tree_focused && self.tree && !self.expanded) || self.panel_readonly()
-    }
-    // A click on the toolbar must leave the previous pane as the source
-    // of the New command. Only the directory tree and the grid change it.
-    pub(super) fn focus_pane(&mut self, msg: &MSG) {
-        if !self.panel.is_empty()
-            || self.modal_open()
-            || self.settings
-            || self.is("home")
-            || self.expanded
-        {
-            return;
-        }
-        let (x, y) = self.pointer_xy(msg);
-        if self.tree && self.bounds(c"directory").inside(x, y) {
-            self.tree_focused = true;
-        } else if self.bounds(c"grid").inside(x, y) {
-            self.tree_focused = false;
-        }
+        (self.file_focus != FileFocus::List && self.tree && !self.expanded) || self.panel_readonly()
     }
     fn set_panel_focus(&mut self, next: i32) -> Result<()> {
         if self.panel_focus != next {
@@ -417,14 +399,14 @@ impl Window {
         self.apply_preferences()?;
         self.layout()?;
         self.ui.paint();
-        self.focus_pane(&point(self, c"directory", WM_LBUTTONDOWN)?);
+        self.focus_pane(&point(self, c"directory", WM_LBUTTONDOWN)?)?;
         self.menu(true)?;
         if !self.root_first() || self.panel_focus != 1 {
             return Err("新建菜单未跟随目录树焦点".into());
         }
         self.shot(out, "new-root")?;
         key(self, VK_ESCAPE)?;
-        self.focus_pane(&point(self, c"grid", WM_LBUTTONDOWN)?);
+        self.focus_pane(&point(self, c"grid", WM_LBUTTONDOWN)?)?;
         self.menu(true)?;
         if self.root_first() || self.panel_focus != 1 {
             return Err("新建菜单未跟随文件区焦点".into());

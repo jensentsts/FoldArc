@@ -24,10 +24,56 @@ impl Session {
         if b.index.format == Format::Folder {
             return self.selected_paths();
         }
+        Self::transfer_export(&mut self.exports, |root| {
+            b.export_selection(root, 2 << 30, c)
+        })
+    }
+
+    /// A workspace node denotes the entire book, regardless of the last selection
+    /// in its file list. Never publish a draft to its proposed save destination.
+    pub fn outbound_root(&mut self, cmd: &Command, c: &Cancel) -> Result<Vec<PathBuf>> {
+        c.check()?;
+        let book = self
+            .tabs
+            .iter()
+            .find(|b| b.id == cmd.id)
+            .ok_or("此标签已关闭")?;
+        if let Some(dir) = &book.pinned {
+            return Ok(vec![dir.clone()]);
+        }
+        book.require_review()?;
+        if book.index.location.is_absolute() && !book.dirty {
+            book.index.unchanged()?;
+            return Ok(book.index.source_files());
+        }
+        if cmd.confirmed || cmd.allow_plaintext {
+            return Err("复制压缩包不能覆盖原件或取消加密".into());
+        }
+        let name = if cmd.value.is_empty() {
+            book.index
+                .location
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or("请指定压缩包名称")?
+        } else {
+            &cmd.value
+        };
+        foldarc_core::archive::component(name)?;
+        Self::transfer_export(&mut self.exports, |root| {
+            let snapshot = book.write_archive(&root.join(name), cmd, c)?;
+            c.check()?;
+            Ok(snapshot.source_files())
+        })
+    }
+
+    fn transfer_export(
+        exports: &mut Vec<Arc<tempfile::TempDir>>,
+        write: impl FnOnce(&Path) -> Result<Vec<PathBuf>>,
+    ) -> Result<Vec<PathBuf>> {
         let tmp = Arc::new(cache::work(Kind::Transfer)?);
-        let paths = b.export_selection(tmp.path(), 2 << 30, c)?;
+        let paths = write(tmp.path())?;
         cache::completed(&tmp, Kind::Transfer);
-        self.exports.push(tmp);
+        exports.push(tmp);
         Ok(paths)
     }
 

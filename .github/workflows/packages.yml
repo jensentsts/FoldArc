@@ -41,6 +41,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  explorer:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-Windows-x64
+          path: dist
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify the Windows 11 menu, activation and removal in an isolated account
+        shell: powershell
+        env:
+          FOLDARC_RUNNER: ${{ runner.environment }}
+        run: ./tools/test-windows-menu.ps1
+
   package:
     strategy:
       fail-fast: false

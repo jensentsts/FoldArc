@@ -20,6 +20,7 @@ mod extensions;
 mod feedback;
 mod fileops;
 mod finder;
+mod focus;
 mod forms;
 mod gallery;
 mod history;
@@ -34,6 +35,7 @@ mod picker;
 mod places;
 mod pointer;
 mod prefs;
+mod progress;
 mod providers;
 mod reading;
 mod releases;
@@ -50,6 +52,7 @@ mod worker;
 
 use api::{H, Ui, wide};
 use events::Event;
+use focus::FileFocus;
 use foldarc::session::{Command, Frame, Preview, Session};
 use foldarc_core::{
     catalog::{Cancel, Result},
@@ -107,7 +110,7 @@ struct Window {
     context_target: Option<context::Target>,
     text_target: H,
     panel_focus: i32,
-    tree_focused: bool,
+    file_focus: FileFocus,
     panel: &'static str,
     path_edit: bool,
     caption_open: bool,
@@ -161,6 +164,14 @@ struct Window {
     reading: Option<reading::Reading>,
 }
 
+fn configured_dark(cfg: &Value, system: bool) -> bool {
+    match cfg["Theme"].as_u64() {
+        Some(1) => false,
+        Some(2) => true,
+        _ => system,
+    }
+}
+
 impl Window {
     fn new(dark: bool) -> Result<Self> {
         let testing = std::env::args_os()
@@ -176,11 +187,7 @@ impl Window {
         } else {
             foldarc::preferences::read(&profile)
         };
-        let dark = match cfg["Theme"].as_u64() {
-            Some(1) => false,
-            Some(2) => true,
-            _ => dark,
-        };
+        let dark = configured_dark(&cfg, dark);
         let ui = Ui::create(PAGE, dark)?;
         let (theme, nav) = events::connect(&ui, dark)?;
         let workers = Workers::new(ui.hwnd)?;
@@ -219,7 +226,7 @@ impl Window {
             text_target: 0,
             editor: edits::Monitor::default(),
             panel_focus: -1,
-            tree_focused: false,
+            file_focus: FileFocus::List,
             panel: "",
             path_edit: false,
             caption_open: false,
@@ -380,6 +387,7 @@ impl Window {
             self.ui.set(c"gallery", &false)?;
         }
         self.view = view;
+        self.sync_file_focus(op)?;
         self.view["parentPicked"] = Value::Bool(op == "selectParent");
         if self.view["options"] == true && (changed || !previous) {
             self.enter_output()?;
@@ -522,9 +530,14 @@ impl Window {
             {
                 let files = self.file_paths("packedFiles");
                 if !unpack && !files.is_empty() {
-                    return self.show_outputs(&files, false);
+                    return shell::show_outputs(self.ui.hwnd, &self.cfg, &files, false);
                 }
-                return self.show_outputs(std::slice::from_ref(&path), unpack && path.is_dir());
+                return shell::show_outputs(
+                    self.ui.hwnd,
+                    &self.cfg,
+                    std::slice::from_ref(&path),
+                    unpack && path.is_dir(),
+                );
             }
         }
         if let Some(path) = external
@@ -540,21 +553,6 @@ impl Window {
             return Err(err);
         }
         Ok(())
-    }
-
-    fn show_outputs(&self, paths: &[PathBuf], folder: bool) -> Result<()> {
-        if self.cfg["RevealInApp"] == true {
-            let mut app = std::process::Command::new(std::env::current_exe()?);
-            if !folder {
-                app.arg("--select");
-            }
-            app.args(paths).spawn()?;
-            Ok(())
-        } else if folder {
-            shell::open_external(self.ui.hwnd, &paths[0])
-        } else {
-            fileops::reveal(paths)
-        }
     }
 
     fn request_preview(&mut self) -> Result<()> {
@@ -882,15 +880,6 @@ impl Window {
                         self.read_preview();
                     }
                 }
-                Answer::Packed(paths) => {
-                    if self.live && self.cfg["RevealPack"] == true {
-                        self.show_outputs(&paths, false)?;
-                    }
-                    // A shortcut starts its own process. Close only after all
-                    // outputs are published. Errors keep the normal window open.
-                    self.closed = true;
-                    return Ok(());
-                }
                 Answer::Imported(report) => {
                     self.plugins_changed = true;
                     if !self.quitting {
@@ -908,7 +897,7 @@ impl Window {
                 }
                 Answer::TabOffer(data) => self.send_tab_offer(data)?,
                 Answer::Outbound(paths) => {
-                    if pending.op == "exportCopy" {
+                    if matches!(pending.op.as_str(), "exportCopy" | "exportRoot") {
                         fileops::copy(self.ui.hwnd as usize, &paths, false)?;
                     } else if unsafe {
                         windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1)
@@ -993,6 +982,9 @@ impl Window {
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP
         ) {
             self.mount_glide_click(msg)?;
+            if msg.message != WM_RBUTTONUP {
+                self.focus_pane(msg)?;
+            }
         }
         if self.divider_event(msg)?
             || self.column_event(msg)?
@@ -1156,26 +1148,10 @@ impl Window {
         self.live = true;
         self.attach_tabs()?;
         let _navigation = navigation::AppCommands::listen(self.ui.hwnd);
-        let quick_pack = launch.as_ref().is_some_and(|cmd| cmd.op == "shellPack");
         if let Some(cmd) = launch {
             self.dispatch(cmd)?;
         }
-        if quick_pack {
-            // Avoid flashing a full workspace for short Explorer operations.
-            let start = std::time::Instant::now();
-            while self.pending.is_some() && start.elapsed() < std::time::Duration::from_millis(300)
-            {
-                self.receive()?;
-                if self.closed {
-                    return Ok(());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(8));
-            }
-            if self.pending.is_some() {
-                self.show_progress("shellPack")?;
-            }
-        }
-        if !quick_pack && let Err(e) = self.monitor_history() {
+        if let Err(e) = self.monitor_history() {
             self.notice(&format!("无法启动剪切板记录 · {e}"))?;
         }
         unsafe {
@@ -1320,8 +1296,14 @@ pub fn run() -> Result<()> {
         }
         return Ok(());
     }
+    let launch = launch_request(args);
+    if let Some(cmd) = &launch
+        && cmd.op == "shellPack"
+    {
+        return progress::run(cmd);
+    }
     let mut app = Window::new(shell::system_dark())?;
-    app.run(launch_request(args))
+    app.run(launch)
 }
 
 fn launch_request(mut args: Vec<OsString>) -> Option<Command> {

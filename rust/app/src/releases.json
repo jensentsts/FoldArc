@@ -2,14 +2,14 @@
   {
     "version": "1.7.2",
     "title": [
-      "版本记录与主线迁移",
-      "Release history and Rust transition",
-      "更新履歴と Rust への移行"
+      "压缩提速与 Windows 11 菜单",
+      "Compression and the Windows 11 menu",
+      "圧縮の高速化と Windows 11 メニュー"
     ],
     "summary": [
-      "更新记录按版本合并，可在 1.6.2 下查阅早期 Rust 构建。",
-      "Find the early Rust builds under 1.6.2 in the unified release history.",
-      "更新履歴をバージョン別に統合し、初期の Rust ビルドを 1.6.2 にまとめました。"
+      "ZIP 并行压缩，7z 按文件大小分配内存。Windows 右键直接压缩时先显示进度小窗。",
+      "Parallel ZIP compression, adaptive 7z dictionaries and a compact progress window for File Explorer.",
+      "ZIP の並列圧縮、7z の辞書サイズ自動調整、エクスプローラーからの圧縮用に小さな進捗画面を追加しました。"
     ],
     "sections": [
       {
@@ -19,9 +19,33 @@
           "圧縮と互換性"
         ],
         "body": [
-          "新建 ZIP 时可并行处理多份文件。快速和均衡模式会试压可能已压缩的大文件。7z 按文件大小调整字典，修复部分解压器读取空文件后报错的问题。",
-          "New ZIP archives can compress several files in parallel. Fast and Balanced sample large files that may already be compressed. 7z dictionaries adapt to file size. Empty files no longer cause some 7z readers to report a truncated entry.",
-          "ZIP 作成時に複数のファイルを並列で圧縮します。高速とバランスでは、圧縮済みの可能性がある大きなファイルを試しに圧縮します。7z の辞書サイズをファイルごとに調整し、一部の解凍ソフトで空ファイルの後にエラーが発生する問題を修正しました。"
+          "Windows 右键直接压缩会立即显示进度小窗。可按 Esc 取消，完成后按设置定位压缩包。新建 ZIP 时可并行处理多份文件。快速和均衡模式会试压可能已压缩的大文件。7z 按文件大小调整字典，修复部分解压器读取空文件后报错的问题。",
+          "Quick compression from File Explorer opens a progress window immediately. Press Esc to cancel. Your settings control whether to reveal the completed archives. New ZIP archives can compress several files in parallel. Fast and Balanced sample large files that may already be compressed. 7z dictionaries adapt to file size. Empty files no longer cause some 7z readers to report a truncated entry.",
+          "エクスプローラーから直接圧縮すると、進捗ウィンドウがすぐに開きます。Esc で中止できます。完了後は設定に応じて保存先を開きます。ZIP 作成時に複数のファイルを並列で圧縮します。高速とバランスでは、圧縮済みの可能性がある大きなファイルを試しに圧縮します。7z の辞書サイズをファイルごとに調整し、一部の解凍ソフトで空ファイルの後にエラーが発生する問題を修正しました。"
+        ]
+      },
+      {
+        "topic": [
+          "Windows 11 新版右键菜单",
+          "Windows 11 context menu",
+          "Windows 11 の右クリックメニュー"
+        ],
+        "body": [
+          "安装时可勾选启用新版菜单。同目录升级会更新已启用的菜单。便携版请完整解压，在「设置 → 压缩与解压」中启用。新版和经典菜单可分别管理。",
+          "Enable the new menu during installation. Upgrades in the same folder refresh an existing registration. For portable copies, extract all files and enable it in Settings under Compression. The classic menu is independent.",
+          "インストール時に新しいメニューを有効にできます。同じフォルダーに上書きすると有効な登録を更新します。ポータブル版はすべて展開後、設定の圧縮と展開で有効にしてください。従来のメニューとは別に管理できます。"
+        ]
+      },
+      {
+        "topic": [
+          "Windows 工作台",
+          "Windows workspace",
+          "Windows ワークスペース"
+        ],
+        "body": [
+          "选中左侧草稿后按 Ctrl+C，就能将整包粘贴到文件夹中。当前名称、密码和分卷设置都会保留，草稿仍可继续编辑。点回文件列表后，复制、重命名和移除只作用于选中项。",
+          "Select a draft on the left and press Ctrl+C to paste the whole archive into a folder. The copy uses the current name, password and volume settings. The draft stays editable. In the file list, copy, rename and remove apply to the selected entries.",
+          "左側の下書きを選択して Ctrl+C を押すと、書庫全体をフォルダーに貼り付けられます。現在の名前、パスワード、分割設定を保ち、下書きの編集も続けられます。ファイル一覧に戻ると、コピー、名前の変更、削除は選択項目が対象になります。"
         ]
       },
       {

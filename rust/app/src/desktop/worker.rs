@@ -254,7 +254,6 @@ pub(super) fn rgba(mut buf: Vec<u8>, w: u32, h: u32) -> Content {
 
 pub enum Answer {
     Imported(foldarc::shelf::GoImportReport),
-    Packed(Vec<std::path::PathBuf>),
     Explorer(bool),
     Update(Box<Frame>),
     Outbound(Vec<std::path::PathBuf>),
@@ -346,12 +345,6 @@ impl Workers {
                                 .ok_or("未选择目录")?;
                             return Ok(Answer::Imported(shelf.import_go_v1(source, &cancel)?));
                         }
-                        if cmd.op == "shellPack" {
-                            return super::shell_actions::pack_beside(
-                                &cmd.paths, &cmd.value, &cancel,
-                            )
-                            .map(Answer::Packed);
-                        }
                         if cmd.op == "invalidShell" {
                             return Err("右键菜单操作或所选文件无效".into());
                         }
@@ -362,6 +355,9 @@ impl Workers {
                             let data = text.encode_utf16().chain([0]).collect();
                             cancel.check()?;
                             return Ok(Answer::TabOffer(data));
+                        }
+                        if cmd.op == "exportRoot" {
+                            return state.outbound_root(&cmd, &cancel).map(Answer::Outbound);
                         }
                         if matches!(cmd.op.as_str(), "exportCopy" | "exportDrag") {
                             let clicked = (cmd.op == "exportDrag").then_some(cmd.id);

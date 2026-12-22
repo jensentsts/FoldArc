@@ -3,7 +3,7 @@
 use crate::{
     catalog::{Cancel, Catalog, MAX_ITEMS, Result, Stamp},
     pack::{Draft, Save},
-    volumes::{Backing, MAX_BYTES, copy_exact, private},
+    volumes::{Backing, MAX_BYTES, copy_exact, private, publish},
 };
 use std::{
     collections::BTreeMap,
@@ -469,12 +469,12 @@ impl Draft {
             return Err("目标分卷已存在，请换一个名称".into());
         }
         let folder = base.parent().ok_or(BAD)?;
-        let (dir, file) = private(&base)?;
-        let password = options.password;
-        self.save(&file, options, cancel)?;
-        let mut catalog = Catalog::open(&file, password, cancel)?;
+        let (dir, file, mut catalog) = self.prepare_volumes(&base, options, cancel)?;
         let mut src = File::open(&file)?;
         let (cuts, body, tail) = layout(&mut src, unit, cancel)?;
+        let split = cancel
+            .segment(1, 2)
+            .counting_bytes(*cuts.last().ok_or(BAD)?);
         src.rewind()?;
         let mut buf = vec![0; 256 * 1024];
         let mut staged = Vec::new();
@@ -482,7 +482,8 @@ impl Draft {
             cancel.check()?;
             let mut tmp = NamedTempFile::new_in(folder)?;
             if i == 0 {
-                tmp.write_all(b"PK\x07\x08")?
+                tmp.write_all(b"PK\x07\x08")?;
+                split.advance_bytes(4);
             }
             let start = range[0];
             let end = range[1];
@@ -493,13 +494,14 @@ impl Draft {
                     tmp.as_file_mut(),
                     end.min(boundary) - start.max(4),
                     &mut buf,
-                    cancel,
+                    &split,
                 )?;
             }
             if end > boundary {
-                tmp.write_all(
-                    &tail[start.saturating_sub(boundary) as usize..(end - boundary) as usize],
-                )?;
+                let chunk =
+                    &tail[start.saturating_sub(boundary) as usize..(end - boundary) as usize];
+                tmp.write_all(chunk)?;
+                split.advance_bytes(chunk.len());
             }
             tmp.as_file().sync_all()?;
             let dest = if i + 2 == cuts.len() {
@@ -510,21 +512,8 @@ impl Draft {
             staged.push((dest, tmp.into_temp_path()));
         }
         drop(src);
-        cancel.check()?;
-        let mut sources = Vec::new();
         // Publish the identifying .zip last, never replacing a racing writer.
-        for (path, tmp) in staged {
-            tmp.persist_noclobber(&path).map_err(|e| {
-                format!(
-                    "无法写入 {}，请检查已经生成的 {} 个分卷。{}",
-                    path.display(),
-                    sources.len(),
-                    e.error
-                )
-            })?;
-            let stamp = Stamp::read(&path)?;
-            sources.push((path, stamp));
-        }
+        let sources = publish(staged.into_iter(), cancel)?;
         catalog.location = base;
         catalog.volumes = Some(Backing {
             file,
@@ -558,6 +547,7 @@ mod tests {
                 ..Default::default()
             };
             let saved = draft.save_spanned(&base, 65536, opts(), &c)?;
+            assert_eq!(c.percent(), Some(100));
             saved.verify(password, &c)?;
             let mut damaged = fs::read(base.with_extension("z02"))?;
             damaged[200] ^= 1;

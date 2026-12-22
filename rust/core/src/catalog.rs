@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -15,7 +15,17 @@ pub const MAX_ITEMS: usize = 1_000_000;
 const MAX_NAMES: usize = 128 << 20;
 
 #[derive(Clone, Default, Debug)]
-pub struct Cancel(Arc<TaskState>);
+pub struct Cancel {
+    state: Arc<TaskState>,
+    segment: Option<(usize, usize)>,
+    bytes: Option<Arc<ByteCount>>,
+}
+
+#[derive(Debug)]
+struct ByteCount {
+    read: AtomicU64,
+    total: u64,
+}
 
 #[derive(Default, Debug)]
 struct TaskState {
@@ -26,22 +36,72 @@ struct TaskState {
 }
 
 impl Cancel {
-    pub fn report(&self, done: usize, total: usize) {
-        if total != 0 {
-            let value = (done.min(total) as u128 * 100 / total as u128) as usize;
-            self.0.progress.store(value + 1, Ordering::Relaxed);
+    /// Share cancellation and reserve one portion of the parent progress bar.
+    pub fn segment(&self, index: usize, count: usize) -> Self {
+        let count = count.max(1);
+        let (start, parts) = self.segment.unwrap_or((0, 1));
+        let segment = parts
+            .checked_mul(count)
+            .map(|total| (start * count + index.min(count - 1), total))
+            .or(self.segment);
+        Self {
+            state: self.state.clone(),
+            segment,
+            bytes: None,
         }
     }
+
+    fn progress_value(&self, percent: usize) -> usize {
+        let (index, count) = self.segment.unwrap_or((0, 1));
+        1 + ((index as u128 * 100 + percent as u128) / count as u128) as usize
+    }
+
+    pub fn report(&self, done: usize, total: usize) {
+        if total != 0 && self.bytes.is_none() {
+            let value = (done.min(total) as u128 * 100 / total as u128) as usize;
+            self.state
+                .progress
+                .store(self.progress_value(value), Ordering::Relaxed);
+        }
+    }
+
+    /// Count only the input consumed by the encoder. Probes and separately
+    /// compressed ZIP batches must never reset or double-count progress.
+    pub(crate) fn counting_bytes(&self, total: u64) -> Self {
+        self.report(0, 1);
+        let mut task = self.clone();
+        task.bytes = (total != 0).then(|| {
+            Arc::new(ByteCount {
+                read: AtomicU64::new(0),
+                total,
+            })
+        });
+        task
+    }
+
+    pub(crate) fn advance_bytes(&self, amount: usize) {
+        if let Some(bytes) = &self.bytes {
+            let n = amount as u64;
+            let done = bytes.read.fetch_add(n, Ordering::Relaxed).saturating_add(n);
+            // Parallel readers can publish out of order. Reserve 100% for
+            // the caller after finalization, sync and atomic publication.
+            let percent = (done as u128 * 100 / bytes.total as u128).min(99) as usize;
+            self.state
+                .progress
+                .fetch_max(self.progress_value(percent), Ordering::Relaxed);
+        }
+    }
+
     pub fn percent(&self) -> Option<usize> {
-        self.0.progress.load(Ordering::Relaxed).checked_sub(1)
+        self.state.progress.load(Ordering::Relaxed).checked_sub(1)
     }
 
     pub fn stop(&self) {
-        self.0.stopped.store(true, Ordering::Release);
+        self.state.stopped.store(true, Ordering::Release);
     }
 
     pub fn stopped(&self) -> bool {
-        self.0.stopped.load(Ordering::Acquire)
+        self.state.stopped.load(Ordering::Acquire)
     }
     pub fn check(&self) -> Result<()> {
         if self.stopped() {
@@ -600,4 +660,33 @@ fn worker_progress_distinguishes_zero_from_unknown() {
     assert_eq!(observer.percent(), Some(100));
     observer.stop();
     assert!(task.check().is_err());
+}
+
+#[test]
+fn parallel_byte_progress_respects_publication_and_batch_boundaries() {
+    let task = Cancel::default();
+    let first = task.segment(0, 2);
+    let inputs = first.counting_bytes(1024);
+    assert_eq!(task.percent(), Some(0));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| inputs.advance_bytes(128));
+        }
+    });
+    inputs.report(0, 100);
+    assert_eq!(task.percent(), Some(25));
+    inputs.advance_bytes(512);
+    assert_eq!(task.percent(), Some(49));
+    first.report(1, 1);
+    assert_eq!(task.percent(), Some(50));
+    let second = task.segment(1, 2);
+    second.segment(0, 2).report(1, 1);
+    assert_eq!(task.percent(), Some(75));
+    let empty = second.segment(1, 2).counting_bytes(0);
+    empty.report(1, 2);
+    assert_eq!(task.percent(), Some(87));
+    second.report(1, 1);
+    assert_eq!(task.percent(), Some(100));
+    task.stop();
+    assert!(inputs.check().is_err() && empty.check().is_err());
 }

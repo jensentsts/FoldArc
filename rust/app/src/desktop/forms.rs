@@ -10,7 +10,61 @@ pub(super) struct Output {
     secret: String,
     target: String,
 }
+impl Output {
+    /// Save and clipboard export take the same snapshot of the compression controls.
+    pub(super) fn configure(&self, cmd: &mut Command) {
+        cmd.volume = self.volume;
+        cmd.spanned = self.format == 0 && self.volume != 0 && self.spanned;
+        cmd.level = match (self.format, self.rar_compress) {
+            (2, true) => Level::Max,
+            (2, false) => Level::Store,
+            _ => self.level,
+        };
+        cmd.reuse_zip = self.level == self.initial_level;
+        if matches!(self.format, 0 | 1 | 4) {
+            cmd.password.clone_from(&self.secret);
+        } else {
+            cmd.password.clear();
+        }
+    }
+}
+
 impl Window {
+    pub(super) fn current_output(&self) -> Output {
+        Output {
+            level: self.level,
+            initial_level: self.initial_level,
+            format: self.format,
+            volume: self.volume,
+            spanned: self.spanned,
+            rar_compress: self.rar_compress,
+            secret: self.ui.input(c"secret"),
+            target: self.ui.input(c"destination"),
+        }
+    }
+
+    pub(super) fn copy_workspace_root(&mut self, id: usize) -> Result<()> {
+        let mut cmd = Command {
+            id,
+            ..Command::new("exportRoot")
+        };
+        // A context menu can refer to a background draft. Don't switch to it or
+        // use the foreground draft's password, name or volume settings.
+        let current = (self.view["tab"] == id && self.is("options")).then(|| self.current_output());
+        if let Some(output) = current.as_ref().or_else(|| self.outputs.get(&(id as u64))) {
+            let name = std::path::Path::new(output.target.trim());
+            if !name.as_os_str().is_empty() {
+                cmd.value = layout::output_name(name, output.format)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .ok_or("请指定压缩包名称")?
+                    .to_owned();
+            }
+            output.configure(&mut cmd);
+        }
+        self.dispatch(cmd)
+    }
+
     pub(super) fn set_volume(&mut self, n: u64) -> Result<()> {
         self.volume = n;
         let label = if n == 0 {
@@ -33,19 +87,7 @@ impl Window {
             && !matches!(op, "save" | "discardLock")
             && (next["tab"] != id || next["options"] != true)
         {
-            self.outputs.insert(
-                id,
-                Output {
-                    level: self.level,
-                    initial_level: self.initial_level,
-                    format: self.format,
-                    volume: self.volume,
-                    spanned: self.spanned,
-                    rar_compress: self.rar_compress,
-                    secret: self.ui.input(c"secret"),
-                    target: self.ui.input(c"destination"),
-                },
-            );
+            self.outputs.insert(id, self.current_output());
         }
         if matches!(op, "save" | "discardLock") {
             self.outputs.remove(&id);

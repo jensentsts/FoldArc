@@ -9,6 +9,23 @@ use windows_sys::Win32::{
     },
 };
 
+pub(super) fn translate(locale: usize, text: &str) -> &str {
+    if locale != 0 {
+        for line in include_str!("../../../../src/ui/languages.txt").lines() {
+            if let Some((zh, rest)) = line.split_once('|')
+                && zh == text
+            {
+                return rest
+                    .split('|')
+                    .nth(locale - 1)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(text);
+            }
+        }
+    }
+    text
+}
+
 fn crumb_width(c: char) -> i32 {
     match c {
         c if c as u32 > 0xffff => 18,
@@ -321,21 +338,7 @@ impl Window {
         foldarc::preferences::language_index(&self.cfg)
     }
     pub(super) fn tr<'a>(&self, text: &'a str) -> &'a str {
-        let locale = self.locale();
-        if locale != 0 {
-            for line in include_str!("../../../../src/ui/languages.txt").lines() {
-                if let Some((zh, rest)) = line.split_once('|')
-                    && zh == text
-                {
-                    return rest
-                        .split('|')
-                        .nth(locale - 1)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or(text);
-                }
-            }
-        }
-        text
+        translate(self.locale(), text)
     }
     pub(super) fn caption_actions(&self) -> super::api::Rect {
         let mut gear = unsafe { (self.ui.api.widget_get_rect)(self.nav[0]) };

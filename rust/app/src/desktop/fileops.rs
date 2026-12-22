@@ -24,7 +24,10 @@ use windows::{
     },
     core::{HRESULT, PCSTR, PCWSTR, Ref, implement},
 };
-use windows_sys::Win32::System::{DataExchange::*, Memory::*};
+use windows_sys::Win32::{
+    Foundation::{GlobalFree, HGLOBAL},
+    System::{DataExchange::*, Memory::*},
+};
 
 pub struct Apartment;
 impl Apartment {
@@ -422,6 +425,44 @@ impl Files {
     }
 }
 
+// The application owns movable memory until SetClipboardData succeeds.
+struct ClipboardBlock(HGLOBAL);
+
+impl ClipboardBlock {
+    fn new(bytes: &[u8]) -> Result<Self> {
+        unsafe {
+            let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+            if handle.is_null() {
+                return Err("剪切板内存不足".into());
+            }
+            let block = Self(handle);
+            let buf = GlobalLock(handle);
+            if buf.is_null() {
+                return Err("无法写入剪切板".into());
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast(), bytes.len());
+            GlobalUnlock(handle);
+            Ok(block)
+        }
+    }
+
+    fn publish(self, _clipboard: &Clipboard, format: u32) -> Result<()> {
+        if unsafe { SetClipboardData(format, self.0) }.is_null() {
+            return Err("无法写入剪切板".into());
+        }
+        std::mem::forget(self);
+        Ok(())
+    }
+}
+
+impl Drop for ClipboardBlock {
+    fn drop(&mut self) {
+        unsafe {
+            GlobalFree(self.0);
+        }
+    }
+}
+
 pub struct Clipboard;
 impl Clipboard {
     pub fn open(owner: usize) -> Result<Self> {
@@ -431,22 +472,7 @@ impl Clipboard {
         Ok(Self)
     }
     pub fn put(&self, format: u32, bytes: &[u8]) -> Result<()> {
-        unsafe {
-            let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-            if h.is_null() {
-                return Err("剪切板内存不足".into());
-            }
-            let buf = GlobalLock(h);
-            if !buf.is_null() {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast(), bytes.len());
-                GlobalUnlock(h);
-                if !SetClipboardData(format, h).is_null() {
-                    return Ok(());
-                }
-            }
-            windows_sys::Win32::Foundation::GlobalFree(h);
-            Err("无法写入剪切板".into())
-        }
+        ClipboardBlock::new(bytes)?.publish(self, format)
     }
     pub fn bytes(&self, fmt: u32, max: usize) -> Option<Vec<u8>> {
         unsafe {
@@ -484,7 +510,7 @@ impl Drop for Clipboard {
 fn effect() -> u32 {
     unsafe { RegisterClipboardFormatW(wide("Preferred DropEffect").as_ptr()) }
 }
-pub fn copy(owner: usize, paths: &[PathBuf], cut: bool) -> Result<()> {
+fn file_drop(paths: &[PathBuf]) -> Result<ClipboardBlock> {
     use std::os::windows::ffi::OsStrExt;
     if paths.is_empty() {
         return Err("请先选择文件".into());
@@ -501,10 +527,22 @@ pub fn copy(owner: usize, paths: &[PathBuf], cut: bool) -> Result<()> {
         }
     }
     bytes.extend([0, 0]);
+    ClipboardBlock::new(&bytes)
+}
+
+// Exercise the actual Windows file list format without opening the system clipboard.
+pub(super) fn round_trip_drop(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let drop = file_drop(paths)?;
+    drop_paths(drop.0)
+}
+
+pub fn copy(owner: usize, paths: &[PathBuf], cut: bool) -> Result<()> {
+    let files = file_drop(paths)?;
+    let action = ClipboardBlock::new(&(if cut { 2u32 } else { 1u32 }).to_le_bytes())?;
     let clipboard = Clipboard::open(owner)?;
     clipboard.clear()?;
-    clipboard.put(15, &bytes)?;
-    clipboard.put(effect(), &(if cut { 2u32 } else { 1u32 }).to_le_bytes())
+    files.publish(&clipboard, 15)?;
+    action.publish(&clipboard, effect())
 }
 pub(super) fn can_paste_files() -> bool {
     unsafe { IsClipboardFormatAvailable(15) != 0 }
@@ -518,11 +556,14 @@ pub fn paste(owner: usize) -> Result<(Vec<PathBuf>, bool)> {
     Ok((clipboard_paths()?, cut))
 }
 pub fn clipboard_paths() -> Result<Vec<PathBuf>> {
+    drop_paths(unsafe { GetClipboardData(15) })
+}
+
+fn drop_paths(h: HGLOBAL) -> Result<Vec<PathBuf>> {
     use windows_sys::Win32::UI::Shell::DragQueryFileW;
     let mut paths = Vec::new();
     let mut remaining = 1 << 20;
     unsafe {
-        let h = GetClipboardData(15);
         if h.is_null() {
             return Ok(paths);
         }

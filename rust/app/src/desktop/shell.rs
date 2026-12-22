@@ -112,6 +112,26 @@ pub fn message(owner: HWND, body: &str, flags: u32) -> i32 {
     }
 }
 
+pub(super) fn show_outputs(
+    owner: HWND,
+    cfg: &serde_json::Value,
+    paths: &[PathBuf],
+    folder: bool,
+) -> Result<()> {
+    if cfg["RevealInApp"] == true {
+        let mut app = std::process::Command::new(std::env::current_exe()?);
+        if !folder {
+            app.arg("--select");
+        }
+        app.args(paths).spawn()?;
+        Ok(())
+    } else if folder {
+        open_external(owner, &paths[0])
+    } else {
+        super::fileops::reveal(paths)
+    }
+}
+
 pub fn open_external(owner: HWND, path: &Path) -> Result<()> {
     let arg: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let rc = unsafe {

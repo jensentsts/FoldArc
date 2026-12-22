@@ -2,7 +2,7 @@
 //! current list. The original error remains available in a read-only pane.
 use super::*;
 
-fn reason(message: &str) -> &'static str {
+pub(super) fn reason(message: &str) -> &'static str {
     let lower = message.to_ascii_lowercase();
     let has = |tokens: &[&str]| tokens.iter().any(|s| lower.contains(s));
     if has(&[
@@ -129,10 +129,10 @@ impl Window {
             "updateAssociations" => "正在更新文件关联…",
             "importHistory" => "正在导入旧版记录…",
             "deleteLocal" | "remove" => "正在删除…",
-            "copyHere" => "正在复制",
+            "copyHere" | "exportCopy" | "exportRoot" => "正在复制",
             "moveHere" => "正在移动…",
             "smart" | "extract" => "正在解压",
-            "save" | "shellPack" => "正在保存压缩包",
+            "save" => "正在保存压缩包",
             "mount" | "shellMount" => "正在挂载镜像…",
             "eject" => "正在弹出镜像…",
             "test" => "正在校验",

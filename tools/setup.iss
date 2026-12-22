@@ -37,6 +37,8 @@ RestartApplications=no
 ShowLanguageDialog=yes
 LanguageDetectionMethod=uilanguage
 UsePreviousLanguage=no
+; Do not replay an old installer choice after the user removed the menu in Settings.
+UsePreviousTasks=no
 
 [Languages]
 ; Required languages. Missing files must fail the build instead of silently dropping a language.
@@ -54,7 +56,14 @@ ja.FilesBusy=FoldArc のファイルを使用中です。変更を保存し、Fo
 zh.OtherEdition=此目录已有另一版叠卷。请为两个版本选择不同的安装目录。
 en.OtherEdition=This folder contains another edition of FoldArc. Choose a separate installation folder.
 ja.OtherEdition=別のエディションの FoldArc があります。別のインストール先を選択してください。
+zh.ModernMenu=启用 Windows 11 新版右键菜单
+en.ModernMenu=Enable the Windows 11 context menu
+ja.ModernMenu=Windows 11 の新しい右クリックメニューを有効にする
+zh.MenuUnavailable=叠卷已安装。Windows 未确认新版菜单已启用。请在「设置 → 压缩与解压」中检查状态，或选择经典右键菜单。
+en.MenuUnavailable=FoldArc is installed. Windows could not confirm menu registration. Check Settings > Compression or choose the classic context menu.
+ja.MenuUnavailable=インストールは完了しました。新しいメニューの登録を確認できませんでした。設定の圧縮と展開で状態を確認するか、従来のメニューを選択してください。
 [Tasks]
+Name: "win11menu"; Description: "{cm:ModernMenu}"; MinVersion: 10.0.22000; Flags: unchecked
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#Payload}\FoldArc.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -82,6 +91,26 @@ Filename: "{app}\FoldArc.exe"; Parameters: "--unregister-archives"; Flags: runhi
 Filename: "{app}\FoldArc.exe"; Description: "{cm:LaunchProgram,FoldArc Rust}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Action: String;
+  Code: Integer;
+  Version: TWindowsVersion;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  GetWindowsVersionEx(Version);
+  if Version.Build < 22000 then Exit;
+  if WizardIsTaskSelected('win11menu') then
+    Action := '--register-modern-menu'
+  else
+    Action := '--refresh-modern-menu';
+  if not Exec(ExpandConstant('{app}\FoldArc.exe'), Action, '', SW_HIDE,
+              ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+    Log('FoldArc ' + Action + ' failed (' + IntToStr(Code) + ')');
+    SuppressibleMsgBox(CustomMessage('MenuUnavailable'), mbInformation, MB_OK, IDOK);
+  end;
+end;
+
 function FileBusy(const Name: String): Boolean;
 var
   Path: String;

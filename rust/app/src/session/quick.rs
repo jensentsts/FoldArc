@@ -21,8 +21,9 @@ pub fn pack_beside(paths: &[PathBuf], verb: &str, cancel: &Cancel) -> Result<Vec
                 .map_err(|e| format!("{}\n{e}", file.display()))?;
         }
         let mut outputs = Vec::new();
-        for file in paths {
-            outputs.extend(pack_beside(std::slice::from_ref(file), "zip", cancel)?);
+        for (index, file) in paths.iter().enumerate() {
+            let part = cancel.segment(index, paths.len());
+            outputs.extend(pack_beside(std::slice::from_ref(file), "zip", &part)?);
         }
         return Ok(outputs);
     }
@@ -86,6 +87,37 @@ mod tests {
             session.frame(&[]).view["packedFiles"],
             serde_json::json!([zip])
         );
+        Ok(())
+    }
+
+    #[test]
+    fn separate_outputs_reopen_together_after_publication() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let files = [dir.path().join("a.txt"), dir.path().join("b.txt")];
+        for file in &files {
+            std::fs::write(file, b"ok")?;
+        }
+        let old = dir.path().join("a.zip");
+        std::fs::write(&old, b"original")?;
+        let cancel = Cancel::default();
+        let outputs = pack_beside(&files, "separate", &cancel)?;
+        assert_eq!(
+            outputs,
+            [dir.path().join("a (2).zip"), dir.path().join("b.zip")]
+        );
+        assert_eq!(std::fs::read(&old)?, b"original");
+        assert_eq!(cancel.percent(), Some(100));
+        let mut session = Session::default();
+        session.apply(
+            Command {
+                paths: outputs.clone(),
+                ..Command::new("locateResult")
+            },
+            &Cancel::default(),
+        )?;
+        let mut selected = session.selected_paths()?;
+        selected.sort();
+        assert_eq!(selected, outputs);
         Ok(())
     }
 }

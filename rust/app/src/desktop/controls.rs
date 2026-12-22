@@ -180,8 +180,6 @@ impl Window {
         let owner = self.ui.hwnd;
         let input = self.ui.input(c"destination");
         let destination = Path::new(input.trim());
-        cmd.volume = self.volume;
-        cmd.spanned = self.format == 0 && self.volume != 0 && self.spanned;
         if cmd.op == "save" && destination.is_absolute() && destination != Path::new(target) {
             cmd.paths.push(destination.to_owned());
         } else if self.is("saved")
@@ -232,21 +230,7 @@ impl Window {
         if output_format != self.format {
             return Err("文件扩展名与所选格式不符，请检查保存路径".into());
         }
-        cmd.level = if self.format == 2 {
-            if self.rar_compress {
-                Level::Max
-            } else {
-                Level::Store
-            }
-        } else {
-            self.level
-        };
-        cmd.reuse_zip = self.level == self.initial_level && self.is("canUpdate");
-        cmd.password = if matches!(self.format, 0 | 1 | 4) {
-            self.ui.input(c"secret")
-        } else {
-            String::new()
-        };
+        self.current_output().configure(&mut cmd);
         if self.is("encrypted") && cmd.password.is_empty() {
             if cmd.confirmed {
                 return Err("取消加密时请另存为新文件，或输入保存密码".into());
@@ -280,10 +264,10 @@ impl Window {
         }
         let (label, init) = match kind {
             "renameRoot" => (
-                if self.is("saved") {
-                    "标签名称"
-                } else {
+                if self.is("draft") {
                     "压缩包名称"
+                } else {
+                    "标签名称"
                 },
                 self.get("rootName"),
             ),
@@ -293,7 +277,7 @@ impl Window {
             "mkdir" => ("新建目录", "新建文件夹"),
             _ => ("新建文件", "文本文件.txt"),
         };
-        self.ui.set(c"editLabel", &label)?;
+        self.ui.set(c"editLabel", &self.tr(label))?;
         self.ui.set(c"newName", &init)?;
         self.ui.set(c"edit", &kind)?;
         self.ui.paint();
@@ -654,6 +638,12 @@ impl Window {
         if cmd.op == "enter" && cmd.value == "picked" && self.is("parentPicked") {
             cmd = Command::new("up");
         }
+        if !self.settings && !self.expanded && !self.finder.pane {
+            let Some(routed) = self.file_focus.route(cmd) else {
+                return Ok(());
+            };
+            cmd = routed;
+        }
         if !matches!(cmd.op.as_str(), "refresh" | "monitor") {
             self.notice("")?;
         }
@@ -764,6 +754,7 @@ impl Window {
             "previewPage" | "jumpPreview" | "sheetJump" => return self.turn_pdf(&cmd),
             "browseOutline" => return self.browse_outline(cmd.id, &cmd.value),
             "showFolder" => return shell::open_external(owner, Path::new(self.get("target"))),
+            "copyWorkspaceRoot" => return self.copy_workspace_root(cmd.id),
             "renameItem" => return self.edit("rename"),
             "revealPacked" | "copyPacked" | "copyPackedPath" | "sharePacked" => {
                 let paths = self.file_paths("packedFiles");
@@ -772,7 +763,9 @@ impl Window {
                 }
                 match cmd.op.as_str() {
                     "sharePacked" => return self.share_files(&paths),
-                    "revealPacked" => return self.show_outputs(&paths, false),
+                    "revealPacked" => {
+                        return shell::show_outputs(self.ui.hwnd, &self.cfg, &paths, false);
+                    }
                     "copyPacked" => fileops::copy(owner as usize, &paths, false)?,
                     _ => shell::copy_text(
                         owner,
@@ -882,6 +875,7 @@ impl Window {
             "menuKey" => return self.keyboard_context(),
             "tree" => {
                 self.tree = !self.tree;
+                self.set_file_focus(FileFocus::List)?;
                 self.cfg["HideTree"] = Value::Bool(!self.tree);
                 self.persist()?;
                 self.layout()?;

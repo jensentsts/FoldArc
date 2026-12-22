@@ -306,10 +306,8 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
         }
         for (id, tip) in [
             (c"systemFolder", "在系统文件管理器中打开"),
-            (c"copyFiles", "复制为文件  Ctrl+C"),
             (c"pasteLocal", "粘贴文件  Ctrl+V"),
             (c"cut", "剪切  Ctrl+X"),
-            (c"delete", "删除  Del"),
             (c"invert", "反选  Ctrl+I"),
             (c"viewMode", "视图与列设置"),
             (c"togglePattern", "正则表达式 · 匹配文件名"),
@@ -343,8 +341,6 @@ pub fn connect(ui: &Ui, dark: bool) -> Result<(H, Vec<H>)> {
             (c"openTab", "打开压缩包  Ctrl+O"),
             (c"add", "添加文件"),
             (c"newItem", "新建"),
-            (c"rename", "重命名  F2"),
-            (c"remove", "从压缩包移除  Del"),
             (c"readOnly", "只读锁"),
             (c"chooseOutput", "选择保存路径"),
             (c"save", "保存  Ctrl+S"),

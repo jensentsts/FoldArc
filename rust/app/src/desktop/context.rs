@@ -31,6 +31,22 @@ impl Window {
         if self.is("home") || self.settings || self.modal_open() {
             return Ok(());
         }
+        if !self.expanded
+            && let FileFocus::Root(id) = self.file_focus
+            && let Some(i) = self.view["tree"]
+                .as_array()
+                .and_then(|rows| rows.iter().position(|n| n["tab"] == true && n["id"] == id))
+        {
+            let row = self.child(c"treeScroll", &format!("nameHit{i}"));
+            let clip = self.bounds(c"treeScroll");
+            if row.b > clip.t && row.t < clip.b {
+                return self.context(
+                    (row.l + row.r) * 0.5,
+                    (row.b.min(clip.b) + row.t.max(clip.t)) * 0.5,
+                );
+            }
+            return Ok(());
+        }
         if let Some(row) = self.view["rows"]
             .as_array()
             .and_then(|v| v.iter().find(|r| r["selected"] == true))
@@ -269,6 +285,7 @@ impl Window {
             "enter" => command.id = t.id,
             "pluginSettings" => return self.enter_settings(5),
             "deletePrefs" => return self.enter_settings(7),
+            "copyWorkspaceRoot" => command.id = t.id,
             "renameTab" => {
                 if self.view["tab"] == t.id {
                     return self.edit("renameRoot");

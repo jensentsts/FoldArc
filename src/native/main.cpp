@@ -1615,8 +1615,10 @@ class Desktop final : public QMainWindow {
         upAction->setEnabled(view["canUp"].toBool());
         syncPanels(home, busy);
         const auto status = view["status"].toString();
-        statusBar()->showMessage(view["summary"].toString() + "   " +
-                                 (status.isEmpty() && !busy ? QStringLiteral("就绪") : status));
+        QStringList fields{view["kind"].toString(), view["summary"].toString(),
+                           status.isEmpty() && !busy ? QStringLiteral("就绪") : status};
+        fields.removeAll(QString());
+        statusBar()->showMessage(fields.join("   "));
         progress->setVisible(busy);
         if (!search->hasFocus())
             search->setText(view["query"].toString());

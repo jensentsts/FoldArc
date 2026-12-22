@@ -2,23 +2,24 @@
 
 像打开文件夹一样浏览、编辑压缩包。Windows、macOS 和 Linux 都使用原生桌面窗口。
 
-**开发版 1.7.2**　·　[更新记录](CHANGELOG.md)　·　[参与开发](CONTRIBUTING.md)　·　[MITNC-1.0](LICENSE)
+**正式版 1.7.2**　·　[更新记录](CHANGELOG.md)　·　[参与开发](CONTRIBUTING.md)　·　[MITNC-1.0](LICENSE)
 
-## 下载 1.7.1 许可修订版
+## 下载 1.7.2
 
 | 平台 | 安装版 | 便携版 |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-windows-x64.zip) |
-| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-arm64.zip) |
-| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-macOS-x64.zip) |
-| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-x64.tar.gz) |
-| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-linux-arm64.tar.gz) |
+| Windows x64 | [EXE](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-windows-x64-setup.exe) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-windows-x64.zip) |
+| macOS · Apple Silicon | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-macOS-arm64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-macOS-arm64.zip) |
+| macOS · Intel | [PKG](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-macOS-x64.pkg) | [ZIP](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-macOS-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-linux-x64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-linux-x64.tar.gz) |
+| Linux · ARM64 | [DEB](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-linux-arm64.deb) | [TAR.GZ](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-linux-arm64.tar.gz) |
 
+- **Windows 11 新版右键菜单**　安装时可勾选启用。便携版请先完整解压到固定目录，打开「设置 → 压缩与解压 → Win11 新版菜单 → 启用 / 修复」。同目录升级会刷新此前已启用的 Rust 菜单。移动便携版前请先在原目录移除菜单。若系统不允许注册未签名的菜单包，可单独启用经典菜单，在「显示更多选项」中使用。
 - **macOS 14 及以上**　PKG 安装到「应用程序」，ZIP 解压后打开「FoldArc Rust」。应用采用本地签名，未经 Apple 公证。
 - **Linux**　DEB 按 Ubuntu 24.04 环境构建。安装后从应用菜单启动或运行 `foldarc-rust`。TAR.GZ 解压后运行 `./FoldArc-Rust/foldarc`。便携版也需要系统的 Qt 6 Widgets、SVG、Network 和桌面平台插件。
 - **桌面界面**　macOS 和 Linux 版使用 Qt 6 Widgets，详见[桌面构建](docs/native-desktop.zh-CN.md)。
 
-[Rust 许可修订版源码](https://github.com/jensentsts/FoldArc/tree/v1.7.1-rust-mitnc) · [SHA-256 校验清单](https://github.com/jensentsts/FoldArc/releases/download/v1.7.1-rust/FoldArc-Rust-1.7.1-MITNC-SHA256.txt) · [全部附件与原版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1-rust)
+[1.7.2 源码](https://github.com/jensentsts/FoldArc/tree/v1.7.2) · [SHA-256 校验清单](https://github.com/jensentsts/FoldArc/releases/download/v1.7.2/FoldArc-Rust-1.7.2-SHA256.txt) · [发行说明与全部附件](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.2)
 
 ## 从 Go 版迁移
 

@@ -112,6 +112,7 @@
 </menu>
 <menu id="ctx_root" defer-items="true">
  <menuitem id="1154" @click="doIt('context',0,'openTarget')"><!--@list--><label>切换到此标签</label></menuitem>
+ <menuitem id="1999" shortcut="Ctrl+C" @click="doIt('context',0,'copyWorkspaceRoot')"><!--@copy--><label>复制</label></menuitem>
  <menuitem id="1155" @click="doIt('context',0,'renameTab')"><!--@rename--><label>重命名标签</label></menuitem>
  <menuitem id="1156" shortcut="Ctrl+W" @click="doIt('context',0,'closeTab')"><!--@close--><label>关闭</label></menuitem>
  <menuitem id="1157" shortcut="Ctrl+N" @click="doIt('context',0,'new')"><!--@newCircle--><label>新建压缩包</label></menuitem>

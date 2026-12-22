@@ -202,6 +202,14 @@ pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
         return Err("请保留 FoldArc.exe 原文件名".into());
     }
     match op {
+        "refreshModern" => {
+            // An upgrade may refresh only an existing opt-in owned by this directory.
+            // A removed menu, a portable copy or an unknown registration is left alone.
+            if modern::status(dir) == "待更新" {
+                return modern::deploy(dir, true, cancel);
+            }
+            return Ok(());
+        }
         "updateModern" => return modern::deploy(dir, on, cancel),
         "updateZipPreview" | "switchZipPreview" => {
             return preview::deploy(dir, on, op == "switchZipPreview", cancel);
@@ -237,6 +245,7 @@ pub(super) fn update(op: &str, on: bool, cancel: &Cancel) -> Result<()> {
 }
 pub(super) fn registration(flag: &str) -> Option<(&'static str, bool)> {
     Some(match flag {
+        "--refresh-modern-menu" => ("refreshModern", true),
         "--register-modern-menu" => ("updateModern", true),
         "--unregister-modern-menu" => ("updateModern", false),
         "--register-zip-preview" => ("updateZipPreview", true),

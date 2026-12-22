@@ -288,6 +288,46 @@ impl Book {
         self.update(true)
     }
 
+    fn can_update(&self) -> bool {
+        self.nested.is_none()
+            && self.encrypted_member.is_none()
+            && self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.supports_update())
+    }
+
+    /// Materialize the current contents. Only an explicit Save may replace the
+    /// open book, change its backing file, or publish a completed pack.
+    fn write_archive(&self, path: &Path, cmd: &Command, cancel: &Cancel) -> Result<Catalog> {
+        if self.nested.is_some() && path == self.index.location {
+            return Err("请将内层压缩包另存到本地".into());
+        }
+        if self.encrypted_member.is_some() && cmd.password.is_empty() && !cmd.allow_plaintext {
+            return Err("请设置保存密码，或在另存时确认取消加密".into());
+        }
+        let draft = self.draft.as_ref().ok_or("需要草稿")?;
+        let opts = Save {
+            password: &cmd.password,
+            input_password: &self.password,
+            level: cmd.level,
+            reuse_zip: cmd.reuse_zip && self.can_update() && self.dirty && cmd.volume == 0,
+            replace_original: cmd.confirmed,
+            allow_plaintext: cmd.allow_plaintext,
+        };
+        if cmd.spanned {
+            if cmd.volume == 0 || foldarc_core::formats::output(path) != Some(0) {
+                return Err("传统分卷仅支持 ZIP，请选择分卷大小".into());
+            }
+            draft.save_spanned(path, cmd.volume, opts, cancel)
+        } else if cmd.volume > 0 {
+            draft.save_volumes(path, cmd.volume, opts, cancel)
+        } else {
+            draft.save(path, opts, cancel)?;
+            Catalog::open(path, &cmd.password, &Cancel::default())
+        }
+    }
+
     fn refresh_draft(&mut self) -> Result<()> {
         let current = self.index.relative(self.dir);
         let next = self
@@ -1232,36 +1272,10 @@ impl Session {
             "save" => {
                 let path = cmd.paths.first().ok_or("请选择保存位置")?;
                 let b = self.book()?;
-                if b.nested.is_some() && path == &b.index.location {
-                    return Err("请将内层压缩包另存到本地".into());
-                }
-                let password = b.password.clone();
-                if b.encrypted_member.is_some() && cmd.password.is_empty() && !cmd.allow_plaintext {
-                    return Err("请设置保存密码，或在另存时确认取消加密".into());
-                }
                 if b.locked {
                     return Err("请先解锁".into());
                 }
-                let draft = b.draft.as_ref().ok_or("需要草稿")?;
-                let opts = Save {
-                    password: &cmd.password,
-                    input_password: &password,
-                    level: cmd.level,
-                    reuse_zip: cmd.reuse_zip && b.dirty && b.nested.is_none() && cmd.volume == 0,
-                    replace_original: cmd.confirmed,
-                    allow_plaintext: cmd.allow_plaintext,
-                };
-                let result = if cmd.spanned {
-                    if cmd.volume == 0 || foldarc_core::formats::output(path) != Some(0) {
-                        return Err("传统分卷仅支持 ZIP，请选择分卷大小".into());
-                    }
-                    draft.save_spanned(path, cmd.volume, opts, cancel)?
-                } else if cmd.volume > 0 {
-                    draft.save_volumes(path, cmd.volume, opts, cancel)?
-                } else {
-                    draft.save(path, opts, cancel)?;
-                    Catalog::open(path, &cmd.password, &Cancel::default())?
-                };
+                let result = b.write_archive(path, &cmd, cancel)?;
                 let actual = result.location.clone();
                 let mut saved = Book::new(b.id, result, cmd.password)?;
                 saved.published = true;

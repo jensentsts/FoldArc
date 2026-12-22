@@ -230,3 +230,113 @@ fn metadata_sort_keeps_folders_first_and_unknowns_last() -> Result<()> {
     assert_eq!(c.order(ROOT, Sort::Modified, true, "")?, [2, 0, 1]);
     Ok(())
 }
+
+#[test]
+fn clipboard_root_is_a_snapshot_not_a_save_or_a_member_export() -> Result<()> {
+    use foldarc_core::catalog::Catalog;
+    let temp = tempfile::tempdir()?;
+    let mut s = Session::default();
+    let c = Cancel::default();
+    s.apply(Command::new("new"), &c)?;
+    let mut copy = Command {
+        id: 1,
+        ..go("exportRoot", "交付.zip")
+    };
+    let empty = s.outbound_root(&copy, &c)?;
+    assert_eq!(empty.len(), 1);
+    assert!(Catalog::open(&empty[0], "", &c)?.is_empty());
+    assert_eq!(s.frame(&[]).view["dirty"], false);
+
+    let a = temp.path().join("a.txt");
+    let b = temp.path().join("b.txt");
+    fs::write(&a, "a")?;
+    fs::write(&b, "b")?;
+    s.apply(
+        Command {
+            paths: vec![a, b],
+            ..Command::new("new")
+        },
+        &c,
+    )?;
+    s.apply(go("renameRoot", "交付"), &c)?;
+    s.apply(Command::new("select"), &c)?;
+    let before = s.frame(&[]).view;
+    assert_eq!(before["selected"], 1);
+    copy.id = 2;
+    let packed = s.outbound_root(&copy, &c)?;
+    assert_eq!(packed.len(), 1);
+    assert_ne!(packed, empty);
+    assert_eq!(packed[0].file_name().unwrap(), "交付.zip");
+    assert_eq!(Catalog::open(&packed[0], "", &c)?.len(), 2);
+    assert!(!temp.path().join("交付.zip").exists());
+    assert_eq!(s.frame(&[]).view, before);
+    assert_eq!(s.outbound(None, &c)?.len(), 1);
+
+    copy.value = "../escape.zip".into();
+    assert!(s.outbound_root(&copy, &c).is_err());
+    copy.value = "交付.zip".into();
+    copy.password = "example".into();
+    let encrypted = s.outbound_root(&copy, &c)?;
+    let doc = Catalog::open(&encrypted[0], "example", &c)?;
+    assert!(doc.info(0).encrypted);
+    s.apply(Command::new("lock"), &c)?;
+    assert!(s.outbound_root(&copy, &c)?[0].is_file());
+    s.apply(Command::new("lock"), &c)?;
+    let target = temp.path().join("正式.zip");
+    s.apply(
+        Command {
+            paths: vec![target.clone()],
+            ..Command::new("save")
+        },
+        &c,
+    )?;
+    assert_eq!(s.outbound_root(&copy, &c)?, vec![target.clone()]);
+    s.apply(
+        Command {
+            id: 2,
+            ..Command::new("close")
+        },
+        &c,
+    )?;
+    assert!(s.outbound_root(&copy, &c).is_err());
+    assert!(target.is_file() && packed[0].is_file());
+    Ok(())
+}
+
+#[test]
+fn copy_background_draft_includes_all_volume_files_in_order() -> Result<()> {
+    use foldarc_core::{catalog::Catalog, pack::Level};
+    let temp = tempfile::tempdir()?;
+    let mut s = Session::default();
+    let cancel = Cancel::default();
+    let payload = temp.path().join("payload.bin");
+    fs::write(&payload, vec![42u8; 150_000])?;
+    s.apply(
+        Command {
+            paths: vec![payload],
+            ..Command::new("new")
+        },
+        &cancel,
+    )?;
+    s.apply(Command::new("new"), &cancel)?;
+    let before = s.frame(&[]).view;
+    assert_eq!(before["tab"], 2);
+    for spanned in [false, true] {
+        let cmd = Command {
+            id: 1,
+            volume: 65536,
+            level: Level::Store,
+            spanned,
+            ..go("exportRoot", "测试.zip")
+        };
+        let parts = s.outbound_root(&cmd, &cancel)?;
+        assert_eq!(parts.len(), 3);
+        assert!(parts.iter().all(|path| path.is_file()));
+        let first = if spanned { &parts[2] } else { &parts[0] };
+        let copy = Catalog::open(first, "", &cancel)?;
+        assert_eq!(copy.len(), 1);
+        assert_eq!(copy.source_files(), parts);
+        assert_eq!(s.frame(&[]).view, before);
+    }
+    Ok(())
+}

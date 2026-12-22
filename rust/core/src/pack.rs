@@ -427,6 +427,20 @@ impl Draft {
         if format == Format::Iso {
             iso::write(temp.as_file_mut(), self, &options, cancel)?;
         } else {
+            // The draft already holds file sizes from discovery. Reuse them
+            // instead of walking the filesystem a second time.
+            let measured;
+            let cancel =
+                if self.original.is_none() && matches!(format, Format::Zip | Format::SevenZip) {
+                    let size = self
+                        .items
+                        .iter()
+                        .try_fold(0u64, |n, item| n.checked_add(item.size));
+                    measured = cancel.counting_bytes(size.unwrap_or_default());
+                    &measured
+                } else {
+                    cancel
+                };
             let mut writer = Output::new(temp.as_file_mut(), format, &options)?;
             let mut originals = HashMap::new();
             let total = self.items.len() + 1;
@@ -496,6 +510,7 @@ impl Draft {
         } else {
             temp.persist_noclobber(&target)?;
         }
+        cancel.report(1, 1);
         Ok(())
     }
 }
@@ -633,6 +648,7 @@ impl Read for CheckedInput<'_> {
             .remaining
             .checked_sub(n as u64)
             .ok_or_else(|| io::Error::other("源文件变长"))?;
+        self.cancel.advance_bytes(n);
         Ok(n)
     }
 }

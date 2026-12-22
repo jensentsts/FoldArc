@@ -105,6 +105,7 @@ impl Window {
         self.workers.icons.decorate(&mut self.view);
         self.ui.set(c"drivePicked", &idx.map_or(0, |id| id + 1))?;
         self.ui.set(c"v", &self.view)?;
+        self.sync_file_commands()?;
         self.ui.paint();
         Ok(())
     }

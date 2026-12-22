@@ -639,6 +639,14 @@ HTML 网页|HTML page|HTML ページ
 从头播放|Restart playback|最初から再生
 选择目标位置|Choose destination|展開先を選択
 复制为文件|Copy files|ファイルをコピー
+复制压缩包|Copy archive|書庫をコピー
+重命名压缩包|Rename archive|書庫の名前を変更
+重命名标签|Rename tab|タブの名前を変更
+标签名称|Tab name|タブ名
+压缩包名称|Archive name|書庫名
+移出工作台|Remove from workspace|ワークスペースから外す
+放弃草稿|Discard draft|下書きを破棄
+从压缩包移除|Remove from archive|書庫から削除
 清空搜索|Clear search|検索を消去
 就地解压|Extract here|ここに展開
 撤销|Undo|元に戻す

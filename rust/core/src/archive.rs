@@ -238,6 +238,7 @@ pub(crate) fn copy_checked(
         }
         remaining = remaining.checked_sub(n as u64).ok_or("数据超出记录大小")?;
         writer.write_all(&buf[..n])?;
+        cancel.advance_bytes(n);
     }
     if remaining != 0 {
         return Err("文件提前结束".into());

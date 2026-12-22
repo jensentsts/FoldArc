@@ -641,13 +641,7 @@ impl Session {
             {
                 v["packedFiles"] = json!(c.source_files());
             }
-            v["canUpdate"] = json!(
-                b.nested.is_none()
-                    && b.encrypted_member.is_none()
-                    && b.draft
-                        .as_ref()
-                        .is_some_and(|draft| draft.supports_update())
-            );
+            v["canUpdate"] = json!(b.can_update());
             v["encrypted"] = json!(b.encrypted_member.is_some());
             v["needsPassword"] = json!(b.encrypted_member.is_some() && b.password.is_empty());
             v["folderSearch"] = json!(matches!(self.place, Place::Folder(_) | Place::Pinned(..)));
@@ -877,7 +871,13 @@ impl Session {
             };
             v["title"] = json!(name);
             v["address"] = json!(name);
+            // A provider root and an empty desk have no catalog to supply the status prefix.
+            if desk {
+                v["kind"] = json!(name);
+            }
             if system.is_some() {
+                v["kind"] = json!(Format::Folder.label());
+                v["estimate"] = json!(name);
                 v["query"] = json!(self.drive_query);
                 v["canUp"] = json!(!self.drive_query.is_empty());
             }

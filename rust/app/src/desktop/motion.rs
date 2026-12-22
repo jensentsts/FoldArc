@@ -269,12 +269,6 @@ impl Window {
 
     pub(super) fn motion_event(&mut self, msg: &MSG) -> Result<bool> {
         let hwnd = self.ui.hwnd;
-        if matches!(
-            msg.message,
-            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONUP
-        ) {
-            self.focus_pane(msg);
-        }
         match msg.message {
             WM_TIMER if msg.wParam == TICK => {
                 self.sync_motion()?;

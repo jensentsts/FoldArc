@@ -109,6 +109,7 @@ pub(crate) fn copy_exact(
         let n = left.min(buf.len() as u64) as usize;
         from.read_exact(&mut buf[..n])?;
         to.write_all(&buf[..n])?;
+        cancel.advance_bytes(n);
         left -= n as u64;
     }
     Ok(())
@@ -174,7 +175,46 @@ pub(crate) fn open(base: &Path, password: &str, cancel: &Cancel, viewer: bool) -
     result.volumes = Some(backing);
     Ok(result)
 }
+pub(crate) fn publish(
+    staged: impl Iterator<Item = (PathBuf, tempfile::TempPath)>,
+    cancel: &Cancel,
+) -> Result<Vec<(PathBuf, Stamp)>> {
+    cancel.check()?;
+    let mut sources = Vec::new();
+    // Do not cancel in the short publication phase. No destructive
+    // rollback if a different process races us for a destination.
+    for (path, tmp) in staged {
+        tmp.persist_noclobber(&path).map_err(|e| {
+            format!(
+                "无法写入 {}，请检查已经生成的 {} 个分卷。{}",
+                path.display(),
+                sources.len(),
+                e.error
+            )
+        })?;
+        let stamp = Stamp::read(&path)?;
+        sources.push((path, stamp));
+    }
+    cancel.report(1, 1);
+    Ok(sources)
+}
+
 impl Draft {
+    // The private archive and the final volumes are two sequential writes.
+    // Finishing the first must not signal completion to the caller.
+    pub(crate) fn prepare_volumes(
+        &self,
+        base: &Path,
+        options: Save<'_>,
+        cancel: &Cancel,
+    ) -> Result<(TempDir, PathBuf, Catalog)> {
+        let (dir, file) = private(base)?;
+        let password = options.password;
+        self.save(&file, options, &cancel.segment(0, 2))?;
+        let catalog = Catalog::open(&file, password, cancel)?;
+        Ok((dir, file, catalog))
+    }
+
     pub fn save_volumes(
         &self,
         base: &Path,
@@ -191,15 +231,13 @@ impl Draft {
             return Err("同名文件或分卷已存在，请另存为".into());
         }
         let folder = base.parent().ok_or("缺少保存目录")?;
-        let (dir, file) = private(&base)?;
-        let password = options.password;
-        self.save(&file, options, cancel)?;
-        let mut catalog = Catalog::open(&file, password, cancel)?;
+        let (dir, file, mut catalog) = self.prepare_volumes(&base, options, cancel)?;
         let bytes = catalog.stamp.size;
         let count = bytes.div_ceil(unit);
         if count == 0 || count > MAX_PARTS as u64 || bytes > MAX_BYTES {
             return Err("分卷过多，请增大分卷大小".into());
         }
+        let split = cancel.segment(1, 2).counting_bytes(bytes);
         let mut reader = File::open(&file)?;
         let mut buf = vec![0; 256 * 1024];
         let mut staged = Vec::new();
@@ -211,28 +249,15 @@ impl Draft {
                 tmp.as_file_mut(),
                 unit.min(bytes - unit * i),
                 &mut buf,
-                cancel,
+                &split,
             )?;
             tmp.as_file().sync_all()?;
             staged.push((part(&base, i as usize + 1), tmp.into_temp_path()));
         }
         drop(reader);
-        cancel.check()?;
-        let mut sources = Vec::new();
-        // Do not cancel in the short publication phase. No destructive
-        // rollback if a different process races us for a destination.
-        for (path, tmp) in staged.into_iter().rev() {
-            tmp.persist_noclobber(&path).map_err(|e| {
-                format!(
-                    "无法写入 {}，请检查已经生成的 {} 个分卷。{}",
-                    path.display(),
-                    sources.len(),
-                    e.error
-                )
-            })?;
-            let stamp = Stamp::read(&path)?;
-            sources.push((path, stamp));
-        }
+        let mut sources = publish(staged.into_iter().rev(), cancel)?;
+        // Publish .001 last, but expose the same volume order as a reopened archive.
+        sources.reverse();
         catalog.location = part(&base, 1);
         catalog.volumes = Some(Backing {
             file,
@@ -263,13 +288,18 @@ mod tests {
             password: "1234",
             ..Default::default()
         };
+        let intermediate = draft.prepare_volumes(&path, opts(), &c)?;
+        assert_eq!(c.percent(), Some(50));
+        drop(intermediate);
         let first = draft.save_volumes(&path, size("64KiB")?, opts(), &c)?;
+        assert_eq!(c.percent(), Some(100));
         assert!(!path.exists());
         assert_eq!(first.location, part(&path, 1));
         first.verify("1234", &c)?;
         assert!(!first.location.is_dir());
         assert!(draft.save_volumes(&path, 65536, opts(), &c).is_err());
         let joined = Catalog::open(&part(&path, 3), "1234", &c)?;
+        assert_eq!(first.source_files(), joined.source_files());
         let mut out = Vec::new();
         joined.write_member(0, &mut out, "1234", &c)?;
         assert_eq!(data, out);
