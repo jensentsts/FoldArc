@@ -15,13 +15,11 @@ if [[ $(uname -m) != "$cpu" && $(uname -m) != "$apple" ]]; then
     echo "Build on a native $arch runner with Qt 6 Widgets" >&2
     exit 2
 fi
-cmake -S src/native -B "$root/widgets" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$root/widgets" --parallel 2
-host=$root/widgets/foldarc-desktop
 case "$(uname)" in
     Darwin)
         os=macOS
         target=$cpu-apple-darwin
+        # CMake reads the deployment target during the first configure.
         export MACOSX_DEPLOYMENT_TARGET=14.0
         ;;
     Linux)
@@ -30,6 +28,9 @@ case "$(uname)" in
         ;;
     *) exit 2 ;;
 esac
+cmake -S src/native -B "$root/widgets" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$root/widgets" --parallel 2
+host=$root/widgets/foldarc-desktop
 rustup target add "$target"
 cargo build --release --locked -p foldarc --bin foldarc --target "$target"
 bin=$PWD/target/$target/release/foldarc
@@ -93,23 +94,31 @@ else
     docs "$res"
     cp src/ui/assets/foldarc.icns "$res/"
     cp "$bin" "$mac/foldarc"
-    xcrun clang -arch "$apple" -mmacosx-version-min=14.0 -fobjc-arc -Os -framework AppKit -framework CoreServices tools/finder.m -o "$mac/FoldArcLauncher"
+    xcrun clang -arch "$apple" -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Os -framework AppKit -framework CoreServices tools/finder.m -o "$mac/FoldArcLauncher"
     python3 - "$app/Contents/Info.plist" "$version" <<'PY'
-import plistlib, sys
+import os, plistlib, sys
 with open(sys.argv[1], "wb") as f:
     plistlib.dump(dict(CFBundleIdentifier="local.foldarc.rust.desktop",
         CFBundleExecutable="FoldArcLauncher", CFBundleName="FoldArc Rust",
         CFBundleIconFile="foldarc.icns", CFBundlePackageType="APPL",
         CFBundleVersion=sys.argv[2], CFBundleShortVersionString=sys.argv[2],
-        LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True,
+        LSMinimumSystemVersion=os.environ["MACOSX_DEPLOYMENT_TARGET"], NSHighResolutionCapable=True,
         CFBundleDocumentTypes=[dict(CFBundleTypeName="Archive", CFBundleTypeRole="Viewer",
             LSHandlerRank="Alternate", CFBundleTypeExtensions="zip cbz 7z rar tar gz tgz xz zst bz2".split())]), f)
 PY
     install -m755 "$host" "$mac/foldarc-desktop"
     macdeployqt "$app" -executable="$mac/foldarc-desktop" -always-overwrite
     plutil -lint "$app/Contents/Info.plist"
-    for tool in "$mac/foldarc" "$mac/FoldArcLauncher"; do
+    programs=(foldarc FoldArcLauncher foldarc-desktop)
+    for program in "${programs[@]}"; do
+        tool="$mac/$program"
         test "$(lipo -archs "$tool")" = "$apple"
+        minos=$(xcrun vtool -show-build "$tool" | awk '$1 == "minos" {print $2}')
+        echo "$program ($apple) minimum macOS $minos"
+        if [[ $minos != "$MACOSX_DEPLOYMENT_TARGET" && $minos != "$MACOSX_DEPLOYMENT_TARGET.0" ]]; then
+            echo "Deployment target differs from Info.plist for $program" >&2
+            exit 1
+        fi
     done
     codesign --force --sign - "$mac/foldarc"
     codesign --force --deep --sign - "$app"
@@ -119,11 +128,13 @@ PY
     pkgbuild --root "$root/stage" --install-location /Applications --identifier local.foldarc.rust.desktop --version "$version" "$dest.pkg"
     pkgutil --expand-full "$dest.pkg" "$root/check"
     exe="$root/unpacked/FoldArc Rust.app/Contents/MacOS/foldarc"
-    cmp "$exe" "$root/check/Payload/FoldArc Rust.app/Contents/MacOS/foldarc"
+    for program in "${programs[@]}"; do
+        cmp "$root/unpacked/FoldArc Rust.app/Contents/MacOS/$program" \
+            "$root/check/Payload/FoldArc Rust.app/Contents/MacOS/$program"
+    done
     verify_licenses "$root/unpacked/FoldArc Rust.app/Contents/Resources"
     verify_licenses "$root/check/Payload/FoldArc Rust.app/Contents/Resources"
     codesign --verify --strict "$root/unpacked/FoldArc Rust.app"
-    if [[ $apple != "$(uname -m)" ]]; then exit 0; fi
 fi
 cd "$root"
 echo FoldArc > sample.txt
