@@ -35,11 +35,13 @@ type credit struct {
 	section                           string
 }
 
+var licenseTitle, _, _ = strings.Cut(notices.License, "\n")
+
 // section refers to a heading written by tools/release.py. Register individual
 // components here once their source and notices ship. Aggregate notices remain
 // accessible even for components that do not have a dedicated row.
 var credits = []credit{
-	{"box", "FoldArc", "叠卷源代码", "MIT License", projectURL, "LICENSE"},
+	{"box", "FoldArc", "叠卷源代码", strings.TrimSpace(licenseTitle), projectURL, "LICENSE"},
 	{"display", "Core UI 1.9.0", "Windows 界面框架 · 果核团队", "MIT License", "https://github.com/ghboke/core-ui/tree/v1.9.0", "Core UI 1.9.0"},
 	{"codeBranch", "bodgit/sevenzip 1.6.5", "7z 读取库 · Matt Dainty", "BSD 3-Clause", "https://github.com/bodgit/sevenzip/tree/v1.6.5", "github.com/bodgit/sevenzip v1.6.5"},
 	{"notice", "全部第三方声明", "组件、版权与许可原文", "THIRD_PARTY.txt", "", ""},

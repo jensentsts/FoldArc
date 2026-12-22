@@ -35,8 +35,8 @@ func TestAboutCreditsAndLanguage(t *testing.T) {
 			}
 			switch c.section {
 			case "LICENSE":
-				if detail.Text != notices.License {
-					t.Fatal("modified MIT text")
+				if detail.Text != notices.License || c.License != "MIT + NO CLAUDE License (MITNC-1.0)" {
+					t.Fatal("incorrect project license")
 				}
 			case "":
 				if detail.Text != notices.ThirdParty {

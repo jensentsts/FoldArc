@@ -29,6 +29,8 @@ if [[ "$RUNNER_OS" == macOS ]]; then
   pkgutil --expand-full "dist/$file.pkg" "$arch/check"
   test -x "$arch/check/Payload/FoldArc.app/Contents/MacOS/foldarc"
   test -s "$arch/check/Payload/FoldArc.app/Contents/Resources/THIRD_PARTY.txt"
+  cmp LICENSE "$arch/check/Payload/FoldArc.app/Contents/Resources/LICENSE"
+  unzip -p "dist/finder/$file.zip" FoldArc.app/Contents/Resources/LICENSE | cmp LICENSE -
   mv "dist/finder/$file.zip" "dist/$file.zip"
 else
   cp "../releases/FoldArc-$VERSION-linux-$arch".{deb,tar.gz} dist/
@@ -36,4 +38,6 @@ else
   tar xzf "dist/FoldArc-$VERSION-linux-$arch.tar.gz"
   cmp FoldArc/foldarc-desktop check/usr/bin/foldarc-desktop
   test -x FoldArc/foldarc-desktop
+  cmp LICENSE FoldArc/LICENSE
+  cmp -n "$(wc -c < LICENSE)" LICENSE check/usr/share/doc/foldarc/copyright
 fi

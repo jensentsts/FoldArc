@@ -1,6 +1,8 @@
 # <img src="src/ui/assets/mark-small.svg" width="40" height="40" align="absmiddle" alt=""> 叠卷 · FoldArc
 
-[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=2864d1&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/github/license/jensentsts/FoldArc?color=397adc&style=flat-square)](https://github.com/jensentsts/FoldArc/blob/main/LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
+[![Release](https://img.shields.io/github/v/release/jensentsts/FoldArc?color=2864d1&style=flat-square)](https://github.com/jensentsts/FoldArc/releases/latest) [![License](https://img.shields.io/badge/license-MITNC--1.0-397adc?style=flat-square)](LICENSE) [![Stars](https://img.shields.io/github/stars/jensentsts/FoldArc?color=e3a008&logo=github&style=flat-square)](https://github.com/jensentsts/FoldArc/stargazers) [![Downloads](https://img.shields.io/github/downloads/jensentsts/FoldArc/total?color=8455ce&style=flat-square)](https://github.com/jensentsts/FoldArc/releases) [![Build](https://img.shields.io/github/actions/workflow/status/jensentsts/FoldArc/preview.yml?branch=main&label=build&style=flat-square)](https://github.com/jensentsts/FoldArc/actions/workflows/preview.yml) [![Windows UI · Core UI v1.9.0](https://img.shields.io/badge/Windows%20UI-Core%20UI%20v1.9.0-2563eb?style=flat-square)](https://github.com/ghboke/core-ui/tree/v1.9.0)
+
+**[1.7.1 许可修订版下载](https://github.com/jensentsts/FoldArc/releases/tag/v1.7.1)**　带 MITNC 标识的安装包、便携包和本次修订的源码采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。原始发行包、原标签下的源码和第三方组件仍沿用各自随附的许可。
 
 **简体中文**　·　[English](docs/README.en.md)　·　[日本語](docs/README.ja.md)
 
@@ -148,4 +150,4 @@ Windows 优先使用系统 PDF 渲染器，其他平台可安装 Poppler。SVG�
 
 ## 致谢与许可
 
-叠卷以 [MIT 许可](LICENSE) 开源。Windows 版基于果核团队开源的 [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)。感谢 [ghboke](https://github.com/ghboke) 和所有贡献者。叠卷独立维护，与果核团队无隶属关系。依赖的版权与许可见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。
+叠卷采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。Windows 版基于果核团队开源的 [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)。感谢 [ghboke](https://github.com/ghboke) 和所有贡献者。叠卷独立维护，与果核团队无隶属关系。依赖的版权与许可见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。

@@ -520,7 +520,7 @@ Linux 和 macOS 还需按[原生窗口构建步骤](native-desktop.zh-CN.md)生�
 
 感谢 [果核（ghboke）](https://github.com/ghboke) 和所有 Core UI 贡献者。叠卷的 Windows 版使用 [Core UI v1.9.0](https://github.com/ghboke/core-ui/tree/v1.9.0)（[MIT 许可](https://github.com/ghboke/core-ui/blob/v1.9.0/LICENSE)），窗口布局和交互定义见 [main.uix](../src/ui/main.uix)。
 
-叠卷是采用 [MIT 许可](../LICENSE) 的独立开源项目，与果核团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](../THIRD_PARTY.txt)。
+叠卷是采用 [MIT + NO CLAUDE（MITNC-1.0）](../LICENSE) 的独立项目，与果核团队无隶属关系。各依赖的版权、许可及来源见 [THIRD_PARTY.txt](../THIRD_PARTY.txt)。
 
 ## 更多浏览与预览功能
 
